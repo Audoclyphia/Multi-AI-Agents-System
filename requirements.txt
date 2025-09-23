@@ -1,0 +1,10 @@
+fastapi>=0.95
+uvicorn[standard]>=0.22
+langchain
+langgraph
+chromadb>=0.4.0     
+python-dotenv
+pydantic
+requests
+sentence-transformers
+transformers
