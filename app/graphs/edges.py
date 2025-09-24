@@ -1,4 +1,4 @@
-from core.state import CodeInterpreterState
+from app.core.state import CodeInterpreterState, DocSynthesizerState
 
 def should_skip_to_query(state: CodeInterpreterState) -> str:
     if (state.get("embeddings_generated")): 
@@ -23,3 +23,48 @@ def should_continue_after_embedding(state: CodeInterpreterState) -> str:
     if state.get("embeddings_generated"):
         return "continue"
     return "end"
+
+
+# Doc Synthesizer Edges
+def doc_synthesizer_router(state: DocSynthesizerState) -> str:
+    """Route to next doc synthesizer task"""
+    current_task = state.get("current_task", "readme")
+    completed = state.get("completed_tasks", [])
+    
+    if state.get("error"):
+        return "error"
+    
+    task_flow = {
+        "readme": "generate_readme" if "readme" not in completed else "update_comments",
+        "comments": "update_comments" if "comments" not in completed else "generate_docstrings", 
+        "docstrings": "generate_docstrings" if "docstrings" not in completed else "generate_api_docs",
+        "api_docs": "generate_api_docs" if "api_docs" not in completed else "complete",
+        "complete": "END"
+    }
+    
+    return task_flow.get(current_task, "END")
+
+def should_continue_doc_synthesis(state: DocSynthesizerState) -> str:
+    """Check if doc synthesis should continue"""
+    if state.get("error"):
+        return "error"
+    if state.get("current_task") == "complete":
+        return "END"
+    return "continue"
+
+
+def readme_decision_router(state: DocSynthesizerState) -> str:
+    """Route based on README analysis decision"""
+    decision = state.get("readme_decision", "CREATE")
+    
+    if state.get("error"):
+        return "error"
+    
+    routing_map = {
+        "CREATE": "generate_readme",
+        "UPDATE": "generate_readme", 
+        "END": "END"
+    }
+    
+    return routing_map.get(decision, "generate_readme")
+

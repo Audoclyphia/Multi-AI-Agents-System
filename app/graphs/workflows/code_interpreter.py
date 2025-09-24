@@ -1,6 +1,6 @@
 from langgraph.graph import StateGraph, END
-from core.state import CodeInterpreterState
-from graphs.nodes import (
+from app.core.state import CodeInterpreterState
+from app.graphs.nodes import (
     start_node,
     load_files_node,
     split_files_node,
@@ -9,7 +9,7 @@ from graphs.nodes import (
     summary_node
 )
 
-from graphs.edges import (
+from app.graphs.edges import (
     should_skip_to_query,
     should_continue_after_load,
     should_continue_after_split,
@@ -23,7 +23,7 @@ def create_code_interpreter_workflow() -> StateGraph:
     
     # Add nodes
     workflow.add_node("start_node", start_node)
-    workflow.add_node("load_files", load_files_node)
+    # workflow.add_node("load_files", load_files_node)
     workflow.add_node("split_files", split_files_node)
     workflow.add_node("generate_embeddings", generate_embeddings_node)
     workflow.add_node("query", query_node)
@@ -41,19 +41,19 @@ def create_code_interpreter_workflow() -> StateGraph:
         should_skip_to_query,
         {
             "skip": "query",
-            "continue": "load_files"
+            "continue": "split_files"
         }
     )
 
-    workflow.add_conditional_edges(
-        "load_files",
-        should_continue_after_load,
-        {
-            "continue": "split_files",
-            "error": END,
-            "no_files": END
-        }
-    )
+    # workflow.add_conditional_edges(
+    #     "load_files",
+    #     should_continue_after_load,
+    #     {
+    #         "continue": "split_files",
+    #         "error": END,
+    #         "no_files": END
+    #     }
+    # )
     
     workflow.add_conditional_edges(
         "split_files",
