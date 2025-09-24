@@ -10,4 +10,6 @@ from agents.code_interpreter import CodeInterpreter
 
 code_interpreter = CodeInterpreter("data")
 
-print(code_interpreter.query("My name is Abanob and i'm a student, age = 15, id = s4d, and i'm zingy. Greet me"))
+print(code_interpreter.analyze()["summary"])
+
+# print(code_interpreter.query("show me all the classes"))

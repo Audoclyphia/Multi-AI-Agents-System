@@ -5,7 +5,7 @@ from llm.models import LLMModel
 class VectorDB:
     def __init__(self, path):
         self.path = path
-        self.chroma_client = chromadb.PersistentClient(path="../chroma_persistent_storage")
+        self.chroma_client = chromadb.PersistentClient(path="chroma_persistent_storage")
         self.llm_model = LLMModel()
 
         self.collection_name = "document_qa_collection"
@@ -23,7 +23,7 @@ class VectorDB:
         self.collection.add(ids=ids, documents=docs_to_insert)
 
     def get_relevant(self, query): 
-        results = self.collection.query(query_texts=[query], n_results=2)
+        results = self.collection.query(query_texts=[query], n_results=10)
     
         relevant_chunks = results.get("documents", [[]])[0]
         return relevant_chunks

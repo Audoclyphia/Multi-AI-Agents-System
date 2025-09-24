@@ -1,5 +1,10 @@
 from core.state import CodeInterpreterState
 
+def should_skip_to_query(state: CodeInterpreterState) -> str:
+    if (state.get("embeddings_generated")): 
+        return "skip"
+    return "continue"
+
 def should_continue_after_load(state: CodeInterpreterState) -> str:
     if state.get("error"):
         return "error"
@@ -14,7 +19,7 @@ def should_continue_after_split(state: CodeInterpreterState) -> str:
         return "no_chunks"
     return "continue"
 
-def should_query(state: CodeInterpreterState) -> str:
-    if state.get("query") and state.get("embeddings_generated"):
-        return "query"
+def should_continue_after_embedding(state: CodeInterpreterState) -> str:
+    if state.get("embeddings_generated"):
+        return "continue"
     return "end"

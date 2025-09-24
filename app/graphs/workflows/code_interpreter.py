@@ -1,16 +1,19 @@
 from langgraph.graph import StateGraph, END
 from core.state import CodeInterpreterState
 from graphs.nodes import (
+    start_node,
     load_files_node,
     split_files_node,
     generate_embeddings_node,
-    query_node
+    query_node,
+    summary_node
 )
 
 from graphs.edges import (
+    should_skip_to_query,
     should_continue_after_load,
     should_continue_after_split,
-    should_query
+    should_continue_after_embedding
 )
 
 def create_code_interpreter_workflow() -> StateGraph:
@@ -19,15 +22,29 @@ def create_code_interpreter_workflow() -> StateGraph:
     workflow = StateGraph(CodeInterpreterState)
     
     # Add nodes
+    workflow.add_node("start_node", start_node)
     workflow.add_node("load_files", load_files_node)
     workflow.add_node("split_files", split_files_node)
     workflow.add_node("generate_embeddings", generate_embeddings_node)
     workflow.add_node("query", query_node)
+    workflow.add_node("summary", summary_node)
     
     # Set entry point
-    workflow.set_entry_point("load_files")
+    workflow.set_entry_point("start_node")
+
+
     
     # Add conditional edges
+
+    workflow.add_conditional_edges(
+        "start_node",
+        should_skip_to_query,
+        {
+            "skip": "query",
+            "continue": "load_files"
+        }
+    )
+
     workflow.add_conditional_edges(
         "load_files",
         should_continue_after_load,
@@ -51,14 +68,14 @@ def create_code_interpreter_workflow() -> StateGraph:
     # Add edge from generate_embeddings
     workflow.add_conditional_edges(
         "generate_embeddings",
-        should_query,
+        should_continue_after_embedding,
         {
-            "query": "query",
+            "continue": "summary",
             "end": END
         }
     )
     
     # Query always ends
-    workflow.add_edge("query", END)
+    workflow.add_edge("summary", END)
     
     return workflow.compile()

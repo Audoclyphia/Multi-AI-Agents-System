@@ -10,3 +10,4 @@ class CodeInterpreterState(TypedDict):
     query_results: Optional[str]
     error: Optional[str]
     messages: List[BaseMessage]
+    summary: str

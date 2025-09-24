@@ -21,7 +21,8 @@ class CodeInterpreter:
             "query": query,
             "query_results": None,
             "error": None,
-            "messages": []
+            "messages": [],
+            "summary": ""
         }
         
         # Run the workflow
@@ -39,7 +40,8 @@ class CodeInterpreter:
             "query": question,
             "query_results": None,
             "error": None,
-            "messages": []
+            "messages": [],
+            "summary": ""
         }
         
         # Run only the query part
