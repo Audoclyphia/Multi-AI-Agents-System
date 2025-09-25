@@ -8,3 +8,8 @@ pydantic
 requests
 sentence-transformers
 transformers
+typing
+langchain_huggingface
+dotenv
+langsmith
+pydantic-settings
