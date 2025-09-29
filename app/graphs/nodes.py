@@ -1,42 +1,9 @@
 from typing import Dict, Any
 from langchain_core.messages import AIMessage
-from app.core.state import CodeInterpreterState, DocSynthesizerState
+from core.state import CodeInterpreterState, DocSynthesizerState
 import os
 import ast
-from app.llm.models import LLMModel
-
-def start_node(state: CodeInterpreterState):
-    if state["embeddings_generated"]:
-        return {
-            "messages": [AIMessage(content="Embeddings already generated")]
-        }
-    return state
-
-def load_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
-    try:
-        directory_path = state["directory_path"]
-        documents = []
-        
-        if not os.path.isdir(directory_path):
-            return {
-                "error": f"Directory '{directory_path}' not found",
-                "files": []
-            }
-        
-        for filename in os.listdir(directory_path):
-            if filename.endswith(".py"):
-                with open(os.path.join(directory_path, filename), "r", encoding="utf-8") as file:
-                    documents.append({"id": filename, "text": file.read()})
-        
-        return {
-            "files": documents,
-            "messages": [AIMessage(content=f"Loaded {len(documents)} Python files")]
-        }
-    except Exception as e:
-        return {
-            "error": str(e),
-            "files": []
-        }
+from llm.models import LLMModel
     
 def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
@@ -45,9 +12,13 @@ def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
         
         for file in files:
             tree = ast.parse(file['text'])
+
+            for parent in ast.walk(tree):
+                for child in ast.iter_child_nodes(parent):
+                    child.parent = parent
             
             for idx, node in enumerate(ast.walk(tree)):
-                if isinstance(node, ast.FunctionDef):
+                if isinstance(node, ast.FunctionDef) and not isinstance(getattr(node, "parent", None), ast.ClassDef):
                     func_code = ast.get_source_segment(file["text"], node)
                     if func_code:
                         parameters = [arg.arg for arg in node.args.args]
@@ -108,62 +79,6 @@ def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
             "error": str(e),
             "chunks": []
         }
-
-def generate_embeddings_node(state: CodeInterpreterState) -> Dict[str, Any]:
-    try:
-        from services.vectorstore import VectorDB
-        
-        directory_path = state["directory_path"]
-        chunks = state["chunks"]
-        
-        db = VectorDB(directory_path)
-        db.generate_embeddings(chunks)
-        return {
-            "embeddings_generated": True,
-            "messages": [AIMessage(content="Embeddings generated successfully")]
-        }
-    except Exception as e:
-        return {
-            "error": str(e),
-            "embeddings_generated": False
-        }
-
-def query_node(state: CodeInterpreterState) -> Dict[str, Any]:
-    try:
-        from services.vectorstore import VectorDB
-        from llm.models import LLMModel
-        
-        query = state.get("query")
-        if not query:
-            return {"error": "No query provided"}
-        
-        directory_path = state["directory_path"]
-        db = VectorDB(directory_path)
-        llm = LLMModel()
-        context = db.get_relevant(query)
-        
-        # Generate response
-        prompt = f"""You are a code analysis assistant. Use the following code chunks and their summaries to answer the question.
-
-Context:
-{context}
-
-Question: {query}
-
-Provide a clear, concise answer based on the code provided."""
-
-
-        response = llm.chat(prompt)
-        
-        return {
-            "query_results": response,
-            "messages": [AIMessage(content=response)]
-        }
-    except Exception as e:
-        return {
-            "error": str(e),
-            "query_results": None
-        }
     
 def summary_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
@@ -175,7 +90,7 @@ def summary_node(state: CodeInterpreterState) -> Dict[str, Any]:
 Context:
 {context}
 
-Provide a clear summary based on the code provided, also add the project folder structure for the given context. The summary will be used to generate a full repo documentation"""
+Provide a clear summary based on the code provided. The summary will be used to generate a full repo documentation"""
 
         llm = LLMModel()
 
@@ -202,10 +117,12 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
 
         # Find main README (prioritize README.md, then README.txt, etc.)
         main_readme = None
-        for filename, content in existing_readme_files.items():
-            if filename.lower() in ["readme.md", "readme.txt", "readme.rst", "readme"]:
-                main_readme = content
+        for file in existing_readme_files:
+            if file["id"].lower() in ["readme.md", "readme.txt", "readme.rst", "readme"]:
+                main_readme = file["text"]
                 break
+
+        print(f"Main README found: {main_readme}")
         
         # If no README exists, create new one
         if main_readme is None:
@@ -236,6 +153,8 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
         """
 
         response = llm.chat(prompt)
+
+        print("LLM Response: ", response)
         
         # Parse LLM response (simplified - you might want better JSON parsing)
         if "UPDATE" in response:
@@ -261,7 +180,7 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
         code_analysis = state.get("code_analysis", {})
         existing_readme = state.get("existing_readme", "")
         insights = state.get("readme_insights", "")
-        repo_structure = state.get("repository_structure", {})
+        # repo_structure = state.get("repository_structure", {})
 
         llm = LLMModel()
         
@@ -282,23 +201,36 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
             Generate an improved README that incorporates the new information while preserving good existing content."""
         else:
             # Create new README
-            prompt = f"""You are a doc Expert in README, Create a comprehensive README.md for this project based on the code analysis and context.
-            Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
-            Your priority is the code analysis summary not the repo info as your reliable information source.
-            ONLY RESPOND WITH THE README CONTENT!
+            prompt = ""
+            # prompt = f"""You are a doc Expert in README, Create a comprehensive README.md for this project based on the code analysis and context.
+            # Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
+            # Your priority is the code analysis summary not the repo info as your reliable information source.
+            # ONLY RESPOND WITH THE README CONTENT!
 
-            Code Analysis Summary:
-            {code_analysis.get('summary', '')}
+            # Code Analysis Summary:
+            # {code_analysis.get('summary', '')}
 
-            Repository Info: 
-               Name: {repo_structure.get('name')}
-               Description: {repo_structure.get('description')}
-               url: {repo_structure.get('url')}
+            # Repository Info: 
+            #    Name: {repo_structure.get('name')}
+            #    Description: {repo_structure.get('description')}
+            #    url: {repo_structure.get('url')}
 
-            Include: project description, installation, usage, features, and any relevant technical details."""
+            # Include: project description, installation, usage, features, and any relevant technical details."""
         
-        print("README GENERATION PROMPT: ", prompt)
+        print("Prompt: ", prompt)
         readme_content = llm.chat(prompt)
+        print("Generated README: ", readme_content)
+
+        # to be removed !!!!!!!!!!!
+        from pathlib import Path
+
+        current_dir = Path(__file__).parent
+        app_dir = current_dir.parent
+        file_path = app_dir / "readme/readme.md"
+
+        file_path.write_text(readme_content, encoding="utf-8")
+
+
         
         return {
             **state,

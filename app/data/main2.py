@@ -10,6 +10,9 @@ class Shape:
 
     def perimeter(self) -> float:
         raise NotImplementedError("Subclasses must implement perimeter()")
+    
+    def circler(self) -> bool: 
+        raise NotImplementedError("Subclasses must implement circler()")
 
 class Rectangle(Shape):
 
@@ -22,6 +25,9 @@ class Rectangle(Shape):
 
     def perimeter(self) -> float:
         return 2 * (self.width + self.height)
+    
+    def circler(self):
+        return False
 
 class Circle(Shape):
 
@@ -33,6 +39,9 @@ class Circle(Shape):
 
     def perimeter(self) -> float:
         return 2 * math.pi * self.radius
+    
+    def circler(self):
+        return True
 
 class Square(Shape):
 
@@ -44,6 +53,9 @@ class Square(Shape):
 
     def perimeter(self) -> float:
         return 2 * math.pi * self.radius
+    
+    def circler(self):
+        return False
 
 
 

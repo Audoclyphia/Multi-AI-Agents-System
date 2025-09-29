@@ -1,4 +1,4 @@
-from app.core.state import CodeInterpreterState, DocSynthesizerState
+from core.state import CodeInterpreterState, DocSynthesizerState
 
 def should_skip_to_query(state: CodeInterpreterState) -> str:
     if (state.get("embeddings_generated")): 
