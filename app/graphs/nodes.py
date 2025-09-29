@@ -1,12 +1,13 @@
 from typing import Dict, Any
 from langchain_core.messages import AIMessage
-from core.state import CodeInterpreterState, DocSynthesizerState
+from app.core.state import CodeInterpreterState, DocSynthesizerState
 import os
 import ast
-from llm.models import LLMModel
+from app.llm.models import LLMModel
     
 def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
+        print(":::In split node:::")
         chunks = []
         files = state["files"]
         
@@ -69,12 +70,14 @@ def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
                                 "type": "top-level-code"
                             }
                         })
-                
+        print(":::Returning from split files:::")        
         return {
+            **state,
             "chunks": chunks,
             "messages": [AIMessage(content=f"Split into {len(chunks)} code chunks")]
         }
     except Exception as e:
+        print("ERROR IN SPLIT FILES: ", e)
         return {
             "error": str(e),
             "chunks": []
@@ -82,6 +85,7 @@ def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
     
 def summary_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
+        print(":::IN SUMMARY NODE:::")
         context = ""
         for chunk in state["chunks"]:
             context += chunk["text"] + "\n\n"
@@ -95,12 +99,15 @@ Provide a clear summary based on the code provided. The summary will be used to 
         llm = LLMModel()
 
         result = llm.chat(prompt)
+        print(":::RETURNING FROM SUMMARY NODE:::")
         return {
+            **state,
             "summary": result,
             "messages": [AIMessage(content=result)]
         }
         
     except Exception as e:
+        print("ERROR IN SUMMARY: ", e)
         return {
             "error": str(e),
             "summary": None
@@ -111,28 +118,24 @@ Provide a clear summary based on the code provided. The summary will be used to 
 def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerState:
     """Analyze existing documentation in the repository"""
     try:
+        print(":::IN ANALYZE EXISITING DOCS:::")
         existing_readme_files = state.get("existing_readme_files", {})
         code_analysis = state.get("code_analysis", {})
         summary = code_analysis.get("summary", "")
 
         # Find main README (prioritize README.md, then README.txt, etc.)
-        main_readme = None
-        for file in existing_readme_files:
-            if file["id"].lower() in ["readme.md", "readme.txt", "readme.rst", "readme"]:
-                main_readme = file["text"]
+        main_readme = "NONE"
+        # for file in existing_readme_files:
+        #     if file["id"].lower() in ["readme.md", "readme.txt", "readme.rst", "readme"]:
+        #         main_readme = file["text"]
+        #         break
+        for file_name, content in existing_readme_files.items():
+            if file_name.lower() in ["readme.md", "readme.txt", "readme.rst", "readme"]:
+                main_readme = content
                 break
 
         print(f"Main README found: {main_readme}")
         
-        # If no README exists, create new one
-        if main_readme is None:
-            return {
-                **state,
-                "existing_readme": None,
-                "readme_decision": "CREATE",
-                "readme_insights": "No existing README found. Will create new comprehensive documentation.",
-                "messages": state["messages"] + [AIMessage(content="No existing README found - will create new")]
-            }
 
         # Use LLM to analyze existing README vs code
         llm = LLMModel()
@@ -164,6 +167,7 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
             decision = "END"
             insights = "README is up to date"
         
+        print(":::RETURNING FROM ANALYZE EX.DOCS:::")
         return {
             **state,
             "existing_readme": main_readme,
@@ -172,11 +176,13 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
             "messages": state["messages"] + [AIMessage(content=f"Analyzed README - Decision: {decision}")]
         }
     except Exception as e:
+        print("ERROR IN ANALYZE NODE:", e)
         return {**state, "error": str(e)}
 
 def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
     """Generate or update README based on code analysis"""
     try:
+        print(":::IN GENERATE README NODE:::")
         code_analysis = state.get("code_analysis", {})
         existing_readme = state.get("existing_readme", "")
         insights = state.get("readme_insights", "")
@@ -184,60 +190,43 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
 
         llm = LLMModel()
         
-        if existing_readme:
-            # Update existing README
-            prompt = f"""You are a doc Expert in README, Update the existing README based on code analysis and insights.
-            Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
+        # Update existing README
+        prompt = f"""You are a doc Expert in README, Update the existing README based on code analysis and insights.
+        Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
+        IF you don't know what to add or don't have enough context please leave the readme as it is (if NONE make it empty)!
 
-            Existing README:
-            {existing_readme}
+        Existing README:
+        {existing_readme}
 
-            Code Analysis Summary:
-            {code_analysis.get('summary', '')}
+        Code Analysis Summary:
+        {code_analysis.get('summary', '')}
 
-            Update Insights:
-            {insights}
+        Update Insights:
+        {insights}
 
-            Generate an improved README that incorporates the new information while preserving good existing content."""
-        else:
-            # Create new README
-            prompt = ""
-            # prompt = f"""You are a doc Expert in README, Create a comprehensive README.md for this project based on the code analysis and context.
-            # Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
-            # Your priority is the code analysis summary not the repo info as your reliable information source.
-            # ONLY RESPOND WITH THE README CONTENT!
-
-            # Code Analysis Summary:
-            # {code_analysis.get('summary', '')}
-
-            # Repository Info: 
-            #    Name: {repo_structure.get('name')}
-            #    Description: {repo_structure.get('description')}
-            #    url: {repo_structure.get('url')}
-
-            # Include: project description, installation, usage, features, and any relevant technical details."""
+        Generate an improved README that incorporates the new information while preserving good existing content."""
         
         print("Prompt: ", prompt)
         readme_content = llm.chat(prompt)
         print("Generated README: ", readme_content)
 
         # to be removed !!!!!!!!!!!
-        from pathlib import Path
+        # from pathlib import Path
 
-        current_dir = Path(__file__).parent
-        app_dir = current_dir.parent
-        file_path = app_dir / "readme/readme.md"
+        # current_dir = Path(__file__).parent
+        # app_dir = current_dir.parent
+        # file_path = app_dir / "readme/readme.md"
 
-        file_path.write_text(readme_content, encoding="utf-8")
+        # file_path.write_text(readme_content, encoding="utf-8")
 
-
-        
+        print(":::RETURNING FROM GENERATE README:::")
         return {
             **state,
             "readme_content": readme_content,
             "messages": state["messages"] + [AIMessage(content="Generated README")]
         }
     except Exception as e:
+        print("ERROR IN GENERATE README: ", e)
         return {**state, "error": str(e)}
 
 # def update_code_comments_node(state: DocSynthesizerState) -> DocSynthesizerState:

@@ -25,9 +25,9 @@ async def initialize_repository(payload: InitializePayload):
                 "directory_path": "",
                 "files": [{"id": path, "text": content} for path, content in payload.key_files.items()],
                 "chunks": [],
-                "embeddings_generated": False,
-                "query": None,
-                "query_results": None,
+                # "embeddings_generated": False,
+                # "query": None,
+                # "query_results": None,
                 "error": None,
                 "messages": [],
                 "summary": ""
@@ -54,7 +54,9 @@ async def initialize_repository(payload: InitializePayload):
 async def update_repository(payload: UpdatePayload):
     """Update documentation for repository changes"""
     try:
+        print("Payload: ", payload)
         workflow = create_main_workflow()
+        print("After creating the workflow...")
         
         # Prepare state for incremental update
         initial_state: MainWorkflowState = {
@@ -67,9 +69,9 @@ async def update_repository(payload: UpdatePayload):
                 "directory_path": "",
                 "files": [{"id": path, "text": content} for path, content in payload.file_contents.items()],
                 "chunks": [],
-                "embeddings_generated": False,
-                "query": f"Analyze changes in files: {', '.join(payload.changed_files)}",
-                "query_results": None,
+                # "embeddings_generated": False,
+                # "query": f"Analyze changes in files: {', '.join(payload.changed_files)}",
+                # "query_results": None,
                 "error": None,
                 "messages": [],
                 "summary": ""

@@ -1,6 +1,6 @@
 from typing import Dict, Any, Optional
-from graphs.workflows.code_interpreter import create_code_interpreter_workflow
-from core.state import CodeInterpreterState
+from app.graphs.workflows.code_interpreter import create_code_interpreter_workflow
+from app.core.state import CodeInterpreterState
 from pathlib import Path
 
 class CodeInterpreter:

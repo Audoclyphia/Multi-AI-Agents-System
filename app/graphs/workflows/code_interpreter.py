@@ -1,6 +1,6 @@
 from langgraph.graph import StateGraph, END
-from core.state import CodeInterpreterState
-from graphs.nodes import (
+from app.core.state import CodeInterpreterState
+from app.graphs.nodes import (
     split_files_node,
     summary_node
 )

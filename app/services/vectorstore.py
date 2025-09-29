@@ -1,6 +1,6 @@
 import chromadb
 
-from llm.models import LLMModel
+from app.llm.models import LLMModel
 
 class VectorDB:
     def __init__(self, path):
