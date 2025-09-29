@@ -7,9 +7,11 @@ class CodeInterpreter:
     
     def __init__(self, directory_path: str):
         current_dir = Path(__file__).parent
-        # Go up to app directory
         app_dir = current_dir.parent
-        self.directory_path = app_dir / directory_path
+        # Keep directory_path as a string. If they passed a relative path, make it relative to app_dir
+        full_path = (app_dir / directory_path) if directory_path else app_dir
+        self.directory_path = str(full_path)
+
         self.workflow = create_code_interpreter_workflow()
     
     def analyze(self, query: Optional[str] = None) -> Dict[str, Any]:

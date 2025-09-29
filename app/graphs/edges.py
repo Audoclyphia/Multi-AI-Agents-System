@@ -20,8 +20,16 @@ def should_continue_after_split(state: CodeInterpreterState) -> str:
     return "continue"
 
 def should_continue_after_embedding(state: CodeInterpreterState) -> str:
+    print("CHECKING EMBEDDINGS STATUS...")
+    if state.get("error"):
+        print(f"ERROR DETECTED: {state.get('error')}")
+        return "end"
+    
     if state.get("embeddings_generated"):
+        print("I am continuing to summary node!!")
         return "continue"
+    
+    print("Embeddings not generated, ending workflow")
     return "end"
 
 

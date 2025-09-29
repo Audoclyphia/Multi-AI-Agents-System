@@ -3,24 +3,28 @@ from app.api.models import UpdatePayload, InitializePayload, APIResponse, FileRe
 from app.graphs.main_graph import create_main_workflow
 from app.core.state import MainWorkflowState
 from typing import List
+import asyncio
 import base64
 import os
 
 router = APIRouter()
 
+async def _run_workflow_in_thread(workflow, initial_state):
+    loop = asyncio.get_event_loop()
+    # run the potentially blocking workflow.invoke in a threadpool
+    result = await loop.run_in_executor(None, workflow.invoke, initial_state)
+    return result
+
 @router.post("/initialize", response_model=APIResponse)
 async def initialize_repository(payload: InitializePayload):
-    """Initialize documentation for a new repository"""
     try:
         workflow = create_main_workflow()
-        
-        # Prepare initial state for full repository analysis
         initial_state: MainWorkflowState = {
             "repository_url": f"https://github.com/{payload.repository.full_name}",
             "repository_path": None,
             "repository_name": payload.repository.name,
             "repository_description": payload.repository.description or "",
-            "existing_readme_files": {},  # No existing READMEs for new repos
+            "existing_readme_files": {},
             "code_interpreter_state": {
                 "directory_path": "",
                 "files": [{"id": path, "text": content} for path, content in payload.key_files.items()],
@@ -38,25 +42,20 @@ async def initialize_repository(payload: InitializePayload):
             "final_output": {},
             "error": None
         }
-        
-        # Execute workflow
-        result = workflow.invoke(initial_state)
-        
-        # Convert workflow results to file responses
+
+        result = await _run_workflow_in_thread(workflow, initial_state)
         files = _extract_files_from_result(result, payload.repository)
-        
         return APIResponse(success=True, files=files)
-        
     except Exception as e:
         return APIResponse(success=False, files=[], error=str(e))
 
 @router.post("/update", response_model=APIResponse)
 async def update_repository(payload: UpdatePayload):
-    """Update documentation for repository changes"""
     try:
+        print("ALLLOOOOOO!!!!!")
         workflow = create_main_workflow()
-        
-        # Prepare state for incremental update
+        print("the payload from github: ", payload)
+
         initial_state: MainWorkflowState = {
             "repository_url": f"https://github.com/{payload.repository.full_name}",
             "repository_path": None,
@@ -75,20 +74,15 @@ async def update_repository(payload: UpdatePayload):
                 "summary": ""
             },
             "doc_synthesizer_state": None,
-            "current_agent": "code_interpreter", 
+            "current_agent": "code_interpreter",
             "completed_agents": [],
             "final_output": {},
             "error": None
         }
-        
-        # Execute workflow
-        result = workflow.invoke(initial_state)
-        
-        # Convert workflow results to file responses
+
+        result = await _run_workflow_in_thread(workflow, initial_state)
         files = _extract_files_from_result(result, payload.repository, payload.changed_files)
-        
         return APIResponse(success=True, files=files)
-        
     except Exception as e:
         return APIResponse(success=False, files=[], error=str(e))
 

@@ -5,14 +5,15 @@ from app.graphs.workflows.documentation import create_doc_synthesizer_workflow
 
 def create_main_workflow():
     workflow = StateGraph(MainWorkflowState)
-    
+    print("before creating the workflows....")
     # Create subgraphs
     code_interpreter_graph = create_code_interpreter_workflow()
     doc_synthesizer_graph = create_doc_synthesizer_workflow()
-    
+    print("After creating the workflows...")
     def run_code_interpreter(state: MainWorkflowState):
         # Extract/prepare code interpreter state
         ci_state = state.get("code_interpreter_state", {})
+        print("The codeInterpreter State: ", ci_state)
         
         result = code_interpreter_graph.invoke(ci_state)
         

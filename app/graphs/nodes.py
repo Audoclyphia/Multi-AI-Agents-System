@@ -1,129 +1,218 @@
-from typing import Dict, Any
+from typing import Dict, Any, List
 from langchain_core.messages import AIMessage
 from app.core.state import CodeInterpreterState, DocSynthesizerState
+from app.services.vectorstore import VectorDB
 import os
 import ast
 from app.llm.models import LLMModel
+import hashlib
 
 def start_node(state: CodeInterpreterState):
+    print("we are in start node...")
     if state["embeddings_generated"]:
         return {
+            **state,
             "messages": [AIMessage(content="Embeddings already generated")]
         }
     return state
 
 def load_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
+    """
+    Accept either:
+      - state['files'] already provided (list of {"id": filename, "text": content})
+      - OR state['directory_path'] pointing to a local directory to read .py files from.
+    Returns state with 'files' populated and preserves existing keys.
+    """
     try:
-        directory_path = state["directory_path"]
-        documents = []
-        
-        if not os.path.isdir(directory_path):
+        documents: List[Dict[str, str]] = state.get("files", []) or []
+        directory_path = state.get("directory_path", "")
+
+        # If files were already provided by the webhook, keep them
+        if documents:
             return {
-                "error": f"Directory '{directory_path}' not found",
-                "files": []
+                **state,
+                "files": documents,
+                "messages": state.get("messages", []) + [AIMessage(content=f"Using {len(documents)} provided files")]
             }
-        
-        for filename in os.listdir(directory_path):
-            if filename.endswith(".py"):
-                with open(os.path.join(directory_path, filename), "r", encoding="utf-8") as file:
-                    documents.append({"id": filename, "text": file.read()})
-        
+
+        # Otherwise try to load from a directory path (if valid)
+        if directory_path and os.path.isdir(str(directory_path)):
+            for filename in os.listdir(str(directory_path)):
+                if filename.endswith(".py"):
+                    with open(os.path.join(str(directory_path), filename), "r", encoding="utf-8") as file:
+                        documents.append({"id": filename, "text": file.read()})
+
+            return {
+                **state,
+                "files": documents,
+                "messages": state.get("messages", []) + [AIMessage(content=f"Loaded {len(documents)} Python files from directory")]
+            }
+
+        # No files and no valid directory
         return {
+            **state,
             "files": documents,
-            "messages": [AIMessage(content=f"Loaded {len(documents)} Python files")]
+            "messages": state.get("messages", []) + [AIMessage(content="No files found (neither payload nor directory)")]
         }
+
     except Exception as e:
         return {
+            **state,
             "error": str(e),
-            "files": []
+            "files": state.get("files", []) or []
         }
-    
+
+
 def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
         chunks = []
         files = state["files"]
+        print("Splitting the files...")
+        print(f"Number of files to process: {len(files)}")
         
         for file in files:
-            tree = ast.parse(file['text'])
-            
-            for idx, node in enumerate(ast.walk(tree)):
-                if isinstance(node, ast.FunctionDef):
-                    func_code = ast.get_source_segment(file["text"], node)
-                    if func_code:
-                        parameters = [arg.arg for arg in node.args.args]
-                        chunks.append({
-                            "id": f"{file['id']}::func::{node.name}::{idx}",
-                            "text": func_code,
-                            "metadata": {
-                                "path": file['id'],
-                                "type": "function",
-                                "function_name": node.name,
-                                "parameters": parameters
-                            }
-                        })
-                elif isinstance(node, ast.ClassDef):
-                    class_code = ast.get_source_segment(file["text"], node)
-                    if class_code:
-                        attributes = [
-                            n.targets[0].id for n in node.body
-                            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
-                        ]
-                        methods = [n.name for n in node.body if isinstance(n, ast.FunctionDef)]
-                        attributes = [
-                            n.targets[0].id for n in node.body
-                            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
-                        ]
-
-                        chunks.append({
-                            "id": f"{file['id']}::class::{node.name}::{idx}",
-                            "text": class_code,
-                            "metadata": {
-                                "path": file['id'],
-                                "type": "class",
-                                "class_name": node.name,
-                                "methods": methods,
-                                "attributes": attributes
-                            }
-                        })
-               
-            for idx, node in enumerate(tree.body):
-                if not isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-                    general_code = ast.get_source_segment(file["text"], node)
-                    if general_code:
-                        chunks.append({
-                            "id": f"{file['id']}::top::{node.lineno}::{idx}",
-                            "text": general_code,
-                            "metadata": {
-                                "path": file['id'],
-                                "type": "top-level-code"
-                            }
-                        })
+            print(f"Processing file: {file['id']}")
+            try:
+                tree = ast.parse(file['text'])
                 
+                # Process classes and functions from tree.body (top-level only)
+                for idx, node in enumerate(tree.body):
+                    if isinstance(node, ast.FunctionDef):
+                        func_code = ast.get_source_segment(file["text"], node)
+                        if func_code:
+                            parameters = [arg.arg for arg in node.args.args]
+                            chunk = {
+                                "id": f"{file['id']}::func::{node.name}::{idx}",
+                                "text": func_code,
+                                "metadata": {
+                                    "path": file['id'],
+                                    "type": "function",
+                                    "function_name": node.name,
+                                    "parameters": parameters
+                                }
+                            }
+                            chunks.append(chunk)
+                            print(f"Added function chunk: {node.name}")
+                            
+                    elif isinstance(node, ast.ClassDef):
+                        class_code = ast.get_source_segment(file["text"], node)
+                        if class_code:
+                            methods = [n.name for n in node.body if isinstance(n, ast.FunctionDef)]
+                            attributes = [
+                                n.targets[0].id for n in node.body
+                                if isinstance(n, ast.Assign) and hasattr(n.targets[0], 'id')
+                            ]
+                            
+                            chunk = {
+                                "id": f"{file['id']}::class::{node.name}::{idx}",
+                                "text": class_code,
+                                "metadata": {
+                                    "path": file['id'],
+                                    "type": "class",
+                                    "class_name": node.name,
+                                    "methods": methods,
+                                    "attributes": attributes
+                                }
+                            }
+                            chunks.append(chunk)
+                            print(f"Added class chunk: {node.name}")
+                            
+                    else:
+                        # Handle imports, assignments, etc.
+                        general_code = ast.get_source_segment(file["text"], node)
+                        if general_code and general_code.strip():
+                            chunk = {
+                                "id": f"{file['id']}::top::{node.lineno}::{idx}",
+                                "text": general_code,
+                                "metadata": {
+                                    "path": file['id'],
+                                    "type": "top-level-code"
+                                }
+                            }
+                            chunks.append(chunk)
+                            print(f"Added top-level chunk at line {node.lineno}")
+                            
+            except Exception as parse_error:
+                print(f"Error parsing file {file['id']}: {parse_error}")
+                # Add the whole file as a single chunk if parsing fails
+                chunks.append({
+                    "id": f"{file['id']}::full",
+                    "text": file['text'],
+                    "metadata": {
+                        "path": file['id'],
+                        "type": "full-file"
+                    }
+                })
+                
+        print(f"Total chunks created: {len(chunks)}")
+        for i, chunk in enumerate(chunks[:3]):  # Show first 3 chunks
+            print(f"Chunk {i}: {chunk['id']} - {len(chunk['text'])} chars")
+            
         return {
+            **state,
             "chunks": chunks,
             "messages": [AIMessage(content=f"Split into {len(chunks)} code chunks")]
         }
     except Exception as e:
+        print("There is an error in splitting: ", e)
         return {
+            **state,
             "error": str(e),
             "chunks": []
         }
 
 def generate_embeddings_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
-        from services.vectorstore import VectorDB
+        print("Generating EMBEDDINGS...")
+
+        chunks = state.get("chunks", [])
+        print(f"Number of chunks in generate_embeddings: {len(chunks)}")
+
+        if not chunks:
+            print("NO CHUNKS WERE FOUND :(")
+            return {
+                **state,
+                "embeddings_generated": False,
+                "error": "No chunks to embed",
+                "messages": state.get("messages", []) + [AIMessage(content="No chunks available for embedding")]
+            }
+
+        # VectorDB expected at app/services/vectorstore.py
+        directory_path = state.get("directory_path", "")
+        db = VectorDB(str(directory_path) or "inmemory")  # default fallback
         
-        directory_path = state["directory_path"]
-        chunks = state["chunks"]
+        # Convert any lists in metadata to strings before passing to ChromaDB
+        docs_with_meta = []
+        for c in chunks:
+            # Deep copy the metadata and convert any lists to strings
+            metadata = {}
+            for key, value in c.get("metadata", {}).items():
+                # Convert lists to string representation
+                if isinstance(value, list):
+                    metadata[key] = ", ".join(str(item) for item in value)
+                else:
+                    metadata[key] = value
+            
+            docs_with_meta.append({
+                "id": c["id"],
+                "text": c["text"],
+                "metadata": metadata  # Use the converted metadata
+            })
+
+        db.generate_embeddings(docs_with_meta)
+        print("AFTER EMBEDDING EVERY CHUNK!!!")
         
-        db = VectorDB(directory_path)
-        db.generate_embeddings(chunks)
         return {
+            **state,
             "embeddings_generated": True,
-            "messages": [AIMessage(content="Embeddings generated successfully")]
+            "messages": state.get("messages", []) + [AIMessage(content="Embeddings generated successfully")]
         }
     except Exception as e:
+        import traceback
+        print(f"EMBEDDING ERROR: {e}")
+        print(traceback.format_exc())
         return {
+            **state,
             "error": str(e),
             "embeddings_generated": False
         }
@@ -161,27 +250,58 @@ Provide a clear, concise answer based on the code provided."""
         }
     except Exception as e:
         return {
+            **state,
             "error": str(e),
             "query_results": None
         }
     
 def summary_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
+        from services.vectorstore import VectorDB
+        directory_path = state["directory_path"]
+        db = VectorDB(directory_path)
+        llm = LLMModel()
+        updated_chunks = []
+        chunk_summaries = []
         context = ""
         for chunk in state["chunks"]:
-            context += chunk["text"] + "\n\n"
-        prompt = f"""You are a code analysis assistant. Use the following code chunks to generate a summary. WITHOUT SUGGESTING ANY CHANGES.
+            chunk_id = chunk["id"]
+            chunk_text = chunk["text"]
+            chunk_hash = hashlib.sha256(chunk_text.encode("utf-8")).hexdigest()
+            existing = db.get_by_id(chunk_id)
+            if not existing or existing["metadata"]["hash"] != chunk_hash:
+                prompt = f"""You are a code analysis assistant. 
+                Generate a concise summary of the following code chunk. 
+                Do not suggest changes, just explain what it does and provide perfect semantics.
 
-Context:
-{context}
+                Code:
+                {chunk_text}
+                """
+                print("before result")
+                result = llm.chat(prompt)
+                print("result: ", result)
+                print("before embedding: ", chunk_id)
+                db.update_embedding(chunk_id, chunk_text, chunk_hash, result)
+                print("after embedding")
+                chunk_summaries.append({"id": chunk_id, "summary": result})
+                updated_chunks.append(chunk_id)
+            else:
+                chunk_summaries.append({"id": chunk_id, "summary": existing["metadata"].get("summary", "")})
 
-Provide a clear summary based on the code provided, also add the project folder structure for the given context. The summary will be used to generate a full repo documentation"""
+#             context += chunk["text"] + "\n\n"
+#         prompt = f"""You are a code analysis assistant. Use the following code chunks to generate a summary. WITHOUT SUGGESTING ANY CHANGES.
 
-        llm = LLMModel()
+# Context:
+# {context}
 
-        result = llm.chat(prompt)
+# Provide a clear summary based on the code provided. The summary will be used to generate a full repo documentation"""
+
+#         llm = LLMModel()
+# 
+        # result = llm.chat(prompt)
+        print(chunk_summaries)
         return {
-            "summary": result,
+            "summary": chunk_summaries,
             "messages": [AIMessage(content=result)]
         }
         
@@ -234,7 +354,7 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
         }}
 
         """
-
+        print("The analyze existing docs prompt: ", prompt)
         response = llm.chat(prompt)
         
         # Parse LLM response (simplified - you might want better JSON parsing)
@@ -262,6 +382,14 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
         existing_readme = state.get("existing_readme", "")
         insights = state.get("readme_insights", "")
         repo_structure = state.get("repository_structure", {})
+        
+        files = code_analysis.get("files", {})
+        folder_structure = "The current repo files: "
+        for file in files:
+            folder_structure += file.get("id", "")+", "
+
+        print(f"Code analysis summary length: {len(code_analysis.get('summary', ''))}")
+        print(f"Code analysis keys: {list(code_analysis.keys())}")
 
         llm = LLMModel()
         
@@ -279,16 +407,27 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
             Update Insights:
             {insights}
 
-            Generate an improved README that incorporates the new information while preserving good existing content."""
+            folder structure:
+            {folder_structure}
+
+            Generate an improved README that incorporates the new information while preserving good existing content. RETURN ONLY THE MARKDOWN CONTENT!"""
         else:
             # Create new README
+            summary = code_analysis.get('summary', '')
+            print("SUMMARY = ", summary)
+            if not summary:
+                summary = "No code analysis summary available. Please provide project details manually."
+                
             prompt = f"""You are a doc Expert in README, Create a comprehensive README.md for this project based on the code analysis and context.
             Make sure you follow best practices in writing comprehensive docs, but don't be too verbose and DON'T assume things that don't exist.
             Your priority is the code analysis summary not the repo info as your reliable information source.
-            ONLY RESPOND WITH THE README CONTENT!
+            ONLY RESPOND WITH THE MARKDOWN CONTENT without the ```markdown ``` at the beginning and end of response!
 
             Code Analysis Summary:
-            {code_analysis.get('summary', '')}
+            {summary}
+
+            folder structure:
+            {folder_structure}
 
             Repository Info: 
                Name: {repo_structure.get('name')}
@@ -297,15 +436,21 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
 
             Include: project description, installation, usage, features, and any relevant technical details."""
         
-        print("README GENERATION PROMPT: ", prompt)
+        print("README GENERATION PROMPT: ", prompt[:500] + "...")
         readme_content = llm.chat(prompt)
         
+        if readme_content.startswith("```markdown"):
+            readme_content = readme_content[len("```markdown"):].strip()
+        if readme_content.endswith("```"):
+            readme_content = readme_content[:-3].strip()
+
         return {
             **state,
             "readme_content": readme_content,
             "messages": state["messages"] + [AIMessage(content="Generated README")]
         }
     except Exception as e:
+        print(f"Error in generate_readme_node: {e}")
         return {**state, "error": str(e)}
 
 # def update_code_comments_node(state: DocSynthesizerState) -> DocSynthesizerState:

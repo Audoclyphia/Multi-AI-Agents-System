@@ -20,40 +20,16 @@ def create_code_interpreter_workflow() -> StateGraph:
     
     # Initialize the graph
     workflow = StateGraph(CodeInterpreterState)
-    
+    print("in create code interpreter workflow...")
     # Add nodes
     workflow.add_node("start_node", start_node)
-    # workflow.add_node("load_files", load_files_node)
     workflow.add_node("split_files", split_files_node)
     workflow.add_node("generate_embeddings", generate_embeddings_node)
-    workflow.add_node("query", query_node)
     workflow.add_node("summary", summary_node)
     
     # Set entry point
     workflow.set_entry_point("start_node")
-
-
-    
-    # Add conditional edges
-
-    workflow.add_conditional_edges(
-        "start_node",
-        should_skip_to_query,
-        {
-            "skip": "query",
-            "continue": "split_files"
-        }
-    )
-
-    # workflow.add_conditional_edges(
-    #     "load_files",
-    #     should_continue_after_load,
-    #     {
-    #         "continue": "split_files",
-    #         "error": END,
-    #         "no_files": END
-    #     }
-    # )
+    workflow.add_edge("start_node", "split_files")
     
     workflow.add_conditional_edges(
         "split_files",
@@ -65,7 +41,8 @@ def create_code_interpreter_workflow() -> StateGraph:
         }
     )
     
-    # Add edge from generate_embeddings
+    # Add edge from generate_embeddings - ADD DEBUGGING
+    print("Before adding conditional edge from generate_embeddings to summary")
     workflow.add_conditional_edges(
         "generate_embeddings",
         should_continue_after_embedding,
@@ -74,8 +51,13 @@ def create_code_interpreter_workflow() -> StateGraph:
             "end": END
         }
     )
+    print("Added edge from generate_embeddings to summary")
     
-    # Query always ends
+    # Debug before adding the final edge
+    print("Before adding edge from summary to END")
     workflow.add_edge("summary", END)
+    print("Added edge from summary to END")
     
-    return workflow.compile()
+    compiled = workflow.compile()
+    print("Workflow compiled successfully")
+    return compiled

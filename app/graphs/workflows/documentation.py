@@ -8,7 +8,7 @@ from app.graphs.edges import readme_decision_router
 
 def create_doc_synthesizer_workflow():
     workflow = StateGraph(DocSynthesizerState)
-    
+    print("before create ds workflow")
     # Add nodes
     workflow.add_node("analyze_docs", analyze_existing_docs_node)
     workflow.add_node("generate_readme", generate_readme_node)
@@ -28,5 +28,5 @@ def create_doc_synthesizer_workflow():
     )
     
     workflow.add_edge("generate_readme", END)
-    
+    print("after create ds workflow")
     return workflow.compile()
