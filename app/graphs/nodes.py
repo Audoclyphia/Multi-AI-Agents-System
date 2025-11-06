@@ -86,23 +86,42 @@ def split_files_node(state: CodeInterpreterState) -> Dict[str, Any]:
 def summary_node(state: CodeInterpreterState) -> Dict[str, Any]:
     try:
         print(":::IN SUMMARY NODE:::")
-        context = ""
-        for chunk in state["chunks"]:
-            context += chunk["text"] + "\n\n"
-        prompt = f"""You are a code analysis assistant. Use the following code chunks to generate a summary. WITHOUT SUGGESTING ANY CHANGES.
+        summary: Dict[str, Any] = {}
+        llm = LLMModel()
+        files = state["files"]
+        for file in files:
+            top_level_context = ""
+            classes_context = ""
+            functions_context = ""
+            for chunk in state["chunks"]:
+                if chunk["id"].__contains__(file["id"]):
+                    if chunk["metadata"]["type"] == "top-level-code":
+                        top_level_context += chunk["text"] + "\n\n"
+                    elif chunk["metadata"]["type"] == "class":
+                        classes_context += chunk["text"] + "\n\n"
+                    elif chunk["metadata"]["type"] == "function":
+                        functions_context += chunk["text"] + "\n\n"
+            prompt = f"""You are a code analysis assistant. Use the following code chunks to generate a summary. WITHOUT SUGGESTING ANY CHANGES.
+        Provide some code snippets that would ONLY be used in a README docs.
 
-Context:
-{context}
+Top Level Context:
+{top_level_context}
+
+Classes Context:
+{classes_context}
+
+Function Context:
+{functions_context}
 
 Provide a clear summary based on the code provided. The summary will be used to generate a full repo documentation"""
+            result = llm.chat(prompt)
+            summary[file["id"]] = result
 
-        llm = LLMModel()
 
-        result = llm.chat(prompt)
         print(":::RETURNING FROM SUMMARY NODE:::")
         return {
             **state,
-            "summary": result,
+            "summary": summary,
             "messages": [AIMessage(content=result)]
         }
         
@@ -134,6 +153,11 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
                 main_readme = content
                 break
 
+        context = ""
+        print("THE SUMMARY= ", summary)
+        for file_id, file_context in summary.items():
+            context += f"File: {file_id}\nSummary: {file_context}\n\n"
+        
         print(f"Main README found: {main_readme}")
         
 
@@ -145,7 +169,7 @@ def analyze_existing_docs_node(state: DocSynthesizerState) -> DocSynthesizerStat
         {main_readme}
 
         Code Summary:
-        {summary}
+        {context}
 
         Respond with JSON:
         {{
@@ -187,7 +211,13 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
         existing_readme = state.get("existing_readme", "")
         insights = state.get("readme_insights", "")
         # repo_structure = state.get("repository_structure", {})
+        summary = code_analysis.get("summary", "")
 
+        context = ""
+        for file_id, file_context in summary.items():
+            context += f"File: {file_id}\nSummary: {file_context}\n\n"
+
+        print("::THE CONTEXT FOR README:::", context)
         llm = LLMModel()
         
         # Update existing README
@@ -199,7 +229,7 @@ def generate_readme_node(state: DocSynthesizerState) -> DocSynthesizerState:
         {existing_readme}
 
         Code Analysis Summary:
-        {code_analysis.get('summary', '')}
+        {context}
 
         Update Insights:
         {insights}

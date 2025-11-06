@@ -13,9 +13,9 @@ if settings.LANGCHAIN_API_KEY:
     os.environ["LANGCHAIN_PROJECT"] = settings.LANGCHAIN_PROJECT
 
 app = FastAPI(title="AutoDoc AI API")
-print(f"LANGCHAIN_TRACING_V2: {settings.LANGCHAIN_TRACING_V2}")
-print(f"LANGCHAIN_API_KEY: {settings.LANGCHAIN_API_KEY}")
-print(f"LANGCHAIN_PROJECT: {settings.LANGCHAIN_PROJECT}")
+# print(f"LANGCHAIN_TRACING_V2: {settings.LANGCHAIN_TRACING_V2}")
+# print(f"LANGCHAIN_API_KEY: {settings.LANGCHAIN_API_KEY}")
+# print(f"LANGCHAIN_PROJECT: {settings.LANGCHAIN_PROJECT}")
 
 # Add CORS middleware for frontend integration
 app.add_middleware(

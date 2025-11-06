@@ -20,7 +20,7 @@ class CodeInterpreter:
             "chunks": [],
             "error": None,
             "messages": [],
-            "summary": ""
+            "summary": None
         }
         
         # Run the workflow

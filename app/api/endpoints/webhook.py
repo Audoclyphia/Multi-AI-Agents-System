@@ -30,7 +30,7 @@ async def initialize_repository(payload: InitializePayload):
                 # "query_results": None,
                 "error": None,
                 "messages": [],
-                "summary": ""
+                "summary": None
             },
             "doc_synthesizer_state": None,
             "current_agent": "code_interpreter",
@@ -74,7 +74,7 @@ async def update_repository(payload: UpdatePayload):
                 # "query_results": None,
                 "error": None,
                 "messages": [],
-                "summary": ""
+                "summary": None
             },
             "doc_synthesizer_state": None,
             "current_agent": "code_interpreter", 

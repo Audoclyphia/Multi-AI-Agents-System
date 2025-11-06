@@ -7,7 +7,7 @@ class CodeInterpreterState(TypedDict):
     chunks: List[Dict[str, str]]  # [{"id": chunk_id, "text": chunk_content}]
     error: Optional[str]
     messages: List[BaseMessage]
-    summary: str
+    summary: Dict[str, Any]
 
 
 class DocSynthesizerState(TypedDict):
