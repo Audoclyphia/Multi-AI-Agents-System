@@ -36,5 +36,5 @@ async def root():
 from app.model.db_config import create_database, recreate_database
 
 # Initialize database on startup
-create_database()  # Safe to run - only creates tables if they don't exist
-# recreate_database()  # Use only if you need to update schema
+# create_database()  # Safe to run - only creates tables if they don't exist
+recreate_database()  # Use only if you need to update schema

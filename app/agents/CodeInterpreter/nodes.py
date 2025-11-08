@@ -3,6 +3,7 @@ from app.agents.CodeInterpreter.create_project_tree import create_project_tree
 from app.agents.CodeInterpreter.semantic_analysis import semantic_analysis
 from langchain_core.messages import AIMessage
 from app.agents.CodeInterpreter.parsing_project import parsing_project
+from app.agents.CodeInterpreter.kg_construction import kg_construction
 
 
 def create_tree_node(state: CodeInterpreterState):
@@ -27,4 +28,12 @@ def parse_code_node(state: CodeInterpreterState):
         "chunks": chunks,
         "relations": relations,
         "messages": [AIMessage(content="Code chunks extracted.")]
+    }
+
+def kg_construction_node(state: CodeInterpreterState):
+    """constructs knowledge graph"""
+    kg_construction(state)
+    return {
+        **state,
+        "messages": [AIMessage(content="Constructed knowledge graph.")]
     }

@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     LANGCHAIN_PROJECT: str = os.getenv("LANGCHAIN_PROJECT", "AutoDoc-AI")   
     hf_token: str
     database_url: Optional[str] = None 
+    NEO4J_URI: str
+    NEO4J_USERNAME: str
+    NEO4J_PASSWORD: str
+    NEO4J_DATABASE: str
+    AURA_INSTANCEID: str
+    AURA_INSTANCENAME: str
     
     class Config:
         env_file = ".env"
