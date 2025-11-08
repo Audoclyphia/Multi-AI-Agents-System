@@ -32,7 +32,7 @@ class KG_Service:
         WITH n
         MERGE (existing:Node {id: $node.id})
         ON CREATE SET 
-            existing = n
+            existing = properties(n)
         RETURN existing
         """
         self.kg.query(merge_chunk_node_query, 

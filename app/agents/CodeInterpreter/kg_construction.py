@@ -57,7 +57,7 @@ Avoid:
             kg_service.add_node(node)
 
     for file in files:
-        node = {'id': file.value, 'type': 'FILE', 'content': file.metadata['content'], 'description': file.metadata['analysis']}
+        node = {'id': file.value.replace(".py", ".file"), 'type': 'FILE', 'content': file.metadata['content'], 'description': file.metadata['analysis']}
         kg_service.add_node(node)
 
     for relation in relations:
