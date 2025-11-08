@@ -116,13 +116,12 @@ def semantic_analysis(state: CodeInterpreterState):
 
         # print("In Semantic Analysis!!")
 
-        chunks = extract_code_chunks(state)
+        # chunks = extract_code_chunks(state)
 
         # print("Files Chunks: ", chunks)
         
         return {
             **state,
-            "chunks": chunks,
             "messages": [AIMessage(content=f"Created the Semantic Analysis of the Modified Components.")]
         }
     except Exception as e:
@@ -212,7 +211,7 @@ Follow Exclusion Rules:
 - Exclude Magic Methods: Ignore all dunder/magic methods
 - Exclude Trivial Code: Ignore simple, one-line getters, setters, or helper functions
 
-Generate Descriptions: For each important entity, write a concise, one-sentence summary of its purpose.
+Generate Descriptions: For each important entity, write description of its purpose.
 
 Format Output: You MUST return your analysis as a single JSON array. Do not include any other text, explanation, or surrounding keys.
 
@@ -221,7 +220,7 @@ JSON Output Schema:
   {
     "name": "entity_name",
     "type": "CLASS or FUNCTION or METHOD",
-    "description": "A one-sentence summary of its specific purpose."
+    "description": "A description of its specific purpose."
   }
 ]
 

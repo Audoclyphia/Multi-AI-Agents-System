@@ -11,6 +11,8 @@ class CodeInterpreterState(TypedDict):
     project_tree: Tree
 
     chunks: Dict[str, Any]  # {filepath: chunk}
+
+    relations: Any
     
     error: Optional[str]
     messages: List[BaseMessage]

@@ -31,6 +31,7 @@ async def initialize_repository(payload: InitializePayload):
                 "modified_files": [],
                 "deleted_files": [],
                 "chunks": {},
+                "relations": None,
                 "error": None,
                 "messages": []
             },
@@ -85,6 +86,7 @@ async def update_repository(payload: UpdatePayload):
                 "modified_files": modified_files,
                 "deleted_files": deleted_files,
                 "chunks": {},
+                "relatinos": None,
                 "error": None,
                 "messages": []
             },
