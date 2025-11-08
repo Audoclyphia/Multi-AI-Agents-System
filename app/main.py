@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routers import router as api_router
-from app.core.config import Settings
+from app.agents.core.config import Settings
 import os
 
 settings = Settings()
@@ -32,3 +32,9 @@ app.include_router(api_router, prefix="/api")
 @app.get("/")
 async def root():
     return {"message": "AutoDoc AI API is running"}
+
+from app.model.db_config import create_database, recreate_database
+
+# Initialize database on startup
+create_database()  # Safe to run - only creates tables if they don't exist
+# recreate_database()  # Use only if you need to update schema

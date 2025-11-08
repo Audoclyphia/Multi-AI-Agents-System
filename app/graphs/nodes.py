@@ -1,6 +1,7 @@
 from typing import Dict, Any
 from langchain_core.messages import AIMessage
-from app.core.state import CodeInterpreterState, DocSynthesizerState
+from app.agents.CodeInterpreter.state import CodeInterpreterState 
+from app.agents.core.state import DocSynthesizerState
 import os
 import ast
 from app.llm.models import LLMModel

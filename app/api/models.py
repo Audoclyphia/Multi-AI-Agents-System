@@ -33,7 +33,7 @@ class UpdatePayload(BaseModel):
 class InitializePayload(BaseModel):
     event_type: str
     repository: Repository
-    structure: Dict[str, Any]
+    structure: List[Dict[str, Any]]
     key_files: Dict[str, str]
     package_info: Dict[str, Any]
     installation_id: int

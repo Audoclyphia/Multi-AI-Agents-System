@@ -1,6 +1,6 @@
 from typing import Dict, Any, Optional
-from app.graphs.workflows.code_interpreter import create_code_interpreter_workflow
-from app.core.state import CodeInterpreterState
+from app.agents.CodeInterpreter.workflow import create_code_interpreter_workflow
+from app.agents.core.state import CodeInterpreterState
 from pathlib import Path
 
 class CodeInterpreter:
@@ -15,12 +15,15 @@ class CodeInterpreter:
     
     def analyze(self) -> Dict[str, Any]:
         initial_state: CodeInterpreterState = {
-            "directory_path": self.directory_path,
             "files": self.files,
-            "chunks": [],
+            "added_files": {},
+            "modified_files": {},
+            "deleted_files": [],
+            "project_tree": None,
+            "chunks": {},
+            "embeddings_generated": False,
             "error": None,
-            "messages": [],
-            "summary": None
+            "messages": []
         }
         
         # Run the workflow

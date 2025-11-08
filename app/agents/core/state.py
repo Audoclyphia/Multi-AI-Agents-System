@@ -1,13 +1,7 @@
 from typing import TypedDict, List, Dict, Any, Optional
 from langchain_core.messages import BaseMessage
+from app.agents.CodeInterpreter.state import CodeInterpreterState
 
-class CodeInterpreterState(TypedDict):
-    directory_path: str
-    files: List[Dict[str, str]]  # [{"id": filename, "text": content}]
-    chunks: List[Dict[str, str]]  # [{"id": chunk_id, "text": chunk_content}]
-    error: Optional[str]
-    messages: List[BaseMessage]
-    summary: Dict[str, Any]
 
 
 class DocSynthesizerState(TypedDict):
@@ -37,6 +31,7 @@ class DocSynthesizerState(TypedDict):
 class MainWorkflowState(TypedDict):
     # Repository info
     repository_url: str
+    repository_id: str
     repository_path: Optional[str]
     repository_name: str
     repository_description: str

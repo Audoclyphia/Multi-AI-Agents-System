@@ -1,5 +1,5 @@
 from langgraph.graph import StateGraph, END
-from app.core.state import DocSynthesizerState
+from app.agents.core.state import DocSynthesizerState
 from app.graphs.nodes import (
     analyze_existing_docs_node,
     generate_readme_node
