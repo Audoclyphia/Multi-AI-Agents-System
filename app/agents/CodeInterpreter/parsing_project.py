@@ -81,9 +81,7 @@ def get_relations(files, definitions, nodes):
                             relations.append({
                                 "type": "file_import",
                                 "from": module_name + ".file",
-                                "fromType": "file",
                                 "to": mod + ".file",
-                                "toType": "file",
                                 "detail": f"imports {mod}"
                             })
                             # imported_modules[mod].append(mod)
@@ -99,7 +97,6 @@ def get_relations(files, definitions, nodes):
                                 relations.append({
                                     "type": "file_import",
                                     "from": module_name + ".file",
-                                    "fromType": "file",
                                     "to": searchNodeById(mod + "." + alias.name),
 
                                     "detail": f"from {mod} import {alias.name}"

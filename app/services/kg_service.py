@@ -29,6 +29,7 @@ class KG_Service:
         SET n.type = $node.type
         SET n.content = $node.content
         SET n.description = $node.description
+        SET n.embedding = $node.embedding
         WITH n
         MERGE (existing:Node {id: $node.id})
         ON CREATE SET 
