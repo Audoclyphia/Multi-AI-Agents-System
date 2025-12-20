@@ -10,7 +10,9 @@ class Settings(BaseSettings):
     # LangSmith Configuration
     LANGCHAIN_TRACING_V2: bool = os.getenv("LANGCHAIN_TRACING_V2", True)
     LANGCHAIN_API_KEY: Optional[str] = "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"
-    LANGCHAIN_PROJECT: str = os.getenv("LANGCHAIN_PROJECT", "AutoDoc-AI")   
+    LANGCHAIN_PROJECT: str = os.getenv("LANGCHAIN_PROJECT", "AutoDoc-AI") 
+    RABBITMQ_URL: str = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
+    
     hf_token: str
     database_url: Optional[str] = None 
     NEO4J_URI: str
