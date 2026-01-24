@@ -15,3 +15,5 @@ langsmith
 pydantic-settings
 langchain_community
 neo4j
+contextlib
+pika
