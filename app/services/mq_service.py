@@ -22,11 +22,11 @@ class RabbitMQService:
             self.connection = pika.BlockingConnection(params)
             self.channel = self.connection.channel()
             
-            # Assert queues exist (durable=True matches Node.js)
+            # Assert queues exist
             self.channel.queue_declare(queue=TASK_QUEUE, durable=True)
             self.channel.queue_declare(queue=RESULT_QUEUE, durable=True)
             
-            # Fair dispatch (matches Node.js prefetch)
+            # Fair dispatch
             self.channel.basic_qos(prefetch_count=1)
             logger.info("✅ Connected to RabbitMQ")
 
