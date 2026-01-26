@@ -8,12 +8,9 @@ pydantic
 requests
 sentence-transformers
 transformers
-typing
 langchain_huggingface
-dotenv
 langsmith
 pydantic-settings
 langchain_community
 neo4j
-contextlib
 pika

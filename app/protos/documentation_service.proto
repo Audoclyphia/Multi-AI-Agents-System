@@ -1,0 +1,388 @@
+syntax = "proto3";
+
+package documentation;
+
+import "google/protobuf/timestamp.proto";
+
+// ===========================================
+// Shared Types (Used across all messages)
+// ===========================================
+
+message Repository {
+  string name = 1;
+  string owner = 2;
+  string full_name = 3;
+  optional string description = 4;
+  optional string language = 5;
+  repeated string topics = 6;
+  string default_branch = 7;
+  string clone_url = 8;
+  string html_url = 9;
+  bool is_private = 10;
+  int64 size = 11;
+  int32 forks_count = 12;
+  int32 stargazers_count = 13;
+  int32 watchers_count = 14;
+  int32 open_issues_count = 15;
+}
+
+message Installation {
+  string id = 1;
+  string account_login = 2;
+  string account_type = 3;
+  repeated string permissions = 4;
+  repeated string events = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message User {
+  string login = 1;
+  string id = 2;
+  string avatar_url = 3;
+  optional string name = 4;
+  optional string email = 5;
+}
+
+message Commit {
+  string sha = 1;
+  string message = 2;
+  User author = 3;
+  User committer = 4;
+  google.protobuf.Timestamp timestamp = 5;
+  string url = 6;
+  repeated string parents = 7;
+}
+
+message FileChange {
+  string filename = 1;
+  enum ChangeStatus {
+    ADDED = 0;
+    MODIFIED = 1;
+    DELETED = 2;
+    RENAMED = 3;
+  }
+  ChangeStatus status = 2;
+  optional string previous_filename = 3;
+  int32 additions = 4;
+  int32 deletions = 5;
+  string patch = 6;
+}
+
+message FileContent {
+  string path = 1;
+  string content = 2;
+  string encoding = 3;  // "base64", "utf-8", etc.
+  int64 size = 4;
+  string sha = 5;
+}
+
+message ReadmeFile {
+  string path = 1;
+  string content = 2;
+  string language = 3;  // e.g., "markdown", "rst"
+  bool auto_generated = 4;
+}
+
+message PackageInfo {
+  map<string, string> dependencies = 1;
+  map<string, string> dev_dependencies = 2;
+  repeated string scripts = 3;
+  string name = 4;
+  string version = 5;
+  string description = 6;
+  string main = 7;
+  string license = 8;
+  repeated string keywords = 9;
+}
+
+message FileStructure {
+  string path = 1;
+  enum FileType {
+    DIRECTORY = 0;
+    FILE = 1;
+    SYMLINK = 2;
+  }
+  FileType type = 2;
+  optional int64 size = 3;
+  optional string sha = 4;
+  optional string language = 5;
+  repeated FileStructure children = 6;
+}
+
+// ===========================================
+// Task Messages (Producer -> Queue -> Consumer)
+// ===========================================
+
+enum TaskType {
+  UNKNOWN_TASK = 0;
+  INITIALIZE = 1;
+  UPDATE = 2;
+  REGENERATE = 3;
+  VALIDATE = 4;
+}
+
+message TaskMetadata {
+  string task_id = 1;
+  string correlation_id = 2;
+  TaskType task_type = 3;
+  string source_service = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp scheduled_for = 6;
+  int32 priority = 7;  // 0-10, higher = more urgent
+  map<string, string> labels = 8;
+}
+
+message InitializeTask {
+  TaskMetadata metadata = 1;
+  
+  // GitHub Context
+  Installation installation = 2;
+  Repository repository = 3;
+  
+  // Repository Data
+  repeated FileStructure structure = 4;
+  repeated FileContent key_files = 5;  // package.json, requirements.txt, etc.
+  repeated FileContent sample_files = 6;  // Random sample of code files
+  PackageInfo package_info = 7;
+  
+  // Configuration
+  DocumentationConfig config = 8;
+}
+
+message UpdateTask {
+  TaskMetadata metadata = 1;
+  
+  // GitHub Context
+  Installation installation = 2;
+  Repository repository = 3;
+  
+  // Commit Data
+  repeated Commit commits = 4;
+  repeated FileChange changed_files = 5;
+  map<string, FileContent> file_contents = 6;  // path -> content
+  repeated ReadmeFile current_readme_files = 7;
+  
+  // Configuration
+  DocumentationConfig config = 8;
+}
+
+// ===========================================
+// Configuration
+// ===========================================
+
+message DocumentationConfig {
+  // Output Format
+  repeated OutputFormat output_formats = 1;
+  repeated DocumentationType doc_types = 2;
+  
+  // Content Preferences
+  bool include_examples = 3;
+  bool include_diagrams = 4;
+  bool generate_api_docs = 5;
+  bool generate_readme = 6;
+  bool generate_contributing = 7;
+  bool generate_changelog = 8;
+  bool include_todos = 9;
+  
+  // Style
+  string tone = 10;  // "technical", "friendly", "concise"
+  string language = 11;  // "en", "es", "fr"
+  string template_name = 12;
+  
+  // Advanced
+  bool use_cache = 13;
+  int32 max_tokens = 14;
+  string model_name = 15;
+  float temperature = 16;
+  
+  // Branching
+  string target_branch = 17;
+  string commit_prefix = 18;
+  bool create_pull_request = 19;
+  string pull_request_title = 20;
+  string pull_request_body = 21;
+}
+
+enum OutputFormat {
+  MARKDOWN = 0;
+  ASCIIDOC = 1;
+  RESTRUCTURED_TEXT = 2;
+  HTML = 3;
+  PDF = 4;
+}
+
+enum DocumentationType {
+  README = 0;
+  API_REFERENCE = 1;
+  ARCHITECTURE = 2;
+  GETTING_STARTED = 3;
+  CONTRIBUTING_GUIDE = 4;
+  CODE_OF_CONDUCT = 5;
+  CHANGELOG = 6;
+  DEPLOYMENT_GUIDE = 7;
+  TROUBLESHOOTING = 8;
+  FAQ = 9;
+}
+
+// ===========================================
+// Task Wrapper (For RabbitMQ)
+// ===========================================
+
+message TaskWrapper {
+  oneof task {
+    InitializeTask initialize_task = 1;
+    UpdateTask update_task = 2;
+  }
+  
+  // Common retry settings
+  int32 retry_count = 3;
+  google.protobuf.Timestamp first_attempt_at = 4;
+  string dead_letter_reason = 5;
+}
+
+// ===========================================
+// Result Messages (Consumer -> Producer)
+// ===========================================
+
+message DocumentationFile {
+  string path = 1;
+  string content = 2;
+  OutputFormat format = 3;
+  DocumentationType doc_type = 4;
+  bool is_main_readme = 5;
+  map<string, string> metadata = 6;
+  repeated string warnings = 7;
+}
+
+message GenerationStats {
+  int32 total_files = 1;
+  int32 total_tokens = 2;
+  int32 api_calls = 3;
+  double processing_time_seconds = 4;
+  repeated string models_used = 5;
+  map<string, int32> token_usage = 6;
+}
+
+message ErrorDetail {
+  string code = 1;
+  string message = 2;
+  string stack_trace = 3;
+  map<string, string> context = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+}
+
+message TaskResult {
+  string task_id = 1;
+  string correlation_id = 2;
+  
+  enum TaskStatus {
+    SUCCESS = 0;
+    PARTIAL_SUCCESS = 1;
+    FAILED = 2;
+    CANCELLED = 3;
+    TIMEOUT = 4;
+  }
+  TaskStatus status = 3;
+  
+  // Success Data
+  repeated DocumentationFile generated_files = 4;
+  GenerationStats stats = 5;
+  string commit_message = 6;
+  string commit_sha = 7;
+  string pull_request_url = 8;
+  
+  // Error Data
+  repeated ErrorDetail errors = 9;
+  repeated string warnings = 10;
+  
+  // Timing
+  google.protobuf.Timestamp started_at = 11;
+  google.protobuf.Timestamp completed_at = 12;
+  
+  // Repository Context
+  Repository repository = 13;
+  string installation_id = 14;
+}
+
+// ===========================================
+// Service Messages (RPC-like)
+// ===========================================
+
+message InitializeRequest {
+  string installation_id = 1;
+  string repository_full_name = 2;
+  DocumentationConfig config = 3;
+}
+
+message InitializeResponse {
+  string task_id = 1;
+  string queue_position = 2;
+  google.protobuf.Timestamp estimated_completion = 3;
+}
+
+message UpdateRequest {
+  string installation_id = 1;
+  string repository_full_name = 2;
+  string commit_sha = 3;
+  DocumentationConfig config = 4;
+}
+
+message UpdateResponse {
+  string task_id = 1;
+  string queue_position = 2;
+}
+
+message TaskStatusRequest {
+  string task_id = 1;
+}
+
+message TaskStatusResponse {
+  string task_id = 1;
+  TaskResult.TaskStatus status = 2;
+  double progress_percentage = 3;
+  google.protobuf.Timestamp estimated_completion = 4;
+  repeated string current_operations = 5;
+  optional TaskResult result = 6;
+}
+
+message CancelTaskRequest {
+  string task_id = 1;
+}
+
+message CancelTaskResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+// ===========================================
+// Webhook Messages (GitHub Events)
+// ===========================================
+
+message WebhookEvent {
+  string event_type = 1;  // "push", "installation", "pull_request"
+  string delivery_id = 2;
+  string signature = 3;
+  bytes raw_payload = 4;
+  google.protobuf.Timestamp received_at = 5;
+}
+
+message PushEvent {
+  string ref = 1;
+  string before = 2;
+  string after = 3;
+  repeated Commit commits = 4;
+  Repository repository = 5;
+  User sender = 6;
+  Installation installation = 7;
+}
+
+message InstallationEvent {
+  enum Action {
+    CREATED = 0;
+    DELETED = 1;
+  }
+  Action action = 1;
+  repeated Repository repositories = 2;
+  Installation installation = 3;
+  User sender = 4;
+}
