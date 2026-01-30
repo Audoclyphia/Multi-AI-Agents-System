@@ -4,6 +4,9 @@ from pydantic import Field
 from typing import Optional
 from functools import lru_cache
 
+from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
+from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+
 
 class RabbitMQSettings(BaseSettings):
     url: str = Field(default="amqp://localhost", alias="RABBITMQ_URL")
@@ -38,6 +41,7 @@ class LangchainSettings(BaseSettings):
 
 
 class KnowledgeGraphSettings(BaseSettings):
+    
     hf_token: Optional[str] = Field(default=None)
     database_url: Optional[str] = Field(default=None)
     neo4j_uri: Optional[str] = Field(default=None)
@@ -46,6 +50,7 @@ class KnowledgeGraphSettings(BaseSettings):
     neo4j_database: Optional[str] = Field(default=None)
     aura_instanceid: Optional[str] = Field(default=None)
     aura_instancename: Optional[str] = Field(default=None)
+    provider: KnowledgeGraphProvider = Field(default=Neo4jKG)
 
     class Config:
         env_prefix = "KNOWLEDGEGRAPH_"
