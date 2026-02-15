@@ -1,182 +1,171 @@
-from typing import Dict, Any, List, Optional
+"""README Agent - Generates README documentation using LangGraph workflow."""
+
+from typing import Optional, Any, Dict
 from langgraph.graph import StateGraph, END
+from langchain_core.language_models import BaseChatModel
 
-from ....agents.base.agent import BaseAgent
-from ....agents.base.nodes import WorkflowNodeBuilder
-from ....infrastructure.llm.provider import LLMProvider
-from ....infrastructure.messaging.protobuf.mapper import ProtobufMapper
-from ....domain.enums.agent_type import AgentType
-from .state import ReadmeAgentState, ReadmeGraphState
+from .state import (
+    ReadmeAgentState,
+    ReadmeConfig,
+    Audience,
+    Goal,
+    Verbosity,
+    Tone,
+    BadgeStyle,
+    ALL_AVAILABLE_SECTIONS
+)
 from .nodes import (
-    TaskAnalysisNode,
-    KnowledgeGraphQueryNode,
-    ChangeAnalysisNode,
-    OutlineGenerationNode,
-    ReadmeWritingNode,
-    ValidationNode,
-    FinalizeNode,
-    TaskTypeRoutingNode,
-    ValidationRoutingNode
+    gather_context_node,
+    analyze_repository_node,
+    plan_sections_node,
+    generate_sections_node,
+    assemble_readme_node,
+    validate_readme_node
 )
-from .tools import (
-    ProtobufTaskAnalyzerTool,
-    KnowledgeGraphQueryTool,
-    FileStructureAnalyzerTool,
-    ReadmeValidatorTool,
-    ChangeImpactAnalyzerTool
-)
+from .tools import create_readme_tools
 
 
-class ReadmeAgent(BaseAgent):
-    """Agent specialized in generating comprehensive README documentation."""
+class ReadmeAgent:
+    """
+    Agent for generating README documentation with configurable output.
+    
+    Uses a LangGraph workflow to:
+    1. Gather context from knowledge graph
+    2. Analyze repository structure
+    3. Plan sections based on config
+    4. Generate each section individually
+    5. Assemble into final README
+    6. Validate and refine output
+    """
     
     def __init__(
-        self, 
-        llm_provider: LLMProvider, 
-        knowledge_graph_service=None
+        self,
+        llm: BaseChatModel,
+        knowledge_graph: Optional[Any] = None
     ):
-        self.knowledge_graph = knowledge_graph_service
-        self.protobuf_mapper = ProtobufMapper()
-        self.node_builder = WorkflowNodeBuilder()
+        """
+        Initialize the README Agent.
         
-        super().__init__(
-            agent_type=AgentType.README,
-            llm_provider=llm_provider
-        )
-        
-        self._initialize_nodes()
+        Args:
+            llm: Language model for generation
+            knowledge_graph: Knowledge graph client for context retrieval
+        """
+        self.llm = llm
+        self.tools = create_readme_tools(knowledge_graph)
+        self.graph = self._build_graph()
     
-    def _initialize_nodes(self) -> None:
-        """Initialize all workflow nodes."""
-        tools = self._initialize_tools()
+    def _build_graph(self) -> StateGraph:
+        """Build the README generation workflow graph."""
         
-        self.node_builder.register_node(
-            TaskAnalysisNode("analyze_task", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            KnowledgeGraphQueryNode("query_knowledge_graph", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            ChangeAnalysisNode("analyze_changes", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            OutlineGenerationNode("generate_outline", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            ReadmeWritingNode("write_readme", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            ValidationNode("validate_output", self.llm_provider, tools)
-        )
-        self.node_builder.register_node(
-            FinalizeNode("finalize", self.llm_provider, tools)
-        )
+        workflow = StateGraph(ReadmeAgentState)
         
-        self.node_builder.register_conditional_node(
-            TaskTypeRoutingNode("route_by_task_type")
-        )
-        self.node_builder.register_conditional_node(
-            ValidationRoutingNode("route_by_validation")
-        )
+        # Add nodes
+        workflow.add_node("gather_context", gather_context_node)
+        workflow.add_node("analyze", analyze_repository_node)
+        workflow.add_node("plan_sections", plan_sections_node)
+        workflow.add_node("generate_sections", generate_sections_node)
+        workflow.add_node("assemble", assemble_readme_node)
+        workflow.add_node("validate", validate_readme_node)
+        
+        # Define edges - linear flow
+        workflow.set_entry_point("gather_context")
+        workflow.add_edge("gather_context", "analyze")
+        workflow.add_edge("analyze", "plan_sections")
+        workflow.add_edge("plan_sections", "generate_sections")
+        workflow.add_edge("generate_sections", "assemble")
+        workflow.add_edge("assemble", "validate")
+        workflow.add_edge("validate", END)
+        
+        return workflow.compile()
     
-    def _initialize_tools(self) -> List[Any]:
-        """Initialize README-specific tools."""
-        tools = []
+    async def generate(
+        self,
+        repository_id: str,
+        task_id: str,
+        config: Optional[ReadmeConfig] = None
+    ) -> str:
+        """
+        Generate README for a repository.
         
-        task_tool = ProtobufTaskAnalyzerTool()
-        tools.append(task_tool.to_langchain_tool())
+        Args:
+            repository_id: ID of the repository in knowledge graph
+            task_id: Task tracking ID
+            config: README configuration (audience, goal, sections, etc.)
+            
+        Returns:
+            Generated README content as markdown string
+        """
+        if config is None:
+            config = self._get_default_config()
         
-        if self.knowledge_graph:
-            kg_tool = KnowledgeGraphQueryTool(self.knowledge_graph)
-            tools.append(kg_tool.to_langchain_tool())
+        initial_state: ReadmeAgentState = {
+            "repository_id": repository_id,
+            "task_id": task_id,
+            "config": config,
+            "current_step": "gather_context",
+            "planned_sections": [],
+            "sections": [],
+            "readme_content": "",
+            "retry_count": 0
+        }
         
-        structure_tool = FileStructureAnalyzerTool()
-        tools.append(structure_tool.to_langchain_tool())
-        
-        change_tool = ChangeImpactAnalyzerTool()
-        tools.append(change_tool.to_langchain_tool())
-        
-        validator_tool = ReadmeValidatorTool()
-        tools.append(validator_tool.to_langchain_tool())
-        
-        return tools
-    
-    def _get_system_prompt(self) -> str:
-        """Get README agent system prompt."""
-        from . import prompts
-        return prompts.SYSTEM_PROMPT
-    
-    def _build_workflow(self) -> StateGraph:
-        """Build LangGraph workflow for README generation."""
-        workflow = StateGraph(ReadmeGraphState)
-        
-        for node_name, node in self.node_builder.nodes.items():
-            workflow.add_node(
-                node_name, 
-                self.node_builder.create_node_handler(node)
-            )
-        
-        workflow.set_entry_point("analyze_task")
-        
-        workflow.add_conditional_edges(
-            "analyze_task",
-            self._get_task_type_router(),
-            {
-                "initialize": "query_knowledge_graph",
-                "update": "analyze_changes",
-                "regenerate": "query_knowledge_graph"
+        result = await self.graph.ainvoke(
+            initial_state,
+            config={
+                "configurable": {
+                    "llm": self.llm,
+                    "kg_tool": self.tools["kg_tool"],
+                    "project_detector": self.tools["project_detector"],
+                    "badge_detector": self.tools["badge_detector"]
+                }
             }
         )
         
-        workflow.add_edge("query_knowledge_graph", "generate_outline")
-        workflow.add_edge("analyze_changes", "generate_outline")
-        workflow.add_edge("generate_outline", "write_readme")
-        workflow.add_edge("write_readme", "validate_output")
-        
-        workflow.add_conditional_edges(
-            "validate_output",
-            self._get_validation_router(),
-            {
-                "rewrite": "write_readme",
-                "finalize": "finalize"
-            }
-        )
-        
-        workflow.add_edge("finalize", END)
-        
-        return workflow
+        return result.get("readme_content", "")
     
-    def _get_task_type_router(self):
-        """Get task type routing function."""
-        routing_node = self.node_builder.get_conditional_node("route_by_task_type")
-        return lambda state: routing_node.evaluate(state)
+    def _get_default_config(self) -> ReadmeConfig:
+        """Get default README configuration."""
+        return {
+            "audience": Audience.DEVELOPERS,
+            "goal": Goal.GET_STARTED_FAST,
+            "verbosity": Verbosity.STANDARD,
+            "tone": Tone.FRIENDLY,
+            "include_badges": BadgeStyle.DETECTED,
+            "custom_badges": None,
+            "sections": ALL_AVAILABLE_SECTIONS
+        }
     
-    def _get_validation_router(self):
-        """Get validation routing function."""
-        routing_node = self.node_builder.get_conditional_node("route_by_validation")
-        return lambda state: routing_node.evaluate(state)
-    
-    def create_initial_state(self, **kwargs) -> ReadmeGraphState:
-        """Create initial state for README generation."""
-        return ReadmeGraphState(
-            messages=[],
-            agent_type=AgentType.README,
-            current_task=kwargs.get('task'),
-            task_type=kwargs.get('task_type', 'initialize'),
-            repository_context=kwargs.get('repository_context', {}),
-            file_changes=kwargs.get('file_changes', []),
-            kg_context={},
-            change_analysis=None,
-            outline=None,
-            generated_sections={},
-            current_section=None,
-            readme_content='',
-            final_result=None,
-            validation_score=0.0,
-            validation_issues=[],
-            retry_count=0,
-            max_retries=2,
-            intermediate_results=[],
-            error=None,
-            metadata=kwargs.get('metadata', {})
-        )
+    @staticmethod
+    def create_config(
+        audience: Audience = Audience.DEVELOPERS,
+        goal: Goal = Goal.GET_STARTED_FAST,
+        verbosity: Verbosity = Verbosity.STANDARD,
+        tone: Tone = Tone.FRIENDLY,
+        include_badges: BadgeStyle = BadgeStyle.DETECTED,
+        custom_badges: Optional[list] = None,
+        sections: Optional[list] = None
+    ) -> ReadmeConfig:
+        """
+        Helper to create a README configuration.
+        
+        Args:
+            audience: Target audience for the README
+            goal: Primary goal of the documentation
+            verbosity: Level of detail (minimal/standard/detailed)
+            tone: Writing tone (neutral/friendly/formal)
+            include_badges: Badge style (none/detected/custom)
+            custom_badges: List of custom badge markdown strings
+            sections: List of sections to include (in order)
+            
+        Returns:
+            ReadmeConfig dictionary
+        """
+        return {
+            "audience": audience,
+            "goal": goal,
+            "verbosity": verbosity,
+            "tone": tone,
+            "include_badges": include_badges,
+            "custom_badges": custom_badges,
+            "sections": sections or ALL_AVAILABLE_SECTIONS
+        }
