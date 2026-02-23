@@ -54,14 +54,14 @@ async def lifespan(app: FastAPI):
     llm = get_chat_model()
 
     # 3. Agents  (kept as app.state for later use by routers / services) ----
-    from app.agents.orchestrator import SupervisorAgent
+    from app.agents.orchestrator import OrchestratorAgent
 
-    supervisor = SupervisorAgent(
+    orchestrator = OrchestratorAgent(
         llm=llm,
         checkpointer=checkpointer,
         store=store,
     )
-    app.state.supervisor = supervisor  # type: ignore[attr-defined]
+    app.state.orchestrator = orchestrator  # type: ignore[attr-defined]
     app.state.llm = llm  # type: ignore[attr-defined]
     app.state.checkpointer = checkpointer  # type: ignore[attr-defined]
     app.state.store = store  # type: ignore[attr-defined]
