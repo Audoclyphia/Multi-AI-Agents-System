@@ -9,7 +9,7 @@ from .nodes import (
     SUPERVISOR_SYSTEM_PROMPT,
 )
 from .tools import (
-    create_supervisor_tools,
+    create_orchestrator_tools,
     make_doc_synthesizer_tool,
     make_changelog_tool,
     finish,
@@ -24,7 +24,7 @@ __all__ = [
     "aggregate_results_node",
     "should_continue",
     "SUPERVISOR_SYSTEM_PROMPT",
-    "create_supervisor_tools",
+    "create_orchestrator_tools",
     "make_doc_synthesizer_tool",
     "make_changelog_tool",
     "finish",
