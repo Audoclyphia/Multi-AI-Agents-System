@@ -1,12 +1,13 @@
-syntax = "proto3";
+﻿syntax = "proto3";
 
 package documentation;
 
 import "google/protobuf/timestamp.proto";
 
-// ===========================================
-// Shared Types (Used across all messages)
-// ===========================================
+
+// ============================================================
+//  Shared Types  (used across task, result, and webhook messages)
+// ============================================================
 
 message Repository {
   string name = 1;
@@ -69,17 +70,18 @@ message FileChange {
 }
 
 message FileContent {
-  string path = 1;
-  string content = 2;
-  string encoding = 3;  // "base64", "utf-8", etc.
-  int64 size = 4;
-  string sha = 5;
+  string path = 1;       // Full path: "src/utils/helper.js"
+  string name = 2;       // Filename only: "helper.js"
+  string content = 3;
+  string encoding = 4;   // "base64", "utf-8", etc.
+  int64 size = 5;
+  string sha = 6;
 }
 
 message ReadmeFile {
   string path = 1;
   string content = 2;
-  string language = 3;  // e.g., "markdown", "rst"
+  string language = 3;   // e.g., "markdown", "rst"
   bool auto_generated = 4;
 }
 
@@ -109,99 +111,10 @@ message FileStructure {
   repeated FileStructure children = 6;
 }
 
-// ===========================================
-// Task Messages (Producer -> Queue -> Consumer)
-// ===========================================
 
-enum TaskType {
-  UNKNOWN_TASK = 0;
-  INITIALIZE = 1;
-  UPDATE = 2;
-  REGENERATE = 3;
-  VALIDATE = 4;
-}
-
-message TaskMetadata {
-  string task_id = 1;
-  string correlation_id = 2;
-  TaskType task_type = 3;
-  string source_service = 4;
-  google.protobuf.Timestamp created_at = 5;
-  google.protobuf.Timestamp scheduled_for = 6;
-  int32 priority = 7;  // 0-10, higher = more urgent
-  map<string, string> labels = 8;
-}
-
-message InitializeTask {
-  TaskMetadata metadata = 1;
-  
-  // GitHub Context
-  Installation installation = 2;
-  Repository repository = 3;
-  
-  // Repository Data
-  repeated FileStructure structure = 4;
-  repeated FileContent key_files = 5;  // package.json, requirements.txt, etc.
-  repeated FileContent sample_files = 6;  // Random sample of code files
-  PackageInfo package_info = 7;
-  
-  // Configuration
-  DocumentationConfig config = 8;
-}
-
-message UpdateTask {
-  TaskMetadata metadata = 1;
-  
-  // GitHub Context
-  Installation installation = 2;
-  Repository repository = 3;
-  
-  // Commit Data
-  repeated Commit commits = 4;
-  repeated FileChange changed_files = 5;
-  map<string, FileContent> file_contents = 6;  // path -> content
-  repeated ReadmeFile current_readme_files = 7;
-  
-  // Configuration
-  DocumentationConfig config = 8;
-}
-
-// ===========================================
-// Configuration
-// ===========================================
-
-message DocumentationConfig {
-  // Output Format
-  repeated OutputFormat output_formats = 1;
-  repeated DocumentationType doc_types = 2;
-  
-  // Content Preferences
-  bool include_examples = 3;
-  bool include_diagrams = 4;
-  bool generate_api_docs = 5;
-  bool generate_readme = 6;
-  bool generate_contributing = 7;
-  bool generate_changelog = 8;
-  bool include_todos = 9;
-  
-  // Style
-  string tone = 10;  // "technical", "friendly", "concise"
-  string language = 11;  // "en", "es", "fr"
-  string template_name = 12;
-  
-  // Advanced
-  bool use_cache = 13;
-  int32 max_tokens = 14;
-  string model_name = 15;
-  float temperature = 16;
-  
-  // Branching
-  string target_branch = 17;
-  string commit_prefix = 18;
-  bool create_pull_request = 19;
-  string pull_request_title = 20;
-  string pull_request_body = 21;
-}
+// ============================================================
+//  Enums  (output format / doc-type used in result messages)
+// ============================================================
 
 enum OutputFormat {
   MARKDOWN = 0;
@@ -224,25 +137,99 @@ enum DocumentationType {
   FAQ = 9;
 }
 
-// ===========================================
-// Task Wrapper (For RabbitMQ)
-// ===========================================
+
+// ============================================================
+//  Task Messages  (Producer -> RabbitMQ -> Consumer)
+//
+//  DocumentationConfig is NOT included here.  The user's
+//  documentation preferences (audience, tone, badge settings,
+//  diagram specs, validation rubrics, etc.) are stored in
+//  PostgreSQL and fetched by the Orchestrator on arrival.
+//  Only an optional config_id is sent as a reference.
+// ============================================================
+
+enum TaskType {
+  UNKNOWN_TASK = 0;
+  INITIALIZE = 1;
+  UPDATE = 2;
+  REGENERATE = 3;
+  VALIDATE = 4;
+}
+
+message TaskMetadata {
+  string task_id = 1;
+  string correlation_id = 2;
+  TaskType task_type = 3;
+  string source_service = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp scheduled_for = 6;
+  int32 priority = 7;                    // 0-10, higher = more urgent
+  map<string, string> labels = 8;
+}
+
+message InitializeTask {
+  TaskMetadata metadata = 1;
+
+  // GitHub Context
+  Installation installation = 2;
+  Repository repository = 3;
+
+  // Repository Data
+  repeated FileStructure structure = 4;
+  repeated FileContent key_files = 5;    // package.json, requirements.txt, etc.
+  repeated FileContent sample_files = 6; // Random sample of code files
+  PackageInfo package_info = 7;
+
+  // Config reference  (resolved from PostgreSQL by the Orchestrator)
+  optional string config_id = 8;
+}
+
+message UpdateTask {
+  TaskMetadata metadata = 1;
+
+  // GitHub Context
+  Installation installation = 2;
+  Repository repository = 3;
+
+  // Commit Data
+  repeated Commit commits = 4;
+  repeated FileChange changed_files = 5;
+  map<string, FileContent> file_contents = 6;  // path -> content
+  repeated ReadmeFile current_readme_files = 7;
+
+  // Config reference
+  optional string config_id = 8;
+}
+
+
+// ============================================================
+//  Task Wrapper  (serialised into RabbitMQ message body)
+// ============================================================
 
 message TaskWrapper {
   oneof task {
     InitializeTask initialize_task = 1;
     UpdateTask update_task = 2;
   }
-  
-  // Common retry settings
+
+  // Retry bookkeeping
   int32 retry_count = 3;
   google.protobuf.Timestamp first_attempt_at = 4;
   string dead_letter_reason = 5;
 }
 
-// ===========================================
-// Result Messages (Consumer -> Producer)
-// ===========================================
+
+// ============================================================
+//  Result Messages  (Consumer -> RabbitMQ -> Producer)
+// ============================================================
+
+// Per-rubric validation feedback produced by the LLM-as-Judge node.
+message ValidationFeedback {
+  string rubric_name = 1;
+  float score = 2;          // 0.0 - 1.0
+  string critique = 3;      // LLM reasoning / explanation
+  bool passed = 4;
+}
 
 message DocumentationFile {
   string path = 1;
@@ -251,7 +238,10 @@ message DocumentationFile {
   DocumentationType doc_type = 4;
   bool is_main_readme = 5;
   map<string, string> metadata = 6;
-  repeated string warnings = 7;
+
+  // Validation & Verification feedback (populated after V&V pass)
+  repeated ValidationFeedback validation_results = 7;
+  repeated string warnings = 8;
 }
 
 message GenerationStats {
@@ -274,7 +264,7 @@ message ErrorDetail {
 message TaskResult {
   string task_id = 1;
   string correlation_id = 2;
-  
+
   enum TaskStatus {
     SUCCESS = 0;
     PARTIAL_SUCCESS = 1;
@@ -283,35 +273,39 @@ message TaskResult {
     TIMEOUT = 4;
   }
   TaskStatus status = 3;
-  
+
   // Success Data
   repeated DocumentationFile generated_files = 4;
   GenerationStats stats = 5;
   string commit_message = 6;
   string commit_sha = 7;
   string pull_request_url = 8;
-  
+
   // Error Data
   repeated ErrorDetail errors = 9;
   repeated string warnings = 10;
-  
+
   // Timing
   google.protobuf.Timestamp started_at = 11;
   google.protobuf.Timestamp completed_at = 12;
-  
+
   // Repository Context
   Repository repository = 13;
   string installation_id = 14;
+
+  // For retry support - store the original task
+  optional TaskWrapper original_task = 15;
 }
 
-// ===========================================
-// Service Messages (RPC-like)
-// ===========================================
+
+// ============================================================
+//  Service Messages  (RPC-like, used by the gateway / API)
+// ============================================================
 
 message InitializeRequest {
   string installation_id = 1;
   string repository_full_name = 2;
-  DocumentationConfig config = 3;
+  optional string config_id = 3;         // references PostgreSQL config
 }
 
 message InitializeResponse {
@@ -324,7 +318,7 @@ message UpdateRequest {
   string installation_id = 1;
   string repository_full_name = 2;
   string commit_sha = 3;
-  DocumentationConfig config = 4;
+  optional string config_id = 4;
 }
 
 message UpdateResponse {
@@ -354,12 +348,13 @@ message CancelTaskResponse {
   string message = 2;
 }
 
-// ===========================================
-// Webhook Messages (GitHub Events)
-// ===========================================
+
+// ============================================================
+//  Webhook Messages  (GitHub Events -> Gateway -> Queue)
+// ============================================================
 
 message WebhookEvent {
-  string event_type = 1;  // "push", "installation", "pull_request"
+  string event_type = 1;   // "push", "installation", "pull_request"
   string delivery_id = 2;
   string signature = 3;
   bytes raw_payload = 4;
