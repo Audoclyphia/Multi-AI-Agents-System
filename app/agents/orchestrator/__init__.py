@@ -1,6 +1,6 @@
-﻿"""Supervisor Agent Module."""
+﻿"""Orchestrator Agent Module."""
 
-from .state import SupervisorState, create_initial_supervisor_state
+from .state import OrchestratorState, create_initial_orchestrator_state
 from .nodes import (
     supervisor_node,
     execute_agent_tool_node,
@@ -17,8 +17,8 @@ from .tools import (
 from .orchestrator_agent import SupervisorAgent
 
 __all__ = [
-    "SupervisorState",
-    "create_initial_supervisor_state",
+    "OrchestratorState",
+    "create_initial_orchestrator_state",
     "supervisor_node",
     "execute_agent_tool_node",
     "aggregate_results_node",
