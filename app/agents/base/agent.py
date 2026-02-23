@@ -1,4 +1,4 @@
-﻿"""
+"""
 Base agent  compile-once pattern with BaseChatModel.
 
 Subclasses implement _build_workflow and _get_system_prompt.

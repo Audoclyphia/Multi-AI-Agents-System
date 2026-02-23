@@ -1,4 +1,4 @@
-﻿"""
+"""
 DocSynthesizer tools.
 
 Protobuf task analysis utilities kept as plain functions.

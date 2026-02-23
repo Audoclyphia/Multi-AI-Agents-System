@@ -1,4 +1,4 @@
-﻿"""Supervisor Agent Module."""
+"""Supervisor Agent Module."""
 
 from .state import SupervisorState, create_initial_supervisor_state
 from .nodes import (

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Supervisor workflow nodes.
 
 Pure async functions that operate on ``OrchestratorState``.

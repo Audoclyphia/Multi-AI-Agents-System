@@ -1,4 +1,4 @@
-﻿"""Smoke test  -  verify imports work after refactor."""
+"""Smoke test  -  verify imports work after refactor."""
 
 from app.config.settings import get_settings
 from app.infrastructure.llm.provider import get_chat_model

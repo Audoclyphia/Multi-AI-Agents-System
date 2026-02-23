@@ -1,4 +1,4 @@
-﻿"""
+"""
 Orchestrator Agent  orchestrates documentation sub-agents.
 
 Uses a StateGraph with the orchestrator-as-Tools pattern:
