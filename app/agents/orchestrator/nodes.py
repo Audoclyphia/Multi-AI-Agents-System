@@ -1,5 +1,5 @@
 ﻿"""
-Supervisor workflow nodes.
+Orchestrator workflow nodes.
 
 Pure async functions that operate on ``OrchestratorState``.
 """
@@ -111,7 +111,7 @@ async def execute_agent_tool_node(
     state: OrchestratorState,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Execute the tool selected by the ochestrator LLM."""
+    """Execute the tool selected by the orchestrator LLM."""
     tools = config["configurable"]["tools"]
     tool_map = {t.name: t for t in tools}
 
@@ -207,4 +207,4 @@ def should_continue(state: OrchestratorState) -> str:
         return "execute_tool"
     if state.get("next_action") == "finish":
         return "aggregate"
-    return "supervisor"
+    return "orchestrator"
