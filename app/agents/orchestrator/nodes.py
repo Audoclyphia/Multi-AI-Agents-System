@@ -1,5 +1,5 @@
 ﻿"""
-Supervisor workflow nodes.
+Orchestrator workflow nodes.
 
 Pure async functions that operate on ``OrchestratorState``.
 """
@@ -207,4 +207,4 @@ def should_continue(state: OrchestratorState) -> str:
         return "execute_tool"
     if state.get("next_action") == "finish":
         return "aggregate"
-    return "supervisor"
+    return "orchestrator"

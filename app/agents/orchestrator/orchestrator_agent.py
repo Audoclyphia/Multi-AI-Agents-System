@@ -30,9 +30,9 @@ class OrchestratorAgent:
     Top-level orchestrator.
 
     Builds a LangGraph StateGraph that loops:
-      supervisor -> execute_tool -> supervisor -> ... -> aggregate -> END
+      orchestrator -> execute_tool -> orchestrator -> ... -> aggregate -> END
 
-    The LLM is bound to the supervisor tools at construction time and the
+    The LLM is bound to the orchestrator tools at construction time and the
     compiled graph is reused across invocations.
     """
 
@@ -62,22 +62,22 @@ class OrchestratorAgent:
     def _build_graph(self, checkpointer, store):
         wf = StateGraph(OrchestratorState)
 
-        wf.add_node("supervisor", orchestrator_node)
+        wf.add_node("orchestrator", orchestrator_node)
         wf.add_node("execute_tool", execute_agent_tool_node)
         wf.add_node("aggregate", aggregate_results_node)
 
-        wf.set_entry_point("supervisor")
+        wf.set_entry_point("orchestrator")
 
         wf.add_conditional_edges(
-            "supervisor",
+            "orchestrator",
             should_continue,
             {
                 "execute_tool": "execute_tool",
                 "aggregate": "aggregate",
-                "supervisor": "supervisor",
+                "orchestrator": "orchestrator",
             },
         )
-        wf.add_edge("execute_tool", "supervisor")
+        wf.add_edge("execute_tool", "orchestrator")
         wf.add_edge("aggregate", END)
 
         return wf.compile(checkpointer=checkpointer, store=store)
@@ -93,7 +93,7 @@ class OrchestratorAgent:
         task_description: str = "Generate documentation",
         max_iterations: int = 10,
     ) -> Dict[str, Any]:
-        """Execute the supervisor workflow and return the final state."""
+        """Execute the orchestrator workflow and return the final state."""
         initial = create_initial_orchestrator_state(
             task_id=task_id,
             repository_id=repository_id,
