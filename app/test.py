@@ -2,7 +2,7 @@
 
 from app.config.settings import get_settings
 from app.infrastructure.llm.provider import get_chat_model
-from app.agents.orchestrator import SupervisorAgent
+from app.agents.orchestrator import OrchestratorAgent
 from app.agents.DocSynthesizer import DocSynthesizerAgent
 from app.agents.DocSynthesizer.readmeAgent import ReadmeAgent
 
