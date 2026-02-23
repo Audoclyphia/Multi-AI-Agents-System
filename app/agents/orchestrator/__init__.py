@@ -1,6 +1,6 @@
-﻿"""Supervisor Agent Module."""
+﻿"""Orchestrator Agent Module."""
 
-from .state import SupervisorState, create_initial_supervisor_state
+from .state import OrchestratorState, create_initial_orchestrator_state
 from .nodes import (
     orchestrator_node,
     execute_agent_tool_node,
@@ -9,24 +9,24 @@ from .nodes import (
     ORCHESTRATOR_SYSTEM_PROMPT,
 )
 from .tools import (
-    create_supervisor_tools,
+    create_orchestrator_tools,
     make_doc_synthesizer_tool,
     make_changelog_tool,
     finish,
 )
-from .orchestrator_agent import SupervisorAgent
+from .orchestrator_agent import OrchestratorAgent
 
 __all__ = [
-    "SupervisorState",
-    "create_initial_supervisor_state",
+    "OrchestratorState",
+    "create_initial_orchestrator_state",
     "orchestrator_node",
     "execute_agent_tool_node",
     "aggregate_results_node",
     "should_continue",
     "ORCHESTRATOR_SYSTEM_PROMPT",
-    "create_supervisor_tools",
+    "create_orchestrator_tools",
     "make_doc_synthesizer_tool",
     "make_changelog_tool",
     "finish",
-    "SupervisorAgent",
+    "OrchestratorAgent",
 ]
