@@ -111,7 +111,7 @@ async def execute_agent_tool_node(
     state: OrchestratorState,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Execute the tool selected by the ochestrator LLM."""
+    """Execute the tool selected by the orchestrator LLM."""
     tools = config["configurable"]["tools"]
     tool_map = {t.name: t for t in tools}
 
