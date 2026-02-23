@@ -1,4 +1,4 @@
-﻿"""
+"""
 DocSynthesizer nodes  legacy module.
 
 Node logic is now inline within ``DocSynthesizerAgent`` methods.

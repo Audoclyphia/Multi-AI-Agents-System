@@ -1,4 +1,4 @@
-﻿"""
+"""
 Base tool utilities.
 
 Replaces the custom ``BaseAgentTool`` / ``ToolRegistry`` / ``@agent_tool``

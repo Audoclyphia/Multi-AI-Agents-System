@@ -1,4 +1,4 @@
-﻿"""
+"""
 DocSynthesizer  -  sub-orchestrator that coordinates documentation sub-agents
 in parallel.
 

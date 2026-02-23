@@ -1,4 +1,4 @@
-﻿"""State definitions for README generation agent."""
+"""State definitions for README generation agent."""
 
 from typing import TypedDict, Optional, List, Literal, Dict, Any
 from enum import Enum

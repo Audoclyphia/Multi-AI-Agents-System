@@ -1,4 +1,4 @@
-﻿"""
+"""
 orchestrator tools -- sub-agents wrapped as ``@tool`` functions.
 
 Each tool receives ``repository_id`` and ``task_id`` so the downstream

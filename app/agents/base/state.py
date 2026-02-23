@@ -1,4 +1,4 @@
-﻿"""
+"""
 Base agent state - single canonical TypedDict used throughout the system.
 
 LangChain 1.0 / LangGraph require TypedDict states (Pydantic is no longer

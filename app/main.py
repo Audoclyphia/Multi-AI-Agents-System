@@ -1,4 +1,4 @@
-﻿"""Audoclyphia AI  -  FastAPI application entry-point."""
+"""Audoclyphia AI  -  FastAPI application entry-point."""
 
 from __future__ import annotations
 
