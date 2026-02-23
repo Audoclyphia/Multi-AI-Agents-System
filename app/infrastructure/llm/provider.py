@@ -1,107 +1,143 @@
-from abc import ABC, abstractmethod
-from typing import List, Optional, Any
-import asyncio
-from functools import wraps
+"""
+Configurable LLM Provider Factory.
 
-from langchain_core.messages import BaseMessage
-from langchain_core.language_models import BaseLanguageModel
-from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
+Supports:
+  - HuggingFace Inference API (default)
+  - Local models (e.g. Qwen2.5-3B-Instruct via Ollama / vLLM)
+  - OpenRouter (via ChatOpenAI with custom base_url)
+
+Usage::
+
+    from app.infrastructure.llm.provider import get_chat_model
+
+    llm = get_chat_model()                          # uses settings defaults
+    llm = get_chat_model(provider="openrouter")      # override provider
+    llm = get_chat_model(model="qwen/qwen-2.5")     # override model
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from langchain_core.language_models import BaseChatModel
 
 from app.config.settings import get_settings
 
-
-def async_retry(max_retries: int = 3, delay: float = 1.0):
-    """Decorator for async retry logic."""
-    def decorator(func):
-        @wraps(func)
-        async def wrapper(*args, **kwargs):
-            last_exception = None
-            for attempt in range(max_retries):
-                try:
-                    return await func(*args, **kwargs)
-                except Exception as e:
-                    last_exception = e
-                    if attempt < max_retries - 1:
-                        await asyncio.sleep(delay * (attempt + 1))
-            raise last_exception
-        return wrapper
-    return decorator
+logger = logging.getLogger(__name__)
 
 
-class LLMProvider(ABC):
-    """Abstract base class for LLM providers."""
-    
-    def __init__(self):
-        self._model_name: str = "default"
-        self._llm: Optional[BaseLanguageModel] = None
-    
-    @property
-    def model_name(self) -> str:
-        """Get the model name."""
-        return self._model_name
-    
-    @abstractmethod
-    async def acomplete(self, messages: List[BaseMessage]) -> Any:
-        """Async complete method for generating responses."""
-        pass
-    
-    @abstractmethod
-    def complete(self, messages: List[BaseMessage]) -> Any:
-        """Sync complete method for generating responses."""
-        pass
-    
-    def _ensure_initialized(self) -> None:
-        """Ensure the LLM is initialized."""
-        if self._llm is None:
-            raise RuntimeError(
-                f"{self.__class__.__name__} not properly initialized. "
-                "LLM instance is None."
-            )
+def get_chat_model(
+    *,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    temperature: Optional[float] = None,
+    max_tokens: Optional[int] = None,
+) -> BaseChatModel:
+    """
+    Factory that returns a ``BaseChatModel`` for the requested provider.
 
+    Parameters are resolved in order:
+      1. Explicit argument
+      2. ``Settings.llm.*``
+      3. Hard-coded default
 
-class HuggingFaceLLMProvider(LLMProvider):
-    """HuggingFace implementation of LLM Provider."""
-    
-    def __init__(self, model_id: Optional[str] = None):
-        super().__init__()
-        settings = get_settings()
-        
-        # Get model from parameter, settings, or default
-        self._model_name = model_id or getattr(
-            settings.llm, 'model_name', 
-            "deepseek-ai/DeepSeek-V3.1-Terminus"
+    Returns:
+        A ready-to-use ``BaseChatModel`` instance.
+    """
+    settings = get_settings()
+    llm_cfg = settings.llm
+
+    provider = (provider or llm_cfg.provider).lower()
+    model = model or llm_cfg.model_name
+    temperature = temperature if temperature is not None else llm_cfg.temperature
+    max_tokens = max_tokens or llm_cfg.max_tokens
+
+    logger.info("Creating LLM  provider=%s  model=%s", provider, model)
+
+    if provider == "huggingface":
+        return _build_huggingface(model, temperature, max_tokens)
+    elif provider == "openrouter":
+        return _build_openrouter(model, temperature, max_tokens)
+    elif provider == "local":
+        return _build_local(model, temperature, max_tokens)
+    else:
+        raise ValueError(
+            f"Unknown LLM provider '{provider}'. "
+            "Supported: huggingface, openrouter, local"
         )
-        
-        # Get API token from settings
-        api_token = settings.knowledge_graph.hf_token
-        if not api_token:
-            raise ValueError(
-                "HuggingFace API token not configured. "
-                "Set KNOWLEDGEGRAPH_HF_TOKEN in your environment."
-            )
-        
-        endpoint = HuggingFaceEndpoint(
-            repo_id=self._model_name,
-            task="text-generation",
-            huggingfacehub_api_token=api_token
+
+
+# ---------------------------------------------------------------------------
+# Provider builders
+# ---------------------------------------------------------------------------
+
+def _build_huggingface(
+    model: str,
+    temperature: float,
+    max_tokens: int,
+) -> BaseChatModel:
+    """HuggingFace Inference API via ``langchain-huggingface``."""
+    from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
+
+    settings = get_settings()
+    api_token = settings.llm.hf_token
+    if not api_token:
+        raise ValueError(
+            "HuggingFace API token not configured. "
+            "Set LLM_HF_TOKEN in your environment."
         )
-        self._llm = ChatHuggingFace(llm=endpoint)
-    
-    @async_retry(max_retries=3, delay=1.0)
-    async def acomplete(self, messages: List[BaseMessage]) -> Any:
-        """Async complete using HuggingFace model.
-        
-        Runs the sync method in a thread pool to avoid blocking.
-        """
-        self._ensure_initialized()
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self.complete, messages)
-    
-    def complete(self, messages: List[BaseMessage]) -> Any:
-        """Sync complete using HuggingFace model."""
-        self._ensure_initialized()
-        
-        if not messages:
-            raise ValueError("Messages list cannot be empty")
-        
-        return self._llm.invoke(messages)
+
+    endpoint = HuggingFaceEndpoint(
+        repo_id=model,
+        task="text-generation",
+        huggingfacehub_api_token=api_token,
+        temperature=temperature,
+        max_new_tokens=max_tokens,
+    )
+    return ChatHuggingFace(llm=endpoint)
+
+
+def _build_openrouter(
+    model: str,
+    temperature: float,
+    max_tokens: int,
+) -> BaseChatModel:
+    """OpenRouter via ``ChatOpenAI`` with a custom ``base_url``."""
+    from langchain_openai import ChatOpenAI
+
+    settings = get_settings()
+    api_key = settings.llm.openrouter_api_key
+    if not api_key:
+        raise ValueError(
+            "OpenRouter API key not configured. "
+            "Set LLM_OPENROUTER_API_KEY in your environment."
+        )
+
+    return ChatOpenAI(
+        model=model,
+        openai_api_key=api_key,
+        openai_api_base="https://openrouter.ai/api/v1",
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+
+
+def _build_local(
+    model: str,
+    temperature: float,
+    max_tokens: int,
+) -> BaseChatModel:
+    """Local model served via an OpenAI-compatible endpoint (Ollama, vLLM …)."""
+    from langchain_openai import ChatOpenAI
+
+    settings = get_settings()
+    base_url = settings.llm.local_base_url or "http://localhost:11434/v1"
+
+    return ChatOpenAI(
+        model=model,
+        openai_api_key="not-needed",
+        openai_api_base=base_url,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )

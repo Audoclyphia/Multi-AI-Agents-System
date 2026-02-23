@@ -48,8 +48,8 @@ async def gather_context_node(
             "package_manager": "pip",
             "scripts": {},
             "config_files": [],
-            "project_types": ["api"],
-            "detected_badges": []
+            "project_types": ["api"],  # plural to match RepositoryContext
+            "detected_badges": [],
         }
     else:
         # Use tool to gather context from KG

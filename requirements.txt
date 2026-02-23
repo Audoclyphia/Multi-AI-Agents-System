@@ -1,16 +1,38 @@
-fastapi>=0.95
-uvicorn[standard]>=0.22
-langchain
-langgraph
-chromadb>=0.4.0     
+﻿# ---- Core ----
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.0
+pydantic-settings>=2.0
 python-dotenv
-pydantic
-requests
-sentence-transformers
-transformers
-langchain_huggingface
+
+# ---- LangChain / LangGraph ----
+langchain>=0.3
+langchain-core>=0.3
+langgraph>=0.4
+langchain-huggingface>=0.1
+langchain-openai>=0.3
+langchain-community>=0.3
 langsmith
-pydantic-settings
-langchain_community
-neo4j
-pika
+
+# ---- LangGraph persistence (optional, install for production) ----
+# langgraph-checkpoint-postgres
+# langgraph-store-postgres
+
+# ---- LangMem (optional) ----
+# langmem
+
+# ---- Vector store ----
+chromadb>=0.5
+
+# ---- Knowledge graph ----
+neo4j>=5.0
+
+# ---- Messaging ----
+pika>=1.3
+
+# ---- ML / Embeddings ----
+sentence-transformers>=3.0
+transformers>=4.40
+
+# ---- HTTP ----
+requests

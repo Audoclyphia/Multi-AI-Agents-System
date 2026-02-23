@@ -101,10 +101,10 @@ class Neo4jService:
         relationship_types: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """Get relationships for a code entity (class, function, etc.)."""
-        rel_filter = ""
+        rel_filter = "[r]"
         if relationship_types:
             rel_types = "|".join(relationship_types)
-            rel_filter = f"[:{rel_types}]"
+            rel_filter = f"[r:{rel_types}]"
         
         query = f"""
         MATCH (entity:{entity_type} {{name: $entity_name}})-{rel_filter}-(related)

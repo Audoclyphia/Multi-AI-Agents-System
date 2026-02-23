@@ -5,14 +5,13 @@ from functools import lru_cache
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
-from .base import BaseVectorStore
 from ....config.settings import get_settings
 
 
 logger = logging.getLogger(__name__)
 
 
-class ChromaVectorStore(BaseVectorStore):
+class ChromaVectorStore:
     """ChromaDB implementation of vector store."""
     
     def __init__(
