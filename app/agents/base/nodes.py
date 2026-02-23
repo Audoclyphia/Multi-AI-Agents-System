@@ -1,4 +1,4 @@
-﻿"""
+"""
 Base node utilities.
 
 Instead of an elaborate class hierarchy, we provide thin helper functions
