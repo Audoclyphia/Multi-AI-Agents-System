@@ -1,4 +1,106 @@
+import os
+import json
 from .provider import KnowledgeGraphProvider
+from typing import List, Dict, Any
+from domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
+from domain.enums.KG_Schema.relation import Relation
+from langchain_neo4j import Neo4jGraph
+
 
 class Neo4jKG(KnowledgeGraphProvider):
-    pass
+    
+    def __init__(self):
+        self.uri = os.getenv("NEO4J_URI")
+        self.username = os.getenv("NEO4J_USERNAME")
+        self.password = os.getenv("NEO4J_PASSWORD")
+        self.database = os.getenv("NEO4J_DATABASE")
+
+        if not all([self.uri, self.username, self.password, self.database]):
+            raise ValueError("Neo4j requires uri, username, password, and database to be set.")
+
+        self.kg = Neo4jGraph(
+            url=self.uri,
+            username=self.username,
+            password=self.password,
+            database=self.database,
+        )
+    
+    def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:
+        if node_type:
+            if limit:
+                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props LIMIT $limit""" 
+            else:
+                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props""" 
+        else:
+            if limit:
+                query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
+            else:
+                query = """Match (n:KGNode) RETURN properties(n) AS props"""    
+            
+        rows = self.kg.query(query, {"node_type": node_type, "limit": limit}) 
+        return [self._props_to_node(row["props"]) for row in rows]
+    
+    def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
+        if relation_type:
+            rel_type = self._validate_rel_type(relation_type)
+            cypher = f"""
+            MATCH (src:KGNode {{uri: $uri}})-[r:{rel_type}]->(dst:KGNode)
+            RETURN properties(dst) AS dst_props
+            """
+        else:
+            cypher = """
+            MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
+            RETURN properties(dst) AS dst_props
+            """
+        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        return [self._props_to_node(row["dst_props"]) for row in rows]
+
+    def kg_vector_search(self, query, top_k = 5):
+        pass
+
+    def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+        return self.kg.query(cypher, parameters)
+    
+    def _props_to_node(self, props: Dict[str, Any]) -> Node:
+        # props are neo4j node properties (flat)
+        metadata = {}
+        metadata_json = props.get("metadata_json")
+        if isinstance(metadata_json, str) and metadata_json:
+            try:
+                metadata = json.loads(metadata_json)
+            except Exception:
+                metadata = {}
+
+        summary_purpose = props.get("summary_purpose")
+        summary = None
+        if summary_purpose is not None:
+            summary = SemanticSummary(
+                purpose=summary_purpose,
+                feature_domain=props.get("summary_feature_domain"),
+                # side_effects=props.get("summary_side_effects"),
+                # complexity_score=props.get("summary_complexity_score"),
+                # technical_tags=props.get("summary_technical_tags") or [],
+                # extracted_claims=props.get("summary_extracted_claims") or [],
+            )
+
+        kind_val = props.get("kind")
+        try:
+            kind = NodeKind(kind_val) if kind_val is not None else NodeKind.MODULE
+        except Exception:
+            kind = NodeKind.MODULE
+
+        return Node(
+            uri=props["uri"],
+            name=props.get("name") or "",
+            kind=kind,
+            file_path=props.get("file_path") or "",
+            language=props.get("language"),
+            code_snippet=props.get("code_snippet"),
+            code_hash=props.get("code_hash"),
+            summary=summary,
+            code_embedding=props.get("code_embedding"),
+            text_embedding=props.get("text_embedding"),
+            graph_embedding=props.get("graph_embedding"),
+            centroid=props.get("centroid"),
+            metadata=metadata,
+        )
