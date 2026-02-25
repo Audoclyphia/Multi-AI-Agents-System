@@ -1,18 +1,35 @@
 import os
-from pydantic_settings import BaseSettings
-from pydantic import Field
-from typing import Optional
+from pathlib import Path
 from functools import lru_cache
+from typing import Optional
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings
+
+# Load .env into os.environ BEFORE any BaseSettings subclass is instantiated.
+# Nested BaseSettings models can only read from os.environ, not from the
+# parent's env_file, so this is essential for correct env-var resolution.
+try:
+    from dotenv import load_dotenv
+
+    _env_path = Path(__file__).resolve().parents[2] / ".env"
+    load_dotenv(_env_path, override=False)
+except ImportError:
+    pass  # python-dotenv is optional; env vars must then be set externally
 
 
 class RabbitMQSettings(BaseSettings):
-    url: str = Field(default="amqp://localhost", alias="RABBITMQ_URL")
+    url: str = Field(
+        default="amqp://localhost",
+        validation_alias=AliasChoices("RABBITMQ_URL", "RABBITMQ_URL"),
+    )
     task_queue: str = Field(default="ai_doc_tasks")
     result_queue: str = Field(default="ai_doc_results")
     prefetch_count: int = Field(default=1)
 
     class Config:
         env_prefix = "RABBITMQ_"
+        populate_by_name = True
 
 
 class LLMSettings(BaseSettings):
@@ -26,7 +43,7 @@ class LLMSettings(BaseSettings):
     )
     model_name: str = Field(
         default="deepseek-ai/DeepSeek-V3.1-Terminus",
-        alias="LLM_MODEL",
+        validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME"),
     )
     temperature: float = Field(default=0.7)
     max_tokens: int = Field(default=4096)
@@ -59,25 +76,68 @@ class LangchainSettings(BaseSettings):
 
 
 class KnowledgeGraphSettings(BaseSettings):
-    neo4j_uri: Optional[str] = Field(default=None)
-    neo4j_username: Optional[str] = Field(default=None)
-    neo4j_password: Optional[str] = Field(default=None)
-    neo4j_database: Optional[str] = Field(default=None)
-    aura_instanceid: Optional[str] = Field(default=None)
-    aura_instancename: Optional[str] = Field(default=None)
+    neo4j_uri: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_URI", "KNOWLEDGEGRAPH_NEO4J_URI"),
+    )
+    neo4j_username: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_USERNAME", "KNOWLEDGEGRAPH_NEO4J_USERNAME"),
+    )
+    neo4j_password: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_PASSWORD", "KNOWLEDGEGRAPH_NEO4J_PASSWORD"),
+    )
+    neo4j_database: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_DATABASE", "KNOWLEDGEGRAPH_NEO4J_DATABASE"),
+    )
+    aura_instanceid: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("AURA_INSTANCEID", "KNOWLEDGEGRAPH_AURA_INSTANCEID"),
+    )
+    aura_instancename: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("AURA_INSTANCENAME", "KNOWLEDGEGRAPH_AURA_INSTANCENAME"),
+    )
 
     class Config:
         env_prefix = "KNOWLEDGEGRAPH_"
+        populate_by_name = True
 
 class RelationalDBSettings(BaseSettings):
-    """Supabase / PostgreSQL database."""
-    url: Optional[str] = Field(default=None)
+    """Supabase / PostgreSQL database.
+
+    Primary: ``DATABASE_URL`` (full connection string from .env).
+    Fallback: individual ``RELATIONALDB_HOST``, ``RELATIONALDB_PORT``,
+    ``RELATIONALDB_USERNAME``, ``RELATIONALDB_PASSWORD``, ``RELATIONALDB_DATABASE``
+    fields for manual URI construction.
+    """
+    database_url: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("DATABASE_URL", "RELATIONALDB_DATABASE_URL"),
+        description="Full PostgreSQL connection string (preferred).",
+    )
+    host: Optional[str] = Field(default=None)
+    port: int = Field(default=5432)
     username: Optional[str] = Field(default=None)
     password: Optional[str] = Field(default=None)
     database: Optional[str] = Field(default=None)
 
+    def get_connection_string(self) -> Optional[str]:
+        """Return a usable connection string, preferring ``database_url``."""
+        if self.database_url:
+            return self.database_url
+        if self.host and self.username and self.password and self.database:
+            return (
+                f"postgresql://{self.username}:{self.password}"
+                f"@{self.host}:{self.port}/{self.database}"
+            )
+        return None
+
     class Config:
         env_prefix = "RELATIONALDB_"
+        populate_by_name = True
 
 
 class CheckpointSettings(BaseSettings):

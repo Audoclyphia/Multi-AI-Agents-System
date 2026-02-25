@@ -1,6 +1,8 @@
-from abc import ABC, abstractmethod
+"""Knowledge-graph provider abstraction.
 
-class KnowledgeGraphProvider(ABC):
-    pass
-    # @abstractmethod
-    # def get_node()
+Re-exports the concrete Neo4j service from the persistence layer.
+"""
+
+from ..persistence.knowledge_graph.neo4j_service import Neo4jService, get_neo4j_service
+
+__all__ = ["Neo4jService", "get_neo4j_service"]

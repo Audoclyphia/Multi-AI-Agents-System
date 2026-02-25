@@ -51,6 +51,7 @@ class BadgeStyle(str, Enum):
 
 ALL_AVAILABLE_SECTIONS: List[str] = [
     "title_description",
+    "project_overview",
     "features",
     "requirements",
     "installation",
@@ -81,6 +82,7 @@ class ReadmeConfig(TypedDict):
     include_badges: BadgeStyle
     custom_badges: Optional[List[str]]
     sections: List[str]
+    project_scope: bool  # True → README covers the full project (all sibling repos)
 
 
 class ReadmeSection(TypedDict):
@@ -111,6 +113,11 @@ class RepositoryContext(TypedDict, total=False):
     config_files: List[str]
     project_types: List[str]
     detected_badges: List[str]
+
+    # Project-scope fields (populated when project_scope=True in config)
+    project_name: Optional[str]
+    project_description: Optional[str]
+    sibling_repositories: List[Dict[str, Any]]  # [{"full_name": ..., "id": ...}, ...]
 
 
 class ReadmeAgentState(TypedDict, total=False):

@@ -1,21 +1,65 @@
 """Node functions for README generation workflow."""
 
+import logging
 from typing import Dict, Any, List
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 
 from .state import ReadmeAgentState, RepositoryContext, ReadmeSection
 from .prompts import (
     build_system_prompt,
-    build_section_generation_prompt,
+    build_full_readme_prompt,
     build_validation_prompt,
     CONTEXT_ANALYSIS_PROMPT
 )
 from .tools import ProjectDetectorTool, BadgeDetectorTool
 
+logger = logging.getLogger(__name__)
+
+
+async def _enrich_with_project_scope(
+    context: RepositoryContext,
+    repository_id: str,
+) -> RepositoryContext:
+    """If project_scope is requested, fetch sibling repos & project metadata
+    from the relational DB and merge them into *context*.
+
+    Fails gracefully: on any error the context is returned unchanged.
+    """
+    try:
+        from ....infrastructure.persistence.relational_db.database_service import (
+            get_project_for_repository,
+            get_sibling_repositories,
+        )
+
+        project = await get_project_for_repository(repository_id)
+        if project:
+            context["project_name"] = project.get("name")
+            context["project_description"] = project.get("description")
+
+            siblings = await get_sibling_repositories(
+                repository_id, include_self=False
+            )
+            context["sibling_repositories"] = siblings or []
+            logger.info(
+                "Project-scope enrichment: project=%s, siblings=%d",
+                context["project_name"],
+                len(context["sibling_repositories"]),
+            )
+        else:
+            logger.warning(
+                "project_scope=True but no project found for repo %s",
+                repository_id,
+            )
+    except Exception:
+        logger.exception("Failed to enrich context with project scope")
+
+    return context
+
 
 async def gather_context_node(
     state: ReadmeAgentState,
-    config: Dict[str, Any]
+    config: RunnableConfig
 ) -> Dict[str, Any]:
     """
     Query knowledge graph for repository context.
@@ -25,30 +69,34 @@ async def gather_context_node(
     - Languages and dependencies
     - CLI/API/Test detection
     - Package manager detection
+    
+    When ``project_scope`` is True in the README config the node also
+    queries the relational DB for sibling repositories and project
+    metadata so the generated README can cover the whole project.
     """
     project_detector: ProjectDetectorTool = config.get("configurable", {}).get("project_detector")
     badge_detector: BadgeDetectorTool = config.get("configurable", {}).get("badge_detector")
     repository_id = state["repository_id"]
     
     if project_detector is None:
-        # Fallback to mock context if no tools provided
+        # Fallback to empty context if no tools provided
         context: RepositoryContext = {
-            "name": "sample-project",
-            "description": "A sample project",
-            "tech_stack": ["fastapi", "pydantic"],
-            "main_languages": ["Python"],
-            "entry_points": ["main.py"],
-            "files": ["src/main.py", "src/utils.py"],
-            "dependencies": ["fastapi", "pydantic"],
+            "name": "Unknown",
+            "description": "No description available",
+            "tech_stack": [],
+            "main_languages": [],
+            "entry_points": [],
+            "files": [],
+            "dependencies": [],
             "key_features": [],
             "has_cli": False,
-            "has_api": True,
-            "has_tests": True,
-            "license_type": "MIT",
-            "package_manager": "pip",
+            "has_api": False,
+            "has_tests": False,
+            "license_type": "Unknown",
+            "package_manager": "Unknown",
             "scripts": {},
             "config_files": [],
-            "project_types": ["api"],  # plural to match RepositoryContext
+            "project_types": ["library"],
             "detected_badges": [],
         }
     else:
@@ -57,7 +105,15 @@ async def gather_context_node(
         
         # Detect badges if badge detector available
         if badge_detector:
-            context["detected_badges"] = badge_detector.detect_badges(context)
+            badge_result = badge_detector.detect_badges(context, state.get("config", {}))
+            context["detected_badges"] = badge_result.get("badges", [])
+            if badge_result.get("guidance"):
+                context["badge_guidance"] = badge_result["guidance"]
+
+    # ---- Project-scope enrichment ----
+    readme_config = state.get("config", {})
+    if readme_config.get("project_scope", False):
+        context = await _enrich_with_project_scope(context, repository_id)
     
     return {
         "repository_context": context,
@@ -67,7 +123,7 @@ async def gather_context_node(
 
 async def analyze_repository_node(
     state: ReadmeAgentState,
-    config: Dict[str, Any]
+    config: RunnableConfig
 ) -> Dict[str, Any]:
     """
     Analyze repository to identify key documentation points.
@@ -86,11 +142,11 @@ async def analyze_repository_node(
         }
     
     # Build repository data string from context
-    files_str = ", ".join(context.get("files", [])[:20])
+    files_str = ", ".join((context.get("files") or [])[:20])
     
     repository_data = f"""
-- Name: {context.get('name', 'Unknown')}
-- Description: {context.get('description', 'N/A')}
+- Name: {context.get('name') or 'Unknown'}
+- Description: {context.get('description') or 'N/A'}
 - Languages: {', '.join(context.get('main_languages', []))}
 - Tech Stack: {', '.join(context.get('tech_stack', []))}
 - Dependencies: {', '.join(context.get('dependencies', [])[:20])}
@@ -98,7 +154,7 @@ async def analyze_repository_node(
 - Has API: {context.get('has_api', False)}
 - Has Tests: {context.get('has_tests', False)}
 - Project Types: {', '.join(context.get('project_types', ['library']))}
-- Package Manager: {context.get('package_manager', 'Unknown')}
+- Package Manager: {context.get('package_manager') or 'Unknown'}
 - Files: {files_str}
 """
     
@@ -137,7 +193,7 @@ async def analyze_repository_node(
 
 async def plan_sections_node(
     state: ReadmeAgentState,
-    config: Dict[str, Any]
+    config: RunnableConfig
 ) -> Dict[str, Any]:
     """
     Plan which sections to include based on config and context.
@@ -151,7 +207,7 @@ async def plan_sections_node(
     readme_config = state["config"]
     context = state.get("repository_context", {})
     
-    configured_sections = readme_config.get("sections", ALL_AVAILABLE_SECTIONS)
+    configured_sections = readme_config.get("sections") or ALL_AVAILABLE_SECTIONS
     planned_sections = list(configured_sections)
     
     # Filter based on repository context
@@ -163,6 +219,10 @@ async def plan_sections_node(
     
     if not context.get("has_tests", False) and "testing" in planned_sections:
         planned_sections.remove("testing")
+
+    # project_overview only makes sense when project_scope is enabled
+    if not readme_config.get("project_scope", False) and "project_overview" in planned_sections:
+        planned_sections.remove("project_overview")
     
     # Validate sections exist
     valid_sections = [s for s in planned_sections if s in ALL_AVAILABLE_SECTIONS]
@@ -175,98 +235,60 @@ async def plan_sections_node(
 
 async def generate_sections_node(
     state: ReadmeAgentState,
-    config: Dict[str, Any]
+    config: RunnableConfig
 ) -> Dict[str, Any]:
     """
-    Generate individual README sections.
-    
-    Iterates through planned sections and generates each one
-    using the configured prompts and LLM.
+    Generate the full README in a single LLM call.
+
+    All planned section instructions are bundled into one prompt so the
+    model produces a cohesive document with natural cross-references
+    between sections.  This replaces the previous loop of N separate
+    calls (one per section) and the subsequent assemble step.
     """
     llm = config.get("configurable", {}).get("llm")
     readme_config = state["config"]
     context = state.get("repository_context", {})
     planned_sections = state.get("planned_sections", [])
-    
+
     if llm is None:
-        # Return mock sections if no LLM
-        sections = [
-            {
-                "name": section_name,
-                "content": f"## {section_name.replace('_', ' ').title()}\n\nContent for {section_name}.",
-                "order": order,
-                "included": True
-            }
-            for order, section_name in enumerate(planned_sections, start=1)
+        # Fallback: build a stub README when no LLM is available
+        parts = [
+            f"## {s.replace('_', ' ').title()}\n\nContent for {s}."
+            for s in planned_sections
         ]
         return {
-            "sections": sections,
-            "current_step": "assemble"
+            "readme_content": "\n\n".join(parts),
+            "current_step": "validate",
         }
-    
+
     system_prompt = build_system_prompt(readme_config)
-    sections: List[ReadmeSection] = []
-    
-    for order, section_name in enumerate(planned_sections, start=1):
-        section_prompt = build_section_generation_prompt(
-            section_name,
-            readme_config,
-            context
-        )
-        
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=section_prompt)
+    user_prompt = build_full_readme_prompt(planned_sections, readme_config, context)
+
+    messages = [
+        SystemMessage(content=system_prompt),
+        HumanMessage(content=user_prompt),
+    ]
+
+    try:
+        response = await llm.ainvoke(messages)
+        readme_content = response.content.strip()
+    except Exception as e:
+        # Degrade gracefully — return a skeleton so validate can still run
+        parts = [
+            f"## {s.replace('_', ' ').title()}\n\nError generating README: {e}"
+            for s in planned_sections
         ]
-        
-        try:
-            response = await llm.ainvoke(messages)
-            content = response.content.strip()
-        except Exception as e:
-            content = f"## {section_name.replace('_', ' ').title()}\n\nError generating section: {str(e)}"
-        
-        sections.append({
-            "name": section_name,
-            "content": content,
-            "order": order,
-            "included": True
-        })
-    
-    return {
-        "sections": sections,
-        "current_step": "assemble"
-    }
+        readme_content = "\n\n".join(parts)
 
-
-async def assemble_readme_node(
-    state: ReadmeAgentState,
-    config: Dict[str, Any]
-) -> Dict[str, Any]:
-    """
-    Assemble sections into final README.
-    
-    Combines all generated sections in order with proper spacing.
-    """
-    sections = state.get("sections", [])
-    
-    sorted_sections = sorted(sections, key=lambda s: s["order"])
-    
-    readme_parts = []
-    for section in sorted_sections:
-        if section.get("included", True) and section.get("content", "").strip():
-            readme_parts.append(section["content"].strip())
-    
-    readme_content = "\n\n".join(readme_parts)
-    
     return {
         "readme_content": readme_content,
-        "current_step": "validate"
+        "current_step": "validate",
     }
 
 
 async def validate_readme_node(
     state: ReadmeAgentState,
-    config: Dict[str, Any]
+    config: RunnableConfig
 ) -> Dict[str, Any]:
     """
     Validate and refine the README.

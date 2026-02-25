@@ -35,6 +35,7 @@ from langgraph.graph import END, StateGraph
 
 from .state import DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 from ...domain.enums.agent_type import AgentType
+from ..base.agent import BaseAgent, AgentResult
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ Respond with the raw JSON array only  no markdown fences, no commentary.
 """
 
 
-class DocSynthesizerAgent:
+class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     """
     Sub-orchestrator that coordinates documentation sub-agents
     in parallel.
@@ -124,9 +125,16 @@ class DocSynthesizerAgent:
         checkpointer: Any = None,
         store: Any = None,
     ):
-        self.llm = llm
+        # sub_agents must be set BEFORE super().__init__() because
+        # _build_workflow() (called by base) registers instance-method nodes
+        # that close over self.sub_agents.
         self.sub_agents: Dict[str, Any] = sub_agents or {}
-        self._graph = self._build_graph(checkpointer, store)
+        super().__init__(
+            agent_type=AgentType.DOC_SYNTHESIZER,
+            llm=llm,
+            checkpointer=checkpointer,
+            store=store,
+        )
 
     def register_sub_agent(self, name: str, agent: Any) -> None:
         """Register a sub-agent (e.g. ``'readme'``, ``'diagrams'``)."""
@@ -134,10 +142,60 @@ class DocSynthesizerAgent:
         logger.info("DocSynthesizer: registered sub-agent '%s'", name)
 
     # ------------------------------------------------------------------
+    # BaseAgent abstract method implementations
+    # ------------------------------------------------------------------
+
+    def _initialize_tools(self) -> List[Any]:
+        """No LangChain tools; sub-agents are injected via the sub_agents dict."""
+        return []
+
+    def _get_system_prompt(self) -> str:
+        return (
+            "You are a documentation orchestrator. Coordinate sub-agents to "
+            "generate comprehensive documentation for software repositories."
+        )
+
+    def create_initial_state(self, **kwargs) -> DocSynthesizerState:
+        """Build the initial DocSynthesizerState from execute() kwargs."""
+        return {
+            "messages": [],
+            "agent_type": AgentType.DOC_SYNTHESIZER,
+            "repository_id": kwargs.get("repository_id", ""),
+            "task_id": kwargs.get("task_id", ""),
+            "task_type": "initialize",
+            "repository_context": kwargs.get("repository_context") or {},
+            "file_changes": [],
+            "planned_agents": [],
+            "completed_agents": [],
+            "sub_agent_results": {},
+            "diagram_specs": kwargs.get("diagram_specs") or [],
+            "diagram_placeholders": [],
+            "generated_diagrams": {},
+            "documentation_sections": {},
+            "final_documentation": None,
+            "intermediate_results": [],
+            "error": None,
+            "metadata": {},
+        }
+
+    async def _pre_process(self, state: DocSynthesizerState) -> DocSynthesizerState:
+        """Skip base system-prompt injection; nodes manage their own messages."""
+        return state
+
+    async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        """Extract final_documentation as the content for AgentResult."""
+        return {
+            "content": final_state.get("final_documentation", ""),
+            "metadata": final_state.get("metadata", {}),
+            "intermediate_steps": final_state.get("intermediate_results", []),
+        }
+
+    # ------------------------------------------------------------------
     # Graph construction
     # ------------------------------------------------------------------
 
-    def _build_graph(self, checkpointer, store):
+    def _build_workflow(self) -> StateGraph:
+        """Return the uncompiled StateGraph; BaseAgent.__init__ calls .compile()."""
         wf = StateGraph(DocSynthesizerState)
 
         wf.add_node("analyse", self._analyse_node)
@@ -153,7 +211,7 @@ class DocSynthesizerAgent:
         wf.add_edge("bind_diagrams", "assemble")
         wf.add_edge("assemble", END)
 
-        return wf.compile(checkpointer=checkpointer, store=store)
+        return wf
 
     # ------------------------------------------------------------------
     # Node implementations
@@ -452,25 +510,10 @@ class DocSynthesizerAgent:
                     {"diagram_type": "architecture", "label": "System Overview"},
                 ]
         """
-        initial: DocSynthesizerState = {
-            "messages": [],
-            "agent_type": AgentType.DOC_SYNTHESIZER,
-            "repository_id": repository_id,
-            "task_id": task_id,
-            "task_type": "initialize",
-            "repository_context": repository_context or {},
-            "file_changes": [],
-            "planned_agents": [],
-            "completed_agents": [],
-            "sub_agent_results": {},
-            "diagram_specs": diagram_specs or [],
-            "diagram_placeholders": [],
-            "generated_diagrams": {},
-            "documentation_sections": {},
-            "final_documentation": None,
-            "intermediate_results": [],
-            "error": None,
-            "metadata": {},
-        }
-        result = await self._graph.ainvoke(initial)
-        return result.get("final_documentation", "")
+        result: AgentResult = await self.execute(
+            repository_id=repository_id,
+            task_id=task_id,
+            repository_context=repository_context,
+            diagram_specs=diagram_specs,
+        )
+        return result.content
