@@ -212,6 +212,23 @@ def get_badge_instructions(config: ReadmeConfig, context: Dict[str, Any]) -> str
 # ============================================================================
 
 SECTION_PROMPTS: Dict[str, str] = {
+    "project_overview": """Generate a Project Overview section that introduces the
+whole multi-repository project this repository belongs to.
+
+### Requirements:
+- Use `## Project Overview` as header
+- Briefly explain the project's purpose and how the sibling
+  repositories fit together
+- List every sibling repository with a one-line description
+- Clarify this repository's role within the project
+- {verbosity_instruction}
+
+### Verbosity Guidance:
+- MINIMAL: One paragraph + bullet list of repos
+- STANDARD: Purpose paragraph + table of repos with descriptions
+- DETAILED: Purpose, architecture sketch of how repos interact,
+  table with descriptions, and links""",
+
     "title_description": """Generate the README title and description section.
 
 ### Requirements:
@@ -595,7 +612,12 @@ def build_section_generation_prompt(
     config: ReadmeConfig,
     context: Dict[str, Any]
 ) -> str:
-    """Build the complete prompt for generating a section."""
+    """Build the complete prompt for generating a section.
+
+    .. deprecated::
+        Kept for backward compatibility.  Prefer ``build_full_readme_prompt``
+        which generates the entire README in a single LLM call.
+    """
     
     section_prompt = get_section_prompt(section_name, config, context)
     
@@ -643,31 +665,25 @@ def build_validation_prompt(config: ReadmeConfig) -> str:
         Audience.INTERNAL: "Internal team members"
     }
     
-    return f"""Validate and improve this README documentation.
+    return f"""You are a README reviewer. You will receive a README draft.
+Your ONLY job is to return an improved version of the README itself.
 
-## Target Configuration
-- **Audience**: {config['audience'].value} - {audience_descriptions[config['audience']]}
-- **Goal**: {config['goal'].value}
-- **Verbosity**: {config['verbosity'].value}
-- **Tone**: {config['tone'].value}
+Do NOT include any validation checklists, instructions, meta-commentary,
+scoring rubrics, or review notes in your output.  The output must be
+the README and nothing else — pure Markdown that can be saved directly
+as README.md.
 
-## Validation Checklist
+While revising, silently check:
+- Completeness: all sections present and substantive
+- Accuracy: code examples syntactically correct
+- Consistency: formatting, tone ({config['tone'].value}), style
+- Audience fit: {config['audience'].value} ({audience_descriptions[config['audience']]})
+- Goal alignment: {config['goal'].value}
+- Verbosity: {config['verbosity'].value}
+- Markdown quality: proper headers, code blocks, tables
 
-1. **Completeness**: All sections are present and substantive
-2. **Accuracy**: Code examples are syntactically correct
-3. **Consistency**: Formatting, tone, and style are consistent
-4. **Configuration Compliance**: 
-   - Verbosity matches setting
-   - Tone matches setting
-   - Content appropriate for target audience
-5. **Markdown Quality**: Proper headers, code blocks, tables
-
-## Instructions
-
-1. Review the README against the checklist
-2. Fix any issues while maintaining the same structure
-3. Ensure all configuration requirements are met
-4. Return ONLY the improved README markdown, no explanations
+Fix any problems you find, keep the same section order, and return
+ONLY the improved README Markdown.
 """
 
 # ============================================================================
@@ -693,4 +709,131 @@ Identify and extract:
 
 Respond with a brief structured analysis that can enhance the README generation.
 Focus on factual information from the repository data provided.
+"""
+
+
+# ============================================================================
+# Unified Full-README Prompt  (single LLM call)
+# ============================================================================
+
+def _build_context_block(context: Dict[str, Any]) -> str:
+    """Render repository context as a markdown block for the prompt."""
+    scripts_str = ""
+    if context.get("scripts"):
+        scripts_str = ", ".join(list(context.get("scripts", {}).keys())[:10])
+
+    key_features = context.get("key_features", [])
+    features_str = ", ".join(key_features[:10]) if key_features else "None detected"
+
+    # ---- Project-scope block (sibling repos) ----
+    project_block = ""
+    siblings = context.get("sibling_repositories", [])
+    if siblings or context.get("project_name"):
+        parts = []
+        if context.get("project_name"):
+            parts.append(f"- **Project Name**: {context['project_name']}")
+        if context.get("project_description"):
+            parts.append(f"- **Project Description**: {context['project_description']}")
+        if siblings:
+            sibling_lines = "\n".join(
+                f"  - `{s.get('full_name', s.get('name', '?'))}`: "
+                f"{s.get('description', 'No description')}"
+                for s in siblings[:20]
+            )
+            if len(siblings) > 20:
+                sibling_lines += f"\n  - ... and {len(siblings) - 20} more repositories."
+            parts.append(f"- **Sibling Repositories**:\n{sibling_lines}")
+        project_block = "\n\n## Project Context\n\n" + "\n".join(parts)
+
+    return f"""\
+## Repository Context
+
+- **Name**: {context.get('name', 'Unknown')}
+- **Description**: {context.get('description', 'N/A')}
+- **Languages**: {', '.join(context.get('main_languages', ['Unknown']))}
+- **Tech Stack**: {', '.join(context.get('tech_stack', []))}
+- **Dependencies**: {', '.join(context.get('dependencies', [])[:15])}
+- **Has CLI**: {'Yes' if context.get('has_cli') else 'No'}
+- **Has API**: {'Yes' if context.get('has_api') else 'No'}
+- **Has Tests**: {'Yes' if context.get('has_tests') else 'No'}
+- **License**: {context.get('license_type', 'Not specified')}
+- **Package Manager**: {context.get('package_manager', 'Unknown')}
+- **Available Scripts**: {scripts_str or 'None detected'}
+- **Key Features**: {features_str}
+{project_block}
+
+## Directory Structure
+```
+{context.get('directory_structure', 'Not available')}
+```"""
+
+
+def build_full_readme_prompt(
+    planned_sections: List[str],
+    config: ReadmeConfig,
+    context: Dict[str, Any],
+) -> str:
+    """Build a single prompt that instructs the LLM to generate all
+    planned README sections in one pass.
+
+    The per-section instructions from ``SECTION_PROMPTS`` are folded into
+    numbered items so the LLM produces a coherent, cross-referenced
+    document rather than isolated fragments.
+    """
+    verbosity_map = {
+        Verbosity.MINIMAL: "Keep content MINIMAL - only essential information, very concise.",
+        Verbosity.STANDARD: "Use STANDARD verbosity - balanced, clear, and complete.",
+        Verbosity.DETAILED: "Use DETAILED verbosity - comprehensive, thorough, include edge cases.",
+    }
+    verbosity_instruction = verbosity_map.get(
+        config["verbosity"], verbosity_map[Verbosity.STANDARD]
+    )
+
+    badge_instructions = get_badge_instructions(config, context)
+
+    # ---- Build per-section instruction list ----
+    section_blocks: List[str] = []
+    for idx, section_name in enumerate(planned_sections, start=1):
+        raw = SECTION_PROMPTS.get(section_name, "")
+        if not raw:
+            raw = (
+                f"Generate the **{section_name.replace('_', ' ').title()}** "
+                "section based on the repository context."
+            )
+        # Fill placeholders that appear in individual section prompts
+        filled = raw.replace("{verbosity_instruction}", verbosity_instruction)
+        filled = filled.replace("{badge_instructions}", badge_instructions)
+        filled = filled.replace("{package_manager}", context.get("package_manager", "pip"))
+        filled = filled.replace("{license_type}", context.get("license_type", "MIT"))
+
+        section_blocks.append(
+            f"### {idx}. Section: `{section_name}`\n\n{filled}"
+        )
+
+    sections_instructions = "\n\n---\n\n".join(section_blocks)
+    context_block = _build_context_block(context)
+
+    return f"""\
+Generate a complete, professional README.md for this repository.
+The README must contain EXACTLY the sections listed below, in the
+order given.  Output **only** valid Markdown — no meta-commentary,
+no wrapping ```markdown fences, no explanations outside the README
+itself.
+
+Each section should flow naturally into the next so the document
+reads as a cohesive whole (not isolated fragments).
+
+{context_block}
+
+---
+
+## Sections to Generate (in order)
+
+{sections_instructions}
+
+---
+
+{verbosity_instruction}
+
+Begin the README now.
 """

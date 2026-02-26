@@ -1,0 +1,24 @@
+{
+  "completeness": {
+    "score": 0,
+    "type": "binary"
+  },
+  "markdown_quality": {
+    "score": 0,
+    "type": "binary"
+  },
+  "project_relevance": {
+    "score": 1,
+    "type": "binary"
+  },
+  "overall_quality": {
+    "score": 6.0,
+    "type": "numeric",
+    "reason": "6.0\nThe README provides a basic structure but lacks detailed instructions and explanations, which could be improved. It is clear in its structure and content but could benefit from more comprehensive "
+  },
+  "actionability": {
+    "score": 3.0,
+    "type": "numeric",
+    "reason": "3.0\nThe README provides a basic structure but lacks key details for developers to fully understand and execute the setup and usage. It does not specify where to find the `requirements.txt`, which is c"
+  }
+}

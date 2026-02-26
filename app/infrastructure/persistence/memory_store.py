@@ -44,9 +44,15 @@ async def get_store() -> BaseStore:
 
 
 async def _build_postgres_store(uri: Optional[str]) -> BaseStore:
+    # Fallback: explicit URI -> RelationalDBSettings (DATABASE_URL / host combo)
+    if not uri:
+        from ...config.settings import get_settings as _gs
+        uri = _gs().relational_db.get_connection_string()
+
     if not uri:
         raise ValueError(
-            "MEMORY_STORE_POSTGRES_URI must be set when memory_store backend is 'postgres'"
+            "No PostgreSQL URI found for memory store. "
+            "Set MEMORYSTORE_POSTGRES_URI or DATABASE_URL in .env."
         )
 
     try:

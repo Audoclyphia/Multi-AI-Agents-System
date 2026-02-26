@@ -1,13 +1,14 @@
 """LangGraph checkpointer factory.
 
-Provides ``get_checkpointer()`` which returns either an
-``InMemorySaver`` (for development / testing) or a
-``PostgresSaver`` (for production), driven by ``CheckpointSettings``.
+Provides get_checkpointer() which returns either an
+InMemorySaver (for development / testing) or a
+PostgresSaver (for production), driven by CheckpointSettings.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from typing import Optional
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -24,10 +25,10 @@ async def get_checkpointer() -> BaseCheckpointSaver:
     """Return the application-wide checkpointer (singleton).
 
     On first call the backend is selected from
-    ``Settings().checkpoint.backend``:
+    Settings().checkpoint.backend:
 
-    * ``"memory"`` → ``MemorySaver`` (default, no external deps).
-    * ``"postgres"`` → ``PostgresSaver`` via ``langgraph-checkpoint-postgres``.
+    - "memory" → MemorySaver (default, no external deps).
+    - "postgres" → PostgresSaver via langgraph-checkpoint-postgres.
     """
     global _checkpointer
     if _checkpointer is not None:
@@ -45,15 +46,26 @@ async def get_checkpointer() -> BaseCheckpointSaver:
 
 
 async def _build_postgres_checkpointer(uri: Optional[str]) -> BaseCheckpointSaver:
-    if not uri:
+    # Resolve connection string with fallback chain:
+    #   1. Explicitly passed uri (from CheckpointSettings.postgres_uri / CHECKPOINT_POSTGRES_URI)
+    #   2. DATABASE_URL env var  (standard Supabase key in .env)
+    #   3. RelationalDBSettings.get_connection_string()  (database_url or host/user/pass/db)
+    settings = get_settings()
+    candidate_uri = (
+        uri
+        or os.getenv("CHECKPOINT_POSTGRES_URI")
+        or settings.relational_db.get_connection_string()
+    )
+
+    if not candidate_uri:
         raise ValueError(
-            "CHECKPOINT_POSTGRES_URI must be set when checkpoint backend is 'postgres'"
+            "Postgres checkpoint backend selected but no URI found. Set CHECKPOINT_POSTGRES_URI or DATABASE_URL."
         )
 
     try:
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-        saver = AsyncPostgresSaver.from_conn_string(uri)
+        saver = AsyncPostgresSaver.from_conn_string(candidate_uri)
         await saver.setup()
         logger.info("Using PostgreSQL checkpointer")
         return saver
