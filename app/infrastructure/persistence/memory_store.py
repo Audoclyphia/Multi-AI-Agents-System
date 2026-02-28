@@ -7,6 +7,7 @@ driven by ``MemoryStoreSettings``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -18,6 +19,7 @@ from ...config.settings import get_settings
 logger = logging.getLogger(__name__)
 
 _store: Optional[BaseStore] = None
+_store_lock = asyncio.Lock()
 
 
 async def get_store() -> BaseStore:
@@ -32,15 +34,20 @@ async def get_store() -> BaseStore:
     if _store is not None:
         return _store
 
-    cfg = get_settings().memory_store
+    async with _store_lock:
+        # Double-check after acquiring lock
+        if _store is not None:
+            return _store
 
-    if cfg.backend == "postgres":
-        _store = await _build_postgres_store(cfg.postgres_uri)
-    else:
-        _store = InMemoryStore()
-        logger.info("Using in-memory store (dev mode)")
+        cfg = get_settings().memory_store
 
-    return _store
+        if cfg.backend == "postgres":
+            _store = await _build_postgres_store(cfg.postgres_uri)
+        else:
+            _store = InMemoryStore()
+            logger.info("Using in-memory store (dev mode)")
+
+        return _store
 
 
 async def _build_postgres_store(uri: Optional[str]) -> BaseStore:

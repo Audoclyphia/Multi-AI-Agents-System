@@ -7,6 +7,7 @@ PostgresSaver (for production), driven by CheckpointSettings.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from typing import Optional
@@ -19,6 +20,7 @@ from ...config.settings import get_settings
 logger = logging.getLogger(__name__)
 
 _checkpointer: Optional[BaseCheckpointSaver] = None
+_checkpointer_lock = asyncio.Lock()
 
 
 async def get_checkpointer() -> BaseCheckpointSaver:
@@ -34,15 +36,20 @@ async def get_checkpointer() -> BaseCheckpointSaver:
     if _checkpointer is not None:
         return _checkpointer
 
-    cfg = get_settings().checkpoint
+    async with _checkpointer_lock:
+        # Double-check after acquiring lock
+        if _checkpointer is not None:
+            return _checkpointer
 
-    if cfg.backend == "postgres":
-        _checkpointer = await _build_postgres_checkpointer(cfg.postgres_uri)
-    else:
-        _checkpointer = MemorySaver()
-        logger.info("Using in-memory checkpointer (dev mode)")
+        cfg = get_settings().checkpoint
 
-    return _checkpointer
+        if cfg.backend == "postgres":
+            _checkpointer = await _build_postgres_checkpointer(cfg.postgres_uri)
+        else:
+            _checkpointer = MemorySaver()
+            logger.info("Using in-memory checkpointer (dev mode)")
+
+        return _checkpointer
 
 
 async def _build_postgres_checkpointer(uri: Optional[str]) -> BaseCheckpointSaver:

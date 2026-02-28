@@ -1,129 +1,189 @@
-# Neural Network Implementation
+# Soft-Computing Library
 
-A Java-based neural network library for machine learning applications.
+A Java-based neural network framework with comprehensive machine learning capabilities, including specialized utilities for housing price prediction and general-purpose neural network operations.
 
----
+This library provides a complete implementation of feedforward neural networks with support for various activation functions, layer types, optimization algorithms, and data preprocessing workflows. Built with a modular architecture, it offers robust configuration management and extensible components for both research and production applications.
 
 ## Installation
 
+This project requires Java 8 or higher and Maven 3.6+ for building. To install and set up the development environment:
+
 ```bash
 # Clone the repository
-git clone https://github.com/user/repo.git
+git clone <repository-url>
 cd Soft-Computing
 
-# Compile the source code
-javac -d bin src/main/java/fcai/*.java
-```
+# Build the project using Maven
+mvn clean compile
 
----
+# Package the library
+mvn package
+```
 
 ## Usage
 
-```java
-import fcai.*;
+### Basic Neural Network Creation
 
-public class Main {
-    public static void main(String[] args) {
-        // Create network configuration
-        NetworkConfig config = new NetworkConfig();
-        config.addLayer(2, 4); // Input layer with 2 neurons, hidden layer with 4 neurons
-        config.addLayer(4, 1); // Hidden layer with 4 neurons, output layer with 1 neuron
-        
-        // Create neural network
-        NeuralNetwork network = new NeuralNetwork(config);
-        
-        // Training data
-        double[][] inputs = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
-        double[][] outputs = {{0}, {1}, {1}, {0}};
-        
-        // Training configuration
-        TrainingConfig trainingConfig = new TrainingConfig();
-        trainingConfig.setLearningRate(0.1);
-        trainingConfig.setEpochs(1000);
-        
-        // Train the network
-        network.train(inputs, outputs, trainingConfig);
-        
-        // Test the network
-        for (int i = 0; i < inputs.length; i++) {
-            double[] prediction = network.predict(inputs[i]);
-            System.out.println("Input: " + java.util.Arrays.toString(inputs[i]) + 
-                             " Prediction: " + java.util.Arrays.toString(prediction));
-        }
-    }
-}
+```java
+// Create network configuration
+NetworkConfig config = new NetworkConfig();
+config.setInputSize(10);
+config.addLayerConfig(new LayerConfig("dense", 64, "relu"));
+config.addLayerConfig(new LayerConfig("dense", 32, "sigmoid"));
+config.addLayerConfig(new LayerConfig("dense", 1, "linear"));
+
+// Create and initialize the neural network
+NeuralNetwork network = new NeuralNetwork(config);
+network.initialize(new Xavier());
+
+// Prepare training data
+Tensor input = new Tensor(new double[][]{{...}});
+Tensor target = new Tensor(new double[][]{{...}});
+
+// Configure training
+TrainingConfig trainConfig = new TrainingConfig();
+trainConfig.setEpochs(100);
+trainConfig.setLearningRate(0.01);
+trainConfig.setLossFunction("mse");
+
+// Train the network
+network.train(input, target, trainConfig);
 ```
 
----
+### Housing Price Prediction Preprocessing
+
+```java
+// Load and preprocess housing data
+Preprocessing preprocessor = new Preprocessing();
+Dataset housingData = Dataset.loadFromCSV("housing_data.csv");
+
+// Apply normalization and encoding
+housingData = preprocessor.normalize(housingData);
+housingData = preprocessor.encodeCategorical(housingData);
+
+// Split dataset for training and evaluation
+Dataset[] split = housingData.split(0.8); // 80% training, 20% testing
+Dataset trainingData = split[0];
+Dataset testingData = split[1];
+```
+
+### Custom Activation Functions
+
+```java
+// Use different activation functions
+ActivationFunction relu = new ReLU();
+ActivationFunction sigmoid = new Sigmoid();
+ActivationFunction tanh = new Tanh();
+
+// Apply activation to tensor data
+Tensor input = new Tensor(new double[]{1.0, -2.0, 3.0});
+Tensor output = relu.forward(input);
+```
 
 ## Features
 
-- **Modular Architecture**: Clean separation between network configuration, training parameters, and core neural network logic
-- **Configurable Layers**: Support for multiple layer types with customizable neuron counts
-- **Loss Functions**: Multiple loss function implementations for different training scenarios
-- **Training Configuration**: Flexible training parameters including learning rate and epoch count
-- **Extensible Design**: Easy to add new layer types and loss functions through well-defined interfaces
-
----
+- **Complete Neural Network Framework**: Feedforward networks with configurable layers and activation functions
+- **Multiple Activation Functions**: ReLU, Sigmoid, Tanh, Linear, and custom implementations
+- **Flexible Layer Architecture**: Dense layers, input layers, and extensible layer interface
+- **Comprehensive Training System**: Backpropagation with gradient descent optimization
+- **Multiple Loss Functions**: Mean Squared Error and Cross Entropy support
+- **Data Preprocessing Utilities**: Specialized preprocessing for housing price prediction
+- **Robust Configuration Management**: Type-safe configuration objects for network and training parameters
+- **Tensor Operations**: Efficient numerical computation with tensor data structures
+- **Weight Initialization**: Xavier and Random Uniform initialization strategies
+- **Exception Handling**: Comprehensive error handling with domain-specific exceptions
 
 ## Architecture
 
-The library follows a layered architecture with clear separation of concerns:
+The library follows a modular architecture organized into two main domains:
 
-```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  NeuralNetwork  │────▶│  TrainingConfig │────▶│  NetworkConfig  │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-         │                         │                         │
-         ▼                         ▼                         ▼
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│     Layer       │────▶│  LossFunction   │────▶│     Neuron      │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-```
+**Neural Network Core** (`fcai.sclibrary.nn`):
+- **Core Components**: `NeuralNetwork`, `Tensor` - Main orchestrators and data structures
+- **Layers**: `Layer`, `DenseLayer`, `InputLayer` - Neural network building blocks
+- **Activations**: `ActivationFunction`, `ReLU`, `Sigmoid`, `Tanh`, `Linear` - Non-linear transformations
+- **Optimization**: `Optimizer`, `GradientDescent` - Training algorithms
+- **Loss Functions**: `LossFunction`, `MeanSquaredError`, `CrossEntropy` - Objective metrics
+- **Configuration**: `NetworkConfig`, `TrainingConfig` - Network and training parameters
 
-- **NeuralNetwork**: Main class that orchestrates training and prediction
-- **NetworkConfig**: Manages network architecture and layer configuration
-- **TrainingConfig**: Handles training parameters and optimization settings
-- **Layer**: Abstract base class for different layer implementations
-- **LossFunction**: Interface for various loss function implementations
-
----
+**Application Use Cases** (`fcai.sclibrary.usecases`):
+- **EgyptHousingPricesPrediction**: Specialized preprocessing and dataset management for housing price prediction
 
 ## Project Structure
 
 ```
 Soft-Computing/
-├── src/
-│   └── main/
-│       └── java/
-│           └── fcai/
-│               ├── NeuralNetwork.java      # Main neural network implementation
-│               ├── NetworkConfig.java      # Network configuration management
-│               ├── TrainingConfig.java     # Training parameters configuration
-│               ├── Layer.java              # Layer abstraction
-│               ├── DenseLayer.java         # Dense layer implementation
-│               ├── LossFunction.java       # Loss function abstraction
-│               ├── MSELoss.java            # Mean Squared Error loss implementation
-│               └── SigmoidActivation.java  # Sigmoid activation function
-└── README.md
+└── src/
+    └── main/
+        └── java/
+            └── fcai/
+                └── sclibrary/
+                    ├── nn/                          # Neural network core
+                    │   ├── activations/             # Activation functions
+                    │   │   ├── ActivationFunction.java
+                    │   │   ├── Linear.java
+                    │   │   ├── ReLU.java
+                    │   │   ├── Sigmoid.java
+                    │   │   └── Tanh.java
+                    │   ├── config/                  # Configuration classes
+                    │   │   ├── NetworkConfig.java
+                    │   │   └── TrainingConfig.java
+                    │   ├── core/                    # Core neural network
+                    │   │   ├── NeuralNetwork.java
+                    │   │   └── Tensor.java
+                    │   ├── exceptions/              # Custom exceptions
+                    │   │   ├── DimensionMismatchException.java
+                    │   │   ├── InvalidConfigurationException.java
+                    │   │   └── TrainingException.java
+                    │   ├── initialization/          # Weight initialization
+                    │   │   ├── RandomUniform.java
+                    │   │   ├── WeightInitializer.java
+                    │   │   └── Xavier.java
+                    │   ├── layers/                  # Neural network layers
+                    │   │   ├── DenseLayer.java
+                    │   │   ├── InputLayer.java
+                    │   │   └── Layer.java
+                    │   ├── loss/                    # Loss functions
+                    │   │   ├── CrossEntropy.java
+                    │   │   ├── LossFunction.java
+                    │   │   └── MeanSquaredError.java
+                    │   └── optimizers/              # Optimization algorithms
+                    │       ├── GradientDescent.java
+                    │       └── Optimizer.java
+                    └── usecases/                    # Application use cases
+                        └── EgyptHousingPricesPrediction/
+                            ├── Dataset.java
+                            └── Preprocessing.java
 ```
 
----
+## API Reference
+
+### Core Classes
+
+**NeuralNetwork**: Main class for creating, training, and using neural networks.
+- `initialize(WeightInitializer)`: Initializes network weights
+- `train(Tensor, Tensor, TrainingConfig)`: Trains the network on provided data
+- `predict(Tensor)`: Makes predictions using the trained network
+
+**Tensor**: Multi-dimensional array for numerical computations.
+- Constructors for 1D and 2D data arrays
+- Mathematical operations and transformations
+
+**ActivationFunction**: Interface for activation function implementations.
+- `forward(double)`: Applies activation function
+- `derivative(double)`: Computes derivative for backpropagation
 
 ## Contributing
 
-Contributions are welcome! Please follow these guidelines:
+Contributions to the Soft-Computing Library are welcome. Please follow these guidelines:
 
 1. Fork the repository and create a feature branch
-2. Ensure all code follows Java coding standards
-3. Add appropriate unit tests for new functionality
-4. Submit a pull request with a clear description of changes
-5. Ensure all existing tests pass before submission
+2. Ensure code follows the existing style and conventions
+3. Include comprehensive tests for new functionality
+4. Update documentation accordingly
+5. Submit a pull request with a clear description of changes
 
-Report issues and feature requests in the GitHub Issues section.
-
----
+For major changes, please open an issue first to discuss proposed modifications.
 
 ## License
 
-This project is licensed under the None License - see the [LICENSE](LICENSE) file for details.
+This project currently does not have a specified license. Please contact the repository maintainers for licensing information.

@@ -1,638 +1,589 @@
-"""Tools for README Agent workflow."""
+"""Agentic tools for README generation — dual-channel KG retrieval.
 
-from typing import Dict, Any, List, Optional
+Implements the GraphSearch + Youtu-GraphRAG hybrid:
+
+-   Relational channel — arbitrary Cypher queries against Neo4j
+    (structural traversal of CONTAINS / INHERITS / USES / IMPLEMENTS / DEPENDS_ON edges).
+-   Semantic channel — vector-similarity search over ``text_embedding``
+    stored *inside* Neo4j nodes, using the native vector-index when available
+    and a brute-force cosine fallback otherwise.
+
+All tools are proper LangChain ``@tool``-decorated async functions that can
+be bound to an LLM via ``llm.bind_tools(tools)``.  They close over a shared
+``KGContext`` that holds the Neo4j client and an embedding model.
+
+Public API
+----------
+``create_readme_tools(kg_client, embed_model)``
+    Factory that returns ``List[BaseTool]`` ready for ``bind_tools``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Dict, List, Optional
+
+from langchain_core.tools import tool
+
+logger = logging.getLogger(__name__)
+
+# Maximum rows / neighbours any single tool may return to the LLM.
+_MAX_RESULT_ROWS = 60
+_MAX_SEMANTIC_RESULTS = 15
 
 
 # ============================================================================
-# Knowledge Graph Tool
+# Internal helpers
 # ============================================================================
 
-class KnowledgeGraphTool:
-    """Tool for querying the knowledge graph."""
-    
-    def __init__(self, kg_client: Optional[Any] = None):
-        """
-        Initialize with knowledge graph client.
-        
-        Args:
-            kg_client: Neo4j or other KG client instance
-        """
+class _KGContext:
+    """Shared context closed-over by every tool instance.
+
+    Holds the Neo4j async client and an optional embedding callable.
+    """
+
+    def __init__(
+        self,
+        kg_client: Optional[Any] = None,
+        embed_fn: Optional[Any] = None,
+        vector_index_name: str = "kg_node_embeddings",
+    ):
         self.kg_client = kg_client
-    
-    async def execute(self, query: str, parameters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """
-        Execute a Cypher query against the knowledge graph.
-        
-        Args:
-            query: Cypher query string
-            parameters: Query parameters
-            
-        Returns:
-            Query results as list of dictionaries
-        """
+        self.embed_fn = embed_fn
+        self.vector_index_name = vector_index_name
+        self._index_verified: Optional[bool] = None  # lazy check
+
+    async def execute(
+        self, query: str, parameters: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """Run a Cypher query, returning list-of-dicts."""
         if self.kg_client is None:
-            # Fallback for mock data - currently not fully supported for raw queries
             return []
-        
         try:
-            # Use the execute_query method added to Neo4jService
-            result = await self.kg_client.execute_query(query, parameters)
-            return result
-        except Exception as e:
-            print(f"Error executing query: {e}")
+            return await self.kg_client.execute_query(query, parameters or {})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Cypher execution error: %s", exc)
             return []
-    
-    async def get_repository_structure(self, repository_id: str) -> Dict[str, Any]:
-        """Get the full repository structure."""
-        # Updated to match actual schema: (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind:'FILE'})
-        query = """
+
+    async def has_vector_index(self) -> bool:
+        """Check (once) whether a vector index exists."""
+        if self._index_verified is not None:
+            return self._index_verified
+
+        result = await self.execute(
+            "SHOW INDEXES YIELD name, type "
+            "WHERE type = 'VECTOR' RETURN name LIMIT 5"
+        )
+        if result:
+            # Use whatever index name exists
+            self.vector_index_name = result[0].get("name", self.vector_index_name)
+            self._index_verified = True
+        else:
+            self._index_verified = False
+        return self._index_verified
+
+    async def embed(self, text: str) -> Optional[List[float]]:
+        """Produce an embedding vector for *text*."""
+        if self.embed_fn is None:
+            return None
+        try:
+            if callable(getattr(self.embed_fn, "embed_query", None)):
+                return self.embed_fn.embed_query(text)
+            if callable(getattr(self.embed_fn, "encode", None)):
+                vec = self.embed_fn.encode(text)
+                return vec.tolist() if hasattr(vec, "tolist") else list(vec)
+            return None
+        except Exception:  # noqa: BLE001
+            logger.warning("Embedding failed for text: %.60s…", text)
+            return None
+
+
+def _truncate(rows: List[Dict[str, Any]], limit: int = _MAX_RESULT_ROWS) -> str:
+    """Serialise *rows* to a JSON string, truncating beyond *limit*."""
+    trimmed = rows[:limit]
+    note = f"\n... ({len(rows) - limit} more rows truncated)" if len(rows) > limit else ""
+    try:
+        return json.dumps(trimmed, indent=2, default=str) + note
+    except TypeError:
+        return str(trimmed) + note
+
+
+# ============================================================================
+# Tool factory
+# ============================================================================
+
+def create_readme_tools(
+    kg_client: Optional[Any] = None,
+    embed_model: Optional[Any] = None,
+    vector_index_name: str = "kg_node_embeddings",
+) -> List:
+    """Create all LangChain tools for README agentic retrieval.
+
+    Parameters
+    ----------
+    kg_client:
+        An async Neo4j service instance with ``execute_query(cypher, params)``.
+    embed_model:
+        Any object that exposes ``embed_query(text) -> List[float]`` or
+        ``encode(text) -> array``.  Used by the semantic-search tool.
+    vector_index_name:
+        Name of the Neo4j vector index on ``KGNode.text_embedding`` (only
+        needed when using native vector search).
+
+    Returns
+    -------
+    list[BaseTool]
+        Ready for ``llm.bind_tools(tools)`` or inclusion in a
+        LangGraph ``ToolNode``.
+    """
+
+    ctx = _KGContext(kg_client, embed_model, vector_index_name)
+
+    # ------------------------------------------------------------------ #
+    # 1.  RELATIONAL CHANNEL — arbitrary Cypher                          #
+    # ------------------------------------------------------------------ #
+
+    @tool
+    async def cypher_query(query: str, params: str = "{}") -> str:
+        """Execute an arbitrary Cypher query against the knowledge graph.
+
+        Use this for **structural / relational** retrieval: traversing
+        CONTAINS, IMPORTS, USES, DEPENDS_ON edges; counting nodes;
+        aggregating properties; etc.
+
+        IMPORTANT GUIDELINES:
+        - All code nodes use label `KGNode` with a `kind` property
+          (e.g., kind:'FILE', kind:'CLASS', kind:'FUNCTION').
+        - Always scope queries to the target repository using:
+          MATCH (r:KGNode {kind:'REPOSITORY'})
+          WHERE r.id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id
+        - Keep LIMIT reasonable (<=60) to avoid overloading context.
+        - Do NOT return text_embedding or centroid properties — they are
+          large float arrays.
+
+        Args:
+            query: A valid Cypher query string.
+            params: JSON-encoded parameter dictionary (e.g. '{"repo_id":"my-repo"}').
+        """
+        try:
+            parameters = json.loads(params)
+        except (json.JSONDecodeError, TypeError):
+            parameters = {}
+
+        rows = await ctx.execute(query, parameters)
+        return _truncate(rows)
+
+    # ------------------------------------------------------------------ #
+    # 2.  SEMANTIC CHANNEL — vector similarity in Neo4j                  #
+    # ------------------------------------------------------------------ #
+
+    @tool
+    async def semantic_search(
+        search_text: str,
+        repo_id: str,
+        node_kinds: str = "",
+        limit: int = 10,
+    ) -> str:
+        """Search KG nodes by semantic similarity using text embeddings
+        stored in Neo4j.
+
+        Use this for **meaning-based** retrieval: finding code or summaries
+        that are conceptually related to a natural-language description,
+        even when exact keywords differ.
+
+        Args:
+            search_text: The natural-language query to embed and search for.
+            repo_id:     Repository ID / name / URI to scope results.
+            node_kinds:  Comma-separated KGNode kinds to restrict to
+                         (e.g. "FILE,CLASS,FUNCTION").  Empty = all kinds.
+            limit:       Maximum results to return (<=15).
+        """
+        limit = min(limit, _MAX_SEMANTIC_RESULTS)
+        query_vec = await ctx.embed(search_text)
+
+        if query_vec is None:
+            return json.dumps({
+                "error": (
+                    "No embedding model available; "
+                    "use cypher_query for keyword-based searches instead."
+                )
+            })
+
+        has_idx = await ctx.has_vector_index()
+
+        # Build optional kind filter
+        kind_filter = ""
+        if node_kinds.strip():
+            kinds_list = [k.strip().upper() for k in node_kinds.split(",") if k.strip()]
+            kind_filter = f"AND n.kind IN {kinds_list}"
+
+        if has_idx:
+            # Native vector index query
+            q = f"""
+            CALL db.index.vector.queryNodes($index_name, $top_k, $query_vec)
+            YIELD node AS n, score
+            WHERE (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
+              AND (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
+              {kind_filter}
+            RETURN n.kind AS kind, n.name AS name,
+                   n.file_path AS file_path,
+                   n.summary_purpose AS summary_purpose,
+                   n.summary_feature_domain AS feature_domain,
+                   n.code_snippet AS code_snippet,
+                   score
+            ORDER BY score DESC LIMIT $limit
+            """
+            params = {
+                "index_name": ctx.vector_index_name,
+                "top_k": limit * 3,  # over-fetch then filter by repo
+                "query_vec": query_vec,
+                "repo_id": repo_id,
+                "limit": limit,
+            }
+        else:
+            # Brute-force cosine similarity fallback
+            q = f"""
+            MATCH (r:KGNode {{kind:'REPOSITORY'}})
+            WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
+            MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
+            WHERE n.text_embedding IS NOT NULL {kind_filter}
+            WITH n,
+                 gds.similarity.cosine(n.text_embedding, $query_vec) AS score
+            ORDER BY score DESC LIMIT $limit
+            RETURN n.kind AS kind, n.name AS name,
+                   n.file_path AS file_path,
+                   n.summary_purpose AS summary_purpose,
+                   n.summary_feature_domain AS feature_domain,
+                   n.code_snippet AS code_snippet,
+                   score
+            """
+            params = {
+                "repo_id": repo_id,
+                "query_vec": query_vec,
+                "limit": limit,
+            }
+
+        rows = await ctx.execute(q, params)
+
+        # Truncate code_snippet to keep response size manageable
+        for row in rows:
+            snippet = row.get("code_snippet")
+            if snippet and len(str(snippet)) > 600:
+                row["code_snippet"] = str(snippet)[:600] + " ...(truncated)"
+
+        return _truncate(rows, _MAX_SEMANTIC_RESULTS)
+
+    # ------------------------------------------------------------------ #
+    # 3.  CLUSTER / COMMUNITY SUMMARIES  (Youtu-GraphRAG communities)    #
+    # ------------------------------------------------------------------ #
+
+    @tool
+    async def get_cluster_summaries(repo_id: str) -> str:
+        """Get high-level semantic cluster summaries for the repository.
+
+        CLUSTER nodes represent automatically-detected groups of related
+        code entities.  Their ``summary_purpose`` and
+        ``summary_feature_domain`` properties provide a bird's-eye view
+        of the project's major functional areas — ideal for writing the
+        Features, Architecture, and Title/Description sections.
+
+        Args:
+            repo_id: Repository ID, name, or URI.
+        """
+        q = """
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(c:KGNode {kind: 'CLUSTER'})
+        RETURN c.name                    AS cluster_name,
+               c.summary_purpose         AS purpose,
+               c.summary_feature_domain  AS feature_domain,
+               c.metadata_json           AS metadata
+        ORDER BY c.name
+        """
+        rows = await ctx.execute(q, {"repo_id": repo_id})
+
+        # If no explicit cluster relationship, try matching all clusters
+        if not rows:
+            q_fallback = """
+            MATCH (c:KGNode {kind: 'CLUSTER'})
+            WHERE c.uri STARTS WITH 'repo://'
+            RETURN c.name                    AS cluster_name,
+                   c.summary_purpose         AS purpose,
+                   c.summary_feature_domain  AS feature_domain,
+                   c.metadata_json           AS metadata
+            ORDER BY c.name
+            """
+            rows = await ctx.execute(q_fallback, {})
+
+        return _truncate(rows, 30)
+
+    # ------------------------------------------------------------------ #
+    # 4.  GRAPH NEIGHBOURHOOD EXPLORER                                   #
+    # ------------------------------------------------------------------ #
+
+    @tool
+    async def explore_node_neighbourhood(
+        node_name: str,
+        repo_id: str,
+        node_kind: str = "",
+        depth: int = 1,
+        limit: int = 30,
+    ) -> str:
+        """Explore the neighbourhood of a specific KG node.
+
+        Returns the node's direct (or multi-hop) neighbours together with
+        the relationship types connecting them.  Useful for understanding
+        how a particular file, class, or module relates to the rest of
+        the codebase.
+
+        Args:
+            node_name: Name (or file_path) of the node to explore.
+            repo_id:   Repository ID to scope results.
+            node_kind: Optional kind filter (e.g. "FILE").
+            depth:     Hop depth (1 or 2).
+            limit:     Max neighbours to return.
+        """
+        depth = max(1, min(depth, 2))
+        limit = min(limit, _MAX_RESULT_ROWS)
+
+        kind_clause = (
+            f"AND n.kind = '{node_kind.upper()}'" if node_kind.strip() else ""
+        )
+
+        q = f"""
+        MATCH (r:KGNode {{kind: 'REPOSITORY'}})
+        WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
+        WHERE (n.name = $node_name OR n.file_path = $node_name) {kind_clause}
+        WITH n LIMIT 1
+        MATCH (n)-[rel*1..{depth}]-(neighbour:KGNode)
+        UNWIND rel AS r2
+        WITH DISTINCT neighbour, r2
+        RETURN neighbour.kind          AS kind,
+               neighbour.name          AS name,
+               neighbour.file_path     AS file_path,
+               neighbour.summary_purpose AS summary_purpose,
+               type(r2)               AS relationship
+        LIMIT $limit
+        """
+        rows = await ctx.execute(q, {
+            "repo_id": repo_id,
+            "node_name": node_name,
+            "limit": limit,
+        })
+        return _truncate(rows)
+
+    # ------------------------------------------------------------------ #
+    # 5.  BASELINE STRUCTURAL QUERIES  (defence-in-depth fallback)       #
+    # ------------------------------------------------------------------ #
+
+    @tool
+    async def get_repository_overview(repo_id: str) -> str:
+        """Get a quick structural overview of the repository.
+
+        Returns the repository's metadata, file count, language breakdown,
+        dependency list, and top-referenced internal files.  This is a
+        reliable baseline when the LLM is unsure what else to query.
+
+        Args:
+            repo_id: Repository ID, name, or URI.
+        """
+        q = """
         MATCH (r:KGNode {kind: 'REPOSITORY'})
         WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
         OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        RETURN r.name as name,
-               r.description as description,
-               r.license as license,
-               collect(DISTINCT f.file_path) as files,
-               collect(DISTINCT f.language) as languages
+        WITH r,
+             collect(DISTINCT f.file_path) AS files,
+             collect(DISTINCT f.language)  AS languages
+        OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
+                       -[:IMPORTS|USES|DEPENDS_ON|INHERITS|IMPLEMENTS]->(dep:KGNode)
+        WHERE dep.kind IN ['DEPENDENCY','PACKAGE','LIBRARY']
+           OR (dep.kind = 'MODULE' AND NOT (r)-[:CONTAINS]->(dep))
+        WITH r, files, languages, collect(DISTINCT dep.name) AS deps
+        RETURN r.name        AS name,
+               r.description AS description,
+               r.license     AS license,
+               size(files)   AS file_count,
+               files,
+               [l IN languages WHERE l IS NOT NULL] AS languages,
+               deps
         """
-        results = await self.execute(query, {"repo_id": repository_id})
-        
-        if not results:
-            if self.kg_client is None:
-                return self._get_mock_data(repository_id)
-            return {}
-            
-        record = results[0]
-        return {
-            "name": record.get("name"),
-            "description": record.get("description"),
-            "license": record.get("license"),
-            "files": record.get("files", []),
-            "languages": [l for l in record.get("languages", []) if l],
-            "dependencies": [] # Dependencies extraction requires more complex logic or property checking
-        }
+        rows = await ctx.execute(q, {"repo_id": repo_id})
 
-    async def get_repository_graph_snapshot(self, repository_id: str, limit: int = 500) -> Dict[str, Any]:
-        """Fetch a lightweight graph snapshot to allow dynamic inference.
+        if not rows:
+            return json.dumps({"note": "No repository found for this ID."})
 
-        Returns repo properties plus a bounded list of neighbors with their
-        relationship types, labels, and properties so we can infer project
-        types, frameworks, and badges without hard-coding every query.
-        """
-        query = """
+        record = rows[0]
+
+        # Core components (most-imported internal files)
+        core_q = """
         MATCH (r:KGNode {kind: 'REPOSITORY'})
         WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
-        OPTIONAL MATCH (r)-[rel]->(n)
-        WITH r, rel, n LIMIT $limit
-        RETURN r AS repo,
-               collect({
-                 rel: type(rel),
-                 labels: labels(n),
-                 kind: coalesce(n.kind, head(labels(n))),
-                 props: properties(n)
-               }) AS neighbors
+        MATCH (r)-[:CONTAINS]->(f1:KGNode {kind: 'FILE'})
+              -[:IMPORTS|USES|DEPENDS_ON|INHERITS|IMPLEMENTS]->(f2:KGNode {kind: 'FILE'})
+              <-[:CONTAINS]-(r)
+        WITH f2, count(f1) AS refs
+        ORDER BY refs DESC LIMIT 10
+        RETURN f2.file_path AS path, f2.name AS name, refs AS references
         """
+        core = await ctx.execute(core_q, {"repo_id": repo_id})
 
-        results = await self.execute(query, {"repo_id": repository_id, "limit": limit})
-        if not results:
-            return {"repo": {}, "neighbors": []}
-
-        snapshot = results[0]
-        neighbors = snapshot.get("neighbors", [])
-        # Clamp to avoid unbounded payloads (though already limited in query)
-        neighbors = neighbors[:limit]
-        return {
-            "repo": snapshot.get("repo", {}),
-            "neighbors": neighbors,
-        }
-    
-    async def get_entry_points(self, repository_id: str) -> List[str]:
-        """Get main entry point files."""
-        # Refined query to avoid matching standard src/main directory in Java/Scala projects
-        # Matches files ending in Main.java, index.*, app.*, or cli.* 
-        # or containing 'main' in filename (not path segment)
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.file_path ENDS WITH 'Main.java'
-            OR f.file_path ENDS WITH '__main__.py'
-            OR f.file_path CONTAINS '/index.'
-            OR f.file_path CONTAINS '/app.'
-            OR f.file_path CONTAINS '/cli.'
-            # Check for file names containing main, but simpler to just trust the regex/string match for now
-            # Avoiding broad 'CONTAINS main' which hits src/main
-          )
-        RETURN collect(f.file_path) as entry_points
+        # Entry-point heuristic
+        entry_q = """
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
+        MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
+        OPTIONAL MATCH (f)-[:CONTAINS]->(fn:KGNode)
+        WHERE fn.kind IN ['FUNCTION','METHOD']
+          AND toLower(fn.name) IN ['main','run','execute']
+        WITH f, fn
+        WHERE fn IS NOT NULL
+           OR f.name CONTAINS 'main'
+           OR f.name CONTAINS 'index'
+           OR f.name CONTAINS 'app'
+           OR f.name = '__main__.py'
+        RETURN collect(DISTINCT f.file_path) AS entry_points
         """
-        # Note: Broad 'CONTAINS main' removed to avoid false positives in Java projects (src/main/java)
-        
-        # Fallback to broader query if needed or keep it strict? 
-        # Let's revert to a slightly safer version of the original logic:
-        # Check if file NAME contains main, not the whole path.
-        # Neo4j doesn't have split easily without APOC.
-        # But we can check if it ends with main.ext or matches /main.
-        
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.name CONTAINS 'main' 
-            OR f.name CONTAINS 'index'
-            OR f.name CONTAINS 'app'
-            OR f.name CONTAINS 'cli'
-            OR f.name = '__main__.py'
-          )
-        RETURN collect(f.file_path) as entry_points
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        return results[0].get("entry_points", []) if results else []
-    
-    async def get_config_files(self, repository_id: str) -> List[str]:
-        """Get configuration files."""
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.file_path CONTAINS 'config'
-            OR f.file_path ENDS WITH '.env'
-            OR f.file_path ENDS WITH '.env.example'
-            OR f.file_path ENDS WITH 'settings.py'
-            OR f.file_path ENDS WITH 'config.json'
-            OR f.file_path ENDS WITH 'config.yaml'
-            OR f.file_path ENDS WITH 'config.yml'
-          )
-        RETURN collect(f.file_path) as config_files
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        return results[0].get("config_files", []) if results else []
-    
-    async def get_test_info(self, repository_id: str) -> Dict[str, Any]:
-        """Get testing information."""
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (f.file_path CONTAINS 'test' OR f.file_path CONTAINS 'spec')
-        RETURN count(f) as test_count,
-               collect(DISTINCT f.file_path)[..10] as sample_tests
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        
-        if not results:
-            return {"has_tests": False, "test_count": 0, "sample_tests": []}
-            
-        record = results[0]
-        return {
-            "has_tests": record.get("test_count", 0) > 0,
-            "test_count": record.get("test_count", 0),
-            "sample_tests": record.get("sample_tests", [])
-        }
-    
-    async def get_api_info(self, repository_id: str) -> Dict[str, Any]:
-        """Get API-related information."""
-        # Use path-segment matching to avoid false positives (e.g.
-        # 'capability' matching bare 'api').
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.file_path CONTAINS '/api/'
-            OR f.file_path CONTAINS '/api.'
-            OR f.file_path ENDS WITH '/api'
-            OR f.file_path CONTAINS '/routes/'
-            OR f.file_path CONTAINS '/endpoints/'
-            OR f.file_path CONTAINS '/views/'
-            OR f.file_path CONTAINS '/controllers/'
-          )
-        RETURN count(f) as api_file_count,
-               collect(DISTINCT f.file_path)[..10] as api_files
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        
-        if not results:
-            return {"has_api": False, "api_files": []}
-            
-        record = results[0]
-        return {
-            "has_api": record.get("api_file_count", 0) > 0,
-            "api_files": record.get("api_files", [])
-        }
-    
-    async def get_cli_info(self, repository_id: str) -> Dict[str, Any]:
-        """Get CLI-related information."""
-        # Use path-segment matching (with '/' delimiters) to avoid false
-        # positives like 'sclibrary' matching bare 'cli'.
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.file_path CONTAINS '/cli/'
-            OR f.file_path CONTAINS '/cli.'
-            OR f.file_path ENDS WITH '/cli'
-            OR f.file_path CONTAINS '/commands/'
-            OR f.file_path CONTAINS '/command/'
-            OR f.file_path CONTAINS '__main__'
-          )
-        RETURN count(f) as cli_file_count,
-               collect(DISTINCT f.file_path)[..10] as cli_files
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        
-        if not results:
-             return {"has_cli": False, "cli_files": []}
+        entries = await ctx.execute(entry_q, {"repo_id": repo_id})
 
-        record = results[0]
-        return {
-            "has_cli": record.get("cli_file_count", 0) > 0,
-            "cli_files": record.get("cli_files", [])
-        }
-    
-    async def get_dependencies(self, repository_id: str) -> List[str]:
-        """Get project dependencies from KG."""
-        # Using correct schema: (Module)-[:USES]->(Module) or similar if available.
-        # Currently, dependencies might not be explicitly modeled as 'Dependency' nodes connected to Repository.
-        # We can try to finding imports if we assume 'USES' relationship from files.
-        # For now, returning empty list as per schema inspection pending dependency modeling.
-        return []
-        
-        # Original query for reference:
-        # MATCH (r:Repository {id: '{repository_id}'})-[:HAS_DEPENDENCY]->(d:Dependency)
-        # RETURN collect(DISTINCT d.name) as dependencies
-    
-    async def get_package_manager(self, repository_id: str) -> str:
-        """Detect package manager from files in KG."""
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (
-               f.file_path ENDS WITH 'requirements.txt'
-            OR f.file_path ENDS WITH 'setup.py'
-            OR f.file_path ENDS WITH 'pyproject.toml'
-            OR f.file_path ENDS WITH 'Pipfile'
-            OR f.file_path ENDS WITH 'package.json'
-            OR f.file_path ENDS WITH 'yarn.lock'
-            OR f.file_path ENDS WITH 'pnpm-lock.yaml'
-            OR f.file_path ENDS WITH 'Cargo.toml'
-            OR f.file_path ENDS WITH 'go.mod'
-            OR f.file_path ENDS WITH 'Gemfile'
-            OR f.file_path ENDS WITH 'composer.json'
-            OR f.file_path ENDS WITH 'pom.xml'
-            OR f.file_path ENDS WITH 'build.gradle'
-            OR f.file_path ENDS WITH 'build.gradle.kts'
-            OR f.file_path ENDS WITH 'build.sbt'
-          )
-        RETURN collect(f.file_path) as package_files
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        package_files = results[0].get("package_files", []) if results else []
-        
-        # Determine package manager from detected files
-        for file_path in package_files:
-            file_name = file_path.split("/")[-1]
-            if file_name in ["requirements.txt", "setup.py"]:
-                return "pip"
-            elif file_name == "pyproject.toml":
-                return "poetry"
-            elif file_name == "Pipfile":
-                return "pipenv"
-            elif file_name == "package.json":
-                return "npm"
-            elif file_name == "yarn.lock":
-                return "yarn"
-            elif file_name == "pnpm-lock.yaml":
-                return "pnpm"
-            elif file_name == "Cargo.toml":
-                return "cargo"
-            elif file_name == "go.mod":
-                return "go"
-            elif file_name == "Gemfile":
-                return "bundler"
-            elif file_name == "composer.json":
-                return "composer"
-            elif file_name in ["pom.xml"]:
-                return "maven"
-            elif file_name in ["build.gradle", "build.gradle.kts"]:
-                return "gradle"
-            elif file_name == "build.sbt":
-                return "sbt"
-        
-        return "unknown"  # No recognised package-manager file found
-    
-    async def get_scripts(self, repository_id: str) -> Dict[str, str]:
-        """Get available scripts from Makefile or similar in KG."""
-        # Note: Content might not be available in KG properties
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY'})-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-        WHERE (r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id)
-          AND (f.file_path ENDS WITH 'Makefile' OR f.file_path ENDS WITH 'package.json')
-        RETURN f.file_path as path
-        """
-        results = await self.execute(query, {"repo_id": repository_id})
-        
-        # Return empty if no content available
-        return {}
-    
-    def _get_mock_data(self, repository_id: str) -> Dict[str, Any]:
-        """Return mock data for testing without KG connection."""
-        return {
-            "name": "sample-project",
-            "description": "A sample project for testing",
-            "license": "MIT",
-            "files": ["src/main.py", "src/utils.py", "tests/test_main.py"],
-            "languages": ["Python"],
-            "dependencies": ["fastapi", "pydantic", "pytest"]
-        }
-
-
-# ============================================================================
-# Project Detector Tool
-# ============================================================================
- 
-
-class ProjectDetectorTool:
-    """Tool for detecting project characteristics."""
-    
-    def __init__(self, kg_tool: KnowledgeGraphTool):
-        """
-        Initialize with KG tool.
-        
-        Args:
-            kg_tool: Knowledge graph tool
-        """
-        self.kg_tool = kg_tool
-    
-    async def detect_project_types(self, repository_id: str, api_info: Optional[Dict[str, Any]] = None, cli_info: Optional[Dict[str, Any]] = None) -> List[str]:
-        """Detect project types using KG evidence + heuristics.
-
-        We consider:
-        - API signals (routes/controllers)
-        - CLI signals
-        - Frontend signals (package.json deps, common frontend frameworks)
-        - Infra / IaC signals (docker, terraform, bicep, helm)
-        - Data/ML signals (notebooks, models)
-        - Default fallback to "library" when no evidence is found.
-        """
-
-        if api_info is None:
-            api_info = await self.kg_tool.get_api_info(repository_id)
-        if cli_info is None:
-            cli_info = await self.kg_tool.get_cli_info(repository_id)
-
-        snapshot = await self.kg_tool.get_repository_graph_snapshot(repository_id)
-        neighbors = snapshot.get("neighbors", [])
-
-        project_types: List[str] = []
-
-        # API / CLI from dedicated queries
-        if api_info.get("has_api"):
-            project_types.append("api")
-        if cli_info.get("has_cli"):
-            project_types.append("cli")
-
-        # Heuristics from files/dependencies
-        file_paths = [n.get("props", {}).get("file_path", "") for n in neighbors if n]
-        deps = []
-        for n in neighbors:
-            props = n.get("props", {})
-            if isinstance(props.get("dependencies"), list):
-                deps.extend(props.get("dependencies", []))
-        deps_lower = [d.lower() for d in deps]
-        files_lower = [p.lower() for p in file_paths]
-
-        frontend_markers = [
-            "react", "next", "vue", "nuxt", "angular", "svelte", "vite",
-            "tailwind", "webpack", "astro"
-        ]
-        infra_markers = ["dockerfile", "docker-compose", "terraform", ".tf", "bicep", "helm", "chart.yaml"]
-        data_markers = [".ipynb", "notebook", "pytorch", "tensorflow", "keras", "onnx"]
-
-        if any(m in deps_lower for m in frontend_markers) or any("package.json" in p for p in files_lower):
-            project_types.append("frontend")
-
-        if any(any(marker in p for marker in infra_markers) for p in files_lower):
-            project_types.append("infrastructure")
-
-        if any(any(marker in p for marker in data_markers) for p in files_lower):
-            project_types.append("data-ml")
-
-        if not project_types:
-            project_types.append("library")
-
-        # Deduplicate while preserving order
-        seen = set()
-        ordered = []
-        for p in project_types:
-            if p not in seen:
-                ordered.append(p)
-                seen.add(p)
-        return ordered
-
-    @staticmethod
-    def _build_directory_tree(file_paths: List[str], max_depth: int = 5, max_files: int = 200) -> str:
-        """Build an ASCII directory tree from a flat list of file paths.
-
-        Returns a compact tree string suitable for embedding in a prompt.
-        Paths deeper than *max_depth* are truncated.
-        """
-        if not file_paths:
-            return "Not available"
-
-        # Build a nested dict representing the directory hierarchy
-        tree: Dict[str, Any] = {}
-        for fp in sorted(file_paths)[:max_files]:
-            if not fp:
-                continue
-            parts = fp.replace("\\", "/").strip("/").split("/")
-            node = tree
-            for part in parts[:max_depth]:
-                node = node.setdefault(part, {})
-
-        # Render the nested dict as an ASCII tree
-        lines: List[str] = []
-
-        def _render(subtree: Dict[str, Any], prefix: str = "") -> None:
-            entries = sorted(subtree.keys(), key=lambda k: (not bool(subtree[k]), k))
-            for i, name in enumerate(entries):
-                connector = "├── " if i < len(entries) - 1 else "└── "
-                if subtree[name]:  # has children → directory
-                    lines.append(f"{prefix}{connector}{name}/")
-                    extension = "│   " if i < len(entries) - 1 else "    "
-                    _render(subtree[name], prefix + extension)
-                else:
-                    lines.append(f"{prefix}{connector}{name}")
-
-        _render(tree)
-        return "\n".join(lines) if lines else "Not available"
-
-    async def gather_full_context(self, repository_id: str) -> Dict[str, Any]:
-        """Gather complete repository context for README generation."""
-        import asyncio
-        
-        # Gather all information from KG concurrently to reduce latency
-        (
-            structure,
-            entry_points,
-            config_files,
-            test_info,
-            api_info,
-            cli_info,
-            package_manager,
-            scripts,
-            dependencies_query,
-            snapshot,
-        ) = await asyncio.gather(
-            self.kg_tool.get_repository_structure(repository_id),
-            self.kg_tool.get_entry_points(repository_id),
-            self.kg_tool.get_config_files(repository_id),
-            self.kg_tool.get_test_info(repository_id),
-            self.kg_tool.get_api_info(repository_id),
-            self.kg_tool.get_cli_info(repository_id),
-            self.kg_tool.get_package_manager(repository_id),
-            self.kg_tool.get_scripts(repository_id),
-            self.kg_tool.get_dependencies(repository_id),
-            self.kg_tool.get_repository_graph_snapshot(repository_id),
+        record["core_components"] = core
+        record["entry_points"] = (
+            entries[0].get("entry_points", []) if entries else []
         )
+        return json.dumps(record, indent=2, default=str)
 
-        neighbors = snapshot.get("neighbors", [])
+    # ------------------------------------------------------------------ #
+    # 6.  FILE / MODULE DETAIL                                           #
+    # ------------------------------------------------------------------ #
 
-        # Derive file paths and languages dynamically from snapshot
-        file_nodes = [n for n in neighbors if (n.get("kind") == "FILE" or "FILE" in n.get("labels", []))]
-        files = structure.get("files", []) or [fn.get("props", {}).get("file_path") for fn in file_nodes if fn.get("props", {}).get("file_path")]
+    @tool
+    async def get_file_details(
+        file_path: str,
+        repo_id: str,
+        include_code: bool = False,
+    ) -> str:
+        """Get detailed information about a specific file in the KG.
 
-        languages = structure.get("languages", [])
-        if not languages:
-            lang_props = [fn.get("props", {}).get("language") for fn in file_nodes]
-            languages = [l for l in lang_props if l]
+        Returns the file's language, summary, contained classes/functions,
+        and its import relationships.
 
-        # Merge dependencies with any found on nodes
-        dependencies = structure.get("dependencies", []) or dependencies_query
-        for node in neighbors:
-            props = node.get("props", {})
-            if isinstance(props.get("dependencies"), list):
-                dependencies.extend(props.get("dependencies", []))
-        dependencies = list(dict.fromkeys(dep for dep in dependencies if dep))
-
-        project_types = await self.detect_project_types(repository_id, api_info, cli_info)
-
-        # Heuristic features from snapshot
-        key_features = []
-        for node in neighbors:
-            rel = node.get("rel", "")
-            kind = (node.get("kind") or "").lower()
-            if rel.upper().startswith("USES") or rel.upper().startswith("DEPENDS"):
-                feature = node.get("props", {}).get("name") or kind
-                if feature:
-                    key_features.append(str(feature))
-        key_features = list(dict.fromkeys(key_features))[:20]
-
-        # Build a directory tree string from file paths
-        directory_structure = self._build_directory_tree(files)
-
-        return {
-            "name": structure.get("name", "Unknown"),
-            "description": structure.get("description"),
-            "license_type": structure.get("license"),
-            "main_languages": languages,
-            "tech_stack": list(set(dependencies)),
-            "dependencies": dependencies,
-            "entry_points": entry_points,
-            "config_files": config_files,
-            "files": files,
-            "directory_structure": directory_structure,
-            "has_tests": test_info.get("has_tests", False),
-            "has_api": api_info.get("has_api", False),
-            "has_cli": cli_info.get("has_cli", False),
-            "package_manager": package_manager,
-            "scripts": scripts,
-            "project_types": project_types,
-            "key_features": key_features,
-            "graph_snapshot": snapshot,
-        }
-
- 
-# ============================================================================
-# Badge Detector Tool
-# ============================================================================
-
-class BadgeDetectorTool:
-    """Tool for detecting and generating badges."""
-    
-    BADGE_DOCS_URL = "https://shields.io/badges/read-the-docs"
-
-    def detect_badges(self, context: Dict[str, Any], config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Detect badges dynamically from context and optional config.
-
-        Returns a dict with:
-        - badges: list of markdown badges
-        - guidance: short note reminding the LLM to follow shields.io docs
+        Args:
+            file_path:    Path of the file within the repository.
+            repo_id:      Repository ID, name, or URI.
+            include_code: If True, include the code_snippet (can be long).
         """
-        badges: List[str] = []
-        guidance = (
-            "Badge syntax via shields.io; see {}. Keep colors/logos aligned with project tech."
-        ).format(self.BADGE_DOCS_URL)
+        code_field = ", f.code_snippet AS code_snippet" if include_code else ""
+        q = f"""
+        MATCH (r:KGNode {{kind: 'REPOSITORY'}})
+        WHERE r.id = $repo_id OR r.name = $repo_id OR r.uri = $repo_id
+        MATCH (r)-[:CONTAINS]->(f:KGNode {{kind: 'FILE'}})
+        WHERE f.file_path = $file_path OR f.name = $file_path
+        OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)
+        OPTIONAL MATCH (f)-[:IMPORTS|USES|DEPENDS_ON|INHERITS|IMPLEMENTS]->(dep:KGNode)
+        RETURN f.name AS name,
+               f.file_path AS path,
+               f.language AS language,
+               f.summary_purpose AS summary,
+               f.summary_feature_domain AS feature_domain
+               {code_field},
+               collect(DISTINCT {{kind: child.kind, name: child.name,
+                                   summary: child.summary_purpose}}) AS children,
+               collect(DISTINCT dep.name) AS dependencies
+        """
+        rows = await ctx.execute(q, {"repo_id": repo_id, "file_path": file_path})
 
-        cfg_include = None
-        custom_badges = []
-        if config:
-            cfg_include = config.get("include_badges")
-            custom_badges = config.get("custom_badges") or []
+        if not rows:
+            return json.dumps({"note": f"File '{file_path}' not found in KG."})
 
-        # Custom badges requested by user take precedence
-        if cfg_include == "custom" and custom_badges:
-            badges.extend(custom_badges)
-            return {"badges": badges, "guidance": guidance}
+        record = rows[0]
+        # Truncate code if too long
+        if include_code and record.get("code_snippet"):
+            snippet = str(record["code_snippet"])
+            if len(snippet) > 2000:
+                record["code_snippet"] = snippet[:2000] + " ...(truncated)"
+        return json.dumps(record, indent=2, default=str)
 
-        # License badge
-        license_type = context.get("license_type")
-        if license_type:
-            badges.append(f"![License](https://img.shields.io/badge/license-{license_type}-blue)")
+    # ------------------------------------------------------------------ #
+    # Collect all tools                                                  #
+    # ------------------------------------------------------------------ #
 
-        # Language/framework badges
-        languages = [l.lower() for l in context.get("main_languages", [])]
-        tech_stack = [t.lower() for t in context.get("tech_stack", [])]
+    return [
+        cypher_query,
+        semantic_search,
+        get_cluster_summaries,
+        explore_node_neighbourhood,
+        get_repository_overview,
+        get_file_details,
+    ]
 
-        if any("python" in l for l in languages):
-            badges.append("![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)")
-        if any(x in languages for x in ["javascript", "typescript"]):
-            badges.append("![Node](https://img.shields.io/badge/Node-18%2B-green?logo=node.js)")
-        if any("react" in t for t in tech_stack):
-            badges.append("![React](https://img.shields.io/badge/React-latest-61DAFB?logo=react)")
-        if any("fastapi" in t for t in tech_stack):
-            badges.append("![FastAPI](https://img.shields.io/badge/FastAPI-ready-009688?logo=fastapi)")
-        if any("docker" in t for t in tech_stack):
-            badges.append("![Docker](https://img.shields.io/badge/Docker-enabled-2496ED?logo=docker)")
 
-        # Tests badge (only when test files are actually present)
-        if context.get("has_tests"):
-            badges.append("![Tests](https://img.shields.io/badge/tests-available-brightgreen)")
+# ============================================================================
+# Badge Detector (pure function — not an LLM tool)
+# ============================================================================
 
-        # Append custom badges even when detected mode is used
-        if cfg_include == "custom" and custom_badges:
-            badges.extend(custom_badges)
+_BADGE_DOCS_URL = "https://shields.io/badges/read-the-docs"
 
+
+def detect_badges(
+    context: Dict[str, Any],
+    config: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Return ``{"badges": [...], "guidance": "..."}``.
+
+    Detects and generates shields.io badge markdown from repository context.
+    """
+    badges: List[str] = []
+    guidance = (
+        "Badge syntax via shields.io; see {}. "
+        "Keep colors/logos aligned with project tech."
+    ).format(_BADGE_DOCS_URL)
+
+    cfg_include = None
+    custom_badges: List[str] = []
+    if config:
+        cfg_include = config.get("include_badges")
+        custom_badges = config.get("custom_badges") or []
+
+    if cfg_include == "custom" and custom_badges:
+        badges.extend(custom_badges)
         return {"badges": badges, "guidance": guidance}
 
+    license_type = context.get("license_type")
+    if license_type:
+        badges.append(
+            f"![License](https://img.shields.io/badge/license-{license_type}-blue)"
+        )
 
-# ============================================================================
-# Tool Factory
-# ============================================================================
+    languages = [lang.lower() for lang in context.get("main_languages", [])]
+    tech_stack = [t.lower() for t in context.get("tech_stack", [])]
 
-def create_readme_tools(kg_client: Optional[Any] = None) -> Dict[str, Any]:
-    """
-    Create all tools needed for README generation.
-    
-    Args:
-        kg_client: Knowledge graph client
-        
-    Returns:
-        Dictionary of tool instances
-    """
-    kg_tool = KnowledgeGraphTool(kg_client)
-    project_detector = ProjectDetectorTool(kg_tool)
-    badge_detector = BadgeDetectorTool()
-    
-    return {
-        "kg_tool": kg_tool,
-        "project_detector": project_detector,
-        "badge_detector": badge_detector
-    }
+    if any("python" in lang for lang in languages):
+        badges.append(
+            "![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)"
+        )
+    if any(x in languages for x in ("javascript", "typescript")):
+        badges.append(
+            "![Node](https://img.shields.io/badge/Node-18%2B-green?logo=node.js)"
+        )
+    if any("react" in t for t in tech_stack):
+        badges.append(
+            "![React](https://img.shields.io/badge/React-latest-61DAFB?logo=react)"
+        )
+    if any("fastapi" in t for t in tech_stack):
+        badges.append(
+            "![FastAPI](https://img.shields.io/badge/FastAPI-ready-009688?logo=fastapi)"
+        )
+    if any("docker" in t for t in tech_stack):
+        badges.append(
+            "![Docker](https://img.shields.io/badge/Docker-enabled-2496ED?logo=docker)"
+        )
+    if context.get("has_tests"):
+        badges.append(
+            "![Tests](https://img.shields.io/badge/tests-available-brightgreen)"
+        )
+
+    if cfg_include == "custom" and custom_badges:
+        badges.extend(custom_badges)
+
+    return {"badges": badges, "guidance": guidance}

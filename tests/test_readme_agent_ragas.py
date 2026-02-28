@@ -7,11 +7,12 @@ This test module has TWO phases:
 
 **Phase 1 — Full pipeline execution** (``TestPipelineIntegration``)
     Exercises the *real* ``ReadmeAgent`` pipeline (the full LangGraph
-    workflow: ``gather_context`` → ``analyze`` → ``plan_sections`` →
-    ``generate_sections`` → ``validate``) against a live Neo4j knowledge
-    graph.  Individual pipeline nodes are also tested in isolation to
-    validate intermediate outputs such as context metadata, section
-    planning, and directory-structure generation.
+    workflow: ``agentic_retrieval`` →
+    ``verify_context`` → ``plan_sections`` → ``generate_sections`` →
+    ``grounded_validation``) against a live Neo4j knowledge graph.
+    Individual pipeline nodes are also tested in isolation to validate
+    intermediate outputs such as context metadata, section planning,
+    and directory-structure generation.
 
 **Phase 2 — Output quality evaluation** (all other ``Test*`` classes)
     Takes the generated README and scores it using:
@@ -120,11 +121,11 @@ from app.agents.DocSynthesizer.readmeAgent.state import (
     ReadmeAgentState, RepositoryContext,
 )
 from app.agents.DocSynthesizer.readmeAgent.nodes import (
-    gather_context_node,
-    analyze_repository_node,
+    agentic_retrieval_node,
+    verify_context_node,
     plan_sections_node,
     generate_sections_node,
-    validate_readme_node,
+    grounded_validation_node,
 )
 from app.agents.base.agent import AgentResult
 
@@ -133,10 +134,10 @@ from app.agents.base.agent import AgentResult
 # Rate-limit resilience helper
 # ============================================================================
 
-RATE_LIMIT_DELAY = 5  # seconds between API-calling tests
+RATE_LIMIT_DELAY = 15  # seconds between API-calling tests (free-tier needs ~10s+)
 
 
-async def _score_with_retry(coro_factory, *, retries: int = 3, backoff: float = 10.0):
+async def _score_with_retry(coro_factory, *, retries: int = 5, backoff: float = 15.0):
     """Retry a scoring call with exponential backoff on 429/rate-limit errors."""
     last_exc = None
     for attempt in range(1, retries + 1):
@@ -171,7 +172,9 @@ async def _local_numeric_score(
 ) -> tuple:
     """Call local LLM with the prompt, parse a numeric score."""
     prompt = prompt_template.format(response=response_text)
-    result = await llm.ainvoke([HumanMessage(content=prompt)])
+    result = await _score_with_retry(
+        lambda: llm.ainvoke([HumanMessage(content=prompt)])
+    )
     numbers = _re.findall(r"\d+\.?\d*", result.content)
     if numbers:
         score = float(numbers[0])
@@ -187,7 +190,9 @@ async def _local_discrete_score(
 ) -> tuple:
     """Call local LLM, parse a discrete value from the response."""
     prompt = prompt_template.format(response=response_text)
-    result = await llm.ainvoke([HumanMessage(content=prompt)])
+    result = await _score_with_retry(
+        lambda: llm.ainvoke([HumanMessage(content=prompt)])
+    )
     content_lower = result.content.strip().lower()
     for val in allowed_values:
         if val.lower() in content_lower:
@@ -264,6 +269,24 @@ def local_llm() -> BaseChatModel:
         elapsed = time.time() - start
         print(f"\n  [fixture] OpenRouter model ready: {model_name}  ({elapsed:.1f}s)")
         return llm
+    elif LLM_BACKEND == "huggingface":
+        api_key = os.getenv("HUGGINGFACE_API_TOKEN")
+        if not api_key:
+            pytest.skip("HUGGINGFACE_API_TOKEN not set - cannot use hugging face backend")
+        
+        model_name = (os.getenv("HUGGINGFACE_REPO_ID")).strip('"')
+        from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
+        model = ChatHuggingFace(llm=HuggingFaceEndpoint(
+            repo_id=model_name,
+            huggingfacehub_api_token=api_key,
+            task="text-generation",
+            max_new_tokens=4096,
+            temperature=0.7,
+            do_sample=True,
+        ))
+        elapsed = time.time() - start
+        print(f"\n  [fixture] HuggingFace model ready: {model_name}  ({elapsed:.1f}s)")
+        return model
 
     # ---- local backend ----
     logger.info("Loading local generator model: %s", LOCAL_MODEL)
@@ -731,7 +754,8 @@ class TestPipelineIntegration:
     """Validate the readmeAgent pipeline nodes end-to-end.
 
     These tests exercise the *actual* pipeline nodes
-    (``gather_context_node``, ``plan_sections_node``) against a live
+    (``agentic_retrieval_node`` →
+    ``verify_context_node`` → ``plan_sections_node``) against a live
     Neo4j knowledge-graph to verify:
 
     - Language detection (Java should appear, not Python)
@@ -741,8 +765,8 @@ class TestPipelineIntegration:
     - Section planning logic (filter on context flags)
 
     **Why this matters**: the quality of the generated README depends
-    entirely on the context gathered in the first pipeline node.  If
-    ``has_cli`` is incorrectly ``True``, the LLM will fabricate CLI
+    entirely on the context retrieved by the agentic retrieval node.
+    If ``has_cli`` is incorrectly ``True``, the LLM will fabricate CLI
     sections.  These tests catch such bugs at the source.
     """
 
@@ -761,7 +785,13 @@ class TestPipelineIntegration:
             "repository_id": "repo://AbanobEssam19/test",
             "task_id": "test-pipeline-validation",
             "config": config,
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            # Agentic retrieval state
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
+            # Generation state
             "planned_sections": [],
             "sections": [],
             "readme_content": "",
@@ -769,10 +799,25 @@ class TestPipelineIntegration:
         }
 
     @pytest.fixture(scope="class")
-    async def pipeline_context(self, readme_agent, pipeline_state):
-        """Run ``gather_context_node`` once and share across all tests."""
+    async def pipeline_context_state(self, readme_agent, pipeline_state):
+        """Run retrieve → verify to accumulate KG context."""
         run_config = readme_agent._get_run_config()
-        result = await gather_context_node(pipeline_state, run_config)
+        state = dict(pipeline_state)
+        for node_fn in [
+            agentic_retrieval_node,
+            verify_context_node,
+        ]:
+            result = await node_fn(state, run_config)
+            state.update(result)
+        return state
+
+    @pytest.fixture(scope="class")
+    async def pipeline_context(self, readme_agent, pipeline_context_state):
+        """Run ``plan_sections_node`` to build RepositoryContext from context."""
+        run_config = readme_agent._get_run_config()
+        result = await plan_sections_node(
+            dict(pipeline_context_state), run_config
+        )
         return result["repository_context"]
 
     # ---- Context metadata assertions ----
@@ -836,13 +881,14 @@ class TestPipelineIntegration:
     # ---- Section planning assertions ----
 
     @pytest.mark.asyncio
-    async def test_plan_sections_filters_cli(self, readme_agent, pipeline_state, pipeline_context):
+    async def test_plan_sections_filters_cli(
+        self, readme_agent, pipeline_context_state, pipeline_context,
+    ):
         """plan_sections_node should filter out cli_reference when has_cli=False."""
         state = {
-            **pipeline_state,
-            "repository_context": pipeline_context,
+            **pipeline_context_state,
             "config": {
-                **pipeline_state["config"],
+                **pipeline_context_state["config"],
                 "sections": list(ALL_AVAILABLE_SECTIONS),
             },
         }
@@ -857,13 +903,14 @@ class TestPipelineIntegration:
             )
 
     @pytest.mark.asyncio
-    async def test_plan_sections_filters_api(self, readme_agent, pipeline_state, pipeline_context):
+    async def test_plan_sections_filters_api(
+        self, readme_agent, pipeline_context_state, pipeline_context,
+    ):
         """plan_sections_node should filter out api when has_api=False."""
         state = {
-            **pipeline_state,
-            "repository_context": pipeline_context,
+            **pipeline_context_state,
             "config": {
-                **pipeline_state["config"],
+                **pipeline_context_state["config"],
                 "sections": list(ALL_AVAILABLE_SECTIONS),
             },
         }
