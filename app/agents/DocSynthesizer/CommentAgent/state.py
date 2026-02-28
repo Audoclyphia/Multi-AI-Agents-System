@@ -40,6 +40,9 @@ class CommentConfig(TypedDict):
     comment_public_only: bool          # If True, skip private/internal nodes
     max_retries: int                   # Per-node LLM retry limit
     language: str                      # Target language (python, typescript, etc.)
+    # New fields for quality checks
+    check_grammar: Optional[bool]      # Whether to enforce basic grammar (capitalization/punctuation)
+    relevance_threshold: Optional[float]  # Threshold for semantic similarity (0-1)
 
 
 class KGNodeData(TypedDict, total=False):
@@ -65,6 +68,8 @@ class KGNodeData(TypedDict, total=False):
     code_hash: str
     summary: Dict[str, Any]            # {"purpose": "...", "feature_domain": "..."}
     metadata: Dict[str, Any]           # has_existing_comment, is_public, complexity_cyclomatic, is_modified, start_line, …
+    # Optional embeddings (used in semantic checks)
+    code_embedding: Optional[List[float]]
 
 
 class CommentPatch(TypedDict):
@@ -117,6 +122,7 @@ class CommentAgentState(TypedDict, total=False):
     current_prompt: Optional[str]
     generated_comment: Optional[str]
     current_retry_count: int
+    last_failure_reason: Optional[str]     # NEW: reason for last rejection (used in retry prompt)
 
     # ── Accumulated results ──
     file_results: List[FileResult]

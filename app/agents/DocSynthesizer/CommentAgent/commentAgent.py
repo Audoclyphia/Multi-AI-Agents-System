@@ -18,11 +18,12 @@ Workflow (matches flowchart):
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
+from app.agents.base.agent import BaseAgent
 from .state import (
     CommentAgentState,
     CommentConfig,
@@ -70,7 +71,7 @@ def _route_after_reflect(state: CommentAgentState) -> str:
 # Agent class
 # -----------------------------------------------------------------------
 
-class CommentAgent:
+class CommentAgent(BaseAgent):
     """
     Agent for generating code comments using a LangGraph workflow.
 
@@ -91,39 +92,48 @@ class CommentAgent:
             knowledge_graph: KG client (e.g. Neo4jService) for querying nodes.
             store:           LangMem-compatible store for memory persistence.
         """
-        self.llm = llm
-        self.store = store
-        self.tools = create_comment_tools(knowledge_graph)
-        self.graph = self._build_graph()
+        self.knowledge_graph = knowledge_graph
+        self.comment_tools = create_comment_tools(knowledge_graph)
+        
+        # Initialize base agent with tools list
+        super().__init__(llm=llm, tools=list(self.comment_tools.values()), store=store)
 
     # ------------------------------------------------------------------
-    # Graph construction
+    # Abstract method implementations
     # ------------------------------------------------------------------
 
-    def _build_graph(self) -> StateGraph:
-        """Build the comment-generation workflow graph."""
-        wf = StateGraph(CommentAgentState)
+    def _get_state_class(self) -> type:
+        """Return the state class for this agent."""
+        return CommentAgentState
 
-        # ── Nodes ──
-        wf.add_node("retrieve_memories", retrieve_memories_node)
-        wf.add_node("get_modified_files", get_modified_files_node)
-        wf.add_node("process_file", process_file_node)
-        wf.add_node("query_kg", query_kg_node)
-        wf.add_node("filter_nodes", filter_nodes_node)
-        wf.add_node("process_node", process_node_node)
-        wf.add_node("build_prompt", build_prompt_node)
-        wf.add_node("generate_comment", generate_comment_node)
-        wf.add_node("reflect", reflect_node)
-        wf.add_node("apply_patch", apply_patch_node)
-        wf.add_node("update_memories", update_memories_node)
+    def _get_node_definitions(self) -> Dict[str, Any]:
+        """Return node name to function mappings."""
+        return {
+            "retrieve_memories": retrieve_memories_node,
+            "get_modified_files": get_modified_files_node,
+            "process_file": process_file_node,
+            "query_kg": query_kg_node,
+            "filter_nodes": filter_nodes_node,
+            "process_node": process_node_node,
+            "build_prompt": build_prompt_node,
+            "generate_comment": generate_comment_node,
+            "reflect": reflect_node,
+            "apply_patch": apply_patch_node,
+            "update_memories": update_memories_node,
+        }
 
+    def _get_entry_point(self) -> str:
+        """Return the entry point node name."""
+        return "retrieve_memories"
+
+    def _configure_edges(self, workflow: StateGraph) -> None:
+        """Configure edges for the comment generation workflow."""
         # ── Linear edges ──
-        wf.set_entry_point("retrieve_memories")
-        wf.add_edge("retrieve_memories", "get_modified_files")
-        wf.add_edge("get_modified_files", "process_file")
+        workflow.add_edge("retrieve_memories", "get_modified_files")
+        workflow.add_edge("get_modified_files", "process_file")
 
         # ── File loop ──
-        wf.add_conditional_edges(
+        workflow.add_conditional_edges(
             "process_file",
             _route_after_process_file,
             {
@@ -132,11 +142,11 @@ class CommentAgent:
             },
         )
 
-        wf.add_edge("query_kg", "filter_nodes")
-        wf.add_edge("filter_nodes", "process_node")
+        workflow.add_edge("query_kg", "filter_nodes")
+        workflow.add_edge("filter_nodes", "process_node")
 
         # ── Node loop ──
-        wf.add_conditional_edges(
+        workflow.add_conditional_edges(
             "process_node",
             _route_after_process_node,
             {
@@ -145,11 +155,11 @@ class CommentAgent:
             },
         )
 
-        wf.add_edge("build_prompt", "generate_comment")
-        wf.add_edge("generate_comment", "reflect")
+        workflow.add_edge("build_prompt", "generate_comment")
+        workflow.add_edge("generate_comment", "reflect")
 
         # ── Reflect gate ──
-        wf.add_conditional_edges(
+        workflow.add_conditional_edges(
             "reflect",
             _route_after_reflect,
             {
@@ -159,12 +169,10 @@ class CommentAgent:
             },
         )
 
-        wf.add_edge("apply_patch", "process_node")
+        workflow.add_edge("apply_patch", "process_node")
 
         # ── Terminal ──
-        wf.add_edge("update_memories", END)
-
-        return wf.compile()
+        workflow.add_edge("update_memories", END)
 
     # ------------------------------------------------------------------
     # Public API
@@ -219,7 +227,7 @@ class CommentAgent:
                 "configurable": {
                     "llm": self.llm,
                     "store": self.store,
-                    **self.tools,
+                    **self.comment_tools,
                 }
             },
         )

@@ -18,56 +18,38 @@ import logging
 from typing import Dict, Any, List, Optional
 
 from .state import KGNodeData, CommentConfig, CommentPatch, CommentStyle
+from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 
 logger = logging.getLogger(__name__)
 
-# Node kinds that are commentable (subset of NodeKind enum)
-_COMMENTABLE_KINDS = {"FUNCTION", "CLASS", "METHOD", "INTERFACE", "MODULE"}
-
 
 # ============================================================================
-# Knowledge Graph Query Tool
+# Knowledge Graph Query Tool (delegates to Neo4jKG)
 # ============================================================================
 
 class CommentKGTool:
     """Queries the Knowledge Graph for code nodes and metadata.
 
-    Queries use the project's actual node labels (NodeKind values)
-    and property names (uri, name, kind, code_snippet, etc.).
+    Delegates all Cypher queries to Neo4jKG in the infrastructure layer.
+    Falls back to mock data when no KG client is available.
     """
 
-    def __init__(self, kg_client: Optional[Any] = None):
+    def __init__(self, kg_client: Optional[Neo4jKG] = None):
         self.kg_client = kg_client
-
-    async def execute(self, query: str, repository_id: str) -> Dict[str, Any]:
-        """Execute a Cypher query against the KG."""
-        if self.kg_client is None:
-            return self._get_mock_data(repository_id)
-        try:
-            result = await self.kg_client.execute_query(query)
-            return result
-        except Exception as e:
-            logger.error("CommentKGTool: query failed: %s", e)
-            return {"error": str(e), "data": {}}
 
     # ----------------------------------------------------------------
     # Modified files
     # ----------------------------------------------------------------
 
     async def get_modified_files(self, repository_id: str) -> List[str]:
-        """Return file paths containing at least one modified node.
-
-        The ``is_modified`` flag is set by the KG diff engine upstream.
-        We query FILE nodes whose children have ``is_modified = true``.
-        """
-        query = f"""
-        MATCH (r:REPOSITORY {{id: '{repository_id}'}})-[:CONTAINS]->(f:FILE)
-              -[:CONTAINS]->(n)
-        WHERE n.is_modified = true
-        RETURN collect(DISTINCT f.file_path) as modified_files
-        """
-        result = await self.execute(query, repository_id)
-        return result.get("modified_files", [])
+        """Return file paths containing at least one modified node."""
+        if self.kg_client is None:
+            return self._get_mock_data(repository_id).get("modified_files", [])
+        try:
+            return self.kg_client.get_modified_files(repository_id)
+        except Exception as e:
+            logger.error("CommentKGTool: get_modified_files failed: %s", e)
+            return []
 
     # ----------------------------------------------------------------
     # Nodes for a file
@@ -76,29 +58,15 @@ class CommentKGTool:
     async def get_nodes_for_file(
         self, repository_id: str, file_path: str
     ) -> List[KGNodeData]:
-        """Return all commentable code nodes for a given file.
-
-        Returns nodes with kind in {FUNCTION, CLASS, METHOD, INTERFACE, MODULE}.
-        Properties map directly to the project's ``Node`` Pydantic model.
-        """
-        kind_list = ", ".join(f"'{k}'" for k in _COMMENTABLE_KINDS)
-        query = f"""
-        MATCH (r:REPOSITORY {{id: '{repository_id}'}})-[:CONTAINS]->(f:FILE {{file_path: '{file_path}'}})
-              -[:CONTAINS]->(n)
-        WHERE n.kind IN [{kind_list}]
-        RETURN n.uri           AS uri,
-               n.name          AS name,
-               n.kind          AS kind,
-               n.file_path     AS file_path,
-               n.language      AS language,
-               n.code_snippet  AS code_snippet,
-               n.code_hash     AS code_hash,
-               n.summary       AS summary,
-               n.metadata      AS metadata
-        ORDER BY n.metadata.start_line
-        """
-        result = await self.execute(query, repository_id)
-        rows = result.get("rows", [])
+        """Return all commentable code nodes for a given file."""
+        if self.kg_client is None:
+            rows = self._get_mock_data(repository_id).get("rows", [])
+        else:
+            try:
+                rows = self.kg_client.get_nodes_for_file(repository_id, file_path)
+            except Exception as e:
+                logger.error("CommentKGTool: get_nodes_for_file failed: %s", e)
+                rows = []
 
         nodes: List[KGNodeData] = []
         for row in rows:
@@ -135,12 +103,13 @@ class CommentKGTool:
         self, repository_id: str, file_path: str
     ) -> str:
         """Retrieve the current file content from the KG."""
-        query = f"""
-        MATCH (r:REPOSITORY {{id: '{repository_id}'}})-[:CONTAINS]->(f:FILE {{file_path: '{file_path}'}})
-        RETURN f.content AS content
-        """
-        result = await self.execute(query, repository_id)
-        return result.get("content", "")
+        if self.kg_client is None:
+            return self._get_mock_data(repository_id).get("content", "")
+        try:
+            return self.kg_client.get_file_content(repository_id, file_path)
+        except Exception as e:
+            logger.error("CommentKGTool: get_file_content failed: %s", e)
+            return ""
 
     # ----------------------------------------------------------------
     # Mock data (no KG client)
@@ -264,12 +233,12 @@ class CommentStyleResolver:
             "inline": "# {text}",
             "block": '"""\n{text}\n"""',
         },
-        "typescript": {
+        "javascript": {
             "docstring": "/**\n * {text}\n */",
             "inline": "// {text}",
             "block": "/**\n * {text}\n */",
         },
-        "javascript": {
+        "typescript": {
             "docstring": "/**\n * {text}\n */",
             "inline": "// {text}",
             "block": "/**\n * {text}\n */",
@@ -282,7 +251,67 @@ class CommentStyleResolver:
         "go": {
             "docstring": "// {text}",
             "inline": "// {text}",
-            "block": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "rust": {
+            "docstring": "/// {text}",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "c": {
+            "docstring": "/**\n * {text}\n */",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "cpp": {
+            "docstring": "/**\n * {text}\n */",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "csharp": {
+            "docstring": "/**\n * {text}\n */",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "ruby": {
+            "docstring": "# {text}",
+            "inline": "# {text}",
+            "block": "=begin\n{text}\n=end",
+        },
+        "php": {
+            "docstring": "/**\n * {text}\n */",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "swift": {
+            "docstring": "/// {text}",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "kotlin": {
+            "docstring": "/**\n * {text}\n */",
+            "inline": "// {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "shell": {
+            "docstring": "# {text}",
+            "inline": "# {text}",
+            "block": ": '\n{text}\n'",
+        },
+        "sql": {
+            "docstring": "-- {text}",
+            "inline": "-- {text}",
+            "block": "/*\n{text}\n*/",
+        },
+        "html": {
+            "docstring": "<!-- {text} -->",
+            "inline": "<!-- {text} -->",
+            "block": "<!--\n{text}\n-->",
+        },
+        "xml": {
+            "docstring": "<!-- {text} -->",
+            "inline": "<!-- {text} -->",
+            "block": "<!--\n{text}\n-->",
         },
     }
 
@@ -296,9 +325,7 @@ class CommentStyleResolver:
         "ENDPOINT": "docstring",
     }
 
-    def resolve_style(
-        self, node: KGNodeData, config: CommentConfig
-    ) -> str:
+    def resolve_style(self, node: KGNodeData, config: CommentConfig) -> str:
         """Return the concrete style key (docstring / inline / block)."""
         if config["comment_style"] != CommentStyle.AUTO:
             return config["comment_style"].value
@@ -306,31 +333,123 @@ class CommentStyleResolver:
         kind = node.get("kind", "FUNCTION")
         return self._KIND_TO_STYLE.get(kind, "inline")
 
+    def _is_line_comment_style(self, lang: str, style: str) -> bool:
+        """
+        Determine whether the given language and style correspond to a line‑based
+        comment (e.g., '//', '#', '--') rather than a block comment.
+        """
+        # These languages use line comments for docstrings and inline styles
+        line_comment_langs = {'go', 'rust', 'shell', 'sql', 'ruby'}
+        if lang in line_comment_langs:
+            return True
+        # For others, inline is line-based, docstring may be block
+        if style == 'inline':
+            return True
+        # Python docstring is block (triple quotes)
+        return False
+
+    def _extract_marker(self, template: str) -> str:
+        """
+        Extract the comment marker from a template like '// {text}' or '# {text}'.
+        Returns the marker including any trailing space (if present).
+        """
+        if '{text}' not in template:
+            return ''
+        parts = template.split('{text}')
+        # The marker is whatever comes before {text}
+        marker = parts[0]
+        # If marker ends with a space, keep it; otherwise we'll add one later
+        return marker
+
     def format_comment(
         self, text: str, style: str, language: str, indent: str = ""
     ) -> str:
-        """Wrap raw comment text in the correct syntax for the language."""
-        lang_styles = self.LANGUAGE_STYLES.get(
-            language, self.LANGUAGE_STYLES["python"]
-        )
-        template = lang_styles.get(style, lang_styles["docstring"])
+        """
+        Wrap raw comment text in the correct syntax for the language.
 
-        # Handle multi-line for block / docstring
-        if style in ("block", "docstring") and "\n" in text:
-            if language == "python":
-                formatted = f'"""\n{text}\n"""'
-            else:
-                lines = text.split("\n")
-                body = "\n".join(f" * {line}" for line in lines)
-                formatted = f"/**\n{body}\n */"
-        else:
+        Handles both single‑line and multi‑line raw text, using language‑appropriate
+        markers. The output is ready to be inserted into the source file at the
+        correct indentation level.
+
+        Args:
+            text:    Raw comment text (may contain newlines).
+            style:   One of "docstring", "inline", or "block".
+            language: Programming language (e.g., "python", "go", "typescript").
+            indent:  Whitespace to prepend to each line of the final comment.
+
+        Returns:
+            Fully formatted comment string.
+        """
+        lang = language.lower().strip()
+        styles = self.LANGUAGE_STYLES.get(lang, self.LANGUAGE_STYLES["python"])
+        template = styles.get(style, styles.get("docstring", styles["inline"]))
+
+        # Helper: prefix every line of a string with a marker
+        def prefix_lines(s: str, marker: str) -> str:
+            lines = s.split('\n')
+            # If marker doesn't end with a space, add one for readability
+            if marker and not marker.endswith(' '):
+                marker += ' '
+            prefixed = []
+            for line in lines:
+                if line == "":
+                    # Empty line: just the marker (stripped of trailing space)
+                    prefixed.append(marker.rstrip())
+                else:
+                    prefixed.append(marker + line)
+            return '\n'.join(prefixed)
+
+        # ----- Single‑line case -----
+        if '\n' not in text:
             formatted = template.format(text=text)
+        else:
+            # ----- Multi‑line case -----
+            # Determine if this style is line‑based (each line needs a marker)
+            if self._is_line_comment_style(lang, style):
+                marker = self._extract_marker(template)
+                if marker:
+                    formatted = prefix_lines(text, marker)
+                else:
+                    # Fallback: use template as is (may produce incorrect result,
+                    # but should not happen for line‑based styles)
+                    formatted = template.format(text=text)
+            else:
+                # Block‑based style: embed text inside block markers
+                # For Javadoc‑like templates, we need to insert * per line
+                if lang in ('javascript', 'typescript', 'java', 'c', 'cpp',
+                            'csharp', 'php', 'kotlin') and style in ('docstring', 'block'):
+                    lines = text.split('\n')
+                    body = '\n'.join(f" * {line}" for line in lines)
+                    formatted = f"/**\n{body}\n */"
+                elif lang == 'python' and style in ('docstring', 'block'):
+                    # Triple quotes – just embed
+                    formatted = f'"""{text}"""'
+                elif lang in ('html', 'xml') and style in ('docstring', 'block'):
+                    formatted = f"<!--\n{text}\n-->"
+                elif lang == 'ruby' and style == 'block':
+                    formatted = f"=begin\n{text}\n=end"
+                elif lang == 'go' and style == 'block':
+                    formatted = f"/*\n{text}\n*/"
+                else:
+                    # Generic block: try to split template and insert text
+                    # This is a best effort for unknown cases
+                    if '/*' in template and '*/' in template:
+                        # Assume block comment
+                        formatted = f"/*\n{text}\n*/"
+                    elif '<!--' in template and '-->' in template:
+                        formatted = f"<!--\n{text}\n-->"
+                    else:
+                        # Fallback to line comments
+                        marker = self._extract_marker(template)
+                        if marker:
+                            formatted = prefix_lines(text, marker)
+                        else:
+                            formatted = template.format(text=text)
 
-        # Apply indentation
+        # ----- Apply indentation to every line -----
         if indent:
-            formatted = "\n".join(
-                f"{indent}{line}" for line in formatted.split("\n")
-            )
+            formatted = '\n'.join(indent + line for line in formatted.split('\n'))
+
         return formatted
 
 
@@ -387,12 +506,12 @@ class PatchApplicator:
 # Tool Factory
 # ============================================================================
 
-def create_comment_tools(kg_client: Optional[Any] = None) -> Dict[str, Any]:
+def create_comment_tools(kg_client: Optional[Neo4jKG] = None) -> Dict[str, Any]:
     """
     Create all tools needed for comment generation.
 
     Args:
-        kg_client: Knowledge graph client (Neo4jService or compatible)
+        kg_client: Knowledge graph client (Neo4jKG instance or None for mock)
 
     Returns:
         Dictionary of tool instances

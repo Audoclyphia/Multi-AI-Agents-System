@@ -20,8 +20,10 @@ Flow (matches the flowchart):
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, List, Optional
 
+import numpy as np
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from .state import (
@@ -136,6 +138,7 @@ async def process_file_node(
         "current_file_content": content,
         "current_node_index": 0,
         "current_retry_count": 0,
+        "last_failure_reason": None,          # reset for new file
         "current_step": "query_kg",
     }
 
@@ -242,6 +245,7 @@ async def process_node_node(
     return {
         "current_node": node,
         "current_retry_count": 0,
+        "last_failure_reason": None,          # NEW: reset for new node
         "current_step": "build_prompt",
     }
 
@@ -287,6 +291,7 @@ async def build_prompt_node(
     - Node.code_snippet (raw source — for context, NOT for parsing)
     - Memories (style preferences from prior runs)
     - Config (verbosity, style)
+    - Failure reason (if retrying)
     """
     node = state["current_node"]
     comment_config = state["config"]
@@ -322,8 +327,14 @@ async def build_prompt_node(
             lines = lines[:40] + ["    # ... (truncated)"]
         code_ctx = "\n## Code (for context only — do NOT repeat it)\n```\n" + "\n".join(lines) + "\n```"
 
-    prompt = f"""Generate a comment for this code element.
+    # ── Failure reason (if retrying) ──
+    failure_reason = state.get("last_failure_reason")
+    failure_instruction = ""
+    if failure_reason:
+        failure_instruction = f"\n## Previous attempt was rejected because: {failure_reason}\nPlease address this issue in your new comment."
 
+    prompt = f"""Generate a comment for this code element.
+{failure_instruction}
 ## Element
 - Kind: {node.get('kind', 'FUNCTION')}
 - Name: {node.get('name', 'unknown')}
@@ -386,15 +397,75 @@ async def generate_comment_node(
 
 
 # ============================================================================
-# 9. Reflect / Quality Check (NO LLM — deterministic)
+# 9. Reflect / Quality Check (NO LLM — deterministic + optional embeddings)
 # ============================================================================
 
-_QUALITY_CHECKS = [
-    lambda text, _node: len(text) > 0,                         # Non-empty
-    lambda text, _node: len(text) < 2000,                      # Not absurdly long
-    lambda text, _node: "```" not in text,                     # No code fences leaked
-    lambda text, _node: not text.lower().startswith("here"),   # No meta-commentary
-]
+# Basic grammar helper
+def _basic_grammar_ok(text: str) -> bool:
+    text = text.strip()
+    if not text:
+        return False
+    if not text[0].isupper():
+        return False
+    if text[-1] not in {'.', '!', '?'}:
+        return False
+    return True
+
+# Placeholder words
+_PLACEHOLDERS = {"todo", "fixme", "your comment", "write a comment", "change this"}
+
+def _contains_placeholder(text: str) -> bool:
+    lower = text.lower()
+    return any(p in lower for p in _PLACEHOLDERS)
+
+# Style compatibility: raw comment should NOT contain language-specific markers
+def _has_comment_markers(text: str, language: str) -> bool:
+    """
+    Detect if the raw comment text contains language-specific comment markers
+    that would indicate the LLM accidentally included formatting.
+    
+    Returns True if any line (after stripping) starts with a comment marker
+    for the given language, or if the entire text is wrapped in triple backticks.
+    """
+    # Strip leading/trailing whitespace
+    text = text.strip()
+    if not text:
+        return False
+
+    # Check for markdown code fences
+    if text.startswith("```") and text.endswith("```"):
+        return True
+
+    lines = text.split("\n")
+    # Define comment markers per language (start of line patterns)
+    markers = {
+        "python": ('"""', "'''", "#"),
+        "javascript": ("//", "/*", "* "),          # * for JSDoc continuation lines
+        "typescript": ("//", "/*", "* "),
+        "java": ("//", "/*", "* "),
+        "go": ("//", "/*"),
+        "rust": ("//", "/*", "///", "//!", "/*!", "* "),  # doc comments
+        "c": ("//", "/*", "* "),
+        "cpp": ("//", "/*", "* "),
+        "csharp": ("//", "/*", "* "),
+        "ruby": ("#", "=begin"),
+        "php": ("//", "#", "/*", "* "),
+        "swift": ("//", "/*", "* "),
+        "kotlin": ("//", "/*", "* "),
+        "shell": ("#",),
+        "sql": ("--", "/*"),
+        "html": ("<!--",),
+        "xml": ("<!--",),
+    }
+    lang_markers = markers.get(language.lower(), ("//", "/*", "#", "<!--", "%", '"'))  # fallback
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if any(stripped.startswith(marker) for marker in lang_markers):
+            return True
+    return False
 
 
 async def reflect_node(
@@ -402,7 +473,7 @@ async def reflect_node(
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
     """
-    Quality gate — deterministic checks on generated comment.
+    Quality gate — deterministic checks + optional semantic similarity.
 
     On failure → increment retry count → loop back to build_prompt.
     On max retries → skip to next node.
@@ -410,36 +481,97 @@ async def reflect_node(
     """
     comment_text = state.get("generated_comment", "")
     node = state["current_node"]
-    max_retries = state["config"]["max_retries"]
+    comment_config = state["config"]
+    max_retries = comment_config["max_retries"]
     retry_count = state.get("current_retry_count", 0)
 
-    passed = all(check(comment_text, node) for check in _QUALITY_CHECKS)
+    # Get tools / models from configurable
+    cfg = _cfg(config)
+    embedding_model = cfg.get("embedding_model")
+    language = node.get("language") or comment_config["language"]
 
-    if not passed:
+    reasons = []
+
+    # ----- Basic structural checks -----
+    if not comment_text or not comment_text.strip():
+        reasons.append("Comment is empty")
+    else:
+        # Length
+        if len(comment_text) < 10:
+            reasons.append("Comment is too short (<10 chars)")
+        if len(comment_text) > 2000:
+            reasons.append("Comment is too long (>2000 chars)")
+
+        # Placeholders
+        if _contains_placeholder(comment_text):
+            reasons.append("Comment contains placeholder text (TODO/FIXME/etc.)")
+
+        # Code repetition – check if comment equals node name or first line of code
+        node_name = node.get("name", "")
+        code = node.get("code_snippet", "")
+        if node_name and comment_text.strip() == node_name:
+            reasons.append("Comment is identical to the node name")
+        if code:
+            first_line = code.split("\n")[0].strip()
+            if comment_text.strip() == first_line:
+                reasons.append("Comment is identical to the first line of code")
+
+        # Basic grammar (if enabled)
+        if comment_config.get("check_grammar", False) and not _basic_grammar_ok(comment_text):
+            reasons.append("Comment fails basic grammar (capitalization/punctuation)")
+
+    # ----- Style compatibility -----
+    if _has_comment_markers(comment_text, language):
+        reasons.append("Comment contains its own formatting markers (e.g., triple quotes, //)")
+
+    # ----- Semantic relevance (if embedding model available) -----
+    if embedding_model is not None and not reasons:   # only run if basic checks already passed
+        # Compute embedding for comment
+        comment_emb = embedding_model.encode(comment_text, convert_to_numpy=True)
+
+        # Get reference embedding: prefer code_embedding from node, else summary purpose
+        code_emb = node.get("code_embedding")
+        if code_emb is None:
+            summary = node.get("summary", {})
+            purpose = summary.get("purpose", "")
+            if purpose:
+                code_emb = embedding_model.encode(purpose, convert_to_numpy=True)
+        if code_emb is not None:
+            sim = np.dot(comment_emb, code_emb) / (np.linalg.norm(comment_emb) * np.linalg.norm(code_emb))
+            threshold = comment_config.get("relevance_threshold", 0.5)
+            if sim < threshold:
+                reasons.append(f"Comment is not semantically relevant (similarity {sim:.2f} < {threshold})")
+
+    # ----- Decision -----
+    if reasons:
+        failure_reason = "; ".join(reasons)
         retry_count += 1
         if retry_count >= max_retries:
             logger.warning(
                 "CommentAgent: max retries reached for %s '%s' — skipping",
-                node.get("kind"),
-                node.get("name"),
+                node.get("kind"), node.get("name")
             )
             return {
                 "current_retry_count": retry_count,
                 "current_node_index": state.get("current_node_index", 0) + 1,
+                "last_failure_reason": None,
                 "current_step": "process_node",
             }
         logger.info(
-            "CommentAgent: quality check failed for '%s' — retry %d/%d",
-            node.get("name"),
-            retry_count,
-            max_retries,
+            "CommentAgent: quality check failed for '%s' (%s) — retry %d/%d",
+            node.get("name"), failure_reason, retry_count, max_retries
         )
         return {
             "current_retry_count": retry_count,
+            "last_failure_reason": failure_reason,
             "current_step": "build_prompt",
         }
 
-    return {"current_step": "apply_patch"}
+    # All checks passed
+    return {
+        "last_failure_reason": None,
+        "current_step": "apply_patch",
+    }
 
 
 # ============================================================================
