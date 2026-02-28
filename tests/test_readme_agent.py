@@ -36,11 +36,11 @@ from app.agents.DocSynthesizer.readmeAgent.state import (
     ALL_AVAILABLE_SECTIONS,
 )
 from app.agents.DocSynthesizer.readmeAgent.nodes import (
-    gather_context_node,
-    analyze_repository_node,
+    agentic_retrieval_node,
+    verify_context_node,
     plan_sections_node,
     generate_sections_node,
-    validate_readme_node,
+    grounded_validation_node,
 )
 from app.agents.base.agent import AgentResult
 
@@ -74,17 +74,6 @@ class FakeLLM(BaseChatModel):
 
     def _pick_response(self, messages: List[BaseMessage]) -> str:
         combined = " ".join(m.content for m in messages if hasattr(m, "content"))
-
-        # --- analyse node ---
-        if "technical analyst" in combined.lower():
-            self.call_log.append("analyze")
-            return (
-                "## Analysis\n\n"
-                "- **Key Features**:\n"
-                "  - REST API endpoints\n"
-                "  - Pydantic validation\n"
-                "  - Automated testing\n"
-            )
 
         # --- generate_sections node (single-call) ---
         if "Generate a complete" in combined or "Sections to Generate" in combined:
@@ -180,11 +169,58 @@ def _run_config(llm=None) -> dict:
     return {
         "configurable": {
             "llm": llm,
-            "kg_tool": None,
-            "project_detector": None,
-            "badge_detector": None,
+            "tools": [],
         }
     }
+
+
+def _mock_chunks(
+    name="my-project",
+    description="A sample project for testing",
+    has_cli=False,
+    has_api=True,
+    has_tests=True,
+    license_type="MIT",
+) -> list:
+    """Build mock context chunks that context_chunks_to_repository_context will parse."""
+    files = ["src/main.py", "src/utils.py"]
+    if has_api:
+        files.append("src/api/routes.py")
+    if has_cli:
+        files.append("src/cli/main.py")
+    if has_tests:
+        files.append("tests/test_main.py")
+
+    overview_data = {
+        "name": name,
+        "description": description,
+        "languages": ["Python"],
+        "files": files,
+        "dependencies": ["fastapi", "pydantic", "uvicorn"],
+        "entry_points": ["main.py"],
+        "license": license_type,
+    }
+
+    return [
+        {
+            "source": "get_repository_overview",
+            "query": "get_repository_overview(repo_id)",
+            "data": overview_data,
+            "relevant_sections": ["title_description", "installation"],
+        },
+        {
+            "source": "get_cluster_summaries",
+            "query": "get_cluster_summaries(repo_id)",
+            "data": [{"cluster_name": "core", "purpose": "Main application logic"}],
+            "relevant_sections": ["features"],
+        },
+        {
+            "source": "relational",
+            "query": "batch cypher",
+            "data": [{"path": f} for f in files],
+            "relevant_sections": ["project_structure"],
+        },
+    ]
 
 
 @pytest.fixture
@@ -201,107 +237,103 @@ def readme_agent(fake_llm: FakeLLM) -> ReadmeAgent:
 # 1. Individual Node Tests
 # ============================================================================
 
-class TestGatherContextNode:
-    """Verify gather_context_node populates repository_context."""
+class TestAgenticRetrievalNode:
+    """Verify agentic_retrieval_node populates retrieved_context."""
 
     @pytest.mark.asyncio
-    async def test_returns_mock_context_when_no_tools(self):
-        """Without project_detector the node should return hardcoded mock context."""
+    async def test_returns_empty_chunks_when_no_tools(self):
+        """Without KG tools the node should return empty context chunks."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
             "planned_sections": [],
             "sections": [],
             "readme_content": "",
         }
-        result = await gather_context_node(state, _run_config())
+        result = await agentic_retrieval_node(state, _run_config())
 
-        assert "repository_context" in result
-        ctx = result["repository_context"]
-        assert ctx["name"] == "sample-project"
-        assert isinstance(ctx["tech_stack"], list)
-        assert ctx["has_api"] is True
-        assert result["current_step"] == "analyze"
+        assert "retrieved_context" in result
+        assert isinstance(result["retrieved_context"], list)
+        assert result["current_step"] == "verify_context"
+        assert "retrieval_rounds" in result
 
     @pytest.mark.asyncio
-    async def test_context_has_all_required_keys(self):
-        """The mock context should include every key that downstream nodes rely on."""
+    async def test_increments_retrieval_rounds(self):
+        """Each invocation should bump the retrieval_rounds counter."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
-        result = await gather_context_node(state, _run_config())
-        ctx = result["repository_context"]
+        result = await agentic_retrieval_node(state, _run_config())
 
-        required_keys = {
-            "name", "description", "tech_stack", "main_languages",
-            "dependencies", "has_cli", "has_api", "has_tests",
-            "license_type", "package_manager", "project_types",
-            "detected_badges", "files",
-        }
-        assert required_keys.issubset(ctx.keys()), (
-            f"Missing keys: {required_keys - ctx.keys()}"
-        )
+        assert result["retrieval_rounds"] == 1
 
 
-class TestAnalyzeRepositoryNode:
-    """Verify analyze_repository_node enriches context with LLM insights."""
+class TestVerifyContextNode:
+    """Verify verify_context_node checks context sufficiency (deterministic, no LLM)."""
 
     @pytest.mark.asyncio
-    async def test_skips_analysis_when_no_llm(self):
-        """With no LLM, context should pass through unchanged."""
-        original_ctx = _mock_context(key_features=[])
+    async def test_sufficient_when_all_sources_present(self):
+        """With all required source categories present, context_sufficient should be True."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "analyze",
-            "repository_context": original_ctx,
+            "current_step": "verify_context",
+            "retrieved_context": _mock_chunks(),
+            "retrieval_rounds": 1,
+            "context_sufficient": False,
         }
-        result = await analyze_repository_node(state, _run_config(llm=None))
+        result = await verify_context_node(state, _run_config())
 
+        assert result["context_sufficient"] is True
         assert result["current_step"] == "plan_sections"
-        assert result["repository_context"] is original_ctx
 
     @pytest.mark.asyncio
-    async def test_enriches_context_with_llm(self, fake_llm):
-        """With an LLM the node should extract key_features from the analysis."""
-        original_ctx = _mock_context(key_features=[])
+    async def test_insufficient_when_sources_missing(self):
+        """With missing source categories on first round, should loop back."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "analyze",
-            "repository_context": original_ctx,
+            "current_step": "verify_context",
+            "retrieved_context": [],  # no chunks at all
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
-        result = await analyze_repository_node(state, _run_config(llm=fake_llm))
+        result = await verify_context_node(state, _run_config())
 
-        assert result["current_step"] == "plan_sections"
-        # FakeLLM returns bullet features → node extracts them
-        enriched = result["repository_context"]
-        assert len(enriched["key_features"]) > 0
-        assert "REST API endpoints" in enriched["key_features"]
+        assert result["context_sufficient"] is False
+        assert result["current_step"] == "agentic_retrieval"
 
     @pytest.mark.asyncio
-    async def test_graceful_on_llm_error(self):
-        """If the LLM raises, the node should fall back without crashing."""
-        original_ctx = _mock_context()
+    async def test_sufficient_after_max_rounds(self):
+        """After max remediation rounds, context is marked sufficient regardless."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "analyze",
-            "repository_context": original_ctx,
+            "current_step": "verify_context",
+            "retrieved_context": [],
+            "retrieval_rounds": 5,  # past max rounds
+            "context_sufficient": False,
         }
-        result = await analyze_repository_node(state, _run_config(llm=FailingLLM()))
+        result = await verify_context_node(state, _run_config())
 
+        assert result["context_sufficient"] is True
         assert result["current_step"] == "plan_sections"
-        # Context should be returned as-is (no crash)
-        assert result["repository_context"]["name"] == original_ctx["name"]
 
 
 class TestPlanSectionsNode:
@@ -313,13 +345,12 @@ class TestPlanSectionsNode:
         
         project_overview is excluded because project_scope defaults to False.
         """
-        ctx = _mock_context(has_cli=True, has_api=True, has_tests=True)
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -330,7 +361,6 @@ class TestPlanSectionsNode:
     @pytest.mark.asyncio
     async def test_keeps_project_overview_when_project_scope_true(self):
         """project_overview should be kept when project_scope is True."""
-        ctx = _mock_context(has_cli=True, has_api=True, has_tests=True)
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
@@ -338,7 +368,7 @@ class TestPlanSectionsNode:
                 sections=ALL_AVAILABLE_SECTIONS, project_scope=True
             ),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -347,13 +377,12 @@ class TestPlanSectionsNode:
 
     @pytest.mark.asyncio
     async def test_removes_cli_when_no_cli(self):
-        ctx = _mock_context(has_cli=False, has_api=True, has_tests=True)
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=False, has_api=True, has_tests=True),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -363,13 +392,12 @@ class TestPlanSectionsNode:
 
     @pytest.mark.asyncio
     async def test_removes_api_when_no_api(self):
-        ctx = _mock_context(has_cli=True, has_api=False, has_tests=True)
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=True, has_api=False, has_tests=True),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -378,13 +406,12 @@ class TestPlanSectionsNode:
 
     @pytest.mark.asyncio
     async def test_removes_testing_when_no_tests(self):
-        ctx = _mock_context(has_cli=False, has_api=False, has_tests=False)
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=False, has_api=False, has_tests=False),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -398,14 +425,13 @@ class TestPlanSectionsNode:
     @pytest.mark.asyncio
     async def test_respects_custom_section_list(self):
         """Only sections in config['sections'] should appear in planned_sections."""
-        ctx = _mock_context(has_cli=True, has_api=True, has_tests=True)
         custom = ["title_description", "installation", "license"]
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=custom),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -414,7 +440,6 @@ class TestPlanSectionsNode:
     @pytest.mark.asyncio
     async def test_filters_invalid_section_names(self):
         """Bogus section names should be silently dropped."""
-        ctx = _mock_context()
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
@@ -422,7 +447,7 @@ class TestPlanSectionsNode:
                 sections=["title_description", "nonexistent_section", "license"]
             ),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -443,11 +468,12 @@ class TestGenerateSectionsNode:
             "config": _default_config(),
             "current_step": "generate_sections",
             "repository_context": _mock_context(),
+            "retrieved_context": [],
             "planned_sections": planned,
         }
         result = await generate_sections_node(state, _run_config(llm=None))
 
-        assert result["current_step"] == "validate"
+        assert result["current_step"] == "grounded_validation"
         content = result["readme_content"]
         # Each planned section should appear as a heading
         for section in planned:
@@ -463,11 +489,12 @@ class TestGenerateSectionsNode:
             "config": _default_config(),
             "current_step": "generate_sections",
             "repository_context": _mock_context(),
+            "retrieved_context": [],
             "planned_sections": ["title_description", "features", "installation"],
         }
         result = await generate_sections_node(state, _run_config(llm=fake_llm))
 
-        assert result["current_step"] == "validate"
+        assert result["current_step"] == "grounded_validation"
         content = result["readme_content"]
         assert "# My Project" in content
         assert "## Features" in content
@@ -483,17 +510,18 @@ class TestGenerateSectionsNode:
             "config": _default_config(),
             "current_step": "generate_sections",
             "repository_context": _mock_context(),
+            "retrieved_context": [],
             "planned_sections": planned,
         }
         result = await generate_sections_node(state, _run_config(llm=FailingLLM()))
 
-        assert result["current_step"] == "validate"
+        assert result["current_step"] == "grounded_validation"
         content = result["readme_content"]
         assert "Error generating README" in content
 
 
-class TestValidateReadmeNode:
-    """Verify validate_readme_node refines or passes through readme_content."""
+class TestGroundedValidationNode:
+    """Verify grounded_validation_node refines or passes through readme_content."""
 
     @pytest.mark.asyncio
     async def test_passthrough_when_no_llm(self):
@@ -503,10 +531,11 @@ class TestValidateReadmeNode:
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": original,
+            "retrieved_context": [],
         }
-        result = await validate_readme_node(state, _run_config(llm=None))
+        result = await grounded_validation_node(state, _run_config(llm=None))
 
         assert result["current_step"] == "complete"
         assert result["readme_content"] == original
@@ -518,10 +547,11 @@ class TestValidateReadmeNode:
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": "",
+            "retrieved_context": [],
         }
-        result = await validate_readme_node(state, _run_config(llm=fake_llm))
+        result = await grounded_validation_node(state, _run_config(llm=fake_llm))
 
         assert result["readme_content"] == ""
         assert result["current_step"] == "complete"
@@ -533,11 +563,12 @@ class TestValidateReadmeNode:
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": "# My Project\n\nSome content.",
+            "retrieved_context": [],
         }
         fake_llm.call_log = []
-        result = await validate_readme_node(state, _run_config(llm=fake_llm))
+        result = await grounded_validation_node(state, _run_config(llm=fake_llm))
 
         assert result["current_step"] == "complete"
         assert len(result["readme_content"]) > 0
@@ -551,10 +582,11 @@ class TestValidateReadmeNode:
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": _default_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": original,
+            "retrieved_context": [],
         }
-        result = await validate_readme_node(state, _run_config(llm=FailingLLM()))
+        result = await grounded_validation_node(state, _run_config(llm=FailingLLM()))
 
         assert result["readme_content"] == original
 
@@ -564,39 +596,39 @@ class TestValidateReadmeNode:
 # ============================================================================
 
 class TestNodeChainDataFlow:
-    """Run nodes sequentially and verify each one reads what the previous wrote."""
+    """Run nodes sequentially and verify data flows correctly between nodes."""
 
     @pytest.mark.asyncio
-    async def test_gather_to_analyze_data_flow(self, fake_llm):
-        """analyze should receive the exact context that gather produced."""
+    async def test_retrieval_to_verify_data_flow(self, fake_llm):
+        """verify_context should receive the chunks that retrieval produced."""
         initial: ReadmeAgentState = {
             "repository_id": "repo-flow",
             "task_id": "t-flow",
             "config": _default_config(),
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
         cfg = _run_config(llm=fake_llm)
 
-        step1 = await gather_context_node(initial, cfg)
-        # Merge step1 into state (like LangGraph does)
-        state_after_gather = {**initial, **step1}
+        step1 = await agentic_retrieval_node(initial, cfg)
+        state_after_retrieval = {**initial, **step1}
 
-        step2 = await analyze_repository_node(state_after_gather, cfg)
-        # analyze should have read the context from step1
-        assert step2["repository_context"]["name"] == step1["repository_context"]["name"]
-        # It should have enriched key_features
-        assert len(step2["repository_context"]["key_features"]) > 0
+        step2 = await verify_context_node(state_after_retrieval, cfg)
+        assert "context_sufficient" in step2
+        assert step2["current_step"] in ("plan_sections", "agentic_retrieval")
 
     @pytest.mark.asyncio
-    async def test_plan_uses_analyze_context_flags(self, fake_llm):
-        """plan_sections should read has_cli/has_api/has_tests from context."""
-        ctx = _mock_context(has_cli=False, has_api=True, has_tests=False)
+    async def test_plan_uses_context_chunk_flags(self, fake_llm):
+        """plan_sections should derive has_cli/has_api/has_tests from context chunks."""
         state: ReadmeAgentState = {
             "repository_id": "repo-flow",
             "task_id": "t-flow",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "repository_context": ctx,
+            "retrieved_context": _mock_chunks(has_cli=False, has_api=True, has_tests=False),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -616,6 +648,7 @@ class TestNodeChainDataFlow:
             "config": _default_config(),
             "current_step": "generate_sections",
             "repository_context": _mock_context(),
+            "retrieved_context": [],
             "planned_sections": planned,
         }
         result = await generate_sections_node(state, _run_config(llm=fake_llm))
@@ -624,18 +657,19 @@ class TestNodeChainDataFlow:
         assert len(result["readme_content"]) > 0
 
     @pytest.mark.asyncio
-    async def test_validate_receives_generated_content(self, fake_llm):
-        """validate should receive the readme_content from generate_sections."""
+    async def test_validation_receives_generated_content(self, fake_llm):
+        """grounded_validation should receive the readme_content from generate_sections."""
         generated = "# My Project\n\n## Features\n\n- Cool feature"
         state: ReadmeAgentState = {
             "repository_id": "repo-flow",
             "task_id": "t-flow",
             "config": _default_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": generated,
+            "retrieved_context": [],
         }
         fake_llm.call_log = []
-        result = await validate_readme_node(state, _run_config(llm=fake_llm))
+        result = await grounded_validation_node(state, _run_config(llm=fake_llm))
 
         assert result["current_step"] == "complete"
         assert len(result["readme_content"]) > 0
@@ -652,40 +686,41 @@ class TestNodeChainDataFlow:
             "repository_id": "repo-chain",
             "task_id": "t-chain",
             "config": config,
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
 
-        # Step 1: gather_context
-        out = await gather_context_node(state, cfg)
+        # Step 1: agentic_retrieval
+        out = await agentic_retrieval_node(state, cfg)
         state.update(out)
-        assert "repository_context" in state
-        assert state["current_step"] == "analyze"
+        assert "retrieved_context" in state
+        assert state["current_step"] == "verify_context"
 
-        # Step 2: analyze
-        out = await analyze_repository_node(state, cfg)
+        # Step 2: verify_context (deterministic)
+        out = await verify_context_node(state, cfg)
         state.update(out)
-        assert state["current_step"] == "plan_sections"
-        assert len(state["repository_context"]["key_features"]) > 0
+        assert "context_sufficient" in state
 
         # Step 3: plan_sections
         out = await plan_sections_node(state, cfg)
         state.update(out)
         assert state["current_step"] == "generate_sections"
         assert "title_description" in state["planned_sections"]
-        assert "features" in state["planned_sections"]
 
         # Step 4: generate_sections
         out = await generate_sections_node(state, cfg)
         state.update(out)
-        assert state["current_step"] == "validate"
-        assert "# My Project" in state["readme_content"]
+        assert state["current_step"] == "grounded_validation"
+        assert len(state.get("readme_content", "")) > 0
 
-        # Step 5: validate
-        out = await validate_readme_node(state, cfg)
+        # Step 5: grounded_validation
+        out = await grounded_validation_node(state, cfg)
         state.update(out)
         assert state["current_step"] == "complete"
         assert len(state["readme_content"]) > 0
-        assert "# My Project" in state["readme_content"]
 
 
 # ============================================================================
@@ -737,8 +772,7 @@ class TestFullPipeline:
             task_id="task-llm-check",
         )
 
-        # analyze, generate, and validate should each have hit the LLM
-        assert "analyze" in llm.call_log, "analyze node should have called the LLM"
+        # generate and validate should each have hit the LLM
         assert "generate" in llm.call_log, "generate node should have called the LLM"
         assert "validate" in llm.call_log, "validate node should have called the LLM"
 
@@ -750,9 +784,7 @@ class TestFullPipeline:
             def _get_run_config(self):
                 return {"configurable": {
                     "llm": None,
-                    "kg_tool": None,
-                    "project_detector": None,
-                    "badge_detector": None,
+                    "tools": [],
                 }}
 
         agent = NoLlmAgent(llm=FakeLLM(), knowledge_graph=None)
@@ -821,7 +853,7 @@ class TestReadmeAgentConfig:
         )
         assert state["repository_id"] == "r"
         assert state["task_id"] == "t"
-        assert state["current_step"] == "gather_context"
+        assert state["current_step"] == "agentic_retrieval"
         assert state["planned_sections"] == []
         assert state["readme_content"] == ""
         assert "config" in state
@@ -851,7 +883,7 @@ class TestAgentIntrospection:
 
     def test_graph_has_expected_nodes(self, readme_agent):
         node_names = set(readme_agent._compiled_graph.get_graph().nodes.keys())
-        expected = {"gather_context", "analyze", "plan_sections", "generate_sections", "validate"}
+        expected = {"agentic_retrieval", "verify_context", "plan_sections", "generate_sections", "grounded_validation"}
         assert expected.issubset(node_names), (
             f"Missing nodes: {expected - node_names}. Found: {node_names}"
         )
@@ -861,16 +893,18 @@ class TestAgentIntrospection:
         assert "assemble" not in node_names
 
     def test_graph_edge_order(self, readme_agent):
-        """The graph should have a linear chain: gather→analyze→plan→generate→validate→END."""
+        """The graph should chain: retrieval→verify→plan→generate→validation→END.
+
+        verify_context also has a conditional back-edge to agentic_retrieval.
+        """
         graph = readme_agent._compiled_graph.get_graph()
         edges = [(e.source, e.target) for e in graph.edges]
 
         expected_chain = [
-            ("gather_context", "analyze"),
-            ("analyze", "plan_sections"),
+            ("agentic_retrieval", "verify_context"),
             ("plan_sections", "generate_sections"),
-            ("generate_sections", "validate"),
-            ("validate", "__end__"),
+            ("generate_sections", "grounded_validation"),
+            ("grounded_validation", "__end__"),
         ]
         for src, tgt in expected_chain:
             assert (src, tgt) in edges, (
@@ -883,9 +917,8 @@ class TestAgentIntrospection:
 
     def test_run_config_injects_tools(self, readme_agent):
         cfg = readme_agent._get_run_config()
-        assert "project_detector" in cfg["configurable"]
-        assert "badge_detector" in cfg["configurable"]
-        assert "kg_tool" in cfg["configurable"]
+        assert "tools" in cfg["configurable"]
+        assert isinstance(cfg["configurable"]["tools"], list)
 
 
 # ============================================================================

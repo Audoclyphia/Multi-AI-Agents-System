@@ -15,7 +15,6 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph
 
-from .state import GraphState
 from ...domain.enums.agent_type import AgentType
 
 logger = logging.getLogger(__name__)

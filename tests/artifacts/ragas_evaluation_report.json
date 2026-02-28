@@ -1,10 +1,10 @@
 {
   "completeness": {
-    "score": 0,
+    "score": -1,
     "type": "binary"
   },
   "markdown_quality": {
-    "score": 0,
+    "score": 1,
     "type": "binary"
   },
   "project_relevance": {
@@ -12,13 +12,13 @@
     "type": "binary"
   },
   "overall_quality": {
-    "score": 6.0,
+    "score": 8.5,
     "type": "numeric",
-    "reason": "6.0\nThe README provides a basic structure but lacks detailed instructions and explanations, which could be improved. It is clear in its structure and content but could benefit from more comprehensive "
+    "reason": "8.5\n\nThis README is well-structured and comprehensive, covering all essential aspects: installation, usage examples, features, architecture, and API reference. The formatting is clear with code blocks"
   },
   "actionability": {
-    "score": 3.0,
+    "score": -1,
     "type": "numeric",
-    "reason": "3.0\nThe README provides a basic structure but lacks key details for developers to fully understand and execute the setup and usage. It does not specify where to find the `requirements.txt`, which is c"
+    "reason": "error"
   }
 }

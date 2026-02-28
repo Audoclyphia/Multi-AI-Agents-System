@@ -16,20 +16,3 @@ class TaskStatus(str, Enum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
-
-
-class DocumentationSection(str, Enum):
-    """Sections of documentation that can be generated."""
-    TITLE = "title"
-    DESCRIPTION = "description"
-    BADGES = "badges"
-    FEATURES = "features"
-    INSTALLATION = "installation"
-    QUICK_START = "quick_start"
-    USAGE = "usage"
-    API_REFERENCE = "api_reference"
-    CONFIGURATION = "configuration"
-    ARCHITECTURE = "architecture"
-    CONTRIBUTING = "contributing"
-    LICENSE = "license"
-    CHANGELOG = "changelog"

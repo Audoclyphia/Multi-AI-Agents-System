@@ -28,8 +28,6 @@ def make_doc_synthesizer_tool(agent: Any):
     @tool
     async def doc_synthesizer(
         task_description: str,
-        doc_types: List[str] = ["readme"],
-        focus_areas: Optional[List[str]] = None,
         repository_id: Optional[str] = None,
         task_id: Optional[str] = None,
     ) -> Dict[str, Any]:

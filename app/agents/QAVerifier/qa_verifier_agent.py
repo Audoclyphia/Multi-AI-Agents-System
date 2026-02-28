@@ -39,18 +39,22 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
     # ------------------------------------------------------------------
 
     def _initialize_tools(self) -> List[Any]:
-        pass
+        # TODO: Implement QA verification tools (KG lookup, diff checker, etc.)
+        raise NotImplementedError("QAVerifierAgent tools not yet implemented")
 
     def _build_workflow(self) -> StateGraph:
-        pass
+        # TODO: Build verification workflow graph
+        raise NotImplementedError("QAVerifierAgent workflow not yet implemented")
 
     def _get_system_prompt(self) -> str:
-        pass
+        # TODO: Define QA verification system prompt
+        raise NotImplementedError("QAVerifierAgent system prompt not yet implemented")
 
     # ------------------------------------------------------------------
     # Execution
     # ------------------------------------------------------------------
 
     def create_initial_state(self, **kwargs) -> QAVerifierState:
-        pass
+        # TODO: Define initial state for QA verification
+        raise NotImplementedError("QAVerifierAgent initial state not yet implemented")
     

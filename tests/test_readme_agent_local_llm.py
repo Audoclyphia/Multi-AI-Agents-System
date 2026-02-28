@@ -71,11 +71,11 @@ from app.agents.DocSynthesizer.readmeAgent.state import (
     ReadmeAgentState, RepositoryContext,
 )
 from app.agents.DocSynthesizer.readmeAgent.nodes import (
-    gather_context_node,
-    analyze_repository_node,
+    agentic_retrieval_node,
+    verify_context_node,
     plan_sections_node,
     generate_sections_node,
-    validate_readme_node,
+    grounded_validation_node,
 )
 from app.agents.base.agent import AgentResult
 
@@ -185,9 +185,7 @@ def _run_config(llm: BaseChatModel) -> dict:
     return {
         "configurable": {
             "llm": llm,
-            "kg_tool": None,
-            "project_detector": None,
-            "badge_detector": None,
+            "tools": [],
         }
     }
 
@@ -224,26 +222,27 @@ def _mock_context(**overrides) -> RepositoryContext:
 # 1. Individual Node Tests with Real LLM
 # ============================================================================
 
-class TestAnalyzeNodeRealLLM:
-    """Run the analyze node with the real model and check enrichment."""
+class TestVerifyContextNodeRealLLM:
+    """Run the verify_context node to check context sufficiency (deterministic, no LLM)."""
 
     @pytest.mark.asyncio
-    async def test_analyze_enriches_features(self, local_llm):
-        """The LLM should identify at least one key feature from the context."""
+    async def test_verify_context_checks_sufficiency(self, local_llm):
+        """verify_context should return context_sufficient boolean."""
         state: ReadmeAgentState = {
             "repository_id": "repo-local",
             "task_id": "t-local",
             "config": _default_config(),
-            "current_step": "analyze",
+            "current_step": "verify_context",
             "repository_context": _mock_context(),
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
-        result = await analyze_repository_node(state, _run_config(local_llm))
+        result = await verify_context_node(state, _run_config(local_llm))
 
-        assert result["current_step"] == "plan_sections"
-        features = result["repository_context"].get("key_features", [])
-        print(f"\n  Extracted features ({len(features)}): {features}")
-        # A real model should extract at least *something* from a rich context
-        assert len(features) > 0, "LLM should extract at least one feature"
+        assert "context_sufficient" in result
+        print(f"\n  Context sufficient: {result['context_sufficient']}")
 
 
 class TestGenerateNodeRealLLM:
@@ -259,6 +258,7 @@ class TestGenerateNodeRealLLM:
             "current_step": "generate_sections",
             "repository_context": _mock_context(),
             "planned_sections": ["title_description", "installation", "usage"],
+            "retrieved_context": [],
         }
         result = await generate_sections_node(state, _run_config(local_llm))
 
@@ -268,11 +268,11 @@ class TestGenerateNodeRealLLM:
 
         assert len(content) > 50, "README should be substantial"
         assert "#" in content, "README should contain markdown headings"
-        assert result["current_step"] == "validate"
+        assert result["current_step"] == "grounded_validation"
 
 
-class TestValidateNodeRealLLM:
-    """Run the validate node with the real model."""
+class TestGroundedValidationNodeRealLLM:
+    """Run the grounded_validation node with the real model."""
 
     @pytest.mark.asyncio
     async def test_validation_returns_content(self, local_llm):
@@ -287,10 +287,11 @@ class TestValidateNodeRealLLM:
             "repository_id": "repo-local",
             "task_id": "t-local",
             "config": _small_config(),
-            "current_step": "validate",
+            "current_step": "grounded_validation",
             "readme_content": input_readme,
+            "retrieved_context": [],
         }
-        result = await validate_readme_node(state, _run_config(local_llm))
+        result = await grounded_validation_node(state, _run_config(local_llm))
 
         content = result["readme_content"]
         print(f"\n  Validated README length: {len(content)} chars")
@@ -313,24 +314,27 @@ class TestFullNodeChainRealLLM:
             "repository_id": "repo-chain-local",
             "task_id": "t-chain-local",
             "config": config,
-            "current_step": "gather_context",
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
         }
 
-        # Step 1: gather_context  (no LLM needed)
+        # Step 1: agentic_retrieval  (bulk KG retrieval + optional gap-fill)
         t0 = time.time()
-        out = await gather_context_node(state, cfg)
+        out = await agentic_retrieval_node(state, cfg)
         state.update(out)
-        assert "repository_context" in state
-        assert state["current_step"] == "analyze"
-        print(f"\n  [1/5] gather_context: {time.time() - t0:.2f}s")
+        assert "retrieved_context" in state
+        assert state["current_step"] == "verify_context"
+        print(f"\n  [1/5] agentic_retrieval: {time.time() - t0:.2f}s")
 
-        # Step 2: analyze  (LLM call)
+        # Step 2: verify_context  (deterministic check)
         t0 = time.time()
-        out = await analyze_repository_node(state, cfg)
+        out = await verify_context_node(state, cfg)
         state.update(out)
-        assert state["current_step"] == "plan_sections"
-        features = state["repository_context"].get("key_features", [])
-        print(f"  [2/5] analyze: {time.time() - t0:.2f}s  → {len(features)} features")
+        assert "context_sufficient" in state
+        print(f"  [2/5] verify_context: {time.time() - t0:.2f}s  → sufficient={state.get('context_sufficient')}")
 
         # Step 3: plan_sections  (no LLM)
         t0 = time.time()
@@ -344,18 +348,18 @@ class TestFullNodeChainRealLLM:
         t0 = time.time()
         out = await generate_sections_node(state, cfg)
         state.update(out)
-        assert state["current_step"] == "validate"
+        assert state["current_step"] == "grounded_validation"
         readme_len = len(state.get("readme_content", ""))
         print(f"  [4/5] generate_sections: {time.time() - t0:.2f}s  → {readme_len} chars")
         assert readme_len > 50
 
-        # Step 5: validate  (LLM call)
+        # Step 5: grounded_validation  (LLM call)
         t0 = time.time()
-        out = await validate_readme_node(state, cfg)
+        out = await grounded_validation_node(state, cfg)
         state.update(out)
         assert state["current_step"] == "complete"
         final_len = len(state.get("readme_content", ""))
-        print(f"  [5/5] validate: {time.time() - t0:.2f}s  → {final_len} chars")
+        print(f"  [5/5] grounded_validation: {time.time() - t0:.2f}s  → {final_len} chars")
         assert final_len > 0
 
         # Print the final README

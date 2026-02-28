@@ -21,7 +21,7 @@ except ImportError:
 class RabbitMQSettings(BaseSettings):
     url: str = Field(
         default="amqp://localhost",
-        validation_alias=AliasChoices("RABBITMQ_URL", "RABBITMQ_URL"),
+        validation_alias=AliasChoices("RABBITMQ_URL"),
     )
     task_queue: str = Field(default="ai_doc_tasks")
     result_queue: str = Field(default="ai_doc_results")
