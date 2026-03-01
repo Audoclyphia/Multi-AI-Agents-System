@@ -7,7 +7,6 @@ driven by ``MemoryStoreSettings``.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Optional
 
@@ -19,7 +18,6 @@ from ...config.settings import get_settings
 logger = logging.getLogger(__name__)
 
 _store: Optional[BaseStore] = None
-_store_lock = asyncio.Lock()
 
 
 async def get_store() -> BaseStore:
@@ -34,32 +32,21 @@ async def get_store() -> BaseStore:
     if _store is not None:
         return _store
 
-    async with _store_lock:
-        # Double-check after acquiring lock
-        if _store is not None:
-            return _store
+    cfg = get_settings().memory_store
 
-        cfg = get_settings().memory_store
+    if cfg.backend == "postgres":
+        _store = await _build_postgres_store(cfg.postgres_uri)
+    else:
+        _store = InMemoryStore()
+        logger.info("Using in-memory store (dev mode)")
 
-        if cfg.backend == "postgres":
-            _store = await _build_postgres_store(cfg.postgres_uri)
-        else:
-            _store = InMemoryStore()
-            logger.info("Using in-memory store (dev mode)")
-
-        return _store
+    return _store
 
 
 async def _build_postgres_store(uri: Optional[str]) -> BaseStore:
-    # Fallback: explicit URI -> RelationalDBSettings (DATABASE_URL / host combo)
-    if not uri:
-        from ...config.settings import get_settings as _gs
-        uri = _gs().relational_db.get_connection_string()
-
     if not uri:
         raise ValueError(
-            "No PostgreSQL URI found for memory store. "
-            "Set MEMORYSTORE_POSTGRES_URI or DATABASE_URL in .env."
+            "MEMORY_STORE_POSTGRES_URI must be set when memory_store backend is 'postgres'"
         )
 
     try:

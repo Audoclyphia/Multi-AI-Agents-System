@@ -1,0 +1,24 @@
+from abc import ABC, abstractmethod
+from typing import List, Dict, Any
+from app.domain.enums.KG_Schema.node import Node, NodeKind
+from app.domain.enums.KG_Schema.relation import Relation
+
+class KnowledgeGraphProvider(ABC):
+    def __init__(self):
+        pass
+        
+    @abstractmethod
+    def get_all_nodes(self, node_type: NodeKind, limit: int = None) -> List[Node]:
+        pass
+    
+    @abstractmethod
+    def query(self, cypher: str, params: Dict[str, Any] = None):
+        pass
+
+    @abstractmethod
+    def get_related_nodes(self, node_uri: str) -> List[Node]:
+        pass
+
+    @abstractmethod
+    def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
+        pass

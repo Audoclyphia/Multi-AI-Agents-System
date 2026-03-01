@@ -117,7 +117,7 @@ def _build_openrouter(
     return ChatOpenAI(
         model=model,
         openai_api_key=api_key,
-        base_url="https://openrouter.ai/api/v1",
+        openai_api_base="https://openrouter.ai/api/v1",
         temperature=temperature,
         max_tokens=max_tokens,
     )
@@ -137,7 +137,7 @@ def _build_local(
     return ChatOpenAI(
         model=model,
         openai_api_key="not-needed",
-        base_url=base_url,
+        openai_api_base=base_url,
         temperature=temperature,
         max_tokens=max_tokens,
     )
