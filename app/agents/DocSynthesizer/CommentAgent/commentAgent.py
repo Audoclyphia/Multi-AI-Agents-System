@@ -22,6 +22,8 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
+from app.agents.base.agent import BaseAgent, AgentResult  # AgentType needs import
+from app.domain.enums.agent_type import AgentType
 
 from app.agents.base.agent import BaseAgent
 from .state import (
@@ -71,32 +73,29 @@ def _route_after_reflect(state: CommentAgentState) -> str:
 # Agent class
 # -----------------------------------------------------------------------
 
+
+
 class CommentAgent(BaseAgent):
-    """
-    Agent for generating code comments using a LangGraph workflow.
-
-    Uses precomputed KG Node metadata (kind, summary, is_public,
-    complexity_cyclomatic, is_modified, …) for rule-based filtering,
-    then generates comment text via LLM for qualifying nodes only.
-    """
-
     def __init__(
         self,
+        agent_type: AgentType.COMMENTS,                # NEW: required by BaseAgent
         llm: BaseChatModel,
         knowledge_graph: Optional[Any] = None,
         store: Optional[Any] = None,
     ):
-        """
-        Args:
-            llm:             Language model for comment text generation.
-            knowledge_graph: KG client (e.g. Neo4jService) for querying nodes.
-            store:           LangMem-compatible store for memory persistence.
-        """
         self.knowledge_graph = knowledge_graph
         self.comment_tools = create_comment_tools(knowledge_graph)
-        
-        # Initialize base agent with tools list
-        super().__init__(llm=llm, tools=list(self.comment_tools.values()), store=store)
+        # Call base constructor correctly
+        super().__init__(
+            agent_type=agent_type,
+            llm=llm,
+            store=store,
+            # max_retries and checkpointer can be passed if needed
+        )
+
+    # Implement abstract method
+    def _initialize_tools(self) -> List[Any]:
+        return list(self.comment_tools.values())
 
     # ------------------------------------------------------------------
     # Abstract method implementations
@@ -221,15 +220,15 @@ class CommentAgent(BaseAgent):
             "error": None,
         }
 
-        result = await self.graph.ainvoke(
-            initial_state,
-            config={
-                "configurable": {
-                    "llm": self.llm,
-                    "store": self.store,
-                    **self.comment_tools,
-                }
-            },
+        result = await self._compiled_graph.ainvoke(   # FIXED
+        initial_state,
+        config={
+            "configurable": {
+                "llm": self.llm,
+                "store": self.store,
+                **self.comment_tools,
+            }
+        },
         )
 
         return {
@@ -245,7 +244,6 @@ class CommentAgent(BaseAgent):
 
     @staticmethod
     def _get_default_config() -> CommentConfig:
-        """Sensible defaults."""
         return CommentConfig(
             comment_style=CommentStyle.AUTO,
             verbosity=CommentVerbosity.STANDARD,
@@ -253,6 +251,8 @@ class CommentAgent(BaseAgent):
             comment_public_only=False,
             max_retries=2,
             language="python",
+            check_grammar=False,               # NEW
+            relevance_threshold=0.5,            # NEW
         )
 
     @staticmethod

@@ -68,6 +68,9 @@ class KGNodeData(TypedDict, total=False):
     code_hash: str
     summary: Dict[str, Any]            # {"purpose": "...", "feature_domain": "..."}
     metadata: Dict[str, Any]           # has_existing_comment, is_public, complexity_cyclomatic, is_modified, start_line, …
+    # Additional optional keys for comment replacement:
+    #   existing_comment_start_line: int  (1‑based, inclusive)
+    #   existing_comment_end_line: int    (1‑based, inclusive)
     # Optional embeddings (used in semantic checks)
     code_embedding: Optional[List[float]]
 

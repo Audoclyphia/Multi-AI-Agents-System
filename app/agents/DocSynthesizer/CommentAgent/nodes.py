@@ -457,7 +457,7 @@ def _has_comment_markers(text: str, language: str) -> bool:
         "html": ("<!--",),
         "xml": ("<!--",),
     }
-    lang_markers = markers.get(language.lower(), ("//", "/*", "#", "<!--", "%", '"'))  # fallback
+    lang_markers = markers.get(language.lower(), ("//", "/*", "#", "<!--", "%"))  # removed '"' # fallback
 
     for line in lines:
         stripped = line.strip()
@@ -603,32 +603,61 @@ async def apply_patch_node(
     )
 
     meta = node.get("metadata", {})
-    start_line = meta.get("start_line", 1)
+    has_existing = meta.get("has_existing_comment", False)
+    existing_start = meta.get("existing_comment_start_line")
+    existing_end = meta.get("existing_comment_end_line")
 
+    # Determine insertion line (as before)
+    inside_docstring_langs = {"python", "ruby"}
+    if style == "docstring" and language in inside_docstring_langs:
+        insert_line = meta.get("body_start_line") or (meta.get("start_line", 1) + 1)
+    else:
+        insert_line = meta.get("start_line", 1)
+
+    # If we have an existing comment and its range, replace it
+    if has_existing and existing_start is not None and existing_end is not None:
+        updated_content = patch_applicator.replace_range(
+            state.get("current_file_content", ""),
+            start_line=existing_start,
+            end_line=existing_end,
+            new_text=formatted,
+        )
+        logger.info(
+            "CommentAgent: replaced existing comment for %s '%s' (lines %d-%d)",
+            node.get("kind"), node.get("name"), existing_start, existing_end
+        )
+    else:
+        # Otherwise, just insert
+        patch = CommentPatch(
+            node_uri=node["uri"],
+            file_path=state["current_file_path"],
+            insert_at_line=insert_line,
+            comment_text=formatted,
+            comment_style=style,
+            replaced_existing=has_existing,   # keep flag for info
+        )
+        updated_content = patch_applicator.apply_patch(
+            state.get("current_file_content", ""),
+            patch,
+        )
+        # We still record the patch (even if not used for replacement)
+        all_patches = list(state.get("all_patches", []))
+        all_patches.append(patch)
+
+    # Update state (common part)
+    # Note: When replacing, we didn't create a CommentPatch. If you still want to record the patch,
+    # you could create one anyway with the insert_line set to the start of the replaced range.
+    # For simplicity, we'll create a patch in both cases.
     patch = CommentPatch(
         node_uri=node["uri"],
         file_path=state["current_file_path"],
-        insert_at_line=start_line,
+        insert_at_line=existing_start if has_existing else insert_line,
         comment_text=formatted,
         comment_style=style,
-        replaced_existing=meta.get("has_existing_comment", False),
+        replaced_existing=has_existing,
     )
-
-    # Apply to in-memory content
-    updated_content = patch_applicator.apply_patch(
-        state.get("current_file_content", ""),
-        patch,
-    )
-
     all_patches = list(state.get("all_patches", []))
     all_patches.append(patch)
-
-    logger.info(
-        "CommentAgent: patched %s '%s' at line %d",
-        node.get("kind"),
-        node.get("name"),
-        start_line,
-    )
 
     return {
         "current_file_content": updated_content,

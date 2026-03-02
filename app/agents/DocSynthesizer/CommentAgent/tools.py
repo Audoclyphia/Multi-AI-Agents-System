@@ -458,20 +458,16 @@ class CommentStyleResolver:
 # ============================================================================
 
 class PatchApplicator:
-    """Applies comment patches to file content (in-memory).
-
-    Patches are applied bottom-to-top so earlier line numbers remain valid.
-    """
+    """Applies comment patches to file content (in-memory)."""
 
     def apply_patch(
         self,
         file_content: str,
         patch: CommentPatch,
     ) -> str:
-        """Insert a comment at the specified line."""
+        """Insert a comment at the specified line (original behaviour)."""
         lines = file_content.split("\n")
         insert_line = patch["insert_at_line"] - 1  # 0-indexed
-
         insert_line = max(0, min(insert_line, len(lines)))
 
         # Detect indentation from the target line
@@ -491,6 +487,39 @@ class PatchApplicator:
             lines.insert(insert_line + i, cl)
 
         return "\n".join(lines)
+
+    def replace_range(
+        self,
+        file_content: str,
+        start_line: int,          # 1‑based, inclusive
+        end_line: int,            # 1‑based, inclusive
+        new_text: str,
+    ) -> str:
+        """
+        Replace a range of lines (start_line to end_line) with new_text.
+        The new_text is inserted as whole lines, preserving the original
+        indentation of the first line of the range.
+        """
+        lines = file_content.split("\n")
+        start_idx = max(0, start_line - 1)
+        end_idx = min(len(lines) - 1, end_line - 1)
+
+        if start_idx > end_idx or start_idx >= len(lines):
+            return file_content  # invalid range
+
+        # Determine indentation from the first line of the range
+        indent = lines[start_idx][: len(lines[start_idx]) - len(lines[start_idx].lstrip())]
+
+        # Split the new_text into lines and apply indentation
+        new_lines = new_text.split("\n")
+        indented_new = [
+            f"{indent}{line}" if not line.startswith(indent) else line
+            for line in new_lines
+        ]
+
+        # Build the result: lines before range + indented new lines + lines after range
+        result = lines[:start_idx] + indented_new + lines[end_idx + 1:]
+        return "\n".join(result)
 
     def apply_patches(
         self, file_content: str, patches: List[CommentPatch]
