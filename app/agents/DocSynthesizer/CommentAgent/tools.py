@@ -61,15 +61,15 @@ class CommentKGTool:
             }
 
         query = """
-        MATCH (r:Node {kind: 'REPOSITORY', uri: $repo_uri})
+        MATCH (r:KGNode {kind: 'REPOSITORY', uri: $repo_uri})
         RETURN r.uri AS uri,
                r.name AS name,
                r.kind AS kind,
                r.language AS language,
                r.file_path AS file_path,
                r.code_hash AS code_hash,
-               r.summary.purpose AS summary_purpose,
-               r.summary.feature_domain AS summary_feature_domain,
+               r.summary_purpose AS summary_purpose,
+               r.summary_feature_domain AS summary_feature_domain,
                r.metadata_json AS metadata_json
         """
         try:
@@ -102,8 +102,8 @@ class CommentKGTool:
         query = """
         MATCH (n:KGNode {uri: $uri})
         WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'ENDPOINT', 'FILE']
-        OPTIONAL MATCH (n)<-[:CONTAINS]-(f:Node {kind: 'FILE'})
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+        OPTIONAL MATCH (n)<-[:CONTAINS]-(f:KGNode {kind: 'FILE'})
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
         RETURN n.uri AS uri,
                n.name AS name,
                n.kind AS kind,
@@ -111,9 +111,9 @@ class CommentKGTool:
                n.code_snippet AS code_snippet,
                n.code_hash AS code_hash,
                n.file_path AS file_path,
-               n.summary.purpose AS summary_purpose,
-               n.summary.feature_domain AS summary_feature_domain,
-               n.summary.complexity_score AS summary_complexity_score,
+               n.summary_purpose AS summary_purpose,
+               n.summary_feature_domain AS summary_feature_domain,
+               n.summary_complexity_score AS summary_complexity_score,
                n.metadata_json AS metadata_json
         """
         try:
@@ -147,10 +147,10 @@ class CommentKGTool:
 
         query = """
         UNWIND $uris AS target_uri
-        MATCH (n:Node {uri: target_uri})
+        MATCH (n:KGNode {uri: target_uri})
         WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:Node {kind: 'FILE'})
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
         RETURN n.uri AS uri,
                n.name AS name,
                n.kind AS kind,
@@ -158,9 +158,9 @@ class CommentKGTool:
                n.code_snippet AS code_snippet,
                n.code_hash AS code_hash,
                COALESCE(f.file_path, n.file_path) AS file_path,
-               n.summary.purpose AS summary_purpose,
-               n.summary.feature_domain AS summary_feature_domain,
-               n.summary.complexity_score AS summary_complexity_score,
+               n.summary_purpose AS summary_purpose,
+               n.summary_feature_domain AS summary_feature_domain,
+               n.summary_complexity_score AS summary_complexity_score,
                n.metadata_json AS metadata_json,
                c.uri AS cluster_id
         """
@@ -192,11 +192,11 @@ class CommentKGTool:
             return self._get_mock_data(repository_id).get("modified_files", [])
 
         query = """
-        MATCH (n:Node)
+        MATCH (n:KGNode)
         WHERE n.uri STARTS WITH $repo_prefix
           AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-          AND n.metadata.is_modified = true
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:Node {kind: 'FILE'})
+          AND n.metadata_json IS NOT NULL
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
         WITH COALESCE(f.file_path, n.file_path) AS fp
         WHERE fp IS NOT NULL
         RETURN DISTINCT fp AS file_path
@@ -226,10 +226,10 @@ class CommentKGTool:
             rows = self._get_mock_data(repository_id).get("rows", [])
         else:
             query = """
-            MATCH (n:Node)-[:BELONGS_TO]->(f:Node {kind: 'FILE', file_path: $file_path})
+            MATCH (n:KGNode)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE', file_path: $file_path})
             WHERE n.uri STARTS WITH $repo_prefix
               AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-            OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+            OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
             RETURN n.uri AS uri,
                    n.name AS name,
                    n.kind AS kind,
@@ -237,9 +237,9 @@ class CommentKGTool:
                    n.code_snippet AS code_snippet,
                    n.code_hash AS code_hash,
                    f.file_path AS file_path,
-                   n.summary.purpose AS summary_purpose,
-                   n.summary.feature_domain AS summary_feature_domain,
-                   n.summary.complexity_score AS summary_complexity_score,
+                   n.summary_purpose AS summary_purpose,
+                   n.summary_feature_domain AS summary_feature_domain,
+                   n.summary_complexity_score AS summary_complexity_score,
                    n.metadata_json AS metadata_json,
                    c.uri AS cluster_id
             """
@@ -277,7 +277,7 @@ class CommentKGTool:
             return self._get_mock_data(repository_id).get("content", "")
 
         query = """
-        MATCH (f:Node {kind: 'FILE', file_path: $file_path})
+        MATCH (f:KGNode {kind: 'FILE', file_path: $file_path})
         WHERE f.uri STARTS WITH $repo_prefix
         RETURN f.code_snippet AS content
         """
@@ -407,29 +407,19 @@ class CommentDecisionEngine:
         6. Otherwise → skip
         """
         meta = node.get("metadata", {})
-
-        has_existing = meta.get("has_existing_comment", False)
-        is_modified = meta.get("is_modified", False)
         is_public = meta.get("is_public", True)
         complexity = meta.get("complexity_cyclomatic", 1)
 
-        # Rule 1: already commented and unchanged → skip
-        if has_existing and not is_modified:
-            return False
-
-        # Rule 2: user only wants public nodes commented
-        if config["comment_public_only"] and not is_public:
-            return False
-
-        # Rule 3: public nodes always get comments
+    
+        # Rule 1: public nodes always get comments
         if is_public:
             return True
 
-        # Rule 4: complex nodes always get comments
+        # Rule 2: complex nodes always get comments
         if complexity >= config["complexity_threshold"]:
             return True
 
-        # Rule 5: name doesn't reflect purpose (from SemanticSummary)
+        # Rule 3: name doesn't reflect purpose (from SemanticSummary)
         summary = node.get("summary", {})
         purpose = summary.get("purpose", "")
         if purpose and node.get("name", "").lower() not in purpose.lower():
@@ -745,9 +735,15 @@ class PatchApplicator:
 
 class DiffApplicator:
     """
-    Applies a unified diff to file content using the unidiff library.
+    Applies a unified diff to file content using the unidiff library for
+    parsing and a manual hunk-application algorithm.
+
     If the diff is malformed or cannot be applied, returns None.
     """
+
+    # ----------------------------------------------------------------
+    # Public API
+    # ----------------------------------------------------------------
 
     def apply_diff(self, original_content: str, diff_str: str) -> Optional[str]:
         """
@@ -755,13 +751,19 @@ class DiffApplicator:
 
         Args:
             original_content: The original file content as a string.
-            diff_str: A unified diff string (like from `git diff`).
+            diff_str: A unified diff string (like from ``git diff``).
 
         Returns:
             The patched content as a string, or None if the diff could not be applied.
         """
         if not diff_str or not diff_str.strip():
             return None
+
+        # LLMs often wrap output in markdown fences — strip them.
+        diff_str = self._strip_markdown_fences(diff_str)
+
+        # Ensure the diff has --- / +++ headers (required by unidiff).
+        diff_str = self._ensure_diff_headers(diff_str)
 
         try:
             patch_set = unidiff.PatchSet(diff_str)
@@ -771,43 +773,77 @@ class DiffApplicator:
                 return None
 
             patched_file = patch_set[0]
-            patched_lines = patched_file.apply_to(
-                original_content.splitlines(keepends=True)
-            )
-            patched_content = ''.join(patched_lines)
+            lines = original_content.splitlines(keepends=True)
+
+            # Apply hunks in *reverse* order so earlier line numbers stay valid.
+            for hunk in reversed(list(patched_file)):
+                # hunk.source_start is 1-based.
+                src_start = hunk.source_start - 1  # convert to 0-based index
+                src_len = hunk.source_length
+
+                new_lines: List[str] = []
+                for line in hunk:
+                    value = line.value
+                    # Ensure every line ends with a newline for consistency.
+                    if not value.endswith('\n'):
+                        value += '\n'
+
+                    if line.line_type == '+':
+                        new_lines.append(value)
+                    elif line.line_type == ' ':
+                        new_lines.append(value)
+                    # '-' lines are removed (not added to new_lines)
+
+                lines[src_start:src_start + src_len] = new_lines
+
+            patched_content = ''.join(lines)
+            # Preserve the original trailing-newline convention.
+            if not original_content.endswith('\n') and patched_content.endswith('\n'):
+                patched_content = patched_content[:-1]
             return patched_content
 
         except Exception as e:
             logger.error("DiffApplicator: failed to apply diff: %s", e)
             return None
 
+    # ----------------------------------------------------------------
+    # Helpers
+    # ----------------------------------------------------------------
 
-# ============================================================================
-# Tool Factory
-# ============================================================================
+    @staticmethod
+    def _strip_markdown_fences(text: str) -> str:
+        """Remove markdown code fences (```diff … ```) that LLMs love to add."""
+        lines = text.strip().splitlines()
+        if lines and lines[0].strip().startswith('```'):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == '```':
+            lines = lines[:-1]
+        return '\n'.join(lines) + '\n'
 
-def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, Any]:
-    """
-    Create all tools needed for comment generation.
+    @staticmethod
+    def _ensure_diff_headers(diff_str: str) -> str:
+        """Prepend generic --- / +++ headers if the diff is missing them.
 
-    Args:
-        kg_client: Knowledge graph client (Neo4jKG instance or None for mock)
-
-    Returns:
-        Dictionary of tool instances
-    """
-    return {
-        "kg_tool": CommentKGTool(kg_client),
-        "decision_engine": CommentDecisionEngine(),
-        "style_resolver": CommentStyleResolver(),
-        "patch_applicator": PatchApplicator(),
-        "diff_applicator": DiffApplicator(),
-    }
-
-
-# ============================================================================
-# EmbeddingRelevanceChecker
-# ============================================================================
+        ``unidiff.PatchSet`` requires these to parse correctly.
+        """
+        lines = diff_str.splitlines(keepends=True)
+        has_minus = any(l.startswith('--- ') for l in lines)
+        has_plus = any(l.startswith('+++ ') for l in lines)
+        if has_minus and has_plus:
+            return diff_str
+        # Insert headers right before the first @@ line.
+        result: List[str] = []
+        headers_inserted = False
+        for l in lines:
+            if not headers_inserted and l.startswith('@@'):
+                result.append('--- a/file\n')
+                result.append('+++ b/file\n')
+                headers_inserted = True
+            result.append(l)
+        if not headers_inserted:
+            # No @@ found — prepend headers at the top as a last resort.
+            result = ['--- a/file\n', '+++ b/file\n'] + lines
+        return ''.join(result)
 
 class EmbeddingRelevanceChecker:
     """Checks semantic relevance between a generated comment and a reference text
@@ -868,3 +904,31 @@ class EmbeddingRelevanceChecker:
         """
         score = self.similarity(comment, reference)
         return score >= threshold, score
+# ============================================================================
+# Tool Factory
+# ============================================================================
+
+def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, Any]:
+    """
+    Create all tools needed for comment generation.
+
+    Args:
+        kg_client: Knowledge graph client (Neo4jKG instance or None for mock)
+
+    Returns:
+        Dictionary of tool instances
+    """
+    return {
+        "kg_tool": CommentKGTool(kg_client),
+        "decision_engine": CommentDecisionEngine(),
+        "style_resolver": CommentStyleResolver(),
+        "patch_applicator": PatchApplicator(),
+        "diff_applicator": DiffApplicator(),
+        "relevance_checker": EmbeddingRelevanceChecker(),
+    }
+
+
+# ============================================================================
+# EmbeddingRelevanceChecker
+# ============================================================================
+

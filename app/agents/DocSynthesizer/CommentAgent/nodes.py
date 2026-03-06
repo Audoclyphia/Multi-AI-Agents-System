@@ -861,7 +861,16 @@ async def generate_batch_diff_node(
 
     changes_text = "\n".join(changes_desc)
 
-    prompt = f"""You are an expert code editor. Given the original file content below, output a single unified diff that applies all of the following changes simultaneously. Do not output any extra text, explanations, or markdown.
+    prompt = f"""You are an expert code editor. Given the original file content below, output a single unified diff that applies all of the following changes simultaneously.
+
+RULES:
+- Output ONLY the raw unified diff, nothing else.
+- Do NOT wrap in markdown code fences.
+- Start with exactly:
+  --- a/{state['current_file_path']}
+  +++ b/{state['current_file_path']}
+- Then one or more @@ hunks.
+- Context lines (unchanged) must start with a single space.
 
 Original file:
 ```text
@@ -882,6 +891,8 @@ Output only the unified diff.
     try:
         response = await llm.ainvoke(messages)
         diff_str = response.content.strip()
+        # LLMs often wrap output in markdown fences — strip them early.
+        diff_str = DiffApplicator._strip_markdown_fences(diff_str)
         logger.debug("Generated batch diff for file: %s", state["current_file_path"])
     except Exception as exc:
         logger.error("CommentAgent: batch diff generation failed: %s", exc)
@@ -920,16 +931,36 @@ async def apply_batch_diff_node(
         content = original
         patches = []
         for edit in pending:
-            patch = CommentPatch(
-                node_uri=edit["node_uri"],
-                file_path=file_path,
-                insert_at_line=edit["start_line"],
-                comment_text=edit["formatted_comment"],
-                comment_style=edit["style"],
-                replaced_existing=edit["replaced_existing"],
+            # When replacing an existing comment, remove old lines first.
+            if (edit["replaced_existing"]
+                    and edit.get("existing_start") is not None
+                    and edit.get("existing_end") is not None):
+                content = patch_applicator.replace_range(
+                    content,
+                    start_line=edit["existing_start"],
+                    end_line=edit["existing_end"],
+                    new_text=edit["formatted_comment"],
+                )
+            else:
+                patch = CommentPatch(
+                    node_uri=edit["node_uri"],
+                    file_path=file_path,
+                    insert_at_line=edit["start_line"],
+                    comment_text=edit["formatted_comment"],
+                    comment_style=edit["style"],
+                    replaced_existing=edit["replaced_existing"],
+                )
+                content = patch_applicator.apply_patch(content, patch)
+            patches.append(
+                CommentPatch(
+                    node_uri=edit["node_uri"],
+                    file_path=file_path,
+                    insert_at_line=edit["start_line"],
+                    comment_text=edit["formatted_comment"],
+                    comment_style=edit["style"],
+                    replaced_existing=edit["replaced_existing"],
+                )
             )
-            content = patch_applicator.apply_patch(content, patch)
-            patches.append(patch)
         updated = content
     else:
         patches = []
