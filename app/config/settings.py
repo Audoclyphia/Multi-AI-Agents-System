@@ -1,18 +1,35 @@
 import os
-from pydantic_settings import BaseSettings
-from pydantic import Field
-from typing import Optional
+from pathlib import Path
 from functools import lru_cache
+from typing import Optional
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings
+
+# Load .env into os.environ BEFORE any BaseSettings subclass is instantiated.
+# Nested BaseSettings models can only read from os.environ, not from the
+# parent's env_file, so this is essential for correct env-var resolution.
+try:
+    from dotenv import load_dotenv
+
+    _env_path = Path(__file__).resolve().parents[2] / ".env"
+    load_dotenv(_env_path, override=False)
+except ImportError:
+    pass  # python-dotenv is optional; env vars must then be set externally
 
 
 class RabbitMQSettings(BaseSettings):
-    url: str = Field(default="amqp://localhost", alias="RABBITMQ_URL")
+    url: str = Field(
+        default="amqp://localhost",
+        validation_alias=AliasChoices("RABBITMQ_URL"),
+    )
     task_queue: str = Field(default="ai_doc_tasks")
     result_queue: str = Field(default="ai_doc_results")
     prefetch_count: int = Field(default=1)
 
     class Config:
         env_prefix = "RABBITMQ_"
+        populate_by_name = True
 
 
 class LLMSettings(BaseSettings):
@@ -21,21 +38,32 @@ class LLMSettings(BaseSettings):
     Supported providers: ``huggingface`` (default), ``openrouter``, ``local``.
     """
     provider: str = Field(
-        default="huggingface",
-        description="LLM provider: huggingface | openrouter | local",
+        default="openrouter",
+        description="LLM provider: openrouter",
     )
     model_name: str = Field(
         default="deepseek-ai/DeepSeek-V3.1-Terminus",
-        alias="LLM_MODEL",
+        validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME"),
     )
     temperature: float = Field(default=0.7)
     max_tokens: int = Field(default=4096)
+
+    # --- Embeddings ---
+    embedding_model_name: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_MODEL_NAME", "LLM_EMBEDDING_MODEL_NAME"),
+        description="HuggingFace sentence-transformer name used for semantic search.",
+    )
 
     # --- HuggingFace ---
     hf_token: Optional[str] = Field(default=None, description="HuggingFace API token")
 
     # --- OpenRouter ---
-    openrouter_api_key: Optional[str] = Field(default=None, description="OpenRouter API key")
+    openrouter_api_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("OPENROUTER_API_KEY", "LLM_OPENROUTER_API_KEY"),
+        description="OpenRouter API key",
+    )
 
     # --- Local (Ollama / vLLM) ---
     local_base_url: Optional[str] = Field(
@@ -51,33 +79,81 @@ class LLMSettings(BaseSettings):
 class LangchainSettings(BaseSettings):
     provider: str = Field(default="langchain")
     tracing_v2: bool = Field(default=True)
-    api_key: Optional[str] = Field(default=None)
-    project: str = Field(default="AutoDoc-AI")
+    api_key: Optional[str] = Field(
+        default=None,
+        # Accept both LANGCHAIN_API_KEY and LANGSMITH_API_KEY
+        validation_alias=AliasChoices("LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"),
+    )
+    project: str = Field(default="audoclyphia-agents")
 
     class Config:
         env_prefix = "LANGCHAIN_"
+        populate_by_name = True
 
 
 class KnowledgeGraphSettings(BaseSettings):
-    neo4j_uri: Optional[str] = Field(default=None)
-    neo4j_username: Optional[str] = Field(default=None)
-    neo4j_password: Optional[str] = Field(default=None)
-    neo4j_database: Optional[str] = Field(default=None)
-    aura_instanceid: Optional[str] = Field(default=None)
-    aura_instancename: Optional[str] = Field(default=None)
+    neo4j_uri: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_URI", "KNOWLEDGEGRAPH_NEO4J_URI"),
+    )
+    neo4j_username: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_USERNAME", "KNOWLEDGEGRAPH_NEO4J_USERNAME"),
+    )
+    neo4j_password: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_PASSWORD", "KNOWLEDGEGRAPH_NEO4J_PASSWORD"),
+    )
+    neo4j_database: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("NEO4J_DATABASE", "KNOWLEDGEGRAPH_NEO4J_DATABASE"),
+    )
+    aura_instanceid: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("AURA_INSTANCEID", "KNOWLEDGEGRAPH_AURA_INSTANCEID"),
+    )
+    aura_instancename: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("AURA_INSTANCENAME", "KNOWLEDGEGRAPH_AURA_INSTANCENAME"),
+    )
 
     class Config:
         env_prefix = "KNOWLEDGEGRAPH_"
+        populate_by_name = True
 
 class RelationalDBSettings(BaseSettings):
-    """Supabase / PostgreSQL database."""
-    url: Optional[str] = Field(default=None)
+    """Supabase / PostgreSQL database.
+
+    Primary: ``DATABASE_URL`` (full connection string from .env).
+    Fallback: individual ``RELATIONALDB_HOST``, ``RELATIONALDB_PORT``,
+    ``RELATIONALDB_USERNAME``, ``RELATIONALDB_PASSWORD``, ``RELATIONALDB_DATABASE``
+    fields for manual URI construction.
+    """
+    database_url: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("DATABASE_URL", "RELATIONALDB_DATABASE_URL"),
+        description="Full PostgreSQL connection string (preferred).",
+    )
+    host: Optional[str] = Field(default=None)
+    port: int = Field(default=5432)
     username: Optional[str] = Field(default=None)
     password: Optional[str] = Field(default=None)
     database: Optional[str] = Field(default=None)
 
+    def get_connection_string(self) -> Optional[str]:
+        """Return a usable connection string, preferring ``database_url``."""
+        if self.database_url:
+            return self.database_url
+        if self.host and self.username and self.password and self.database:
+            return (
+                f"postgresql://{self.username}:{self.password}"
+                f"@{self.host}:{self.port}/{self.database}"
+            )
+        return None
+
     class Config:
         env_prefix = "RELATIONALDB_"
+        populate_by_name = True
 
 
 class CheckpointSettings(BaseSettings):
@@ -135,3 +211,25 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def _apply_langsmith_env(s: Settings) -> None:
+    """Push LangSmith settings into os.environ so the SDK picks them up.
+
+    LangChain/LangSmith SDK reads directly from ``os.environ`` at import
+    time, so Pydantic model values must be mirrored there explicitly.
+    ``override=False`` means already-set vars (e.g. from a real shell env)
+    are never clobbered.
+    """
+    def _set(key: str, value: str) -> None:
+        if key not in os.environ and value:
+            os.environ[key] = value
+
+    lc = s.langchain
+    _set("LANGCHAIN_TRACING_V2", str(lc.tracing_v2).lower())
+    if lc.api_key:
+        _set("LANGCHAIN_API_KEY", lc.api_key)
+    _set("LANGCHAIN_PROJECT", lc.project)
+
+
+_apply_langsmith_env(settings)

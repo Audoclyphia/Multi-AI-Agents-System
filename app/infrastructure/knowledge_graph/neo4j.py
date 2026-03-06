@@ -12,14 +12,19 @@ _COMMENTABLE_KINDS = {"FUNCTION", "CLASS", "METHOD", "INTERFACE", "MODULE"}
 
 class Neo4jKG(KnowledgeGraphProvider):
     
-    def __init__(self):
+    def __init__(self, repo_id: str):
+        self.repo_id = repo_id
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
         self.password = os.getenv("NEO4J_PASSWORD")
         self.database = os.getenv("NEO4J_DATABASE")
+        
+
+        
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
+        
 
         self.kg = Neo4jGraph(
             url=self.uri,
@@ -27,6 +32,18 @@ class Neo4jKG(KnowledgeGraphProvider):
             password=self.password,
             database=self.database,
         )
+        
+        if not self._verify_repo():
+            raise ValueError("Neo4j repo not found.")
+        
+        
+    def _verify_repo(self) -> bool:
+        cypher = """MATCH (r:KGNode {kind: 'REPOSITORY', uri: $repository_id}) RETURN count(r) > 0 AS exists"""
+        repo_uri = "repo://" + self.repo_id
+        print("Repo URI: ", repo_uri)
+        rows = self.kg.query(cypher, {"repository_id": repo_uri}) or []
+        return rows[0]["exists"] if rows else False
+        
     
     def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:
         if node_type:
@@ -68,26 +85,7 @@ class Neo4jKG(KnowledgeGraphProvider):
     # CommentAgent KG Queries
     # =========================================================================
 
-    def get_modified_files(self, repository_id: str) -> List[str]:
-        """Return file paths containing at least one modified node.
-
-        The ``is_modified`` flag is set by the KG diff engine upstream.
-        We query FILE nodes whose children have ``is_modified = true``.
-        """
-        cypher = """
-        MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE)
-              -[:CONTAINS]->(n)
-        WHERE n.is_modified = true
-        RETURN collect(DISTINCT f.file_path) AS modified_files
-        """
-        rows = self.kg.query(cypher, {"repository_id": repository_id}) or []
-        if rows and "modified_files" in rows[0]:
-            return rows[0]["modified_files"]
-        return []
-
-    def get_nodes_for_file(
-        self, repository_id: str, file_path: str
-    ) -> List[Dict[str, Any]]:
+    def get_modified_files(self, file_path) -> List[Dict[str, Any]]:
         """Return all commentable code nodes for a given file.
 
         Returns raw row dicts with kind in {FUNCTION, CLASS, METHOD, INTERFACE, MODULE}.
@@ -110,20 +108,20 @@ class Neo4jKG(KnowledgeGraphProvider):
         ORDER BY n.metadata.start_line
         """
         rows = self.kg.query(cypher, {
-            "repository_id": repository_id,
+            "repository_id": self.repo_id,
             "file_path": file_path,
             "kind_list": kind_list,
         }) or []
         return rows
 
-    def get_file_content(self, repository_id: str, file_path: str) -> str:
+    def get_file_content(self, file_path: str) -> str:
         """Retrieve the current file content from the KG."""
         cypher = """
         MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE {file_path: $file_path})
         RETURN f.content AS content
         """
         rows = self.kg.query(cypher, {
-            "repository_id": repository_id,
+            "repository_id": self.repo_id,
             "file_path": file_path,
         }) or []
         if rows and "content" in rows[0]:
@@ -158,8 +156,8 @@ class Neo4jKG(KnowledgeGraphProvider):
             summary = SemanticSummary(
                 purpose=summary_purpose,
                 feature_domain=props.get("summary_feature_domain"),
+                complexity_score=props.get("summary_complexity_score"),
                 # side_effects=props.get("summary_side_effects"),
-                # complexity_score=props.get("summary_complexity_score"),
                 # technical_tags=props.get("summary_technical_tags") or [],
                 # extracted_claims=props.get("summary_extracted_claims") or [],
             )

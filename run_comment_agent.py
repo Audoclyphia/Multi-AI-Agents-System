@@ -1,0 +1,114 @@
+"""
+Standalone runner for CommentAgent with live Neo4j KG.
+
+Usage (from workspace root):
+    python run_comment_agent.py
+
+Edit the INPUT section below before running.
+"""
+import sys
+from pathlib import Path
+
+# ── path setup ────────────────────────────────────────────────────────────────
+# 'app/' must be on sys.path because infrastructure modules use bare imports
+# like `from domain.enums...` (no 'app.' prefix).
+APP_DIR = Path(__file__).parent / "app"
+sys.path.insert(0, str(APP_DIR))
+
+# Load .env before any settings/Neo4j imports so os.getenv() picks them up.
+from dotenv import load_dotenv
+load_dotenv(APP_DIR / ".env")
+
+# ── imports ───────────────────────────────────────────────────────────────────
+import asyncio
+import json
+
+from app.infrastructure.llm.provider import get_chat_model
+from app.domain.enums.agent_type import AgentType
+from app.agents.DocSynthesizer.CommentAgent.commentAgent import (
+    CommentAgent,
+    CommentStyle,
+    CommentVerbosity,
+)
+from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+
+# ══════════════════════════════════════════════════════════════════════════════
+# INPUT — edit these before running
+# ══════════════════════════════════════════════════════════════════════════════
+
+REPOSITORY_ID = "AbanobEssam19/test"         # matches NEO4J_DATABASE in .env
+
+# List of KG node URIs to generate comments for.
+# Format: repo://<repository_id>/<file_path>#<symbol_signature>
+INPUT_URIS = [
+    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/UserServiceImpl.java#CLASS:UserServiceImpl",
+    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/QuestionServiceImpl.java#CLASS:QuestionServiceImpl",
+    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/NotificationServiceImpl.java#CLASS:NotificationServiceImpl",
+    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.gradeSubmission",
+    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.getSubmissions",
+    # add more URIs here ...
+]
+
+# Optional: override defaults
+# CUSTOM_CONFIG = CommentAgent.create_config(
+#     language="python",
+#     verbosity=CommentVerbosity.STANDARD,
+#     comment_style=CommentStyle.AUTO,
+#     complexity_threshold=5,
+#     comment_public_only=False,
+#     max_retries=2,
+#     check_grammar=False,
+#     relevance_threshold=0.5,
+# )
+
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+async def main() -> None:
+    # 1. Connect to Neo4j (reads NEO4J_* vars already loaded from .env)
+    print("Connecting to Neo4j KG …")
+    kg = Neo4jKG(REPOSITORY_ID)
+    print(f"  connected → {kg.uri} / db={kg.database}")
+
+    # 2. Build LLM (reads LLM_* vars from .env / settings)
+    print("Loading LLM …")
+    llm = get_chat_model()
+
+    # 3. Build agent
+    agent = CommentAgent(
+        agent_type=AgentType.COMMENTS,
+        llm=llm,
+        knowledge_graph=kg,
+    )
+
+    # 4. Run
+    print(f"Running CommentAgent on {len(INPUT_URIS)} URI(s) …\n")
+    result = await agent.generate(
+        task_id="cli-run-001",
+        input_node_uris=INPUT_URIS
+    )
+
+    # 5. Print summary
+    print("=" * 60)
+    print(f"Files processed : {result['files_processed']}")
+    print(f"Comments added  : {result['total_comments']}")
+    print("=" * 60)
+
+    for fr in result["file_results"]:
+        print(f"\n{'─'*60}")
+        print(f"FILE: {fr['file_path']}")
+        print(f"  nodes processed : {fr.get('nodes_processed', '?')}")
+        print(f"  nodes skipped   : {fr.get('nodes_skipped', '?')}")
+        if fr.get("errors"):
+            print(f"  errors          : {fr['errors']}")
+        print("\n── UPDATED CONTENT ──")
+        print(fr["updated_content"])
+
+    # Full patch list as JSON for inspection
+    if result["all_patches"]:
+        print("\n── ALL PATCHES (JSON) ──")
+        print(json.dumps(result["all_patches"], indent=2))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -22,3 +22,12 @@ class KnowledgeGraphProvider(ABC):
     @abstractmethod
     def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
         pass
+    @abstractmethod
+    def get_modified_files(self, file_path) -> List[Dict[str, Any]]:
+        pass
+
+    @abstractmethod
+    def get_file_content(self, file_path: str) -> str:
+        pass
+
+    

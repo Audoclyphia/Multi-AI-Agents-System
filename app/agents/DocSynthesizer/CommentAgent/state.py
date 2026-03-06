@@ -32,7 +32,7 @@ class CommentVerbosity(str, Enum):
 # TypedDicts — mirror the KG Node shape (flattened for agent state)
 # ============================================================================
 
-class CommentConfig(TypedDict):
+class CommentConfig(TypedDict, total=False):
     """User-supplied configuration for comment generation."""
     comment_style: CommentStyle
     verbosity: CommentVerbosity
@@ -40,9 +40,20 @@ class CommentConfig(TypedDict):
     comment_public_only: bool          # If True, skip private/internal nodes
     max_retries: int                   # Per-node LLM retry limit
     language: str                      # Target language (python, typescript, etc.)
-    # New fields for quality checks
+    embedding_model_name: str
     check_grammar: Optional[bool]      # Whether to enforce basic grammar (capitalization/punctuation)
     relevance_threshold: Optional[float]  # Threshold for semantic similarity (0-1)
+    batch_size: int                    # Number of nodes per batch for cluster-based generation
+    # ── Runtime tools injected by CommentAgent.generate() ──
+    kg_tool: Any
+    llm: Any
+    store: Any
+    decision_engine: Any
+    style_resolver: Any
+    patch_applicator: Any
+    diff_applicator: Any
+    embedding_checker: Any
+    embedding_model: Any
 
 
 class KGNodeData(TypedDict, total=False):
@@ -113,6 +124,18 @@ class CommentAgentState(TypedDict, total=False):
     modified_files: List[str]
     current_file_index: int
 
+    # ── Global nodes across all files (after filtering) ──
+    all_filtered_nodes: List[KGNodeData]          # all nodes needing comments
+    input_node_uris: List[str]                        # for quick lookup of which nodes to comment on
+
+    # ── Cluster batching ──
+    cluster_batches: List[List[KGNodeData]]       # list of batches (each batch = nodes to generate together)
+    current_batch_index: int
+    batch_comments: Dict[str, str]                # node_uri -> generated comment
+
+    # ── Nodes that need individual retry (failed quality) ──
+    nodes_to_retry: List[KGNodeData]
+
     # ── Current file processing ──
     current_file_path: Optional[str]
     current_file_content: Optional[str]
@@ -125,7 +148,15 @@ class CommentAgentState(TypedDict, total=False):
     current_prompt: Optional[str]
     generated_comment: Optional[str]
     current_retry_count: int
-    last_failure_reason: Optional[str]     # NEW: reason for last rejection (used in retry prompt)
+    last_failure_reason: Optional[str]     # reason for last rejection (used in retry prompt)
+    current_style: Optional[str]           # resolved style (docstring/inline/block)
+    formatted_comment: Optional[str]       # comment after formatting
+
+    # ── Pending edits for current file (accumulated before batch diff) ──
+    pending_edits: List[Dict[str, Any]]   # each dict: {node_uri, start_line, formatted_comment, style, replaced_existing, existing_start, existing_end}
+
+    # ── Batch diff ──
+    generated_diff: Optional[str]          # unified diff from LLM
 
     # ── Accumulated results ──
     file_results: List[FileResult]
@@ -135,6 +166,10 @@ class CommentAgentState(TypedDict, total=False):
     current_step: Literal[
         "retrieve_memories",
         "get_modified_files",
+        "collect_all_nodes",
+        "prepare_cluster_batches",
+        "generate_batch_comments",
+        "process_file_loop",          # after batches, start file loop
         "process_file",
         "query_kg",
         "filter_nodes",
@@ -142,7 +177,11 @@ class CommentAgentState(TypedDict, total=False):
         "build_prompt",
         "generate_comment",
         "reflect",
-        "apply_patch",
+        "store_edit",
+        "generate_batch_diff",
+        "apply_batch_diff",
+        "handle_retries",
+        "apply_patch",                # kept for fallback (not used in main flow)
         "next_node",
         "next_file",
         "update_memories",

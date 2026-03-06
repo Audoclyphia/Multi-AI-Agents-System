@@ -2,7 +2,7 @@
 
 Aligned with the project's KG Node schema:
 - Node.uri, Node.name, Node.kind (NodeKind enum)
-- Node.summary (SemanticSummary: purpose, feature_domain)
+- Node.summary (SemanticSummary: purpose, feature_domain, complexity_score)
 - Node.metadata dict: is_public, complexity_cyclomatic,
   has_existing_comment, is_modified, start_line, end_line
 - Node.code_snippet: raw source text
@@ -14,11 +14,15 @@ These tools query precomputed facts and apply deterministic policy.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Dict, Any, List, Optional
 
+import numpy as np
+import unidiff  # for parsing and applying unified diffs
+
 from .state import KGNodeData, CommentConfig, CommentPatch, CommentStyle
-from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+from app.infrastructure.knowledge_graph.neo4j import KnowledgeGraphProvider
 
 logger = logging.getLogger(__name__)
 
@@ -34,19 +38,175 @@ class CommentKGTool:
     Falls back to mock data when no KG client is available.
     """
 
-    def __init__(self, kg_client: Optional[Neo4jKG] = None):
+    def __init__(self, kg_client: KnowledgeGraphProvider = None):
         self.kg_client = kg_client
+
+    # ----------------------------------------------------------------
+    # Repository initialization
+    # ----------------------------------------------------------------
+
+    def get_repository(self, repository_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetch repository metadata from the KG.
+        Used once at initialization to validate and set context.
+
+        Schema: Node with kind='REPOSITORY', uri='repo://<repository_id>'
+        """
+        if self.kg_client is None:
+            return {
+                "uri": f"repo://{repository_id}",
+                "name": "mock-repo",
+                "language": "python",
+                "kind": "REPOSITORY",
+            }
+
+        query = """
+        MATCH (r:Node {kind: 'REPOSITORY', uri: $repo_uri})
+        RETURN r.uri AS uri,
+               r.name AS name,
+               r.kind AS kind,
+               r.language AS language,
+               r.file_path AS file_path,
+               r.code_hash AS code_hash,
+               r.summary.purpose AS summary_purpose,
+               r.summary.feature_domain AS summary_feature_domain,
+               r.metadata_json AS metadata_json
+        """
+        try:
+            result = self.kg_client.query(
+                query, {"repo_uri": f"repo://{repository_id}"}
+            )
+            if result and len(result) > 0:
+                return dict(result[0])
+            return None
+        except Exception as exc:
+            logger.error(
+                "CommentKGTool: failed to fetch repository %s: %s",
+                repository_id, exc,
+            )
+            return None
+
+    # ----------------------------------------------------------------
+    # Resolve single node by URI
+    # ----------------------------------------------------------------
+
+    def get_node_by_uri(
+        self, uri: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Fetch a single code node from the KG by its URI.
+
+        Schema: Node label, BELONGS_TO relation to FILE and CLUSTER nodes.
+        """
+
+        query = """
+        MATCH (n:KGNode {uri: $uri})
+        WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'ENDPOINT', 'FILE']
+        OPTIONAL MATCH (n)<-[:CONTAINS]-(f:Node {kind: 'FILE'})
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+        RETURN n.uri AS uri,
+               n.name AS name,
+               n.kind AS kind,
+               n.language AS language,
+               n.code_snippet AS code_snippet,
+               n.code_hash AS code_hash,
+               n.file_path AS file_path,
+               n.summary.purpose AS summary_purpose,
+               n.summary.feature_domain AS summary_feature_domain,
+               n.summary.complexity_score AS summary_complexity_score,
+               n.metadata_json AS metadata_json
+        """
+        try:
+            result = self.kg_client.query(query, {"uri": uri})
+            if result and len(result) > 0:
+                row = dict(result[0])
+                return self._normalize_query_result(row)
+            return None
+        except Exception as exc:
+            logger.error(
+                "CommentKGTool: failed to fetch node %s: %s", uri, exc
+            )
+            return None
+
+    # ----------------------------------------------------------------
+    # Batch resolve multiple URIs
+    # ----------------------------------------------------------------
+
+    def get_nodes_by_uris(
+        self, repository_id: str, uris: List[str]
+    ) -> List[Dict[str, Any]]:
+        """
+        Batch-fetch multiple nodes by their URIs in a single query.
+        """
+        if self.kg_client is None:
+            mock = self._get_mock_data(repository_id)
+            return [r for r in mock.get("rows", []) if r.get("uri") in uris]
+
+        if not uris:
+            return []
+
+        query = """
+        UNWIND $uris AS target_uri
+        MATCH (n:Node {uri: target_uri})
+        WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:Node {kind: 'FILE'})
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+        RETURN n.uri AS uri,
+               n.name AS name,
+               n.kind AS kind,
+               n.language AS language,
+               n.code_snippet AS code_snippet,
+               n.code_hash AS code_hash,
+               COALESCE(f.file_path, n.file_path) AS file_path,
+               n.summary.purpose AS summary_purpose,
+               n.summary.feature_domain AS summary_feature_domain,
+               n.summary.complexity_score AS summary_complexity_score,
+               n.metadata_json AS metadata_json,
+               c.uri AS cluster_id
+        """
+        try:
+            result = self.kg_client.query(query, {"uris": uris})
+            nodes = []
+            if result:
+                for r in result:
+                    row = dict(r)
+                    nodes.append(self._normalize_query_result(row))
+            return nodes
+        except Exception as exc:
+            logger.error(
+                "CommentKGTool: batch fetch failed for %d URIs: %s",
+                len(uris), exc,
+            )
+            return []
 
     # ----------------------------------------------------------------
     # Modified files
     # ----------------------------------------------------------------
 
-    async def get_modified_files(self, repository_id: str) -> List[str]:
-        """Return file paths containing at least one modified node."""
+    def get_modified_files(self, repository_id: str) -> List[str]:
+        """Return file paths containing at least one modified node.
+
+        Schema: Node.metadata.is_modified = true, BELONGS_TO → Node(kind='FILE')
+        """
         if self.kg_client is None:
             return self._get_mock_data(repository_id).get("modified_files", [])
+
+        query = """
+        MATCH (n:Node)
+        WHERE n.uri STARTS WITH $repo_prefix
+          AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
+          AND n.metadata.is_modified = true
+        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:Node {kind: 'FILE'})
+        WITH COALESCE(f.file_path, n.file_path) AS fp
+        WHERE fp IS NOT NULL
+        RETURN DISTINCT fp AS file_path
+        ORDER BY fp
+        """
         try:
-            return self.kg_client.get_modified_files(repository_id)
+            result = self.kg_client.query(
+                query, {"repo_prefix": f"repo://{repository_id}/"}
+            )
+            return [r["file_path"] for r in result if r.get("file_path")]
         except Exception as e:
             logger.error("CommentKGTool: get_modified_files failed: %s", e)
             return []
@@ -55,61 +215,134 @@ class CommentKGTool:
     # Nodes for a file
     # ----------------------------------------------------------------
 
-    async def get_nodes_for_file(
+    def get_nodes_for_file(
         self, repository_id: str, file_path: str
     ) -> List[KGNodeData]:
-        """Return all commentable code nodes for a given file."""
+        """Return all commentable code nodes for a given file.
+
+        Schema: Node-[:BELONGS_TO]->Node(kind='FILE', file_path=...)
+        """
         if self.kg_client is None:
             rows = self._get_mock_data(repository_id).get("rows", [])
         else:
+            query = """
+            MATCH (n:Node)-[:BELONGS_TO]->(f:Node {kind: 'FILE', file_path: $file_path})
+            WHERE n.uri STARTS WITH $repo_prefix
+              AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
+            OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:Node {kind: 'CLUSTER'})
+            RETURN n.uri AS uri,
+                   n.name AS name,
+                   n.kind AS kind,
+                   n.language AS language,
+                   n.code_snippet AS code_snippet,
+                   n.code_hash AS code_hash,
+                   f.file_path AS file_path,
+                   n.summary.purpose AS summary_purpose,
+                   n.summary.feature_domain AS summary_feature_domain,
+                   n.summary.complexity_score AS summary_complexity_score,
+                   n.metadata_json AS metadata_json,
+                   c.uri AS cluster_id
+            """
             try:
-                rows = self.kg_client.get_nodes_for_file(repository_id, file_path)
+                result = self.kg_client.query(
+                    query,
+                    {
+                        "repo_prefix": f"repo://{repository_id}/",
+                        "file_path": file_path,
+                    },
+                )
+                rows = [dict(r) for r in result] if result else []
             except Exception as e:
                 logger.error("CommentKGTool: get_nodes_for_file failed: %s", e)
                 rows = []
 
         nodes: List[KGNodeData] = []
         for row in rows:
-            # summary may come back as a dict or a serialised SemanticSummary
-            summary_raw = row.get("summary")
-            if summary_raw is None:
-                summary_raw = {}
-            elif hasattr(summary_raw, "dict"):
-                # Pydantic model → dict
-                summary_raw = summary_raw.dict()
-
-            metadata_raw = row.get("metadata") or {}
-
-            nodes.append(
-                KGNodeData(
-                    uri=row.get("uri", ""),
-                    name=row.get("name", ""),
-                    kind=row.get("kind", "FUNCTION"),
-                    file_path=row.get("file_path", file_path),
-                    language=row.get("language", ""),
-                    code_snippet=row.get("code_snippet", ""),
-                    code_hash=row.get("code_hash", ""),
-                    summary=summary_raw,
-                    metadata=metadata_raw,
-                )
-            )
+            nodes.append(self._normalize_query_result(row))
+        nodes.sort(key=lambda n: n.get("metadata", {}).get("start_line", 0))
         return nodes
 
     # ----------------------------------------------------------------
     # File content
     # ----------------------------------------------------------------
 
-    async def get_file_content(
+    def get_file_content(
         self, repository_id: str, file_path: str
     ) -> str:
-        """Retrieve the current file content from the KG."""
+        """Retrieve the current file content from the KG.
+
+        Schema: Node(kind='FILE') stores content in code_snippet.
+        """
         if self.kg_client is None:
             return self._get_mock_data(repository_id).get("content", "")
+
+        query = """
+        MATCH (f:Node {kind: 'FILE', file_path: $file_path})
+        WHERE f.uri STARTS WITH $repo_prefix
+        RETURN f.code_snippet AS content
+        """
         try:
-            return self.kg_client.get_file_content(repository_id, file_path)
+            result = self.kg_client.query(
+                query,
+                {
+                    "repo_prefix": f"repo://{repository_id}/",
+                    "file_path": file_path,
+                },
+            )
+            if result and len(result) > 0:
+                return result[0].get("content", "") or ""
+            return ""
         except Exception as e:
             logger.error("CommentKGTool: get_file_content failed: %s", e)
             return ""
+
+    # ----------------------------------------------------------------
+    # Internal helpers
+    # ----------------------------------------------------------------
+
+    def _normalize_query_result(self, row: Dict[str, Any]) -> KGNodeData:
+        """
+        Normalize a flat Cypher query result row into a KGNodeData dict.
+
+        Handles summary fields (returned as separate columns) and
+        injects cluster_id into metadata.
+        """
+        # Build summary dict from flat columns
+        summary = {
+            "purpose": row.get("summary_purpose", "") or "",
+            "feature_domain": row.get("summary_feature_domain", "") or "",
+            "complexity_score": row.get("summary_complexity_score"),
+        }
+
+        # metadata_json comes from Neo4j as a serialized JSON string;
+        # mock data rows carry "metadata" as a plain dict — handle both.
+        raw = row.get("metadata_json") or row.get("metadata")
+        if isinstance(raw, str):
+            try:
+                metadata = json.loads(raw)
+            except (ValueError, TypeError):
+                metadata = {}
+        elif isinstance(raw, dict):
+            metadata = raw
+        else:
+            metadata = {}
+
+        # Inject cluster_id into metadata if present
+        cluster_id = row.get("cluster_id")
+        if cluster_id:
+            metadata["cluster_id"] = cluster_id
+
+        return KGNodeData(
+            uri=row.get("uri", ""),
+            name=row.get("name", ""),
+            kind=row.get("kind", "FUNCTION"),
+            file_path=row.get("file_path", ""),
+            language=row.get("language", ""),
+            code_snippet=row.get("code_snippet", ""),
+            code_hash=row.get("code_hash", ""),
+            summary=summary,
+            metadata=metadata,
+        )
 
     # ----------------------------------------------------------------
     # Mock data (no KG client)
@@ -128,7 +361,9 @@ class CommentKGTool:
                     "language": "python",
                     "code_snippet": "def login(username, password):\n    ...",
                     "code_hash": "abc123",
-                    "summary": {"purpose": "Handles user authentication", "feature_domain": "Auth"},
+                    "summary_purpose": "Handles user authentication",
+                    "summary_feature_domain": "Auth",
+                    "summary_complexity_score": 3,
                     "metadata": {
                         "has_existing_comment": False,
                         "is_public": True,
@@ -221,7 +456,7 @@ class CommentDecisionEngine:
 
 
 # ============================================================================
-# Comment Style Resolver
+# Comment Style Resolver (unchanged)
 # ============================================================================
 
 class CommentStyleResolver:
@@ -318,7 +553,6 @@ class CommentStyleResolver:
     # Map NodeKind → preferred default style
     _KIND_TO_STYLE: Dict[str, str] = {
         "FUNCTION": "docstring",
-        "METHOD": "docstring",
         "CLASS": "docstring",
         "INTERFACE": "docstring",
         "MODULE": "docstring",
@@ -335,30 +569,24 @@ class CommentStyleResolver:
 
     def _is_line_comment_style(self, lang: str, style: str) -> bool:
         """
-        Determine whether the given language and style correspond to a line‑based
+        Determine whether the given language and style correspond to a line-based
         comment (e.g., '//', '#', '--') rather than a block comment.
         """
-        # These languages use line comments for docstrings and inline styles
         line_comment_langs = {'go', 'rust', 'shell', 'sql', 'ruby'}
         if lang in line_comment_langs:
             return True
-        # For others, inline is line-based, docstring may be block
         if style == 'inline':
             return True
-        # Python docstring is block (triple quotes)
         return False
 
     def _extract_marker(self, template: str) -> str:
         """
         Extract the comment marker from a template like '// {text}' or '# {text}'.
-        Returns the marker including any trailing space (if present).
         """
         if '{text}' not in template:
             return ''
         parts = template.split('{text}')
-        # The marker is whatever comes before {text}
         marker = parts[0]
-        # If marker ends with a space, keep it; otherwise we'll add one later
         return marker
 
     def format_comment(
@@ -367,7 +595,7 @@ class CommentStyleResolver:
         """
         Wrap raw comment text in the correct syntax for the language.
 
-        Handles both single‑line and multi‑line raw text, using language‑appropriate
+        Handles both single-line and multi-line raw text, using language-appropriate
         markers. The output is ready to be inserted into the source file at the
         correct indentation level.
 
@@ -384,45 +612,36 @@ class CommentStyleResolver:
         styles = self.LANGUAGE_STYLES.get(lang, self.LANGUAGE_STYLES["python"])
         template = styles.get(style, styles.get("docstring", styles["inline"]))
 
-        # Helper: prefix every line of a string with a marker
         def prefix_lines(s: str, marker: str) -> str:
             lines = s.split('\n')
-            # If marker doesn't end with a space, add one for readability
             if marker and not marker.endswith(' '):
                 marker += ' '
             prefixed = []
             for line in lines:
                 if line == "":
-                    # Empty line: just the marker (stripped of trailing space)
                     prefixed.append(marker.rstrip())
                 else:
                     prefixed.append(marker + line)
             return '\n'.join(prefixed)
 
-        # ----- Single‑line case -----
+        # Single-line case
         if '\n' not in text:
             formatted = template.format(text=text)
         else:
-            # ----- Multi‑line case -----
-            # Determine if this style is line‑based (each line needs a marker)
+            # Multi-line case
             if self._is_line_comment_style(lang, style):
                 marker = self._extract_marker(template)
                 if marker:
                     formatted = prefix_lines(text, marker)
                 else:
-                    # Fallback: use template as is (may produce incorrect result,
-                    # but should not happen for line‑based styles)
                     formatted = template.format(text=text)
             else:
-                # Block‑based style: embed text inside block markers
-                # For Javadoc‑like templates, we need to insert * per line
                 if lang in ('javascript', 'typescript', 'java', 'c', 'cpp',
                             'csharp', 'php', 'kotlin') and style in ('docstring', 'block'):
                     lines = text.split('\n')
                     body = '\n'.join(f" * {line}" for line in lines)
                     formatted = f"/**\n{body}\n */"
                 elif lang == 'python' and style in ('docstring', 'block'):
-                    # Triple quotes – just embed
                     formatted = f'"""{text}"""'
                 elif lang in ('html', 'xml') and style in ('docstring', 'block'):
                     formatted = f"<!--\n{text}\n-->"
@@ -431,22 +650,17 @@ class CommentStyleResolver:
                 elif lang == 'go' and style == 'block':
                     formatted = f"/*\n{text}\n*/"
                 else:
-                    # Generic block: try to split template and insert text
-                    # This is a best effort for unknown cases
                     if '/*' in template and '*/' in template:
-                        # Assume block comment
                         formatted = f"/*\n{text}\n*/"
                     elif '<!--' in template and '-->' in template:
                         formatted = f"<!--\n{text}\n-->"
                     else:
-                        # Fallback to line comments
                         marker = self._extract_marker(template)
                         if marker:
                             formatted = prefix_lines(text, marker)
                         else:
                             formatted = template.format(text=text)
 
-        # ----- Apply indentation to every line -----
         if indent:
             formatted = '\n'.join(indent + line for line in formatted.split('\n'))
 
@@ -454,11 +668,11 @@ class CommentStyleResolver:
 
 
 # ============================================================================
-# Patch Applicator
+# Patch Applicator (kept as fallback)
 # ============================================================================
 
 class PatchApplicator:
-    """Applies comment patches to file content (in-memory)."""
+    """Applies comment patches to file content (in-memory) – fallback method."""
 
     def apply_patch(
         self,
@@ -470,7 +684,6 @@ class PatchApplicator:
         insert_line = patch["insert_at_line"] - 1  # 0-indexed
         insert_line = max(0, min(insert_line, len(lines)))
 
-        # Detect indentation from the target line
         if insert_line < len(lines):
             target = lines[insert_line]
             indent = target[: len(target) - len(target.lstrip())]
@@ -491,33 +704,28 @@ class PatchApplicator:
     def replace_range(
         self,
         file_content: str,
-        start_line: int,          # 1‑based, inclusive
-        end_line: int,            # 1‑based, inclusive
+        start_line: int,
+        end_line: int,
         new_text: str,
     ) -> str:
         """
         Replace a range of lines (start_line to end_line) with new_text.
-        The new_text is inserted as whole lines, preserving the original
-        indentation of the first line of the range.
         """
         lines = file_content.split("\n")
         start_idx = max(0, start_line - 1)
         end_idx = min(len(lines) - 1, end_line - 1)
 
         if start_idx > end_idx or start_idx >= len(lines):
-            return file_content  # invalid range
+            return file_content
 
-        # Determine indentation from the first line of the range
         indent = lines[start_idx][: len(lines[start_idx]) - len(lines[start_idx].lstrip())]
 
-        # Split the new_text into lines and apply indentation
         new_lines = new_text.split("\n")
         indented_new = [
             f"{indent}{line}" if not line.startswith(indent) else line
             for line in new_lines
         ]
 
-        # Build the result: lines before range + indented new lines + lines after range
         result = lines[:start_idx] + indented_new + lines[end_idx + 1:]
         return "\n".join(result)
 
@@ -532,10 +740,53 @@ class PatchApplicator:
 
 
 # ============================================================================
+# DiffApplicator – applies unified diffs using unidiff library
+# ============================================================================
+
+class DiffApplicator:
+    """
+    Applies a unified diff to file content using the unidiff library.
+    If the diff is malformed or cannot be applied, returns None.
+    """
+
+    def apply_diff(self, original_content: str, diff_str: str) -> Optional[str]:
+        """
+        Apply the given unified diff to the original content.
+
+        Args:
+            original_content: The original file content as a string.
+            diff_str: A unified diff string (like from `git diff`).
+
+        Returns:
+            The patched content as a string, or None if the diff could not be applied.
+        """
+        if not diff_str or not diff_str.strip():
+            return None
+
+        try:
+            patch_set = unidiff.PatchSet(diff_str)
+
+            if not patch_set:
+                logger.warning("DiffApplicator: no patches found in diff")
+                return None
+
+            patched_file = patch_set[0]
+            patched_lines = patched_file.apply_to(
+                original_content.splitlines(keepends=True)
+            )
+            patched_content = ''.join(patched_lines)
+            return patched_content
+
+        except Exception as e:
+            logger.error("DiffApplicator: failed to apply diff: %s", e)
+            return None
+
+
+# ============================================================================
 # Tool Factory
 # ============================================================================
 
-def create_comment_tools(kg_client: Optional[Neo4jKG] = None) -> Dict[str, Any]:
+def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, Any]:
     """
     Create all tools needed for comment generation.
 
@@ -550,4 +801,70 @@ def create_comment_tools(kg_client: Optional[Neo4jKG] = None) -> Dict[str, Any]:
         "decision_engine": CommentDecisionEngine(),
         "style_resolver": CommentStyleResolver(),
         "patch_applicator": PatchApplicator(),
+        "diff_applicator": DiffApplicator(),
     }
+
+
+# ============================================================================
+# EmbeddingRelevanceChecker
+# ============================================================================
+
+class EmbeddingRelevanceChecker:
+    """Checks semantic relevance between a generated comment and a reference text
+    using a sentence-transformers embedding model.
+
+    Usage:
+        checker = EmbeddingRelevanceChecker("all-MiniLM-L6-v2")
+        score = checker.similarity("Calculates sums.", "Computes addition.")
+        is_ok = checker.is_relevant("Calculates sums.", "Computes addition.", threshold=0.5)
+    """
+
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2", model: object = None):
+        self._model = model
+        self._model_name = model_name
+
+    @property
+    def model(self):
+        """Lazy-load the embedding model on first use."""
+        if self._model is None:
+            try:
+                from sentence_transformers import SentenceTransformer
+                logger.info("Loading embedding model: %s", self._model_name)
+                self._model = SentenceTransformer(self._model_name)
+                logger.info("Embedding model loaded successfully.")
+            except ImportError:
+                raise ImportError(
+                    "sentence-transformers is required for semantic relevance checks. "
+                    "Install with: pip install sentence-transformers"
+                )
+        return self._model
+
+    def encode(self, text: str) -> np.ndarray:
+        """Encode a single text into an embedding vector."""
+        return self.model.encode(text, convert_to_numpy=True)
+
+    def similarity(self, text_a: str, text_b: str) -> float:
+        """Compute cosine similarity between two texts."""
+        vec_a = self.encode(text_a)
+        vec_b = self.encode(text_b)
+        dot = np.dot(vec_a, vec_b)
+        norm = np.linalg.norm(vec_a) * np.linalg.norm(vec_b)
+        if norm == 0:
+            return 0.0
+        return float(dot / norm)
+
+    def is_relevant(
+        self, comment: str, reference: str, threshold: float = 0.5
+    ) -> tuple[bool, float]:
+        """Check if a comment is semantically relevant to a reference text.
+
+        Args:
+            comment: The generated comment text.
+            reference: The reference text (e.g., KG summary purpose).
+            threshold: Minimum cosine similarity to pass.
+
+        Returns:
+            Tuple of (is_relevant: bool, similarity_score: float).
+        """
+        score = self.similarity(comment, reference)
+        return score >= threshold, score
