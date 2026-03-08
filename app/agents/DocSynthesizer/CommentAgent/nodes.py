@@ -38,10 +38,42 @@ from .tools import (
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# Helpers
+# ============================================================================
 
-# ============================================================================
-# 2. Retrieve Memories
-# ============================================================================
+def _find_insert_line(file_content: str, start_line: int, language: str) -> int:
+    """
+    Return the line number where a docstring/block comment should be inserted.
+
+    For Java and Kotlin, code nodes often have `start_line` pointing at the
+    first annotation (e.g. ``@PreAuthorize``, ``@GetMapping``).  Inserting a
+    Javadoc comment *inside* the annotation stack produces broken code.  This
+    helper walks backward from ``start_line`` past any annotation / existing
+    comment lines to find the first truly empty or non-annotation line, then
+    returns ``start_line`` as the insertion point so the Javadoc lands *above*
+    all annotations.
+
+    For all other languages the original ``start_line`` is returned unchanged.
+    """
+    annotation_langs = {"java", "kotlin", "typescript", "javascript"}
+    if language.lower() not in annotation_langs or not file_content:
+        return start_line
+
+    lines = file_content.splitlines()
+    # Convert to 0-based index, clamped to valid range
+    idx = max(0, min(start_line - 1, len(lines) - 1))
+
+    # Walk upward while the line is an annotation (@...) or blank
+    while idx > 0:
+        prev = lines[idx - 1].strip()
+        if prev.startswith("@") or prev == "":
+            idx -= 1
+        else:
+            break
+
+    # Return 1-based line: insert BEFORE the first annotation
+    return idx + 1
 
 async def retrieve_memories_node(
     state: CommentAgentState,
@@ -261,16 +293,33 @@ Do not include any other text.
 """
 
     messages = [
-        SystemMessage(content="You are a code documentation specialist. Output only valid JSON."),
+        SystemMessage(content=(
+            "You are a code documentation specialist. "
+            "Output ONLY a valid JSON object — no markdown fences, no preamble, no trailing text."
+        )),
         HumanMessage(content=prompt)
     ]
 
     try:
         response = await llm.ainvoke(messages)
-        # Try to parse JSON
-        comments = json.loads(response.content)
+        raw = response.content.strip() if response.content else ""
+
+        # Strip markdown code fences the LLM sometimes adds (```json ... ```)
+        if raw.startswith("```"):
+            lines = raw.splitlines()
+            # drop opening fence line (e.g. ```json or ```)
+            lines = lines[1:]
+            # drop closing fence if present
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            raw = "\n".join(lines).strip()
+
+        if not raw:
+            raise ValueError("LLM returned an empty response")
+
+        comments = json.loads(raw)
         if not isinstance(comments, dict):
-            raise ValueError("Response is not a JSON object")
+            raise ValueError(f"Expected JSON object, got {type(comments).__name__}")
     except Exception as e:
         logger.error("Batch comment generation failed for batch %d: %s", idx, e)
         comments = {}
@@ -560,9 +609,10 @@ async def generate_comment_node(
     node = state["current_node"]
     batch_comments = state.get("batch_comments", {})
 
-    # If we have a pre‑generated comment (and it's not empty), use it
+    # If we have a pre‑generated comment (and it's not empty), use it.
+    # Strip any comment markers the LLM may have added — reflect_node expects raw text.
     if node["uri"] in batch_comments and batch_comments[node["uri"]]:
-        comment_text = batch_comments[node["uri"]]
+        comment_text = _strip_comment_markers(batch_comments[node["uri"]])
         return {
             "generated_comment": comment_text,
             "current_step": "reflect",
@@ -598,6 +648,67 @@ async def generate_comment_node(
     }
 
 
+def _strip_comment_markers(text: str) -> str:
+    """
+    Strip leading comment syntax markers from LLM-generated text so that
+    reflect_node receives raw prose instead of pre-formatted comment text.
+
+    Handles:
+      - Javadoc / C-style block comments: /** ... */ and /* ... */
+      - Line-comment prefixes:  // ...  # ...  -- ...  /// ...
+      - Python docstring quotes: \"\"\" ... \"\"\"  or ''' ... '''
+      - HTML/XML comments:  <!-- ... -->
+      - Markdown code fences (``` ... ```)
+    """
+    t = text.strip()
+
+    # Strip markdown code fences first
+    if t.startswith("```"):
+        lines = t.splitlines()
+        # drop first and last fence lines
+        inner = lines[1:] if len(lines) > 1 else lines
+        if inner and inner[-1].strip() == "```":
+            inner = inner[:-1]
+        t = "\n".join(inner).strip()
+
+    # Block markers: /** ... */ or /* ... */
+    for open_m, close_m in [("/**", "*/"), ("/*", "*/"), ("<!--", "-->")]:
+        if t.startswith(open_m) and t.endswith(close_m):
+            inner = t[len(open_m):-len(close_m)].strip()
+            # Strip leading " * " from each line (Javadoc style)
+            cleaned_lines = []
+            for line in inner.splitlines():
+                s = line.strip()
+                if s.startswith("* "):
+                    s = s[2:]
+                elif s == "*":
+                    s = ""
+                cleaned_lines.append(s)
+            t = "\n".join(cleaned_lines).strip()
+            return t
+
+    # Python docstrings
+    for q in ['"""', "'''"]:
+        if t.startswith(q) and t.endswith(q) and len(t) > len(q) * 2:
+            t = t[len(q):-len(q)].strip()
+            return t
+
+    # Line-comment prefixes (only if ALL non-empty lines share the same prefix)
+    for prefix in ("/// ", "// ", "# ", "-- ", "/// ", "//! "):
+        lines = t.splitlines()
+        non_empty = [l for l in lines if l.strip()]
+        if non_empty and all(l.lstrip().startswith(prefix.strip()) for l in non_empty):
+            stripped = []
+            for line in lines:
+                s = line.lstrip()
+                if s.startswith(prefix.strip()):
+                    s = s[len(prefix.strip()):].lstrip()
+                stripped.append(s)
+            return "\n".join(stripped).strip()
+
+    return t
+
+
 # ============================================================================
 # 12. Reflect / Quality Check – modified to handle retries via nodes_to_retry
 # ============================================================================
@@ -630,18 +741,18 @@ def _has_comment_markers(text: str, language: str) -> bool:
     lines = text.split("\n")
     markers = {
         "python": ('"""', "'''", "#"),
-        "javascript": ("//", "/*", " "),
-        "typescript": ("//", "/*", " "),
-        "java": ("//", "/*", " "),
+        "javascript": ("//", "/*"),
+        "typescript": ("//", "/*"),
+        "java": ("//", "/*"),
         "go": ("//", "/*"),
-        "rust": ("//", "/*", "///", "//!", "/*!", " "),
-        "c": ("//", "/*", " "),
-        "cpp": ("//", "/*", " "),
-        "csharp": ("//", "/*", " "),
+        "rust": ("//", "/*", "///", "//!", "/*!"),
+        "c": ("//", "/*"),
+        "cpp": ("//", "/*"),
+        "csharp": ("//", "/*"),
         "ruby": ("#", "=begin"),
-        "php": ("//", "#", "/*", " "),
-        "swift": ("//", "/*", " "),
-        "kotlin": ("//", "/*", " "),
+        "php": ("//", "#", "/*"),
+        "swift": ("//", "/*"),
+        "kotlin": ("//", "/*"),
         "shell": ("#",),
         "sql": ("--", "/*"),
         "html": ("<!--",),
@@ -723,6 +834,12 @@ async def reflect_node(
                         reference=purpose,
                         threshold=relevance_threshold,
                     )
+                    logger.info(
+                        "CommentAgent [reflect] cosine similarity for %s '%s': %.4f (threshold=%.2f) → %s",
+                        node.get("kind"), node.get("name"),
+                        score, relevance_threshold,
+                        "PASS" if is_relevant else "FAIL",
+                    )
                     if not is_relevant:
                         reasons.append(f"Comment is not semantically relevant (similarity={score:.3f}, threshold={relevance_threshold})")
                 except Exception as exc:
@@ -735,6 +852,12 @@ async def reflect_node(
                         code_emb = embedding_model.encode(purpose, convert_to_numpy=True)
                     if code_emb is not None:
                         sim = _compute_cosine_similarity(comment_emb, code_emb)
+                        logger.info(
+                            "CommentAgent [reflect] cosine similarity for %s '%s': %.4f (threshold=%.2f) → %s",
+                            node.get("kind"), node.get("name"),
+                            sim, relevance_threshold,
+                            "PASS" if sim >= relevance_threshold else "FAIL",
+                        )
                         if sim < relevance_threshold:
                             reasons.append(f"Comment is not semantically relevant (similarity={sim:.3f}, threshold={relevance_threshold})")
                 except Exception as exc:
@@ -792,25 +915,31 @@ async def reflect_node(
 
 
 # ============================================================================
-# 13. Store Edit Node (unchanged)
+# 13. Store Edit Node
 # ============================================================================
 
 async def store_edit_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Append the current node's edit to pending_edits and move to the next node."""
+    """Append the current node's edit to pending_edits and move to the next node.
+
+    Stores the raw KG start_line — annotation-walking and offset adjustment
+    both happen together in apply_batch_diff_node so they don't compound.
+    """
     node = state["current_node"]
     style = state.get("current_style")
     formatted = state.get("formatted_comment")
     meta = node.get("metadata", {})
-    start_line = meta.get("start_line", 1)
+    raw_start_line = meta.get("start_line", 1)
     has_existing = meta.get("has_existing_comment", False)
     existing_start = meta.get("existing_comment_start_line")
     existing_end = meta.get("existing_comment_end_line")
+    language = node.get("language") or state["config"].get("language", "python")
 
     edit = {
         "node_uri": node["uri"],
-        "start_line": start_line,
+        "start_line": raw_start_line,   # raw — adjusted at apply time
+        "language": language,
         "formatted_comment": formatted,
         "style": style,
         "replaced_existing": has_existing,
@@ -822,8 +951,8 @@ async def store_edit_node(
     pending.append(edit)
 
     logger.info(
-        "CommentAgent: stored edit for %s '%s' at line %d",
-        node.get("kind"), node.get("name"), start_line
+        "CommentAgent: stored edit for %s '%s' at line %d (raw start_line=%d)",
+        node.get("kind"), node.get("name"), raw_start_line,
     )
 
     return {
@@ -834,147 +963,124 @@ async def store_edit_node(
 
 
 # ============================================================================
-# 14. Generate Batch Diff (unchanged)
+# 14. Generate Batch Diff — REPLACED with offset-aware deterministic patching
 # ============================================================================
 
 async def generate_batch_diff_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Ask LLM to generate a single unified diff that applies all pending edits for the current file."""
-    llm = state["config"].get("llm")
-    file_content = state.get("current_file_content", "")
-    pending = state.get("pending_edits", [])
-    language = state["config"]["language"]  # assume file language is consistent
+    """
+    Previously asked an LLM to produce a unified diff.  This was unreliable
+    because the LLM did not account for the line-number offset introduced by
+    each successive comment insertion, causing every diff to be rejected by
+    unidiff with "Hunk is shorter/longer than expected".
 
-    changes_desc = []
-    for i, edit in enumerate(pending, 1):
-        if edit["replaced_existing"] and edit["existing_start"] and edit["existing_end"]:
-            changes_desc.append(
-                f"{i}. Replace the existing comment (lines {edit['existing_start']}-{edit['existing_end']}) "
-                f"with the following {edit['style']} comment:\n\n{edit['formatted_comment']}\n"
-            )
-        else:
-            changes_desc.append(
-                f"{i}. Insert a {edit['style']} comment for the code element at line {edit['start_line']} "
-                f"using this already formatted text:\n\n{edit['formatted_comment']}\n"
-            )
-
-    changes_text = "\n".join(changes_desc)
-
-    prompt = f"""You are an expert code editor. Given the original file content below, output a single unified diff that applies all of the following changes simultaneously.
-
-RULES:
-- Output ONLY the raw unified diff, nothing else.
-- Do NOT wrap in markdown code fences.
-- Start with exactly:
-  --- a/{state['current_file_path']}
-  +++ b/{state['current_file_path']}
-- Then one or more @@ hunks.
-- Context lines (unchanged) must start with a single space.
-
-Original file:
-```text
-{file_content}
-```
-
-Required changes:
-{changes_text}
-
-Output only the unified diff.
-"""
-
-    messages = [
-        SystemMessage(content="You are a helpful code editor that outputs unified diffs."),
-        HumanMessage(content=prompt),
-    ]
-
-    try:
-        response = await llm.ainvoke(messages)
-        diff_str = response.content.strip()
-        # LLMs often wrap output in markdown fences — strip them early.
-        diff_str = DiffApplicator._strip_markdown_fences(diff_str)
-        logger.debug("Generated batch diff for file: %s", state["current_file_path"])
-    except Exception as exc:
-        logger.error("CommentAgent: batch diff generation failed: %s", exc)
-        diff_str = ""
-
+    This step is now a no-op redirect — all work is done in apply_batch_diff_node
+    using the deterministic PatchApplicator so we bypass the LLM diff entirely.
+    """
+    logger.debug(
+        "CommentAgent: skipping LLM diff generation for %s — using deterministic patching",
+        state.get("current_file_path"),
+    )
     return {
-        "generated_diff": diff_str,
+        "generated_diff": "",   # empty → apply_batch_diff_node goes straight to fallback
         "current_step": "apply_batch_diff",
     }
 
 
 # ============================================================================
-# 15. Apply Batch Diff (unchanged)
+# 15. Apply Batch Diff — deterministic offset-aware sequential patching
 # ============================================================================
 
 async def apply_batch_diff_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Apply the batch diff; on failure, fall back to sequential deterministic insertion."""
-    diff_applicator: DiffApplicator = state["config"]["diff_applicator"]
+    """
+    Apply all pending edits for the current file using the deterministic
+    PatchApplicator.
+
+    Key fix (Bug 1): edits are sorted top-to-bottom and a running line offset
+    is maintained so that each successive insertion uses the *correct* line
+    number in the already-modified content, not the original KG start_line.
+
+    This replaces the previous LLM-diff approach which failed on every run
+    because it generated @@ hunk headers without accounting for line shifts.
+    """
     patch_applicator: PatchApplicator = state["config"]["patch_applicator"]
+    # Use the *original* file content fetched from the KG (before any edits
+    # this session) so we always start from a known-good baseline.
     original = state.get("current_file_content", "")
-    diff_str = state.get("generated_diff", "")
     pending = state.get("pending_edits", [])
     file_path = state["current_file_path"]
 
-    updated = None
-    if diff_str and diff_str.strip():
-        updated = diff_applicator.apply_diff(original, diff_str)
+    # Sort top-to-bottom so offset arithmetic is straightforward.
+    sorted_edits = sorted(pending, key=lambda e: e["start_line"])
 
-    if updated is None:
-        logger.warning(
-            "Batch diff failed for %s – falling back to sequential patching",
-            file_path
+    content = original
+    patches: List[CommentPatch] = []
+    line_offset = 0  # accumulated line shift from previous insertions
+
+    for edit in sorted_edits:
+        # Step 1: apply the running offset to get the line number in the
+        # current (already-modified) content.
+        offset_line = edit["start_line"] + line_offset
+
+        if (edit["replaced_existing"]
+                and edit.get("existing_start") is not None
+                and edit.get("existing_end") is not None):
+            # Replace existing comment range — adjust range with current offset
+            adj_start = edit["existing_start"] + line_offset
+            adj_end = edit["existing_end"] + line_offset
+            old_line_count = adj_end - adj_start + 1
+            new_line_count = edit["formatted_comment"].count("\n") + 1
+            content = patch_applicator.replace_range(
+                content,
+                start_line=adj_start,
+                end_line=adj_end,
+                new_text=edit["formatted_comment"],
+            )
+            line_offset += new_line_count - old_line_count
+            adjusted_line = adj_start
+        else:
+            # Step 2: walk above annotations on the *current* content so the
+            # Javadoc lands above the whole annotation stack.  This must happen
+            # AFTER adding the offset so both adjustments reference the same
+            # (already-modified) line numbers and never compound incorrectly.
+            language = edit.get("language", "java")
+            adjusted_line = _find_insert_line(content, offset_line, language)
+
+            patch = CommentPatch(
+                node_uri=edit["node_uri"],
+                file_path=file_path,
+                insert_at_line=adjusted_line,
+                comment_text=edit["formatted_comment"],
+                comment_style=edit["style"],
+                replaced_existing=edit["replaced_existing"],
+            )
+            content = patch_applicator.apply_patch(content, patch)
+
+            # Count actual lines inserted (comment + possible leading blank line
+            # added by apply_patch's Javadoc hygiene logic).
+            inserted_lines = edit["formatted_comment"].count("\n") + 1
+            # apply_patch may prepend a blank line for Javadoc — account for it.
+            if edit["formatted_comment"].strip().startswith("/**"):
+                # Check if preceding line in content-before-insert was non-empty
+                pre_lines = content.split("\n")
+                pre_idx = adjusted_line - 1
+                if 0 < pre_idx < len(pre_lines) and pre_lines[pre_idx - 1].strip() != "":
+                    inserted_lines += 1  # the blank separator line
+            line_offset += inserted_lines
+
+        patches.append(
+            CommentPatch(
+                node_uri=edit["node_uri"],
+                file_path=file_path,
+                insert_at_line=adjusted_line,   # actual line used after offset+annotation walk
+                comment_text=edit["formatted_comment"],
+                comment_style=edit["style"],
+                replaced_existing=edit["replaced_existing"],
+            )
         )
-        content = original
-        patches = []
-        for edit in pending:
-            # When replacing an existing comment, remove old lines first.
-            if (edit["replaced_existing"]
-                    and edit.get("existing_start") is not None
-                    and edit.get("existing_end") is not None):
-                content = patch_applicator.replace_range(
-                    content,
-                    start_line=edit["existing_start"],
-                    end_line=edit["existing_end"],
-                    new_text=edit["formatted_comment"],
-                )
-            else:
-                patch = CommentPatch(
-                    node_uri=edit["node_uri"],
-                    file_path=file_path,
-                    insert_at_line=edit["start_line"],
-                    comment_text=edit["formatted_comment"],
-                    comment_style=edit["style"],
-                    replaced_existing=edit["replaced_existing"],
-                )
-                content = patch_applicator.apply_patch(content, patch)
-            patches.append(
-                CommentPatch(
-                    node_uri=edit["node_uri"],
-                    file_path=file_path,
-                    insert_at_line=edit["start_line"],
-                    comment_text=edit["formatted_comment"],
-                    comment_style=edit["style"],
-                    replaced_existing=edit["replaced_existing"],
-                )
-            )
-        updated = content
-    else:
-        patches = []
-        for edit in pending:
-            patches.append(
-                CommentPatch(
-                    node_uri=edit["node_uri"],
-                    file_path=file_path,
-                    insert_at_line=edit["start_line"],
-                    comment_text=edit["formatted_comment"],
-                    comment_style=edit["style"],
-                    replaced_existing=edit["replaced_existing"],
-                )
-            )
 
     all_patches = list(state.get("all_patches", []))
     all_patches.extend(patches)
@@ -984,7 +1090,7 @@ async def apply_batch_diff_node(
         FileResult(
             file_path=file_path,
             original_content="",
-            updated_content=updated,
+            updated_content=content,
             patches=patches,
             nodes_processed=len(pending),
             nodes_skipped=0,
@@ -995,7 +1101,7 @@ async def apply_batch_diff_node(
     logger.info("CommentAgent: applied %d edits to %s", len(pending), file_path)
 
     return {
-        "current_file_content": updated,
+        "current_file_content": content,
         "all_patches": all_patches,
         "file_results": file_results,
         "pending_edits": [],
@@ -1004,24 +1110,205 @@ async def apply_batch_diff_node(
     }
 
 
+
+
 # ============================================================================
-# 16. Handle Retries (new – simple version)
+# 16. Handle Retries — regenerates failed nodes individually
 # ============================================================================
 
 async def handle_retries_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
     """
-    Process nodes that failed quality checks individually, using the original per‑node workflow.
-    For simplicity, we just log them and skip insertion. A full implementation would regenerate
-    comments one by one and insert them via deterministic patching.
+    Regenerate comments individually for nodes that failed the batch quality gate.
+
+    For each node in nodes_to_retry:
+      1. Call the LLM individually with the full build_prompt logic.
+      2. Run the same quality checks.
+      3. If the comment passes, apply it directly via PatchApplicator (no diff needed).
+      4. If it still fails after max_retries attempts, log and skip.
+
+    Results are merged into file_results / all_patches so the final summary is accurate.
     """
-    nodes_to_retry = state.get("nodes_to_retry", [])
-    if nodes_to_retry:
-        logger.warning("CommentAgent: %d nodes failed quality and were not commented", len(nodes_to_retry))
-        # Optionally, you could implement individual regeneration here.
-        # For now, we simply record them in metadata and move on.
-    return {"current_step": "update_memories"}
+    nodes_to_retry: List[KGNodeData] = state.get("nodes_to_retry", [])
+
+    if not nodes_to_retry:
+        return {"current_step": "update_memories"}
+
+    logger.info("CommentAgent: retrying %d nodes individually", len(nodes_to_retry))
+
+    comment_config = state["config"]
+    llm = comment_config.get("llm")
+    style_resolver: CommentStyleResolver = comment_config["style_resolver"]
+    patch_applicator: PatchApplicator = comment_config["patch_applicator"]
+    max_retries: int = comment_config.get("max_retries", 2)
+    embedding_checker = comment_config.get("embedding_checker")
+    embedding_model = comment_config.get("embedding_model")
+    relevance_threshold = comment_config.get("relevance_threshold", 0.5)
+
+    # Build a mutable map of file_path -> current content so we can apply
+    # patches to the already-updated content from the main flow.
+    file_content_map: Dict[str, str] = {}
+    for fr in state.get("file_results", []):
+        file_content_map[fr["file_path"]] = fr["updated_content"]
+
+    new_patches: List[CommentPatch] = []
+
+    for node in nodes_to_retry:
+        file_path = node.get("file_path", "")
+        language = node.get("language") or comment_config.get("language", "python")
+        meta = node.get("metadata", {})
+        start_line = meta.get("start_line", 1)
+
+        # Build a minimal prompt for this node
+        summary = node.get("summary", {})
+        purpose = summary.get("purpose", "No purpose available")
+        feature_domain = summary.get("feature_domain", "")
+        verbosity_instruction = _VERBOSITY_INSTRUCTIONS.get(
+            comment_config.get("verbosity", CommentVerbosity.STANDARD),
+            _VERBOSITY_INSTRUCTIONS[CommentVerbosity.STANDARD],
+        )
+        snippet = node.get("code_snippet", "")
+        snippet_lines = snippet.split("\n")
+        if len(snippet_lines) > 40:
+            snippet_lines = snippet_lines[:40] + ["    # ... (truncated)"]
+        code_ctx = "\n## Code (for context only)\n\n" + "\n".join(snippet_lines) + "\n"
+
+        prompt = f"""Generate a comment for this code element.
+
+## Element
+  Kind: {node.get('kind', 'FUNCTION')}
+  Name: {node.get('name', 'unknown')}
+  Language: {language}
+  URI: {node.get('uri', '')}
+
+## Semantic Summary
+  Purpose: {purpose}
+  {f'Domain: {feature_domain}' if feature_domain else ''}
+
+## Verbosity
+  {verbosity_instruction}
+{code_ctx}
+"""
+
+        comment_text = ""
+        passed = False
+
+        for attempt in range(max_retries):
+            if llm is None:
+                comment_text = purpose
+            else:
+                messages = [
+                    SystemMessage(content=_COMMENT_SYSTEM_PROMPT),
+                    HumanMessage(content=prompt),
+                ]
+                try:
+                    response = await llm.ainvoke(messages)
+                    comment_text = response.content.strip()
+                except Exception as exc:
+                    logger.error(
+                        "CommentAgent retry: LLM call failed for '%s': %s",
+                        node.get("name"), exc,
+                    )
+                    comment_text = ""
+
+            # Quick quality checks (mirrors reflect_node)
+            reasons: List[str] = []
+            if not comment_text or len(comment_text.strip()) < 10:
+                reasons.append("empty or too short")
+            elif _contains_placeholder(comment_text):
+                reasons.append("placeholder text")
+            elif _has_comment_markers(comment_text, language):
+                # Try stripping markers before giving up
+                comment_text = _strip_comment_markers(comment_text)
+                if _has_comment_markers(comment_text, language):
+                    reasons.append("still contains comment markers after strip")
+
+            if not reasons and embedding_checker is not None:
+                try:
+                    is_relevant, score = embedding_checker.is_relevant(
+                        comment=comment_text,
+                        reference=purpose,
+                        threshold=relevance_threshold,
+                    )
+                    logger.info(
+                        "CommentAgent [retry] cosine similarity for %s '%s' (attempt %d): %.4f (threshold=%.2f) → %s",
+                        node.get("kind"), node.get("name"),
+                        attempt + 1, score, relevance_threshold,
+                        "PASS" if is_relevant else "FAIL",
+                    )
+                    if not is_relevant:
+                        reasons.append(f"not semantically relevant (score={score:.3f})")
+                except Exception as exc:
+                    logger.warning("CommentAgent retry: embedding check failed: %s", exc)
+
+            if not reasons:
+                passed = True
+                break
+
+            logger.info(
+                "CommentAgent retry attempt %d/%d failed for '%s': %s",
+                attempt + 1, max_retries, node.get("name"), "; ".join(reasons),
+            )
+            # Amend prompt with failure reason for next attempt
+            prompt += f"\n## Previous attempt rejected: {'; '.join(reasons)}\nPlease fix.\n"
+
+        if not passed:
+            logger.warning(
+                "CommentAgent: giving up on '%s' after %d retry attempts",
+                node.get("name"), max_retries,
+            )
+            continue
+
+        # Format and apply the comment deterministically
+        style = style_resolver.resolve_style(node, comment_config)
+        formatted = style_resolver.format_comment(
+            text=comment_text,
+            style=style,
+            language=language,
+        )
+
+        # Adjust insert_at_line for Java/Kotlin: walk above annotation lines
+        insert_line = _find_insert_line(
+            file_content_map.get(file_path, ""),
+            start_line,
+            language,
+        )
+
+        patch = CommentPatch(
+            node_uri=node["uri"],
+            file_path=file_path,
+            insert_at_line=insert_line,
+            comment_text=formatted,
+            comment_style=style,
+            replaced_existing=meta.get("has_existing_comment", False),
+        )
+
+        current_content = file_content_map.get(file_path, "")
+        updated_content = patch_applicator.apply_patch(current_content, patch)
+        file_content_map[file_path] = updated_content
+        new_patches.append(patch)
+
+        logger.info(
+            "CommentAgent retry: successfully commented '%s' at line %d",
+            node.get("name"), insert_line,
+        )
+
+    # Merge updated content back into file_results
+    file_results = list(state.get("file_results", []))
+    for fr in file_results:
+        if fr["file_path"] in file_content_map:
+            # FileResult is a TypedDict — rebuild it with updated content
+            fr["updated_content"] = file_content_map[fr["file_path"]]
+
+    all_patches = list(state.get("all_patches", [])) + new_patches
+
+    return {
+        "file_results": file_results,
+        "all_patches": all_patches,
+        "nodes_to_retry": [],
+        "current_step": "update_memories",
+    }
 
 
 # ============================================================================

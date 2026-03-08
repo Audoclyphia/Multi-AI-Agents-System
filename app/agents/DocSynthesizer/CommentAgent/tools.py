@@ -398,31 +398,39 @@ class CommentDecisionEngine:
         """
         Evaluate whether this node warrants a comment.
 
+        Uses only fields confirmed present in the KG:
+          - summary.complexity_score  (LLM-estimated int, always present)
+          - summary.purpose           (always present)
+          - metadata.start_line       (always present)
+          - metadata.http_method/url  (ENDPOINT nodes only)
+
         Rules (in priority order):
-        1. Already commented + NOT modified → skip
-        2. Public-only mode + private node → skip
-        3. Is public → comment
-        4. Complexity >= threshold → comment
-        5. Name doesn't reflect purpose → comment
-        6. Otherwise → skip
+        1. No purpose → skip (nothing meaningful to document)
+        2. complexity_score >= threshold → always comment
+        3. ENDPOINT node → always comment (public API surface)
+        4. Purpose is non-trivial (more than 5 words) → comment
+        5. Otherwise → skip
         """
-        meta = node.get("metadata", {})
-        is_public = meta.get("is_public", True)
-        complexity = meta.get("complexity_cyclomatic", 1)
-
-    
-        # Rule 1: public nodes always get comments
-        if is_public:
-            return True
-
-        # Rule 2: complex nodes always get comments
-        if complexity >= config["complexity_threshold"]:
-            return True
-
-        # Rule 3: name doesn't reflect purpose (from SemanticSummary)
         summary = node.get("summary", {})
-        purpose = summary.get("purpose", "")
-        if purpose and node.get("name", "").lower() not in purpose.lower():
+        purpose = summary.get("purpose", "").strip()
+        complexity_score = summary.get("complexity_score")
+        kind = node.get("kind", "")
+        threshold = config.get("complexity_threshold", 2)
+
+        # Rule 1: no purpose means nothing to document
+        if not purpose:
+            return False
+
+        # Rule 2: LLM flagged this as complex enough
+        if complexity_score is not None and complexity_score >= threshold:
+            return True
+
+        # Rule 3: endpoints are always part of the public API surface
+        if kind == "ENDPOINT":
+            return True
+
+        # Rule 4: purpose is a real sentence worth preserving as a comment
+        if len(purpose.split()) > 5:
             return True
 
         return False
@@ -664,12 +672,22 @@ class CommentStyleResolver:
 class PatchApplicator:
     """Applies comment patches to file content (in-memory) – fallback method."""
 
+    # Languages that use Javadoc-style block comments (/** ... */)
+    _JAVADOC_LANGS = {"java", "kotlin", "javascript", "typescript"}
+
     def apply_patch(
         self,
         file_content: str,
         patch: CommentPatch,
     ) -> str:
-        """Insert a comment at the specified line (original behaviour)."""
+        """Insert a comment at the specified line.
+
+        Blank-line hygiene for Javadoc-style comments (Java, Kotlin, JS, TS):
+          - Ensures exactly one blank line *before* the comment block when the
+            preceding line is non-empty (e.g. an import or closing brace).
+          - Removes any accidental blank line that sits *between* the comment
+            block and the element it documents (the line immediately after).
+        """
         lines = file_content.split("\n")
         insert_line = patch["insert_at_line"] - 1  # 0-indexed
         insert_line = max(0, min(insert_line, len(lines)))
@@ -685,6 +703,23 @@ class PatchApplicator:
             f"{indent}{cl}" if not cl.startswith(indent) else cl
             for cl in comment_lines
         ]
+
+        # ── Blank-line hygiene for Javadoc-style comments ──────────────────
+        style = patch.get("comment_style", "")
+        is_javadoc = style in ("docstring", "block") and patch["comment_text"].strip().startswith("/**")
+
+        if is_javadoc:
+            # 1. Ensure a blank line BEFORE the comment (after imports / code).
+            #    Only add one if the preceding line is non-empty and not already blank.
+            if insert_line > 0 and lines[insert_line - 1].strip() != "":
+                indented.insert(0, "")
+
+            # 2. Remove a blank line AFTER the comment block if one exists,
+            #    so the Javadoc sits flush against the element it documents.
+            after_idx = insert_line + len(indented)
+            if after_idx < len(lines) and lines[after_idx].strip() == "":
+                lines.pop(after_idx)
+        # ────────────────────────────────────────────────────────────────────
 
         for i, cl in enumerate(indented):
             lines.insert(insert_line + i, cl)
@@ -926,9 +961,3 @@ def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, A
         "diff_applicator": DiffApplicator(),
         "relevance_checker": EmbeddingRelevanceChecker(),
     }
-
-
-# ============================================================================
-# EmbeddingRelevanceChecker
-# ============================================================================
-

@@ -432,7 +432,7 @@ class CommentAgent(BaseAgent):
         comment_style: CommentStyle = CommentStyle.AUTO,
         verbosity: CommentVerbosity = CommentVerbosity.STANDARD,
         kg_tool: KnowledgeGraphProvider = None,
-        complexity_threshold: int = 7,
+        complexity_threshold: int = 2,
         comment_public_only: bool = False,
         max_retries: int = 2,
         language: str = "python",

@@ -74,6 +74,32 @@ async def main() -> None:
     print("Loading LLM …")
     llm = get_chat_model()
 
+    # ── DEBUG: inspect raw KG data for every input URI ──────────────────────
+    print("\n" + "═" * 60)
+    print("KG NODE INSPECTION")
+    print("═" * 60)
+    from app.agents.DocSynthesizer.CommentAgent.tools import CommentKGTool
+    kg_tool = CommentKGTool(kg)
+    for uri in INPUT_URIS:
+        node = kg_tool.get_node_by_uri(uri)
+        if not node:
+            print(f"\n[NOT FOUND] {uri}")
+            continue
+        meta    = node.get("metadata", {})
+        summary = node.get("summary", {})
+        print(f"\n▸ {node['kind']} — {node['name']}")
+        print(f"  metadata keys      : {list(meta.keys()) or 'EMPTY'}")
+        print(f"  complexity_cyclo   : {meta.get('complexity_cyclomatic', 'MISSING')}")
+        print(f"  is_public          : {meta.get('is_public', 'MISSING')}")
+        print(f"  is_modified        : {meta.get('is_modified', 'MISSING')}")
+        print(f"  has_existing_comment: {meta.get('has_existing_comment', 'MISSING')}")
+        print(f"  start_line         : {meta.get('start_line', 'MISSING')}")
+        print(f"  summary keys       : {list(summary.keys()) or 'EMPTY'}")
+        print(f"  complexity_score   : {summary.get('complexity_score', 'MISSING')}")
+        print(f"  purpose            : {(summary.get('purpose') or '')[:80]}")
+    print("\n" + "═" * 60 + "\n")
+    # ── END DEBUG ────────────────────────────────────────────────────────────
+
     # 3. Build agent
     agent = CommentAgent(
         agent_type=AgentType.COMMENTS,
