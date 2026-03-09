@@ -15,15 +15,43 @@ class OutputFormat(str, Enum):
     MARKDOWN = "markdown"
 
 
+class OperationType(str, Enum):
+    """Type of operation to perform on an endpoint."""
+    ADD = "add"           # Add a new endpoint
+    MODIFY = "modify"     # Modify existing endpoint (delete old + add new)
+    DELETE = "delete"     # Delete an endpoint
+
+
+# ============================================================================
+# ENDPOINT OPERATION DATA (from KG)
+# ============================================================================
+
+class EndpointOperation(TypedDict, total=False):
+    """Operation to perform on an endpoint."""
+    operation: OperationType                 # "add", "modify", or "delete"
+    endpoint: str                  # Endpoint URL (for add/delete)
+    method: Optional[str]          # HTTP method
+    # For modify operations:
+    old_endpoint: Optional[str]    # Old endpoint URL to delete
+    new_endpoint: Optional[str]    # New endpoint URL to add
+    old_method: Optional[str]      # Old HTTP method (if changed)
+    # Endpoint data for add/modify:
+    uri: Optional[str]             # KG node URI
+    summary: Optional[str]         # Endpoint summary
+    code_snippets: Optional[str]   # Code snippets
+
+
 # ============================================================================
 # DATA FROM KNOWLEDGE GRAPH (minimal)
 # ============================================================================
 
 class EndpointData(TypedDict):
     """Data retrieved from Knowledge Graph - only endpoint + summary available."""
+    uri: str                   # KG node URI for querying related nodes
     endpoint: str              # "/auth/login"
     summary: str               # "Authenticates user with email and password"
     codeSnippets: str  # Optional code snippets if available
+    method: Optional[str]  # Optional HTTP method if available (GET, POST, etc.)
 
 
 # ============================================================================
@@ -45,6 +73,30 @@ class GeneratedDocumentation(TypedDict, total=False):
 
 
 # ============================================================================
+# REFLECTION RESULT
+# ============================================================================
+
+class ReflectionIssue(TypedDict, total=False):
+    """An issue found during reflection/validation."""
+    endpoint: str              # Endpoint with issue
+    issue_type: str            # "missing_field", "mismatch", "hallucination", "inconsistency"
+    severity: str              # "error", "warning", "info"
+    field: str                 # Field with issue (e.g., "method", "summary", "parameters")
+    expected: str              # What was expected (from KG)
+    actual: str                # What was generated (from LLM)
+    message: str               # Human-readable description
+
+
+class ReflectionResult(TypedDict, total=False):
+    """Result of reflector validation."""
+    is_valid: bool             # True if no critical errors
+    issues: List[ReflectionIssue]  # List of issues found
+    endpoints_validated: int   # Number of endpoints checked
+    endpoints_passed: int      # Number without critical issues
+    needs_regeneration: List[str]  # Endpoints that need to be regenerated
+
+
+# ============================================================================
 # OUTPUT TO ORCHESTRATOR
 # ============================================================================
 
@@ -56,6 +108,7 @@ class AgentOutput(TypedDict, total=False):
     status: str                    # "success" or "error"
     processing_time_ms: int        # Execution time
     error_message: Optional[str]   # Error details if failed
+    operations_completed: Optional[List[str]]  # List of completed operations
 
 
 # ============================================================================
@@ -68,20 +121,34 @@ class ApiAgentState(TypedDict, total=False):
     endpoint_path: str         # "/auth/login"
     repository_id: str         # "my-org/api-service"
     
+    # Endpoint operations (ADD, MODIFY, DELETE)
+    endpoint_operations: List[EndpointOperation]  # List of operations to perform
+    
     # Step 1: KG Query
     endpoint_data: List[EndpointData]  # List of endpoint data from KG (could be multiple matches)
+    kg_context_nodes: List[Dict[str, Any]]  # Related nodes from KG (siblings/neighbors) for additional context
     kg_query_success: bool
     
     # Step 2: LLM Processing
     generated_docs: List[Dict[str, Any]]  # List of {"endpoint": str, "documentation": GeneratedDocumentation}
     llm_success: bool
     
-    # Step 3: Format Output
+    # Step 3: Reflection/Validation
+    reflection_result: ReflectionResult  # Result of validating LLM output against KG
+    reflection_passed: bool  # True if validation passed
+    
+    # Regeneration control
+    endpoints_to_regenerate: List[str]  # Endpoints that need regeneration
+    regeneration_count: int  # Number of regeneration attempts
+    max_regenerations: int  # Max allowed regenerations (default: 2)
+    
+    # Step 4: Format Output
     output_format: OutputFormat
     formatted_output: str
     
     # Final Output
     agent_output: AgentOutput
+    operations_completed: List[str]  # List of completed operation messages
     
     # Workflow Control
     current_step: str

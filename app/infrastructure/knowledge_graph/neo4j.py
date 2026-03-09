@@ -70,7 +70,6 @@ class Neo4jKG(KnowledgeGraphProvider):
                 metadata = json.loads(metadata_json)
             except Exception:
                 metadata = {}
-
         summary_purpose = props.get("summary_purpose")
         summary = None
         if summary_purpose is not None:
@@ -104,3 +103,25 @@ class Neo4jKG(KnowledgeGraphProvider):
             centroid=props.get("centroid"),
             metadata=metadata,
         )
+    
+    def get_api_context(self, node_uri: str) -> List[Node]:
+        """Return context nodes for a given URI.
+
+        - Non-CLASS 1-hop neighbours are returned as-is (1 hop).
+        - CLASS nodes found at 1 hop are included, and their own
+          direct neighbours are also returned (2 hops through CLASS).
+        """
+        cypher = """
+        // 1-hop: all direct neighbours (any kind)
+        MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
+        RETURN properties(dst) AS dst_props, type(r) AS rel_type
+
+        UNION
+
+        // 2-hop: neighbours of CLASS nodes found at 1 hop
+        MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
+        WHERE dst.kind = 'CLASS'
+        RETURN properties(dst) AS dst_props, type(r2) AS rel_type
+        """
+        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        return [self._props_to_node(row["dst_props"]) for row in rows]

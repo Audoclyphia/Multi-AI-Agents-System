@@ -4,13 +4,169 @@ Tools for API Documentation Agent.
 Simplified - KG only returns endpoint + summary.
 """
 
-from typing import Any, Optional, Dict, List
+from typing import Any, Optional, Dict, List, Tuple
 import json
 import yaml
+import os
 
 from .state import EndpointData, GeneratedDocumentation, OutputFormat
 from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
 from app.domain.enums.KG_Schema.node import Node, NodeKind
+
+
+class YAMLFileTool:
+    """Tool for managing API documentation in YAML files.
+    
+    Supports three operations:
+    - ADD: Add a new endpoint to the YAML file
+    - DELETE: Remove an endpoint from the YAML file
+    - MODIFY: Delete old endpoint and add new one (handled via delete + add)
+    """
+    
+    def __init__(self, yaml_file_path: str = "api_documentation.yaml"):
+        self.yaml_file_path = yaml_file_path
+    
+    def read_yaml(self) -> Dict[str, Any]:
+        """Read and parse the existing YAML file."""
+        if not os.path.exists(self.yaml_file_path):
+            return {
+                "openapi": "3.0.3",
+                "info": {
+                    "title": "API Documentation",
+                    "description": "Auto-generated API documentation",
+                    "version": "1.0.0"
+                },
+                "paths": {}
+            }
+        
+        try:
+            with open(self.yaml_file_path, "r", encoding="utf-8") as f:
+                content = yaml.safe_load(f)
+                return content if content else {"openapi": "3.0.3", "paths": {}}
+        except Exception:
+            return {"openapi": "3.0.3", "paths": {}}
+    
+    def write_yaml(self, spec: Dict[str, Any]) -> bool:
+        """Write the OpenAPI spec to the YAML file."""
+        try:
+            with open(self.yaml_file_path, "w", encoding="utf-8") as f:
+                yaml.dump(spec, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
+            return True
+        except Exception:
+            return False
+    
+    def delete_endpoint(self, endpoint_url: str, method: Optional[str] = None) -> Tuple[bool, str]:
+        """
+        Delete an endpoint from the YAML file.
+        
+        Args:
+            endpoint_url: The endpoint path (e.g., "/auth/login")
+            method: Optional HTTP method. If None, removes the entire path.
+        
+        Returns:
+            Tuple of (success, message)
+        """
+        spec = self.read_yaml()
+        paths = spec.get("paths", {})
+        
+        if endpoint_url not in paths:
+            return False, f"Endpoint '{endpoint_url}' not found in YAML file"
+        
+        if method:
+            method_lower = method.lower()
+            if method_lower in paths[endpoint_url]:
+                del paths[endpoint_url][method_lower]
+                # If no methods left, remove the entire path
+                if not paths[endpoint_url]:
+                    del paths[endpoint_url]
+                message = f"Deleted {method.upper()} {endpoint_url}"
+            else:
+                return False, f"Method '{method}' not found for endpoint '{endpoint_url}'"
+        else:
+            # Delete entire path with all methods
+            del paths[endpoint_url]
+            message = f"Deleted all methods for {endpoint_url}"
+        
+        spec["paths"] = paths
+        success = self.write_yaml(spec)
+        return success, message if success else "Failed to write YAML file"
+    
+    def add_endpoint(self, endpoint_url: str, method: str, operation: Dict[str, Any]) -> Tuple[bool, str]:
+        """
+        Add or update an endpoint in the YAML file.
+        
+        Args:
+            endpoint_url: The endpoint path (e.g., "/auth/login")
+            method: HTTP method (GET, POST, etc.)
+            operation: OpenAPI operation object with summary, description, etc.
+        
+        Returns:
+            Tuple of (success, message)
+        """
+        spec = self.read_yaml()
+        paths = spec.get("paths", {})
+        
+        method_lower = method.lower()
+        
+        if endpoint_url not in paths:
+            paths[endpoint_url] = {}
+        
+        paths[endpoint_url][method_lower] = operation
+        
+        spec["paths"] = paths
+        success = self.write_yaml(spec)
+        message = f"Added {method.upper()} {endpoint_url}" if success else "Failed to write YAML file"
+        return success, message
+    
+    def modify_endpoint(
+        self, 
+        old_endpoint_url: str, 
+        new_endpoint_url: str,
+        method: str,
+        operation: Dict[str, Any],
+        old_method: Optional[str] = None
+    ) -> Tuple[bool, str]:
+        """
+        Modify an endpoint: delete old and add new.
+        
+        Args:
+            old_endpoint_url: The old endpoint path to delete
+            new_endpoint_url: The new endpoint path to add
+            method: HTTP method for the new endpoint
+            operation: OpenAPI operation object for the new endpoint
+            old_method: HTTP method of old endpoint (if different from new)
+        
+        Returns:
+            Tuple of (success, message)
+        """
+        # Delete the old endpoint
+        delete_method = old_method if old_method else method
+        delete_success, delete_msg = self.delete_endpoint(old_endpoint_url, delete_method)
+        
+        # Even if delete fails (endpoint might not exist), proceed with add
+        # Add the new endpoint
+        add_success, add_msg = self.add_endpoint(new_endpoint_url, method, operation)
+        
+        if add_success:
+            if delete_success:
+                return True, f"Modified: {delete_msg} -> {add_msg}"
+            else:
+                return True, f"Added {method.upper()} {new_endpoint_url} (old endpoint not found)"
+        else:
+            return False, f"Failed to add new endpoint: {add_msg}"
+    
+    def endpoint_exists(self, endpoint_url: str, method: Optional[str] = None) -> bool:
+        """Check if an endpoint exists in the YAML file."""
+        spec = self.read_yaml()
+        paths = spec.get("paths", {})
+        
+        if endpoint_url not in paths:
+            return False
+        
+        if method:
+            return method.lower() in paths[endpoint_url]
+        
+        return True
 
 
 class KnowledgeGraphTool:
@@ -45,15 +201,21 @@ class KnowledgeGraphTool:
             endpoint_data = []
             for result in results:
                 endpoint_data.append(EndpointData(
-                    endpoint=result.name,
+                    uri=result.uri,
+                    endpoint=result.metadata.get('url', result.name),
                     summary=result.summary.purpose if result.summary else "",
-                    codeSnippets=result.code_snippet or ""
+                    codeSnippets=result.code_snippet or "",
+                    method=result.metadata.get('http_method', '')  
                 ))
                 
             return endpoint_data
             
         except Exception:
             return []
+
+    def get_kg(self) -> KnowledgeGraphProvider:
+        """Return the KG client instance."""
+        return self.kg_client
 
 
 class OutputFormatterTool:
@@ -188,6 +350,8 @@ class DocumentationGeneratorTool:
         endpoint: str,
         summary: str,
         code_snippets: str = "",
+        method: str = "",
+        context_nodes: List[Dict[str, Any]] = None,
     ) -> GeneratedDocumentation:
         """
         Generate complete OpenAPI documentation from endpoint + summary + code snippets.
@@ -198,11 +362,15 @@ class DocumentationGeneratorTool:
             endpoint: The endpoint path (e.g., "/auth/login")
             summary: Implementation summary from KG
             code_snippets: Optional code snippets from KG for better inference
-            
+            method: HTTP method (GET, POST, PUT, DELETE, PATCH)
+            context_nodes: Related nodes from KG (siblings/neighbors) for additional context
         Returns:
             GeneratedDocumentation with all fields inferred by LLM
         """
         from .prompts import SYSTEM_PROMPT, build_endpoint_prompt
+        
+        if context_nodes is None:
+            context_nodes = []
         
         if self.llm is None:
             # Mock response for testing
@@ -218,7 +386,7 @@ class DocumentationGeneratorTool:
                 examples=None,
             )
         
-        prompt = build_endpoint_prompt(endpoint, summary, code_snippets)
+        prompt = build_endpoint_prompt(endpoint, summary, code_snippets, method, context_nodes)
         
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -270,10 +438,12 @@ class DocumentationGeneratorTool:
 def create_api_agent_tools(
     kg_client: Optional[Any] = None,
     llm: Optional[Any] = None,
+    yaml_file_path: str = "api_documentation.yaml",
 ) -> Dict[str, Any]:
     """Create tool instances for the API agent."""
     return {
         "kg_tool": KnowledgeGraphTool(kg_client),
         "doc_generator": DocumentationGeneratorTool(llm),
         "formatter": OutputFormatterTool(),
+        "yaml_tool": YAMLFileTool(yaml_file_path),
     }
