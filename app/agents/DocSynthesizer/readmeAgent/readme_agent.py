@@ -248,11 +248,12 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         str
             Generated README content as markdown.
         """
-        result: AgentResult = await self.execute(
+        state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
             config=config,
         )
+        result: AgentResult = await self.execute(initial_state=state)
         return result.content
 
     async def update(
@@ -290,13 +291,14 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             Updated README content as markdown.
         """
         merged_config = {**(config or {}), "mode": "update"}
-        result: AgentResult = await self.execute(
+        state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
             config=merged_config,
             existing_readme=existing_readme,
             changed_files=changed_files,
         )
+        result: AgentResult = await self.execute(initial_state=state)
         return result.content
 
     def _get_default_config(self) -> ReadmeConfig:

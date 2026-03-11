@@ -1,0 +1,445 @@
+"""Post-processing sanitizer for generated Mermaid diagrams.
+
+Fixes common LLM syntax errors that prevent Mermaid.js rendering:
+
+1. **Class diagrams**: ``<<Interface>>`` annotations must be inside a
+   ``class Name { }`` block, not standalone in a namespace.  Relationships
+   (``<|--``, ``-->`` etc.) must be outside namespace blocks.
+
+2. **C4 diagrams**: ``LAYOUT_WITH_LEGEND()``, ``LAYOUT_TOP_DOWN()`` etc.
+   are PlantUML-only — strip them.  Nested ``Container_Boundary`` inside
+   ``System_Boundary`` is unsupported — flatten.  ``Container``,
+   ``Container_Boundary``, and ``Component`` elements are only valid in
+   ``C4Container`` / ``C4Component`` — auto-promote ``C4Context`` to
+   ``C4Container`` when these elements are present.
+
+3. **General**: strip markdown fences (````mermaid`` / ``````) so the
+   stored content is raw Mermaid, always.
+"""
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+
+# ─────────────────────────────────────────────────────────────
+# Public API
+# ─────────────────────────────────────────────────────────────
+
+def sanitize_mermaid(content: str, diagram_type: Optional[str] = None) -> str:
+    """Apply all sanitization passes to a Mermaid diagram string.
+
+    Parameters
+    ----------
+    content:
+        Raw LLM output (may include ````mermaid`` fences).
+    diagram_type:
+        One of ``"class"``, ``"sequence"``, ``"architecture"`` (or ``None``
+        to auto-detect).
+
+    Returns
+    -------
+    str
+        Cleaned Mermaid code (no fences).
+    """
+    text = _strip_fences(content)
+
+    if diagram_type is None:
+        diagram_type = _detect_type(text)
+
+    if diagram_type == "class":
+        text = _fix_class_diagram(text)
+    elif diagram_type == "sequence":
+        text = _fix_sequence_diagram(text)
+    elif diagram_type == "architecture":
+        text = _fix_architecture_diagram(text)
+
+    # Universal fixes
+    text = _strip_layout_functions(text)
+    text = _collapse_blank_lines(text)
+    return text.strip()
+
+
+# ─────────────────────────────────────────────────────────────
+# Internals
+# ─────────────────────────────────────────────────────────────
+
+def _strip_fences(text: str) -> str:
+    """Remove ````mermaid`` … `````` fences, keep inner content."""
+    text = text.strip()
+    # Strip opening fence
+    text = re.sub(r'^```mermaid\s*\n?', '', text, count=1)
+    # Strip closing fence (last ```)
+    text = re.sub(r'\n?```\s*$', '', text, count=1)
+    return text.strip()
+
+
+def _detect_type(text: str) -> str:
+    first = text.strip().split('\n', 1)[0].strip().lower()
+    if first.startswith('classdiagram'):
+        return "class"
+    if first.startswith('sequencediagram'):
+        return "sequence"
+    if first.startswith(('c4context', 'c4container', 'c4component', 'architecture-beta')):
+        return "architecture"
+    return "unknown"
+
+
+# ── Class diagram fixes ──────────────────────────────────────
+
+def _fix_class_diagram(text: str) -> str:
+    """Fix common classDiagram issues inside namespace blocks.
+
+    1. Move ``<<interface>>`` / ``<<abstract>>`` standalone annotations
+       into a ``class Name { <<Annotation>> }`` form.
+    2. Move relationships out of namespace blocks.
+    3. Convert standalone ``ClassName : +method()`` into class body form.
+    """
+    lines = text.split('\n')
+    out_lines: list[str] = []
+    deferred_relationships: list[str] = []
+    namespace_depth = 0
+
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+
+        # Ignore lines with invalid ~~~ connections linking invisible classes (unsupported layout hack)
+        if '~~~' in stripped:
+            i += 1
+            continue
+
+        # Track namespace depth and normalize namespace identifiers so Mermaid accepts them
+        ns_match = _NAMESPACE_LINE_RE.match(line)
+        if ns_match:
+            indent, ns_name, rest = ns_match.groups()
+            clean_name = _sanitize_namespace_identifier(ns_name)
+            line = f"{indent}namespace {clean_name}{rest}"
+            namespace_depth += 1
+            out_lines.append(line)
+            i += 1
+            continue
+
+        # Track braces for namespace depth
+        if namespace_depth > 0:
+            open_braces = stripped.count('{')
+            close_braces = stripped.count('}')
+
+            # Check if this is a standalone annotation line:
+            # <<interface>> ClassName  or  <<Interface>> ClassName
+            anno_match = re.match(
+                r'^(\s*)<<(\w+)>>\s+(\w+)\s*$', line
+            )
+            if anno_match:
+                indent, annotation, class_name = anno_match.groups()
+                # Convert to class block form
+                out_lines.append(f'{indent}class {class_name} {{')
+                out_lines.append(f'{indent}    <<{annotation}>>')
+                # Absorb following "ClassName : +method()" lines
+                j = i + 1
+                while j < len(lines):
+                    next_stripped = lines[j].strip()
+                    # Match "ClassName : +method() ReturnType" or "ClassName : -attr Type"
+                    member_match = re.match(
+                        r'^\s*' + re.escape(class_name) + r'\s*:\s*(.+)$',
+                        lines[j]
+                    )
+                    if member_match:
+                        member = member_match.group(1).strip()
+                        out_lines.append(f'{indent}    {member}')
+                        j += 1
+                    elif next_stripped == '' or next_stripped.startswith('%%'):
+                        break
+                    else:
+                        break
+                out_lines.append(f'{indent}}}')
+                i = j
+                continue
+
+            # Check if this is a standalone member line:
+            # ClassName : +method()
+            member_match = re.match(
+                r'^(\s*)(\w+)\s*:\s*(.+)$', line
+            )
+            if member_match and not stripped.startswith('class ') and not stripped.startswith('%'):
+                indent, class_name, member = member_match.groups()
+                # Check if the class was already defined; if not, wrap in a class
+                # For simplicity, just output as-is if inside a class block
+                # This case is handled by the annotation absorber above
+                pass
+
+            # Check if line is a relationship (should be outside namespace)
+            if _is_relationship_line(stripped):
+                deferred_relationships.append(stripped)
+                i += 1
+                # Handle brace tracking for the skipped line
+                namespace_depth += open_braces - close_braces
+                if namespace_depth < 0:
+                    namespace_depth = 0
+                continue
+
+            namespace_depth += open_braces - close_braces
+            if namespace_depth < 0:
+                namespace_depth = 0
+            out_lines.append(line)
+        else:
+            out_lines.append(line)
+
+        i += 1
+
+    # Append deferred relationships at end
+    if deferred_relationships:
+        out_lines.append('')
+        out_lines.append('    %% Relationships (moved outside namespaces)')
+        for rel in deferred_relationships:
+            out_lines.append(f'    {rel}')
+
+    return '\n'.join(out_lines)
+
+
+_RELATIONSHIP_PATTERNS = [
+    r'<\|--', r'<\|\.\.', r'\.\.\|>', r'--\|>',
+    r'--\*', r'--o', r'\.\.>', r'<\.\.', r'-->',
+    r'<--', r'--', r'\.\.', r'<\|',
+]
+_RELATIONSHIP_RE = re.compile(
+    r'^\s*\w[\w~<>,\s]*\s+('
+    + '|'.join(_RELATIONSHIP_PATTERNS)
+    + r')\s+'
+)
+
+
+def _is_relationship_line(stripped: str) -> bool:
+    """Return True if the line looks like a Mermaid relationship."""
+    if stripped.startswith(('%%', 'class ', 'namespace ', '}')):
+        return False
+    return bool(_RELATIONSHIP_RE.match(stripped))
+
+
+# ── Sequence diagram fixes ──────────────────────────────────
+
+def _fix_sequence_diagram(text: str) -> str:
+    """Fix common sequence diagram issues.
+
+    1. Escape bare semicolons in message/note label text.
+       Mermaid uses ``;`` as a line separator (equivalent to a newline), so a
+       literal semicolon in label text MUST be written as ``#59;``.
+       Example broken:  ``note over NN: step one; step two``
+       Fixed:           ``note over NN: step one#59; step two``
+    """
+    lines = text.split('\n')
+    out: list[str] = []
+    # Prefixes that never carry free-form label text after ':'
+    _SKIP_PREFIXES = (
+        '%%',
+        'sequenceDiagram',
+        'participant ',
+        'actor ',
+        'link ',
+        'links ',
+    )
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or any(stripped.startswith(p) for p in _SKIP_PREFIXES):
+            out.append(line)
+            continue
+        # Only touch lines that carry a text label after ':'
+        if ':' in line and ';' in line:
+            colon_pos = line.index(':')
+            prefix = line[:colon_pos + 1]
+            label = line[colon_pos + 1:]
+            if ';' in label:
+                # Protect already-escaped #59; then replace bare semicolons
+                label = label.replace('#59;', '\x00SEMI\x00')
+                label = label.replace(';', '#59;')
+                label = label.replace('\x00SEMI\x00', '#59;')
+            out.append(prefix + label)
+        else:
+            out.append(line)
+    return '\n'.join(out)
+
+
+# ── Architecture diagram fixes ───────────────────────────────
+
+def _fix_architecture_diagram(text: str) -> str:
+    """Fix C4 and architecture-beta issues."""
+    text = _strip_layout_functions(text)
+    # Promote C4Context → C4Container when Container-level elements are present.
+    # C4Context only supports Person/System/System_Ext/System_Boundary.
+    # Container, Container_Boundary, and Component are C4Container constructs;
+    # using them in C4Context causes mmdc to crash with a TypeError.
+    text = _fix_c4_type_mismatch(text)
+    # Flatten nested Container_Boundary inside System_Boundary
+    # by converting inner Container_Boundary to just a comment + its contents
+    text = _flatten_nested_boundaries(text)
+    # Fix architecture-beta-specific syntax errors (quoted labels, edge
+    # labels, group icon arguments) that cause silent render failures.
+    text = _fix_arch_beta_syntax(text)
+    return text
+
+
+def _fix_arch_beta_syntax(text: str) -> str:
+    """Auto-fix common ``architecture-beta`` syntax errors.
+
+    1. **Quoted bracket labels** — ``["Label"]`` → ``[Label]``
+       LLMs often quote labels inside brackets, which Mermaid rejects.
+       Applies to both ``service`` and ``group`` declaration lines.
+
+    2. **Edge labels on connections** — ``svc:R --> L:svc2 ["REST"]`` → ``svc:R --> L:svc2``
+       architecture-beta connections do NOT support inline labels.
+
+    3. **Icon on group declarations** — ``group id(server)[Label]`` → ``group id[Label]``
+       Only ``service`` elements accept an icon arg; ``group`` does not.
+    """
+    # Only apply to architecture-beta diagrams.
+    first_line = text.lstrip().split('\n', 1)[0].strip().lower()
+    if not first_line.startswith('architecture-beta'):
+        return text
+
+    # Fix 0: strip `title` lines — `title` is NOT valid in architecture-beta.
+    # The `title` keyword is supported by other Mermaid diagram types (C4, flowchart,
+    # etc.) so LLMs frequently include it; in architecture-beta it causes the parser
+    # to enter an error state that then breaks every subsequent connection line.
+    text = re.sub(r'(?m)^\s*title\b[^\n]*\n?', '', text)
+
+    # Fix 1: strip quotes from bracket labels on service/group lines.
+    # "service api(server)[\"API Gateway\"]" → "service api(server)[API Gateway]"
+    text = re.sub(
+        r'(?m)^(\s*(?:service|group)\b[^\[]*)\["([^\"]*)"\]',
+        r'\1[\2]',
+        text,
+    )
+
+    # Fix 2: remove unsupported edge labels from connection lines.
+    # "api:R --> L:auth [\"REST\"]" → "api:R --> L:auth"
+    text = re.sub(
+        r'(:[LRTB]\s*(?:<-->|-->|<--|--)?\s*[LRTB]:\w+)\s*\["[^"]*"\]',
+        r'\1',
+        text,
+        flags=re.IGNORECASE,
+    )
+
+    # Fix 3: remove icon argument from group declarations.
+    # "group app_tier(server)[Application Tier]" → "group app_tier[Application Tier]"
+    text = re.sub(
+        r'(?m)^(\s*group\s+\w+)\s*\([^)]+\)(\s*\[)',
+        r'\1\2',
+        text,
+        flags=re.IGNORECASE,
+    )
+
+    # Fix 4: strip special characters from bracket labels on service/group lines.
+    # The '/' in labels like [Web Browser / Mobile] is confirmed to cause
+    # "unexpected character" parse errors in the Mermaid architecture-beta lexer.
+    # Also sanitise <, >, (, ), ", \, : which are tokenizer-special in Mermaid.
+    def _clean_label(m: re.Match) -> str:
+        inner = m.group(1)
+        inner = inner.replace('/', ' ')
+        inner = re.sub(r'[<>()"\\:]', '', inner)
+        inner = re.sub(r' {2,}', ' ', inner).strip()
+        return f'[{inner}]'
+
+    out_lines = []
+    for line in text.split('\n'):
+        s = line.strip().lower()
+        if s.startswith('service ') or s.startswith('group '):
+            line = re.sub(r'\[([^\]]*)\]', _clean_label, line)
+        out_lines.append(line)
+    text = '\n'.join(out_lines)
+
+    return text
+
+
+# Patterns that indicate C4Container-level elements are in use
+_C4_CONTAINER_ELEMENT_RE = re.compile(
+    r'^\s*(?:Container|Container_Boundary|ContainerDb|ContainerQueue|Component)\s*\(',
+    re.MULTILINE,
+)
+
+
+def _fix_c4_type_mismatch(text: str) -> str:
+    """Promote ``C4Context`` to ``C4Container`` when Container-level elements are present.
+
+    The LLM frequently generates ``C4Context`` as the diagram type while using
+    ``Container``, ``Container_Boundary``, ``ContainerDb``, or ``Component``
+    elements — which only exist in ``C4Container``.  Mermaid's renderer
+    crashes silently with ``TypeError: Cannot read properties of undefined
+    (reading 'x')`` in this case, giving the render-fix LLM no actionable
+    signal.
+
+    This pass is deterministic: if the body contains any Container-level
+    keyword and the declaration is ``C4Context``, the declaration is swapped
+    to ``C4Container``.
+    """
+    if not re.match(r'^\s*C4Context\b', text):
+        return text  # Not a C4Context diagram — nothing to do
+
+    if _C4_CONTAINER_ELEMENT_RE.search(text):
+        # Replace only the first occurrence of C4Context (the declaration line)
+        text = re.sub(r'\bC4Context\b', 'C4Container', text, count=1)
+
+    return text
+
+
+def _strip_layout_functions(text: str) -> str:
+    """Remove LAYOUT_WITH_LEGEND(), LAYOUT_TOP_DOWN(), etc."""
+    text = re.sub(
+        r'^\s*LAYOUT_(?:WITH_LEGEND|TOP_DOWN|LEFT_RIGHT|BOTTOM_TOP)\(\)\s*$',
+        '',
+        text,
+        flags=re.MULTILINE,
+    )
+    return text
+
+
+def _flatten_nested_boundaries(text: str) -> str:
+    """Simple flattener: if Container_Boundary appears inside System_Boundary,
+    convert the inner Container_Boundary to a comment.
+    
+    Full nested AST parsing is overkill — we just look for the pattern
+    of one boundary starting before the other closes.
+    """
+    lines = text.split('\n')
+    boundary_depth = 0
+    out: list[str] = []
+
+    for line in lines:
+        stripped = line.strip()
+
+        if re.match(r'System_Boundary\s*\(', stripped):
+            boundary_depth += 1
+            out.append(line)
+        elif re.match(r'Container_Boundary\s*\(', stripped) and boundary_depth > 0:
+            # Nested — convert to comment + keep contents
+            label_match = re.search(r'"([^"]*)"', stripped)
+            label = label_match.group(1) if label_match else "Group"
+            indent = line[:len(line) - len(line.lstrip())]
+            out.append(f'{indent}%% {label}')
+            # Skip the opening brace on this line
+        else:
+            out.append(line)
+
+    return '\n'.join(out)
+
+
+def _collapse_blank_lines(text: str) -> str:
+    """Collapse 3+ blank lines into 2."""
+    return re.sub(r'\n{3,}', '\n\n', text)
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+
+# Match a namespace declaration line, capturing indent, name, and trailing chars/braces
+_NAMESPACE_LINE_RE = re.compile(r'^(\s*)namespace\s+([^\s{]+)(.*)$')
+
+
+def _sanitize_namespace_identifier(name: str) -> str:
+    """Mermaid namespaces must be simple identifiers (letters, digits, underscores).
+
+    Replace dots, hyphens, and other punctuation with underscores and collapse repeats.
+    Fall back to ``Namespace`` if the name is emptied by sanitation.
+    """
+    cleaned = re.sub(r'[^0-9A-Za-z_]', '_', name)
+    cleaned = re.sub(r'_+', '_', cleaned).strip('_')
+    return cleaned or "Namespace"

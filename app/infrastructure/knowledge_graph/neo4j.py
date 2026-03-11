@@ -1,9 +1,10 @@
 import os
 import json
+import asyncio
+from typing import List, Dict, Any, Optional
 from .provider import KnowledgeGraphProvider
-from typing import List, Dict, Any
-from domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
-from domain.enums.KG_Schema.relation import Relation
+from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
+from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
 
@@ -54,6 +55,14 @@ class Neo4jKG(KnowledgeGraphProvider):
             """
         rows = self.kg.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]
+
+    async def execute_query(self, cypher: str, parameters: Optional[Dict[str, Any]] = None):
+        """Async-friendly wrapper that reuses the sync Neo4jGraph client.
+
+        LangGraph tools call ``await kg_client.execute_query(...)``; this makes
+        the existing synchronous ``query`` compatible without changing callers.
+        """
+        return await asyncio.to_thread(self.query, cypher, parameters or {})
 
     def kg_vector_search(self, query, top_k = 5):
         pass

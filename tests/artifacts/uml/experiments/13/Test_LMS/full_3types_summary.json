@@ -1,0 +1,24 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_LMS",
+  "variation": "full_3types",
+  "timestamp": "20260311_204954",
+  "elapsed_s": 323.4,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "class",
+      "sequence",
+      "architecture"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "class": 3056,
+    "sequence": 3637,
+    "architecture": 1486
+  },
+  "syntax_warnings": []
+}

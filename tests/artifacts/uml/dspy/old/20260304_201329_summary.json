@@ -1,0 +1,55 @@
+{
+  "run_id": "20260304_201329",
+  "source_timestamps": {
+    "nn_project": "20260303_204548"
+  },
+  "project_count": 1,
+  "projects": [
+    "nn_project"
+  ],
+  "artifact_count": 3,
+  "gold_count": 3,
+  "weak_count": 0,
+  "dataset_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260304_201329_dataset.jsonl",
+  "prompt_sizes": {
+    "class": {
+      "system_prompt_chars": 4852,
+      "generation_context_chars": 9174
+    },
+    "sequence": {
+      "system_prompt_chars": 3004,
+      "generation_context_chars": 11319
+    },
+    "architecture": {
+      "system_prompt_chars": 4498,
+      "generation_context_chars": 10435
+    }
+  },
+  "source_timestamp": "20260303_204548",
+  "optimization": {
+    "status": "ok",
+    "optimization_method": "MIPROv2",
+    "split_strategy": "single_project_fallback",
+    "dev_project_id": "nn_project",
+    "project_count": 1,
+    "train_count": 2,
+    "dev_count": 1,
+    "instruction_chars": 4498,
+    "dev_results_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260304_201329_dspy_dev_results.json",
+    "dev_scores": [
+      0.4057
+    ],
+    "avg_score": 0.4057,
+    "avg_entity_recall": 0.2143,
+    "avg_entity_precision": 0.5,
+    "export": {
+      "instruction_chars": 2609,
+      "demo_count": 2,
+      "exported_files": [
+        "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260304_201329_optimized_instruction.txt",
+        "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260304_201329_few_shot_demos.json",
+        "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260304_201329_apply_guide.md"
+      ]
+    }
+  }
+}

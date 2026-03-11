@@ -1,0 +1,7 @@
+[
+  {
+    "project_id": "nn_project",
+    "artifacts_dir": "tests/artifacts/uml",
+    "gold_dir": "tests/artifacts/uml/gold"
+  }
+]

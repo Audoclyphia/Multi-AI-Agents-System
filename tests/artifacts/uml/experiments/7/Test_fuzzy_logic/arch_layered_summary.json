@@ -1,0 +1,22 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_fuzzy_logic",
+  "variation": "arch_layered",
+  "timestamp": "20260309_135402",
+  "elapsed_s": 45.17,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "arch_system",
+      "arch_core"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "arch_system": 1463,
+    "arch_core": 1782
+  },
+  "syntax_warnings": []
+}

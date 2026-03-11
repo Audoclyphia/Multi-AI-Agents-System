@@ -1,0 +1,2295 @@
+====================================================================================================
+  UML DIAGRAM AGENT — FULL PIPELINE TRACE
+====================================================================================================
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SHARED_RETRIEVAL]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:33.296  (+0ms)  Starting shared bulk retrieval
+    {
+      "repo_id": "repo://AbanobEssam19/Test_nn",
+      "tools_available": [
+        "cypher_query",
+        "semantic_search",
+        "get_cluster_summaries",
+        "explore_node_neighbourhood",
+        "get_repository_overview",
+        "get_file_details",
+        "get_class_relationships",
+        "get_call_chain",
+        "get_architecture_components",
+        "get_node_code_snippets"
+      ]
+    }
+
+  ⏱ 00:33:33.296  (+0ms)  TOOL → get_repository_overview
+    → get_repository_overview
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn"
+      }
+
+  ⏱ 00:33:33.828  (+531ms)  TOOL ← get_repository_overview
+    ← get_repository_overview  (2632 chars)
+      {
+        "name": "Test_nn",
+        "uri": "repo://AbanobEssam19/Test_nn",
+        "file_count": 32,
+        "files": [
+          "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java",
+          "src/main/java/fcai/sclibrary/nn/activations/ReLU.java",
+          "src/main/java/fcai/sclibrary/nn/activations/Linear.java",
+          "src/main/java/fcai/sclibrary/nn/activations/Tanh.java",
+          "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java",
+          "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java",
+          "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java",
+          "src/main/java/fcai/sclibrary/nn/config/NetworkConfig.java",
+          "src/main/java/fcai/sclibrary/nn/exceptions/TrainingException.java",
+          "src/main/java/fcai/sclibrary/nn/initialization/RandomUniform.java",
+          "src/main/java/fcai/sclibrary/nn/exceptions/DimensionMismatchException.java",
+          "src/main/java/fcai/sclibrary/nn/initialization/Xavier.java",
+          "src/main/java/fcai/sclibrary/nn/exceptions/InvalidConfigurationException.java",
+          "src/main/java/fcai/sclibrary/nn/layers/DenseLayer.java",
+          "src/main/java/fcai/sclibrary/nn/initialization/WeightInitializer.java",
+          "src/main/java/fcai/sclibrary/nn/layers/Layer.java",
+          "src/main/java/fcai/sclibrary/nn/core/Tensor.java",
+          "src/main/java/fcai/sclibrary/nn/layers/InputLayer.java",
+          "src/main/java/fcai/sclibrary/nn/loss/MeanSquaredError.java",
+          "src/main/java/fcai/sclibrary/nn/loss/CrossEntropy.java",
+          "src/main/java/fcai/sclibrary/nn/optimizers/GradientDescent.java",
+          "src/main/java/fcai/sclibrary/nn/optimizers/Optimizer.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataRow.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataLoader.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/RawDataset.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/ColumnType.java",
+          "src/main/java/fcai/sclibrary/nn/loss/LossFunction.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Split.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Preprocessor.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/PreprocessingState.java",
+          "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/ProcessedDataset.java"
+        ],
+        "languages": [
+          "java"
+        ],
+        "deps": [],
+        "core_components": [],
+        "entry_points": []
+      }
+
+  ⏱ 00:33:33.828  (+531ms)  TOOL → get_cluster_summaries
+    → get_cluster_summaries
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn"
+      }
+
+  ⏱ 00:33:34.084  (+797ms)  TOOL ← get_cluster_summaries
+    ← get_cluster_summaries  (2583 chars)
+      {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community handles loading and parsing CSV datasets into structured formats. It includes the DataLoader class for reading CSV files, detecting hea…"},{"cluster_name": "Cluster_1","purpose": "This community manages the neural network lifecycle, including configuration, training, and evaluation. It defines classes for network configuration, …"},{"cluster_name": "Cluster_10","purpose": "This community implements the Tanh activation function and its derivative for neural networks. It provides methods for forward computation and derivat…"},{"cluster_name": "Cluster_11","purpose": "This community defines dense layers and activation functions for neural networks. It includes the DenseLayer class for fully connected layers and impl…"},{"cluster_name": "Cluster_12","purpose": "This community represents individual data rows in a dataset. It includes the DataRow class for storing and accessing raw data values from dataset rows…"},{"cluster_name": "Cluster_2","purpose": "This community stores processed dataset features and labels along with preprocessing state. It includes the ProcessedDataset class for encapsulating t…"},{"cluster_name": "Cluster_3","purpose": "This community implements the Sigmoid activation function and its derivative for neural networks. It provides forward computation and derivative metho…"},{"cluster_name": "Cluster_4","purpose": "This community establishes interfaces and classes for neural network layers and weight initialization strategies. It defines the Layer interface and i…"},{"cluster_name": "Cluster_5","purpose": "This community defines custom exceptions for training-related errors. It includes the TrainingException class for handling errors during neural networ…"},{"cluster_name": "Cluster_6","purpose": "This community handles data preprocessing and interactive prediction for Egypt housing price prediction. It includes classes for dataset preprocessing…"},{"cluster_name": "Cluster_7","purpose": "This community defines data column types for dataset processing. It includes the ColumnType enumeration to represent numeric or categorical data colum…"},{"cluster_name": "Cluster_8","purpose": "This community focuses on tensor operations and loss functions for neural network computations. It includes classes for matrix operations, dimension v…"},{"cluster_name": "Cluster_9","purpose": "This community defines the input layer and optimization components for neural networks. It includes the InputLayer class for data entry and the Gradie…"}]}
+
+  ⏱ 00:33:34.084  (+797ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})\n    WHERE r.uri = $repo_id OR r.name = $repo_id\n    OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})\n    RETURN",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_nn\"}",
+        "_label": "module_hierarchy"
+      }
+
+  ⏱ 00:33:34.214  (+922ms)  TOOL ← cypher_query:module_hierarchy
+    ← cypher_query:module_hierarchy  (911 chars)
+      [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["nn","usecases"]},{"module": "nn","submodules": ["activations","core","config","exceptions","initialization","layers","loss","optimizers"]},{"module": "activations","submodules": []},{"module": "core","submodules": []},{"module": "config","submodules": []},{"module": "exceptions","submodules": []},{"module": "initialization","submodules": []},{"module": "layers","submodules": []},{"module": "loss","submodules": []},{"module": "optimizers","submodules": []},{"module": "usecases","submodules": ["EgyptHousingPricesPrediction"]},{"module": "EgyptHousingPricesPrediction","submodules": ["Dataset","Preprocessing"]},{"module": "Dataset","submodules": []},{"module": "Preprocessing","submodules": []}]
+
+  ⏱ 00:33:34.214  (+922ms)  Shared retrieval complete: 3 chunks
+    {
+      "chunk_count": 3,
+      "chunk_sources": [
+        "get_repository_overview",
+        "get_cluster_summaries",
+        "relational"
+      ]
+    }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.218  (+922ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_nn\"}",
+        "_label": "entry_points"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.219  (+922ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_nn\"}",
+        "_label": "entry_points"
+      }
+
+  ⏱ 00:33:34.411  (+1125ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (11831 chars)
+      {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpochs(); epoch++) {\n            Tensor output = X;\n            for (Layer layer : layers) {\n                output = layer.forward(output);\n            }\n            double lossValue = lossFunction.computeError(output, y);\n\n            // Print progress every 50 epochs or at the end\n            if (epoch % 50 == 0 || epoch == trainingConfig.getEpochs() - 1) {\n                System.out.println(\"Epoch: \" + epoch + \" | Loss: \" + lossValue);\n            }\n\n            int rows = output.getRows();\n            int cols = output.getCols();\n\n            double[][] grad = new double[rows][cols];\n            double[][] p = output.getData();\n            double[][] t = y.getData();\n\n            // Gradient: MSE/predicted = (1/N)*(predicted - actual)\n            // N = number of samples (rows)\n            for (int i = 0; i < rows; i++) {\n                for (int j = 0; j < cols; j++) {\n                    grad[i][j] = (p[i][j] - t[i][j]) / rows;\n                }\n            }\n            Tensor gradient = new Tensor(grad);\n\n            for (int i = layers.size() - 1; i > 0; i--) {\n                gradient = layers.get(i).backward(gradient);\n                layers.get(i).updateParameters(optimizer);\n            }\n        }\n    }\n\n    public Tensor predict(Tensor X) {\n        List<Layer> layers = networkConfig.getLayers();\n        Tensor output = X;\n        for (Layer layer : layers) {\n            output = layer.forward(output);\n        }\n        return output;\n    }\n\n    public double evaluateMSE(Tensor X, Tensor yTrue) {\n        Tensor yPred = predict(X);\n        return networkConfig.getLoss().computeError(yPred, yTrue);\n    }\n\n}\n","purpose": "Manages the lifecycle of the neural network, including layer compilation, forward propagation, backpropagation, and training"},{"name": "Tensor.java","file_path": "src/main/java/fcai/sclibrary/nn/core/Tensor.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.exceptions.DimensionMismatchException;\nimport lombok.AllArgsConstructor;\nimport lombok.Getter;\nimport lombok.Setter;\n\n@AllArgsConstructor\n@Setter\n@Getter\npublic class Tensor {\n    private double[][] data;\n    private int rows;\n    private int cols;\n\n    public Tensor(int rows, int cols) {\n        this.rows = rows;\n        this.cols = cols;\n        this.data = new double[rows][cols];\n    }\n\n    public Tensor(double[][] data) {\n        this.data = data;\n        this.rows = data.length;\n        this.cols = data[0].length;\n    }\n\n    public Tensor dot(Tensor a) {\n        if (this.cols != a.rows) {\n            throw new DimensionMismatchException(\n                    \"Dot product dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") · (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, a.cols);\n\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < a.cols; j++) {\n                double sum = 0.0;\n                for (int k = 0; k < this.cols; k++) {\n                    sum += this.data[i][k] * a.data[k][j];\n                }\n                result.data[i][j] = sum;\n            }\n        }\n        return result;\n    }\n\n    public Tensor add(Tensor a){\n        if (a.rows == 1 && a.cols == this.cols) {\n            Tensor result = new Tensor(this.rows, this.cols);\n            for (int i = 0; i < this.rows; i++) {\n                for (int j = 0; j < this.cols; j++) {\n                    result.data[i][j] = this.data[i][j] + a.data[0][j];\n                }\n            }\n            return result;\n        }\n\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Add dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") + (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] + a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor subtract(Tensor a){\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Subtract dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") - (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] - a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor multiply(Tensor a){\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Multiply dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") ⊙ (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] * a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor transpose(){\n        Tensor result = new Tensor(this.cols, this.rows);\n\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[j][i] = this.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public double get(int i,int j) {\n        return data[i][j];\n    }\n}\n","purpose": "Defines the Tensor class with core linear algebra operations."},{"name": "TrainingConfig.java","file_path": "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java","code_snippet": "package fcai.sclibrary.nn.config;\n\nimport fcai.sclibrary.nn.initialization.RandomUniform;\nimport fcai.sclibrary.nn.initialization.WeightInitializer;\nimport lombok.Builder;\nimport lombok.Getter;\n\n@Builder\n@Getter\npublic class TrainingConfig {\n    @Builder.Default\n    private int epochs=10;\n\n    @Builder.Default\n    private int batchSize=32;\n\n    @Builder.Default\n    private double learningRate=0.01;\n\n    @Builder.Default\n    private boolean useBias=true;\n\n}\n","purpose": "Stores configuration parameters for the neural network training process such as epochs and learning rate"}]}
+
+  ⏱ 00:33:34.411  (+1125ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_nn\", \"function_name\": \"data ingestion, transformation, and persistence sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.412  (+1125ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (11831 chars)
+      {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpochs(); epoch++) {\n            Tensor output = X;\n            for (Layer layer : layers) {\n                output = layer.forward(output);\n            }\n            double lossValue = lossFunction.computeError(output, y);\n\n            // Print progress every 50 epochs or at the end\n            if (epoch % 50 == 0 || epoch == trainingConfig.getEpochs() - 1) {\n                System.out.println(\"Epoch: \" + epoch + \" | Loss: \" + lossValue);\n            }\n\n            int rows = output.getRows();\n            int cols = output.getCols();\n\n            double[][] grad = new double[rows][cols];\n            double[][] p = output.getData();\n            double[][] t = y.getData();\n\n            // Gradient: MSE/predicted = (1/N)*(predicted - actual)\n            // N = number of samples (rows)\n            for (int i = 0; i < rows; i++) {\n                for (int j = 0; j < cols; j++) {\n                    grad[i][j] = (p[i][j] - t[i][j]) / rows;\n                }\n            }\n            Tensor gradient = new Tensor(grad);\n\n            for (int i = layers.size() - 1; i > 0; i--) {\n                gradient = layers.get(i).backward(gradient);\n                layers.get(i).updateParameters(optimizer);\n            }\n        }\n    }\n\n    public Tensor predict(Tensor X) {\n        List<Layer> layers = networkConfig.getLayers();\n        Tensor output = X;\n        for (Layer layer : layers) {\n            output = layer.forward(output);\n        }\n        return output;\n    }\n\n    public double evaluateMSE(Tensor X, Tensor yTrue) {\n        Tensor yPred = predict(X);\n        return networkConfig.getLoss().computeError(yPred, yTrue);\n    }\n\n}\n","purpose": "Manages the lifecycle of the neural network, including layer compilation, forward propagation, backpropagation, and training"},{"name": "Tensor.java","file_path": "src/main/java/fcai/sclibrary/nn/core/Tensor.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.exceptions.DimensionMismatchException;\nimport lombok.AllArgsConstructor;\nimport lombok.Getter;\nimport lombok.Setter;\n\n@AllArgsConstructor\n@Setter\n@Getter\npublic class Tensor {\n    private double[][] data;\n    private int rows;\n    private int cols;\n\n    public Tensor(int rows, int cols) {\n        this.rows = rows;\n        this.cols = cols;\n        this.data = new double[rows][cols];\n    }\n\n    public Tensor(double[][] data) {\n        this.data = data;\n        this.rows = data.length;\n        this.cols = data[0].length;\n    }\n\n    public Tensor dot(Tensor a) {\n        if (this.cols != a.rows) {\n            throw new DimensionMismatchException(\n                    \"Dot product dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") · (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, a.cols);\n\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < a.cols; j++) {\n                double sum = 0.0;\n                for (int k = 0; k < this.cols; k++) {\n                    sum += this.data[i][k] * a.data[k][j];\n                }\n                result.data[i][j] = sum;\n            }\n        }\n        return result;\n    }\n\n    public Tensor add(Tensor a){\n        if (a.rows == 1 && a.cols == this.cols) {\n            Tensor result = new Tensor(this.rows, this.cols);\n            for (int i = 0; i < this.rows; i++) {\n                for (int j = 0; j < this.cols; j++) {\n                    result.data[i][j] = this.data[i][j] + a.data[0][j];\n                }\n            }\n            return result;\n        }\n\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Add dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") + (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] + a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor subtract(Tensor a){\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Subtract dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") - (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] - a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor multiply(Tensor a){\n        if (this.rows != a.rows || this.cols != a.cols) {\n            throw new IllegalArgumentException(\n                    \"Multiply dimension mismatch: (\" +\n                            this.rows + \"x\" + this.cols + \") ⊙ (\" +\n                            a.rows + \"x\" + a.cols + \")\"\n            );\n        }\n\n        Tensor result = new Tensor(this.rows, this.cols);\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[i][j] = this.data[i][j] * a.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public Tensor transpose(){\n        Tensor result = new Tensor(this.cols, this.rows);\n\n        for (int i = 0; i < this.rows; i++) {\n            for (int j = 0; j < this.cols; j++) {\n                result.data[j][i] = this.data[i][j];\n            }\n        }\n        return result;\n    }\n\n    public double get(int i,int j) {\n        return data[i][j];\n    }\n}\n","purpose": "Defines the Tensor class with core linear algebra operations."},{"name": "TrainingConfig.java","file_path": "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java","code_snippet": "package fcai.sclibrary.nn.config;\n\nimport fcai.sclibrary.nn.initialization.RandomUniform;\nimport fcai.sclibrary.nn.initialization.WeightInitializer;\nimport lombok.Builder;\nimport lombok.Getter;\n\n@Builder\n@Getter\npublic class TrainingConfig {\n    @Builder.Default\n    private int epochs=10;\n\n    @Builder.Default\n    private int batchSize=32;\n\n    @Builder.Default\n    private double learningRate=0.01;\n\n    @Builder.Default\n    private boolean useBias=true;\n\n}\n","purpose": "Stores configuration parameters for the neural network training process such as epochs and learning rate"}]}
+
+  ⏱ 00:33:34.412  (+1125ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_nn\", \"function_name\": \"main execution and system initialisation sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.566  (+1281ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 00:33:34.566  (+1281ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "function_name": "data ingestion, transformation, and persistence sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.567  (+1281ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 00:33:34.567  (+1281ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "function_name": "main execution and system initialisation sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+  ⏱ 00:33:34.708  (+1422ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.708  (+1422ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.731  (+1438ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_nn`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Main Execution Flow
+    │ - Scope: main execution and system initialisation sequence
+    │ - Description: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → dict with keys: _shared, rows
+    │   3. [relational] batch:module_hierarchy → 18 records (keys: module, submodules)
+    │   4. [relational] type_specific:entry_points → dict with keys: _shared, rows
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:34.748  (+1453ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_nn`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Data Processing Flow
+    │ - Scope: data ingestion, transformation, and persistence sequence
+    │ - Description: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → dict with keys: _shared, rows
+    │   3. [relational] batch:module_hierarchy → 18 records (keys: module, submodules)
+    │   4. [relational] type_specific:entry_points → dict with keys: _shared, rows
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:38.253  (+4969ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_nn", "function_name": "main", "direction": "out", "depth": 3})
+    │   → semantic_search({"repo_id": "repo://AbanobEssam19/Test_nn", "search_text": "initialization function", "node_kinds": "FUNCTION,FILE", "limit": 5})
+    │   → get_file_details({"repo_id": "repo://AbanobEssam19/Test_nn", "file_path": "src/main.py"})
+    └───────────────────────────────────────────────────
+
+  ⏱ 00:33:38.253  (+4969ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "function_name": "main",
+        "direction": "out",
+        "depth": 3
+      }
+
+  ⏱ 00:33:38.392  (+5109ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2883 chars)
+      [{"caller_name": "main","caller_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callees": [{"callee_name": "formatEGP","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Formats a monetary amount in Egyptian Pounds (EGP) with validation for invalid numbers.","hops": 1},{"callee_name": "mseDenormalized","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Computes the Mean Squared Error after denormalizing predicted and actual housing prices.","hops": 1},{"callee_name": "maeDenormalized","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Computes the Mean Absolute Error after denormalizing predicted and actual housing prices.","hops": 1},{"callee_name": "runPredictionMenu","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Provides an interactive command-line menu for users to input house details and receive price predictions from the trained neural network.","hops": 1},{"callee_name": "denormalizePrice","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Converts a normalized price prediction back to its original scale (EGP) using the preprocessor.","hops": 2},{"callee_name": "formatEGP","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Formats a monetary amount in Egyptian Pounds (EGP) with validation for invalid numbers.","hops": 2},{"callee_name": "readInt","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates integer input from the user via the command line.","hops": 2},{"callee_name": "readDouble","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates double (floating-point) input from the user via the command line.","hops": 2},{"callee_name": "readCategory","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates categorical input from the user, presenting available options.","hops": 2},{"callee_name": "buildFeatureVector","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Builds a feature vector from raw data by normalizing numeric values and encoding categorical values for model input.","hops": 2},{"callee_name": "normalizeNumeric","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Normalizes a numeric value using min-max scaling based on preprocessing state","hops": 3}]}]
+
+  ⏱ 00:33:38.392  (+5109ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "search_text": "initialization function",
+        "node_kinds": "FUNCTION,FILE",
+        "limit": 5
+      }
+
+  ⏱ 00:33:38.707  (+5422ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+  ⏱ 00:33:38.708  (+5422ms)  TOOL → get_file_details
+    → get_file_details
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "file_path": "src/main.py"
+      }
+
+  ⏱ 00:33:38.920  (+5625ms)  TOOL ← get_file_details
+    ← get_file_details  (47 chars)
+      {"note": "File 'src/main.py' not found in KG."}
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:38.920  (+5625ms)  Context SUFFICIENT for seq_main
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:38.922  (+5625ms)  Generation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Main Execution Flow
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - **Description**: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_nn
+    │ 
+    │ **Languages**: java
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_nn",
+    │   "uri": "repo://AbanobEssam19/Test_nn",
+    │   "file_count": 32,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/ReLU.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Linear.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Tanh.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/NetworkConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/TrainingException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/RandomUniform.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/DimensionMismatchException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/Xavier.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/InvalidConfigurationException.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/DenseLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/WeightInitializer.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/Layer.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/Tensor.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/InputLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/MeanSquaredError.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/CrossEntropy.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/GradientDescent.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/Optimizer.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataRow.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataLoader.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/RawDataset.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/ColumnType.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/LossFunction.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Split.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Preprocessor.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/PreprocessingState.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/ProcessedDataset.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community handles loading and parsing CSV datasets into structured formats. It includes the DataLoader class for reading CSV files, detecting hea…"},{"cluster_name": "Cluster_1","purpose": "This community manages the neural network lifecycle, including configuration, training, and evaluation. It defines classes for network configuration, …"},{"cluster_name": "Cluster_10","purpose": "This community implements the Tanh activation function and its derivative for neural networks. It provides methods for forward computation and derivat…"},{"cluster_name": "Cluster_11","purpose": "This community defines dense layers and activation functions for neural networks. It includes the DenseLayer class for fully connected layers and impl…"},{"cluster_name": "Cluster_12","purpose": "This community represents individual data rows in a dataset. It includes the DataRow class for storing and accessing raw data values from dataset rows…"},{"cluster_name": "Cluster_2","purpose": "This community stores processed dataset features and labels along with preprocessing state. It includes the ProcessedDataset class for encapsulating t…"},{"cluster_name": "Cluster_3","purpose": "This community implements the Sigmoid activation function and its derivative for neural networks. It provides forward computation and derivative metho…"},{"cluster_name": "Cluster_4","purpose": "This community establishes interfaces and classes for neural network layers and weight initialization strategies. It defines the Layer interface and i…"},{"cluster_name": "Cluster_5","purpose": "This community defines custom exceptions for training-related errors. It includes the TrainingException class for handling errors during neural networ…"},{"cluster_name": "Cluster_6","purpose": "This community handles data preprocessing and interactive prediction for Egypt housing price prediction. It includes classes for dataset preprocessing…"},{"cluster_name": "Cluster_7","purpose": "This community defines data column types for dataset processing. It includes the ColumnType enumeration to represent numeric or categorical data colum…"},{"cluster_name": "Cluster_8","purpose": "This community focuses on tensor operations and loss functions for neural network computations. It includes classes for matrix operations, dimension v…"},{"cluster_name": "Cluster_9","purpose": "This community defines the input layer and optimization components for neural networks. It includes the InputLayer class for data entry and the Gradie…"}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["nn","usecases"]},{"module": "nn","submodules": ["activations","core","config","exceptions","initialization","layers","loss","optimizers"]},{"module": "activations","submodules": []},{"module": "core","submodules": []},{"module": "config","submodules": []},{"module": "exceptions","submodules": []},{"module": "initialization","submodules": []},{"module": "layers","submodules": []},{"module": "loss","submodules": []},{"module": "optimizers","submodules": []},{"module": "usecases","submodules": ["EgyptHousingPricesPrediction"]},{"module": "EgyptHousingPricesPrediction","submodules": ["Dataset","Preprocessing"]},{"module": "Dataset","submodules": []},{"module": "Preprocessing","submodules": []}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpoch
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ ### Context #5 [get_call_chain]
+    │ Query: `get_call_chain({"repo_id": "repo://AbanobEssam19/Test_nn", "function_name": "main", "direction": "out", "depth": 3})`
+    │ ```json
+    │ [{"caller_name": "main","caller_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callees": [{"callee_name": "formatEGP","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Formats a monetary amount in Egyptian Pounds (EGP) with validation for invalid numbers.","hops": 1},{"callee_name": "mseDenormalized","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Computes the Mean Squared Error after denormalizing predicted and actual housing prices.","hops": 1},{"callee_name": "maeDenormalized","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Computes the Mean Absolute Error after denormalizing predicted and actual housing prices.","hops": 1},{"callee_name": "runPredictionMenu","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Provides an interactive command-line menu for users to input house details and receive price predictions from the trained neural network.","hops": 1},{"callee_name": "denormalizePrice","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Converts a normalized price prediction back to its original scale (EGP) using the preprocessor.","hops": 2},{"callee_name": "formatEGP","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Formats a monetary amount in Egyptian Pounds (EGP) with validation for invalid numbers.","hops": 2},{"callee_name": "readInt","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates integer input from the user via the command line.","hops": 2},{"callee_name": "readDouble","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates double (floating-point) input from the user via the command line.","hops": 2},{"callee_name": "readCategory","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Reads and validates categorical input from the user, presenting available options.","hops": 2},{"callee_name": "buildFeatureVector","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Builds a feature vector from raw data by normalizing numeric values and encoding categorical values for model input.","hops": 2},{"callee_name": "normalizeNumeric","callee_file": "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java","callee_summary": "Normalizes a numeric value using min-max scaling based on preprocessing state","hops": 3}]}]
+    │ ```
+    │ 
+    │ ### Context #6 [get_file_details]
+    │ Query: `get_file_details({"repo_id": "repo://AbanobEssam19/Test_nn", "file_path": "src/main.py"})`
+    │ ```json
+    │ {"note": "File 'src/main.py' not found in KG."}
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:47.393  (+14109ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │ 
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → semantic_search({"search_text": "data ingestion, transformation, and persistence", "repo_id": "repo://AbanobEssam19/Test_nn", "node_kinds": "FUNCTION,CLASS,FILE", "limit": 10})
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_nn", "function_name": "process_data", "direction": "out", "depth": 3, "limit": 50})
+    │   → get_file_details({"file_path": "src/data_pipeline.py", "repo_id": "repo://AbanobEssam19/Test_nn", "include_code": false})
+    └───────────────────────────────────────────────────
+
+  ⏱ 00:33:47.393  (+14109ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "search_text": "data ingestion, transformation, and persistence",
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "node_kinds": "FUNCTION,CLASS,FILE",
+        "limit": 10
+      }
+
+  ⏱ 00:33:47.703  (+14406ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+  ⏱ 00:33:47.703  (+14406ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "function_name": "process_data",
+        "direction": "out",
+        "depth": 3,
+        "limit": 50
+      }
+
+  ⏱ 00:33:47.824  (+14531ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2 chars)
+      []
+
+  ⏱ 00:33:47.824  (+14531ms)  TOOL → get_file_details
+    → get_file_details
+      {
+        "file_path": "src/data_pipeline.py",
+        "repo_id": "repo://AbanobEssam19/Test_nn",
+        "include_code": false
+      }
+
+  ⏱ 00:33:47.945  (+14656ms)  TOOL ← get_file_details
+    ← get_file_details  (56 chars)
+      {"note": "File 'src/data_pipeline.py' not found in KG."}
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:47.945  (+14656ms)  Context SUFFICIENT for seq_data
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:33:47.946  (+14656ms)  Generation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Data Processing Flow
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - **Description**: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_nn
+    │ 
+    │ **Languages**: java
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_nn",
+    │   "uri": "repo://AbanobEssam19/Test_nn",
+    │   "file_count": 32,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/ReLU.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Linear.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Tanh.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/NetworkConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/TrainingException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/RandomUniform.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/DimensionMismatchException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/Xavier.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/InvalidConfigurationException.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/DenseLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/WeightInitializer.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/Layer.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/Tensor.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/InputLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/MeanSquaredError.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/CrossEntropy.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/GradientDescent.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/Optimizer.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataRow.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataLoader.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/RawDataset.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/ColumnType.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/LossFunction.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Split.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Preprocessor.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/PreprocessingState.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/ProcessedDataset.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community handles loading and parsing CSV datasets into structured formats. It includes the DataLoader class for reading CSV files, detecting hea…"},{"cluster_name": "Cluster_1","purpose": "This community manages the neural network lifecycle, including configuration, training, and evaluation. It defines classes for network configuration, …"},{"cluster_name": "Cluster_10","purpose": "This community implements the Tanh activation function and its derivative for neural networks. It provides methods for forward computation and derivat…"},{"cluster_name": "Cluster_11","purpose": "This community defines dense layers and activation functions for neural networks. It includes the DenseLayer class for fully connected layers and impl…"},{"cluster_name": "Cluster_12","purpose": "This community represents individual data rows in a dataset. It includes the DataRow class for storing and accessing raw data values from dataset rows…"},{"cluster_name": "Cluster_2","purpose": "This community stores processed dataset features and labels along with preprocessing state. It includes the ProcessedDataset class for encapsulating t…"},{"cluster_name": "Cluster_3","purpose": "This community implements the Sigmoid activation function and its derivative for neural networks. It provides forward computation and derivative metho…"},{"cluster_name": "Cluster_4","purpose": "This community establishes interfaces and classes for neural network layers and weight initialization strategies. It defines the Layer interface and i…"},{"cluster_name": "Cluster_5","purpose": "This community defines custom exceptions for training-related errors. It includes the TrainingException class for handling errors during neural networ…"},{"cluster_name": "Cluster_6","purpose": "This community handles data preprocessing and interactive prediction for Egypt housing price prediction. It includes classes for dataset preprocessing…"},{"cluster_name": "Cluster_7","purpose": "This community defines data column types for dataset processing. It includes the ColumnType enumeration to represent numeric or categorical data colum…"},{"cluster_name": "Cluster_8","purpose": "This community focuses on tensor operations and loss functions for neural network computations. It includes classes for matrix operations, dimension v…"},{"cluster_name": "Cluster_9","purpose": "This community defines the input layer and optimization components for neural networks. It includes the InputLayer class for data entry and the Gradie…"}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["nn","usecases"]},{"module": "nn","submodules": ["activations","core","config","exceptions","initialization","layers","loss","optimizers"]},{"module": "activations","submodules": []},{"module": "core","submodules": []},{"module": "config","submodules": []},{"module": "exceptions","submodules": []},{"module": "initialization","submodules": []},{"module": "layers","submodules": []},{"module": "loss","submodules": []},{"module": "optimizers","submodules": []},{"module": "usecases","submodules": ["EgyptHousingPricesPrediction"]},{"module": "EgyptHousingPricesPrediction","submodules": ["Dataset","Preprocessing"]},{"module": "Dataset","submodules": []},{"module": "Preprocessing","submodules": []}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpoch
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ ### Context #5 [get_file_details]
+    │ Query: `get_file_details({"file_path": "src/data_pipeline.py", "repo_id": "repo://AbanobEssam19/Test_nn", "include_code": false})`
+    │ ```json
+    │ {"note": "File 'src/data_pipeline.py' not found in KG."}
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:00.376  (+27078ms)  Generation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "End User"
+    │     end
+    │     box "Main Application"
+    │         participant Main as "Main.java"
+    │     end
+    │     box "Data Processing"
+    │         participant DataLoader as "DataLoader"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant Split as "Split"
+    │     end
+    │     box "Neural Network Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant compile as "compile()"
+    │         participant train as "train()"
+    │     end
+    │ 
+    │     User->>Main: Start Program
+    │     Main->>DataLoader: loadDataset("housing_data.csv")
+    │     activate DataLoader
+    │     DataLoader-->>Main: RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     Main->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     Preprocessor->>Preprocessor: normalizeNumeric()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor-->>Main: ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     Main->>Split: split(ProcessedDataset, 0.8)
+    │     activate Split
+    │     Split-->>Main: trainingData, testData
+    │     deactivate Split
+    │ 
+    │     Main->>NeuralNetwork: buildNetwork(config)
+    │     activate NeuralNetwork
+    │     NeuralNetwork->>compile: validate and initialize layers
+    │     activate compile
+    │     compile-->>NeuralNetwork: Layers initialized
+    │     deactivate compile
+    │ 
+    │     NeuralNetwork->>train: start training loop
+    │     activate train
+    │     train->>train: forward pass
+    │     train->>train: compute loss (MSE)
+    │     train->>train: backpropagate
+    │     train->>train: update weights (GradientDescent)
+    │     loop for epoch in epochs
+    │         train->>train: process batch
+    │     end
+    │     train-->>Main: Model trained
+    │     deactivate train
+    │     deactivate NeuralNetwork
+    │ 
+    │     Main->>Main: evaluate on test set
+    │     Main->>Main: mseDenormalized(), maeDenormalized()
+    │     Main->>Main: runPredictionMenu()
+    │     activate Main
+    │     loop for user queries
+    │         Main->>Main: readInt(), readDouble(), readCategory()
+    │         Main->>Main: buildFeatureVector()
+    │         Main->>Main: denormalizePrice()
+    │         Main->>Main: formatEGP()
+    │         Main-->>User: Predicted Price (EGP)
+    │     end
+    │     deactivate Main
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:00.377  (+27094ms)  Validation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_nn",
+    │   "uri": "repo://AbanobEssam19/Test_nn",
+    │   "file_count": 32,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/ReLU.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Linear.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Tanh.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/NetworkConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/TrainingException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/RandomUniform.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/DimensionMismatchException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/Xavier.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/InvalidConfigurationException.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/DenseLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/WeightInitializer.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/Layer.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/Tensor.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/InputLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/MeanSquaredError.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/CrossEntropy.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/GradientDescent.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/Optimizer.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataRow.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataLoader.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/RawDataset.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/ColumnType.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/LossFunction.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Split.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Preprocessor.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/PreprocessingState.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/ProcessedDataset.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community handles loading and parsing CSV datasets into structured formats. It includes the DataLoader class for reading CSV files, detecting hea…"},{"cluster_name": "Cluster_1","purpose": "This community manages the neural network lifecycle, including configuration, training, and evaluation. It defines classes for network configuration, …"},{"cluster_name": "Cluster_10","purpose": "This community implements the Tanh activation function and its derivative for neural networks. It provides methods for forward computation and derivat…"},{"cluster_name": "Cluster_11","purpose": "This community defines dense layers and activation functions for neural networks. It includes the DenseLayer class for fully connected layers and impl…"},{"cluster_name": "Cluster_12","purpose": "This community represents individual data rows in a dataset. It includes the DataRow class for storing and accessing raw data values from dataset rows…"},{"cluster_name": "Cluster_2","purpose": "This community stores processed dataset features and labels along with preprocessing state. It includes the ProcessedDataset class for encapsulating t…"},{"cluster_name": "Cluster_3","purpose": "This community implements the Sigmoid activation function and its derivative for neural networks. It provides forward computation and derivative metho…"},{"cluster_name": "Cluster_4","purpose": "This community establishes interfaces and classes for neural network layers and weight initialization strategies. It defines the Layer interface and i…"},{"cluster_name": "Cluster_5","purpose": "This community defines custom exceptions for training-related errors. It includes the TrainingException class for handling errors during neural networ…"},{"cluster_name": "Cluster_6","purpose": "This community handles data preprocessing and interactive prediction for Egypt housing price prediction. It includes classes for dataset preprocessing…"},{"cluster_name": "Cluster_7","purpose": "This community defines data column types for dataset processing. It includes the ColumnType enumeration to represent numeric or categorical data colum…"},{"cluster_name": "Cluster_8","purpose": "This community focuses on tensor operations and loss functions for neural network computations. It includes classes for matrix operations, dimension v…"},{"cluster_name": "Cluster_9","purpose": "This community defines the input layer and optimization components for neural networks. It includes the InputLayer class for data entry and the Gradie…"}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["nn","usecases"]},{"module": "nn","submodules": ["activations","core","config","exceptions","initialization","layers","loss","optimizers"]},{"module": "activations","submodules": []},{"module": "core","submodules": []},{"module": "config","submodules": []},{"module": "exceptions","submodules": []},{"module": "initialization","submodules": []},{"module": "layers","submodules": []},{"module": "loss","submodules": []},{"module": "optimizers","submodules": []},{"module": "usecases","submodules": ["EgyptHousingPricesPrediction"]},{"module": "EgyptHousingPricesPrediction","submodules": ["Dataset","Preprocessing"]},{"module": "Dataset","submodules": []},{"module": "Preprocessing","submodules": []}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpoch
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ 
+    │ *(… 2 more chunks omitted to stay within context budget)*
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "End User"
+    │     end
+    │     box "Main Application"
+    │         participant Main as "Main.java"
+    │     end
+    │     box "Data Processing"
+    │         participant DataLoader as "DataLoader"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant Split as "Split"
+    │     end
+    │     box "Neural Network Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant compile as "compile()"
+    │         participant train as "train()"
+    │     end
+    │ 
+    │     User->>Main: Start Program
+    │     Main->>DataLoader: loadDataset("housing_data.csv")
+    │     activate DataLoader
+    │     DataLoader-->>Main: RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     Main->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     Preprocessor->>Preprocessor: normalizeNumeric()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor-->>Main: ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     Main->>Split: split(ProcessedDataset, 0.8)
+    │     activate Split
+    │     Split-->>Main: trainingData, testData
+    │     deactivate Split
+    │ 
+    │     Main->>NeuralNetwork: buildNetwork(config)
+    │     activate NeuralNetwork
+    │     NeuralNetwork->>compile: validate and initialize layers
+    │     activate compile
+    │     compile-->>NeuralNetwork: Layers initialized
+    │     deactivate compile
+    │ 
+    │     NeuralNetwork->>train: start training loop
+    │     activate train
+    │     train->>train: forward pass
+    │     train->>train: compute loss (MSE)
+    │     train->>train: backpropagate
+    │     train->>train: update weights (GradientDescent)
+    │     loop for epoch in epochs
+    │         train->>train: process batch
+    │     end
+    │     train-->>Main: Model trained
+    │     deactivate train
+    │     deactivate NeuralNetwork
+    │ 
+    │     Main->>Main: evaluate on test set
+    │     Main->>Main: mseDenormalized(), maeDenormalized()
+    │     Main->>Main: runPredictionMenu()
+    │     activate Main
+    │     loop for user queries
+    │         Main->>Main: readInt(), readDouble(), readCategory()
+    │         Main->>Main: buildFeatureVector()
+    │         Main->>Main: denormalizePrice()
+    │         Main->>Main: formatEGP()
+    │         Main-->>User: Predicted Price (EGP)
+    │     end
+    │     deactivate Main
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:07.115  (+33828ms)  Generation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% Data Processing Flow: sequence diagram for data ingestion, transformation, and persistence
+    │ %% Based on repository context: Test_nn (Java-based neural network library with Egypt housing use case)
+    │ %% Participants identified from clusters and file paths related to data flow
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "User"
+    │     end
+    │     box "Data Layer"
+    │         participant DataLoader as "DataLoader"
+    │         participant RawDataset as "RawDataset"
+    │         participant DataRow as "DataRow"
+    │     end
+    │     box "Preprocessing"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant ProcessedDataset as "ProcessedDataset"
+    │         participant Split as "Split"
+    │     end
+    │     box "Model Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant Tensor as "Tensor"
+    │     end
+    │ 
+    │     User->>DataLoader: load(path)
+    │     activate DataLoader
+    │     note over DataLoader,RawDataset: Ingest CSV file into RawDataset
+    │     DataLoader->>RawDataset: parseCSV()
+    │     activate RawDataset
+    │     RawDataset->>DataRow: createRow(values)
+    │     activate DataRow
+    │     DataRow-->>RawDataset: return structured row
+    │     deactivate DataRow
+    │     RawDataset-->>DataLoader: return RawDataset
+    │     deactivate RawDataset
+    │     DataLoader-->>User: return RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     User->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     note over Preprocessor: Transform categorical/numeric columns using ColumnType
+    │     Preprocessor->>Preprocessor: normalizeFeatures()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor->>ProcessedDataset: store(features, labels, state)
+    │     activate ProcessedDataset
+    │     Preprocessor-->>User: return ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     User->>Split: split(ProcessedDataset, trainRatio)
+    │     activate Split
+    │     note over Split: Divide into training and test sets
+    │     Split->>Split: shuffleData()
+    │     Split->>Split: partitionData()
+    │     Split-->>User: return (trainX, trainY, testX, testY)
+    │     deactivate Split
+    │ 
+    │     User->>Tensor: fromMatrix(data)
+    │     activate Tensor
+    │     note over Tensor: Convert to tensor format for model input
+    │     Tensor-->>User: return Tensor objects
+    │     deactivate Tensor
+    │ 
+    │     User->>NeuralNetwork: compile()
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Validate layer configuration
+    │     NeuralNetwork-->>User: ready for training
+    │     deactivate NeuralNetwork
+    │ 
+    │     User->>NeuralNetwork: train(trainX, trainY)
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Forward pass, loss calculation, backpropagation
+    │     NeuralNetwork-->>User: model trained
+    │     deactivate NeuralNetwork
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:07.116  (+33828ms)  Validation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_nn",
+    │   "uri": "repo://AbanobEssam19/Test_nn",
+    │   "file_count": 32,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/ReLU.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Linear.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Tanh.java",
+    │     "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/TrainingConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/config/NetworkConfig.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/TrainingException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/RandomUniform.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/DimensionMismatchException.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/Xavier.java",
+    │     "src/main/java/fcai/sclibrary/nn/exceptions/InvalidConfigurationException.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/DenseLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/initialization/WeightInitializer.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/Layer.java",
+    │     "src/main/java/fcai/sclibrary/nn/core/Tensor.java",
+    │     "src/main/java/fcai/sclibrary/nn/layers/InputLayer.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/MeanSquaredError.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/CrossEntropy.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/GradientDescent.java",
+    │     "src/main/java/fcai/sclibrary/nn/optimizers/Optimizer.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataRow.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/DataLoader.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/RawDataset.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Dataset/ColumnType.java",
+    │     "src/main/java/fcai/sclibrary/nn/loss/LossFunction.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Main.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Split.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/Preprocessor.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/PreprocessingState.java",
+    │     "src/main/java/fcai/sclibrary/usecases/EgyptHousingPricesPrediction/Preprocessing/ProcessedDataset.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community handles loading and parsing CSV datasets into structured formats. It includes the DataLoader class for reading CSV files, detecting hea…"},{"cluster_name": "Cluster_1","purpose": "This community manages the neural network lifecycle, including configuration, training, and evaluation. It defines classes for network configuration, …"},{"cluster_name": "Cluster_10","purpose": "This community implements the Tanh activation function and its derivative for neural networks. It provides methods for forward computation and derivat…"},{"cluster_name": "Cluster_11","purpose": "This community defines dense layers and activation functions for neural networks. It includes the DenseLayer class for fully connected layers and impl…"},{"cluster_name": "Cluster_12","purpose": "This community represents individual data rows in a dataset. It includes the DataRow class for storing and accessing raw data values from dataset rows…"},{"cluster_name": "Cluster_2","purpose": "This community stores processed dataset features and labels along with preprocessing state. It includes the ProcessedDataset class for encapsulating t…"},{"cluster_name": "Cluster_3","purpose": "This community implements the Sigmoid activation function and its derivative for neural networks. It provides forward computation and derivative metho…"},{"cluster_name": "Cluster_4","purpose": "This community establishes interfaces and classes for neural network layers and weight initialization strategies. It defines the Layer interface and i…"},{"cluster_name": "Cluster_5","purpose": "This community defines custom exceptions for training-related errors. It includes the TrainingException class for handling errors during neural networ…"},{"cluster_name": "Cluster_6","purpose": "This community handles data preprocessing and interactive prediction for Egypt housing price prediction. It includes classes for dataset preprocessing…"},{"cluster_name": "Cluster_7","purpose": "This community defines data column types for dataset processing. It includes the ColumnType enumeration to represent numeric or categorical data colum…"},{"cluster_name": "Cluster_8","purpose": "This community focuses on tensor operations and loss functions for neural network computations. It includes classes for matrix operations, dimension v…"},{"cluster_name": "Cluster_9","purpose": "This community defines the input layer and optimization components for neural networks. It includes the InputLayer class for data entry and the Gradie…"}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["nn","usecases"]},{"module": "nn","submodules": ["activations","core","config","exceptions","initialization","layers","loss","optimizers"]},{"module": "activations","submodules": []},{"module": "core","submodules": []},{"module": "config","submodules": []},{"module": "exceptions","submodules": []},{"module": "initialization","submodules": []},{"module": "layers","submodules": []},{"module": "loss","submodules": []},{"module": "optimizers","submodules": []},{"module": "usecases","submodules": ["EgyptHousingPricesPrediction"]},{"module": "EgyptHousingPricesPrediction","submodules": ["Dataset","Preprocessing"]},{"module": "Dataset","submodules": []},{"module": "Preprocessing","submodules": []}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "ActivationFunction.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ActivationFunction.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic interface ActivationFunction {\n    double forward(double x);\n    double derivative(double x);\n}","purpose": "Defines the interface for activation functions in the neural network."},{"name": "ReLU.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/ReLU.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class ReLU implements ActivationFunction {\n    public ReLU() {}\n\n    @Override\n    public double forward(double x) {\n        return x < 0 ? 0.0 : x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return x < 0 ? 0.0 : 1.0;\n    }\n}\n","purpose": "Implements the ReLU activation function and its derivative."},{"name": "Linear.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Linear.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Linear implements ActivationFunction {\n    public Linear() {}\n\n    @Override\n    public double forward(double x) {\n        return x;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1;\n    }\n}\n","purpose": "Implements the linear activation function (identity function) for neural networks."},{"name": "Tanh.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Tanh.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Tanh implements ActivationFunction {\n    public Tanh() {}\n\n    @Override\n    public double forward(double x) {\n        return (2 / (1 + Math.exp(-2 * x))) - 1;\n    }\n\n    @Override\n    public double derivative(double x) {\n        return 1 - Math.pow(forward(x), 2);\n    }\n}\n","purpose": "Implements the Tanh activation function and its mathematical derivative"},{"name": "Sigmoid.java","file_path": "src/main/java/fcai/sclibrary/nn/activations/Sigmoid.java","code_snippet": "package fcai.sclibrary.nn.activations;\n\npublic class Sigmoid implements ActivationFunction {\n    public Sigmoid() {}\n\n    @Override\n    public double forward(double x) {\n        return 1 / (1 + Math.exp(-x));\n    }\n\n    @Override\n    public double derivative(double x) {\n        return forward(x) * (1 - forward(x));\n    }\n}\n","purpose": "Implements the Sigmoid activation function"},{"name": "NeuralNetwork.java","file_path": "src/main/java/fcai/sclibrary/nn/core/NeuralNetwork.java","code_snippet": "package fcai.sclibrary.nn.core;\n\nimport fcai.sclibrary.nn.config.NetworkConfig;\nimport fcai.sclibrary.nn.config.TrainingConfig;\nimport fcai.sclibrary.nn.exceptions.InvalidConfigurationException;\nimport fcai.sclibrary.nn.layers.DenseLayer;\nimport fcai.sclibrary.nn.layers.InputLayer;\nimport fcai.sclibrary.nn.layers.Layer;\nimport fcai.sclibrary.nn.loss.LossFunction;\nimport fcai.sclibrary.nn.optimizers.Optimizer;\nimport lombok.AllArgsConstructor;\nimport lombok.Builder;\nimport lombok.NoArgsConstructor;\nimport lombok.Setter;\n\nimport java.util.List;\n\n@AllArgsConstructor\n@NoArgsConstructor\n@Setter\n@Builder\npublic class NeuralNetwork {\n    @Builder.Default\n    private NetworkConfig networkConfig = NetworkConfig.builder().build();\n    @Builder.Default\n    private TrainingConfig trainingConfig = TrainingConfig.builder().build();\n\n    public void compile(){\n        List<Layer> layers = networkConfig.getLayers();\n        if (layers.size()<2){\n            throw new InvalidConfigurationException(\"Neural network must have at least input and output layers.\");\n        }\n        if (!(layers.get(0) instanceof InputLayer)){\n            throw new InvalidConfigurationException(\"First layer must be an InputLayer.\");\n        }\n        for (int i = 1; i < layers.size(); i++) {\n            if (!(layers.get(i) instanceof DenseLayer)){\n                throw new InvalidConfigurationException(\"All hidden and output layers must be DenseLayer.\");\n            }\n            Layer currentLayer = layers.get(i);\n            Layer previousLayer = layers.get(i - 1);\n\n            // Get the output size of the previous layer as the input of the current layer\n            int inSize = previousLayer.getOutputSize();\n\n            // Build and initialize the current layer\n            currentLayer.build(inSize);\n            currentLayer = networkConfig.getWeightInitializer().initialize(currentLayer, trainingConfig.isUseBias());\n        }\n    }\n    public void train(Tensor X, Tensor y) {\n        LossFunction lossFunction = networkConfig.getLoss();\n        Optimizer optimizer = networkConfig.getOptimizer();\n\n        List<Layer> layers =  networkConfig.getLayers();\n\n        System.out.println(\"Rows=\"+X.getRows()+\", Cols=\"+X.getCols());\n        System.out.println(\"Rows=\"+y.getRows()+\", Cols=\"+y.getCols());\n\n        for (int epoch = 0; epoch < trainingConfig.getEpoch
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ ### Context #5 [get_file_details]
+    │ Query: `get_file_details({"file_path": "src/data_pipeline.py", "repo_id": "repo://AbanobEssam19/Test_nn", "include_code": false})`
+    │ ```json
+    │ {"note": "File 'src/data_pipeline.py' not found in KG."}
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ %% Data Processing Flow: sequence diagram for data ingestion, transformation, and persistence
+    │ %% Based on repository context: Test_nn (Java-based neural network library with Egypt housing use case)
+    │ %% Participants identified from clusters and file paths related to data flow
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "User"
+    │     end
+    │     box "Data Layer"
+    │         participant DataLoader as "DataLoader"
+    │         participant RawDataset as "RawDataset"
+    │         participant DataRow as "DataRow"
+    │     end
+    │     box "Preprocessing"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant ProcessedDataset as "ProcessedDataset"
+    │         participant Split as "Split"
+    │     end
+    │     box "Model Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant Tensor as "Tensor"
+    │     end
+    │ 
+    │     User->>DataLoader: load(path)
+    │     activate DataLoader
+    │     note over DataLoader,RawDataset: Ingest CSV file into RawDataset
+    │     DataLoader->>RawDataset: parseCSV()
+    │     activate RawDataset
+    │     RawDataset->>DataRow: createRow(values)
+    │     activate DataRow
+    │     DataRow-->>RawDataset: return structured row
+    │     deactivate DataRow
+    │     RawDataset-->>DataLoader: return RawDataset
+    │     deactivate RawDataset
+    │     DataLoader-->>User: return RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     User->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     note over Preprocessor: Transform categorical/numeric columns using ColumnType
+    │     Preprocessor->>Preprocessor: normalizeFeatures()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor->>ProcessedDataset: store(features, labels, state)
+    │     activate ProcessedDataset
+    │     Preprocessor-->>User: return ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     User->>Split: split(ProcessedDataset, trainRatio)
+    │     activate Split
+    │     note over Split: Divide into training and test sets
+    │     Split->>Split: shuffleData()
+    │     Split->>Split: partitionData()
+    │     Split-->>User: return (trainX, trainY, testX, testY)
+    │     deactivate Split
+    │ 
+    │     User->>Tensor: fromMatrix(data)
+    │     activate Tensor
+    │     note over Tensor: Convert to tensor format for model input
+    │     Tensor-->>User: return Tensor objects
+    │     deactivate Tensor
+    │ 
+    │     User->>NeuralNetwork: compile()
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Validate layer configuration
+    │     NeuralNetwork-->>User: ready for training
+    │     deactivate NeuralNetwork
+    │ 
+    │     User->>NeuralNetwork: train(trainX, trainY)
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Forward pass, loss calculation, backpropagation
+    │     NeuralNetwork-->>User: model trained
+    │     deactivate NeuralNetwork
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:18.950  (+45656ms)  Validation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "End User"
+    │     end
+    │     box "Main Application"
+    │         participant Main as "Main.java"
+    │     end
+    │     box "Data Processing"
+    │         participant DataLoader as "DataLoader"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant Split as "Split"
+    │     end
+    │     box "Neural Network Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant compile as "compile()"
+    │         participant train as "train()"
+    │     end
+    │ 
+    │     User->>Main: Start Program
+    │     Main->>DataLoader: loadDataset(#34;housing_data.csv#34;)
+    │     activate DataLoader
+    │     DataLoader-->>Main: RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     Main->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     Preprocessor->>Preprocessor: normalizeNumeric()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor-->>Main: ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     Main->>Split: split(ProcessedDataset, 0.8)
+    │     activate Split
+    │     Split-->>Main: trainingData, testData
+    │     deactivate Split
+    │ 
+    │     Main->>NeuralNetwork: buildNetwork(config)
+    │     activate NeuralNetwork
+    │     NeuralNetwork->>compile: validate and initialize layers
+    │     activate compile
+    │     compile-->>NeuralNetwork: Layers initialized
+    │     deactivate compile
+    │ 
+    │     NeuralNetwork->>train: start training loop
+    │     activate train
+    │     train->>train: forward pass
+    │     train->>train: compute loss (MSE)
+    │     train->>train: backpropagate
+    │     train->>train: update weights (GradientDescent)
+    │     loop for epoch in epochs
+    │         train->>train: process batch
+    │     end
+    │     train-->>Main: Model trained
+    │     deactivate train
+    │     deactivate NeuralNetwork
+    │ 
+    │     Main->>Main: evaluate on test set
+    │     Main->>Main: mseDenormalized(), maeDenormalized()
+    │     Main->>Main: runPredictionMenu()
+    │     activate Main
+    │     loop for user queries
+    │         Main->>Main: readInt(), readDouble(), readCategory()
+    │         Main->>Main: buildFeatureVector()
+    │         Main->>Main: denormalizePrice()
+    │         Main->>Main: formatEGP()
+    │         Main-->>User: Predicted Price (EGP)
+    │     end
+    │     deactivate Main
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:18.951  (+45656ms)  Sanitize seq_main: CHANGED
+    BEFORE:
+      ```mermaid
+      sequenceDiagram
+          autonumber
+          box "Client"
+              actor User as "End User"
+          end
+          box "Main Application"
+              participant Main as "Main.java"
+          end
+          box "Data Processing"
+              participant DataLoader as "DataLoader"
+              participant Preprocessor as "Preprocessor"
+              participant Split as "Split"
+          end
+          box "Neural Network Core"
+              participant NeuralNetwork as "NeuralNetwork"
+              participant compile as "compile()"
+              participant train as "train()"
+          end
+      
+          User->>Main: Start Program
+          Main->>DataLoader: loadDataset(#34;housing_data.csv#34;)
+          activate DataLoader
+          DataLoader-->>Main: RawDataset
+          deactivate DataLoader
+      
+          Main->>Preprocessor: preprocess(RawDataset)
+          activate Preprocessor
+          Preprocessor->>Preprocessor: normalizeNumeric()
+          Preprocessor->>Preprocessor: encodeCategorical()
+          Preprocessor-->>Main: ProcessedDataset
+          deactivate Preprocessor
+      
+          Main->>Split: split(ProcessedDataset, 0.8)
+          activate Split
+          Split-->>Main: trainingData, testData
+          deactivate Split
+      
+          Main->>NeuralNetwork: buildNetwork(config)
+          activate NeuralNetwork
+          NeuralNetwork->>compile: validate and initialize layers
+          activate compile
+          compile-->>NeuralNetwork: Layers initialized
+          deactivate compile
+      
+          NeuralNetwork->>train: start training loop
+          activate train
+          train->>train: forward pass
+          train->>train: compute loss (MSE)
+          train->>train: backpropagate
+          train->>train: update weights (GradientDescent)
+          loop for epoch in epochs
+              train->>train: process batch
+          end
+          train-->>Main: Model trained
+          deactivate train
+          deactivate NeuralNetwork
+      
+          Main->>Main: evaluate on test set
+          Main->>Main: mseDenormalized(), maeDenormalized()
+          Main->>Main: runPredictionMenu()
+          activate Main
+          loop for user queries
+              Main->>Main: readInt(), readDouble(), readCategory()
+              Main->>Main: buildFeatureVector()
+              Main->>Main: denormalizePrice()
+              Main->>Main: formatEGP()
+              Main-->>User: Predicted Price (EGP)
+          end
+          deactivate Main
+      ```
+    AFTER:
+      sequenceDiagram
+          autonumber
+          box "Client"
+              actor User as "End User"
+          end
+          box "Main Application"
+              participant Main as "Main.java"
+          end
+          box "Data Processing"
+              participant DataLoader as "DataLoader"
+              participant Preprocessor as "Preprocessor"
+              participant Split as "Split"
+          end
+          box "Neural Network Core"
+              participant NeuralNetwork as "NeuralNetwork"
+              participant compile as "compile()"
+              participant train as "train()"
+          end
+      
+          User->>Main: Start Program
+          Main->>DataLoader: loadDataset(#34#59;housing_data.csv#34#59;)
+          activate DataLoader
+          DataLoader-->>Main: RawDataset
+          deactivate DataLoader
+      
+          Main->>Preprocessor: preprocess(RawDataset)
+          activate Preprocessor
+          Preprocessor->>Preprocessor: normalizeNumeric()
+          Preprocessor->>Preprocessor: encodeCategorical()
+          Preprocessor-->>Main: ProcessedDataset
+          deactivate Preprocessor
+      
+          Main->>Split: split(ProcessedDataset, 0.8)
+          activate Split
+          Split-->>Main: trainingData, testData
+          deactivate Split
+      
+          Main->>NeuralNetwork: buildNetwork(config)
+          activate NeuralNetwork
+          NeuralNetwork->>compile: validate and initialize layers
+          activate compile
+          compile-->>NeuralNetwork: Layers initialized
+          deactivate compile
+      
+          NeuralNetwork->>train: start training loop
+          activate train
+          train->>train: forward pass
+          train->>train: compute loss (MSE)
+          train->>train: backpropagate
+          train->>train: update weights (GradientDescent)
+          loop for epoch in epochs
+              train->>train: process batch
+          end
+          train-->>Main: Model trained
+          deactivate train
+          deactivate NeuralNetwork
+      
+          Main->>Main: evaluate on test set
+          Main->>Main: mseDenormalized(), maeDenormalized()
+          Main->>Main: runPredictionMenu()
+          activate Main
+          loop for user queries
+              Main->>Main: readInt(), readDouble(), readCategory()
+              Main->>Main: buildFeatureVector()
+              Main->>Main: denormalizePrice()
+              Main->>Main: formatEGP()
+              Main-->>User: Predicted Price (EGP)
+          end
+          deactivate Main
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:20.549  (+47266ms)  Diagram 'seq_main' renders OK
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:44.896  (+71609ms)  Validation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Client"
+    │         actor User as "User"
+    │     end
+    │     box "Data Layer"
+    │         participant DataLoader as "DataLoader"
+    │         participant RawDataset as "RawDataset"
+    │         participant DataRow as "DataRow"
+    │     end
+    │     box "Preprocessing"
+    │         participant Preprocessor as "Preprocessor"
+    │         participant ProcessedDataset as "ProcessedDataset"
+    │         participant Split as "Split"
+    │     end
+    │     box "Model Core"
+    │         participant NeuralNetwork as "NeuralNetwork"
+    │         participant Tensor as "Tensor"
+    │     end
+    │ 
+    │     User->>DataLoader: load(path)
+    │     activate DataLoader
+    │     note over DataLoader,RawDataset: Ingest CSV file into RawDataset
+    │     DataLoader->>RawDataset: parseCSV()
+    │     activate RawDataset
+    │     RawDataset->>DataRow: createRow(values)
+    │     activate DataRow
+    │     DataRow-->>RawDataset: return structured row
+    │     deactivate DataRow
+    │     RawDataset-->>DataLoader: return RawDataset
+    │     deactivate RawDataset
+    │     DataLoader-->>User: return RawDataset
+    │     deactivate DataLoader
+    │ 
+    │     User->>Preprocessor: preprocess(RawDataset)
+    │     activate Preprocessor
+    │     note over Preprocessor: Transform categorical/numeric columns using ColumnType
+    │     Preprocessor->>Preprocessor: normalizeFeatures()
+    │     Preprocessor->>Preprocessor: encodeCategorical()
+    │     Preprocessor->>ProcessedDataset: store(features, labels, state)
+    │     activate ProcessedDataset
+    │     Preprocessor-->>User: return ProcessedDataset
+    │     deactivate Preprocessor
+    │ 
+    │     User->>Split: split(ProcessedDataset, trainRatio)
+    │     activate Split
+    │     note over Split: Divide into training and test sets
+    │     Split->>Split: shuffleData()
+    │     Split->>Split: partitionData()
+    │     Split-->>User: return (trainX, trainY, testX, testY)
+    │     deactivate Split
+    │ 
+    │     User->>Tensor: fromMatrix(data)
+    │     activate Tensor
+    │     note over Tensor: Convert to tensor format for model input
+    │     Tensor-->>User: return Tensor objects
+    │     deactivate Tensor
+    │ 
+    │     User->>NeuralNetwork: compile()
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Validate layer configuration
+    │     NeuralNetwork-->>User: ready for training
+    │     deactivate NeuralNetwork
+    │ 
+    │     User->>NeuralNetwork: train(trainX, trainY)
+    │     activate NeuralNetwork
+    │     note over NeuralNetwork: Forward pass#59; loss calculation#59; backpropagation
+    │     NeuralNetwork-->>User: model trained
+    │     deactivate NeuralNetwork
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:44.897  (+71609ms)  Sanitize seq_data: CHANGED
+    BEFORE:
+      ```mermaid
+      sequenceDiagram
+          autonumber
+          box "Client"
+              actor User as "User"
+          end
+          box "Data Layer"
+              participant DataLoader as "DataLoader"
+              participant RawDataset as "RawDataset"
+              participant DataRow as "DataRow"
+          end
+          box "Preprocessing"
+              participant Preprocessor as "Preprocessor"
+              participant ProcessedDataset as "ProcessedDataset"
+              participant Split as "Split"
+          end
+          box "Model Core"
+              participant NeuralNetwork as "NeuralNetwork"
+              participant Tensor as "Tensor"
+          end
+      
+          User->>DataLoader: load(path)
+          activate DataLoader
+          note over DataLoader,RawDataset: Ingest CSV file into RawDataset
+          DataLoader->>RawDataset: parseCSV()
+          activate RawDataset
+          RawDataset->>DataRow: createRow(values)
+          activate DataRow
+          DataRow-->>RawDataset: return structured row
+          deactivate DataRow
+          RawDataset-->>DataLoader: return RawDataset
+          deactivate RawDataset
+          DataLoader-->>User: return RawDataset
+          deactivate DataLoader
+      
+          User->>Preprocessor: preprocess(RawDataset)
+          activate Preprocessor
+          note over Preprocessor: Transform categorical/numeric columns using ColumnType
+          Preprocessor->>Preprocessor: normalizeFeatures()
+          Preprocessor->>Preprocessor: encodeCategorical()
+          Preprocessor->>ProcessedDataset: store(features, labels, state)
+          activate ProcessedDataset
+          Preprocessor-->>User: return ProcessedDataset
+          deactivate Preprocessor
+      
+          User->>Split: split(ProcessedDataset, trainRatio)
+          activate Split
+          note over Split: Divide into training and test sets
+          Split->>Split: shuffleData()
+          Split->>Split: partitionData()
+          Split-->>User: return (trainX, trainY, testX, testY)
+          deactivate Split
+      
+          User->>Tensor: fromMatrix(data)
+          activate Tensor
+          note over Tensor: Convert to tensor format for model input
+          Tensor-->>User: return Tensor objects
+          deactivate Tensor
+      
+          User->>NeuralNetwork: compile()
+          activate NeuralNetwork
+          note over NeuralNetwork: Validate layer configuration
+          NeuralNetwork-->>User: ready for training
+          deactivate NeuralNetwork
+      
+          User->>NeuralNetwork: train(trainX, trainY)
+          activate NeuralNetwork
+          note over NeuralNetwork: Forward pass#59; loss calculation#59; backpropagation
+          NeuralNetwork-->>User: model trained
+          deactivate NeuralNetwork
+      ```
+    AFTER:
+      sequenceDiagram
+          autonumber
+          box "Client"
+              actor User as "User"
+          end
+          box "Data Layer"
+              participant DataLoader as "DataLoader"
+              participant RawDataset as "RawDataset"
+              participant DataRow as "DataRow"
+          end
+          box "Preprocessing"
+              participant Preprocessor as "Preprocessor"
+              participant ProcessedDataset as "ProcessedDataset"
+              participant Split as "Split"
+          end
+          box "Model Core"
+              participant NeuralNetwork as "NeuralNetwork"
+              participant Tensor as "Tensor"
+          end
+      
+          User->>DataLoader: load(path)
+          activate DataLoader
+          note over DataLoader,RawDataset: Ingest CSV file into RawDataset
+          DataLoader->>RawDataset: parseCSV()
+          activate RawDataset
+          RawDataset->>DataRow: createRow(values)
+          activate DataRow
+          DataRow-->>RawDataset: return structured row
+          deactivate DataRow
+          RawDataset-->>DataLoader: return RawDataset
+          deactivate RawDataset
+          DataLoader-->>User: return RawDataset
+          deactivate DataLoader
+      
+          User->>Preprocessor: preprocess(RawDataset)
+          activate Preprocessor
+          note over Preprocessor: Transform categorical/numeric columns using ColumnType
+          Preprocessor->>Preprocessor: normalizeFeatures()
+          Preprocessor->>Preprocessor: encodeCategorical()
+          Preprocessor->>ProcessedDataset: store(features, labels, state)
+          activate ProcessedDataset
+          Preprocessor-->>User: return ProcessedDataset
+          deactivate Preprocessor
+      
+          User->>Split: split(ProcessedDataset, trainRatio)
+          activate Split
+          note over Split: Divide into training and test sets
+          Split->>Split: shuffleData()
+          Split->>Split: partitionData()
+          Split-->>User: return (trainX, trainY, testX, testY)
+          deactivate Split
+      
+          User->>Tensor: fromMatrix(data)
+          activate Tensor
+          note over Tensor: Convert to tensor format for model input
+          Tensor-->>User: return Tensor objects
+          deactivate Tensor
+      
+          User->>NeuralNetwork: compile()
+          activate NeuralNetwork
+          note over NeuralNetwork: Validate layer configuration
+          NeuralNetwork-->>User: ready for training
+          deactivate NeuralNetwork
+      
+          User->>NeuralNetwork: train(trainX, trainY)
+          activate NeuralNetwork
+          note over NeuralNetwork: Forward pass#59; loss calculation#59; backpropagation
+          NeuralNetwork-->>User: model trained
+          deactivate NeuralNetwork
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:34:46.553  (+73266ms)  Diagram 'seq_data' renders OK
+
+====================================================================================================
+  TRACE COMPLETE — 50 events
+====================================================================================================

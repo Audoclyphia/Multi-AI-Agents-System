@@ -107,44 +107,37 @@ async def orchestrator_node(
     }
 
 
+async def _execute_tool(tool_fn, args: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute tool and normalize result."""
+    result = await tool_fn.ainvoke(args)
+    return result if isinstance(result, dict) else {"status": "success", "content": result}
+
+
 async def execute_agent_tool_node(
     state: OrchestratorState,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Execute the tool selected by the orchestrator LLM."""
-    tools = config["configurable"]["tools"]
-    tool_map = {t.name: t for t in tools}
-
     current_call = state.get("current_agent_call")
     if not current_call:
         return {"error": "No agent tool selected", "next_action": "error"}
 
     tool_name = current_call["name"]
     tool_id = current_call["id"]
-
     logger.info("execute_agent_tool_node: running '%s'", tool_name)
 
+    tool_map = {t.name: t for t in config["configurable"]["tools"]}
     tool_fn = tool_map.get(tool_name)
+    
     if tool_fn is None:
         result = {"status": "failed", "error": f"Tool '{tool_name}' not found"}
     else:
         try:
-            args = {
-                **current_call["arguments"],
-                "repository_id": state.get("repository_id"),
-                "task_id": state.get("task_id"),
-            }
-            result = await tool_fn.ainvoke(args)
-            if isinstance(result, str):
-                result = {"status": "success", "content": result}
+            args = {**current_call["arguments"], "repository_id": state.get("repository_id"), "task_id": state.get("task_id")}
+            result = await _execute_tool(tool_fn, args)
         except Exception as exc:
             logger.error("Tool execution failed: %s", exc)
             result = {"status": "failed", "error": str(exc)}
-
-    tool_message = ToolMessage(
-        content=json.dumps(result, default=str),
-        tool_call_id=tool_id,
-    )
 
     agent_calls = list(state.get("agent_calls") or [])
     agent_calls.append({"id": tool_id, "name": tool_name, "result": result})
@@ -152,23 +145,28 @@ async def execute_agent_tool_node(
     agent_results = dict(state.get("agent_results") or {})
     agent_results[tool_name] = result
 
-    if tool_name == "finish":
-        return {
-            "messages": [tool_message],
-            "agent_calls": agent_calls,
-            "agent_results": agent_results,
-            "current_agent_call": None,
-            "final_output": result.get("final_output", ""),
-            "next_action": "finish",
-        }
-
-    return {
-        "messages": [tool_message],
+    next_action = "finish" if tool_name == "finish" else "call_agent"
+    response = {
+        "messages": [ToolMessage(content=json.dumps(result, default=str), tool_call_id=tool_id)],
         "agent_calls": agent_calls,
         "agent_results": agent_results,
         "current_agent_call": None,
-        "next_action": "call_agent",
+        "next_action": next_action,
     }
+    
+    if tool_name == "finish":
+        response["final_output"] = result.get("final_output", "")
+    
+    return response
+
+
+def _extract_final_output(agent_results: Dict[str, Any]) -> str:
+    """Extract final output from agent results."""
+    if "finish" in agent_results:
+        return agent_results["finish"].get("final_output", "")
+    
+    outputs = [r.get("content", "") for name, r in agent_results.items() if name != "finish" and r.get("status") == "success"]
+    return "\n\n---\n\n".join(outputs)
 
 
 async def aggregate_results_node(
@@ -177,20 +175,7 @@ async def aggregate_results_node(
 ) -> Dict[str, Any]:
     """Aggregate final results from all agent calls."""
     logger.info("aggregate_results_node: finalising")
-
-    agent_results = state.get("agent_results") or {}
-
-    if "finish" in agent_results:
-        final_output = agent_results["finish"].get("final_output", "")
-    else:
-        outputs = [
-            r.get("content", "")
-            for name, r in agent_results.items()
-            if name != "finish" and r.get("status") == "success"
-        ]
-        final_output = "\n\n---\n\n".join(outputs)
-
-    return {"final_output": final_output, "next_action": "complete"}
+    return {"final_output": _extract_final_output(state.get("agent_results") or {}), "next_action": "complete"}
 
 
 # -----------------------------------------------------------------------

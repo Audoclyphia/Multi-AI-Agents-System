@@ -1,0 +1,2761 @@
+====================================================================================================
+  UML DIAGRAM AGENT — FULL PIPELINE TRACE
+====================================================================================================
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SHARED_RETRIEVAL]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:41.881  (+16ms)  Starting shared bulk retrieval
+    {
+      "repo_id": "repo://AbanobEssam19/Test_ml",
+      "tools_available": [
+        "cypher_query",
+        "semantic_search",
+        "get_cluster_summaries",
+        "explore_node_neighbourhood",
+        "get_repository_overview",
+        "get_file_details",
+        "get_class_relationships",
+        "get_call_chain",
+        "get_architecture_components",
+        "get_node_code_snippets"
+      ]
+    }
+
+  ⏱ 14:06:41.881  (+16ms)  TOOL → get_repository_overview
+    → get_repository_overview
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml"
+      }
+
+  ⏱ 14:06:42.363  (+500ms)  TOOL ← get_repository_overview
+    ← get_repository_overview  (742 chars)
+      {
+        "name": "Test_ml",
+        "uri": "repo://AbanobEssam19/Test_ml",
+        "file_count": 17,
+        "files": [
+          "generate_report.py",
+          "src/__init__.py",
+          "src/app/realtime_cam.py",
+          "src/data/data_loader.py",
+          "src/config/settings.py",
+          "src/features/feature_extraction.py",
+          "src/app/utils.py",
+          "src/data/augmentation.py",
+          "src/models/KNN/train_knn.py",
+          "src/features/pca_reducer.py",
+          "src/models/SVM/train_svm.py",
+          "src/pipeline/inference.py",
+          "src/pipeline/preprocess.py",
+          "src/models/evaluate.py",
+          "test.py",
+          "src/pipeline/utils.py",
+          "src/pipeline/train.py"
+        ],
+        "languages": [
+          "python"
+        ],
+        "deps": [],
+        "core_components": [],
+        "entry_points": [
+          "src/pipeline/train.py"
+        ]
+      }
+
+  ⏱ 14:06:42.363  (+500ms)  TOOL → get_cluster_summaries
+    → get_cluster_summaries
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml"
+      }
+
+  ⏱ 14:06:42.602  (+735ms)  TOOL ← get_cluster_summaries
+    ← get_cluster_summaries  (3411 chars)
+      [
+        {
+          "cluster_name": "Cluster_0",
+          "purpose": "The Augmentor class generates augmented training images by applying transformations and noise to increase dataset diversity. It includes functions to simulate compression artifacts and sensor noise, supporting robust model training.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 5, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_1",
+          "purpose": "This community handles inference and real-time prediction for material classification. It includes settings management, a prediction function, and a real-time camera interface for deploying the trained model.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 7, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_2",
+          "purpose": "The KnnModel class implements K-Nearest Neighbors classification with unknown sample rejection based on distance thresholds. It includes training, evaluation, and model persistence functions for robust classification.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 8, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_3",
+          "purpose": "This community focuses on data loading and orchestration for the machine learning pipeline. It includes a DataLoader class and main function to coordinate data processing, feature extraction, model training, and evaluation.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_4",
+          "purpose": "The FeatureExtractor class extracts comprehensive visual features using deep learning and traditional computer vision techniques. It combines ResNet50, HOG, LBP, color histograms, and other descriptors for model input.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 13, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_5",
+          "purpose": "This community generates comprehensive machine learning reports in Word format using the generate_report.py script.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 1, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_6",
+          "purpose": "The PCAFeatureReducer class performs dimensionality reduction using Principal Component Analysis with whitening. It includes functions to fit, transform, and persist the PCA model for efficient feature processing.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 9, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_7",
+          "purpose": "The SvmModel class implements SVM classification with unknown sample rejection based on decision function thresholds. It includes training, hyperparameter tuning, evaluation, and model persistence functions.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 12, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        },
+        {
+          "cluster_name": "Cluster_8",
+          "purpose": "This community handles image preprocessing and batch testing for inference. It includes functions for white balance, CLAHE illumination stabilization, and batch prediction using the best saved model.",
+          "feature_domain": "",
+          "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+        }
+      ]
+
+  ⏱ 14:06:42.602  (+735ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})\n    WHERE r.uri = $repo_id OR r.name = $repo_id\n    OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})\n    RETURN",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_ml\"}",
+        "_label": "module_hierarchy"
+      }
+
+  ⏱ 14:06:42.722  (+860ms)  TOOL ← cypher_query:module_hierarchy
+    ← cypher_query:module_hierarchy  (607 chars)
+      [
+        {
+          "module": "src",
+          "submodules": [
+            "app",
+            "data",
+            "config",
+            "features",
+            "models",
+            "pipeline"
+          ]
+        },
+        {
+          "module": "app",
+          "submodules": []
+        },
+        {
+          "module": "data",
+          "submodules": []
+        },
+        {
+          "module": "config",
+          "submodules": []
+        },
+        {
+          "module": "features",
+          "submodules": []
+        },
+        {
+          "module": "models",
+          "submodules": [
+            "KNN",
+            "SVM"
+          ]
+        },
+        {
+          "module": "KNN",
+          "submodules": []
+        },
+        {
+          "module": "SVM",
+          "submodules": []
+        },
+        {
+          "module": "pipeline",
+          "submodules": []
+        }
+      ]
+
+  ⏱ 14:06:42.722  (+860ms)  Shared retrieval complete: 3 chunks
+    {
+      "chunk_count": 3,
+      "chunk_sources": [
+        "get_repository_overview",
+        "get_cluster_summaries",
+        "relational"
+      ]
+    }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:42.729  (+860ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_ml\"}",
+        "_label": "entry_points"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:42.730  (+860ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_ml\"}",
+        "_label": "entry_points"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:42.852  (+985ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (2 chars)
+      []
+
+  ⏱ 14:06:42.852  (+985ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_ml\", \"function_name\": \"main execution and system initialisation sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:42.873  (+1000ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (2 chars)
+      []
+
+  ⏱ 14:06:42.873  (+1000ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_ml\", \"function_name\": \"data ingestion, transformation, and persistence sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+  ⏱ 14:06:43.017  (+1156ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 14:06:43.018  (+1156ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "function_name": "data ingestion, transformation, and persistence sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:43.018  (+1156ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 14:06:43.018  (+1156ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "function_name": "main execution and system initialisation sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+  ⏱ 14:06:43.179  (+1313ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:43.181  (+1313ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:43.203  (+1328ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_ml`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Main Execution Flow
+    │ - Scope: main execution and system initialisation sequence
+    │ - Description: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → 9 records (keys: cluster_name, purpose, feature_domain, metadata)
+    │   3. [relational] batch:module_hierarchy → 9 records (keys: module, submodules)
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:43.229  (+1360ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_ml`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Data Processing Flow
+    │ - Scope: data ingestion, transformation, and persistence sequence
+    │ - Description: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → 9 records (keys: cluster_name, purpose, feature_domain, metadata)
+    │   3. [relational] batch:module_hierarchy → 9 records (keys: module, submodules)
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+  ⏱ 14:06:52.633  (+10766ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → semantic_search({"repo_id": "repo://AbanobEssam19/Test_ml", "search_text": "functions related to data ingestion, transformation, and persistence", "node_kinds": "FUNCTION,FILE", "limit": 15})
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_ml", "function_name": "ingest_data", "direction": "out", "depth": 2, "limit": 40})
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_ml", "function_name": "transform_data", "direction": "out", "depth": 2, "limit": 40})
+    └───────────────────────────────────────────────────
+
+  ⏱ 14:06:52.633  (+10766ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "search_text": "functions related to data ingestion, transformation, and persistence",
+        "node_kinds": "FUNCTION,FILE",
+        "limit": 15
+      }
+
+  ⏱ 14:06:53.070  (+11203ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+  ⏱ 14:06:53.070  (+11203ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "function_name": "ingest_data",
+        "direction": "out",
+        "depth": 2,
+        "limit": 40
+      }
+
+  ⏱ 14:06:53.238  (+11375ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2 chars)
+      []
+
+  ⏱ 14:06:53.238  (+11375ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "function_name": "transform_data",
+        "direction": "out",
+        "depth": 2,
+        "limit": 40
+      }
+
+  ⏱ 14:06:53.363  (+11500ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:53.363  (+11500ms)  Context SUFFICIENT for seq_data
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:53.364  (+11500ms)  Generation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Data Processing Flow
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - **Description**: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_ml
+    │ 
+    │ **Languages**: python
+    │ 
+    │ **Entry points**: `src/pipeline/train.py`
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_ml",
+    │   "uri": "repo://AbanobEssam19/Test_ml",
+    │   "file_count": 17,
+    │   "files": [
+    │     "generate_report.py",
+    │     "src/__init__.py",
+    │     "src/app/realtime_cam.py",
+    │     "src/data/data_loader.py",
+    │     "src/config/settings.py",
+    │     "src/features/feature_extraction.py",
+    │     "src/app/utils.py",
+    │     "src/data/augmentation.py",
+    │     "src/models/KNN/train_knn.py",
+    │     "src/features/pca_reducer.py",
+    │     "src/models/SVM/train_svm.py",
+    │     "src/pipeline/inference.py",
+    │     "src/pipeline/preprocess.py",
+    │     "src/models/evaluate.py",
+    │     "test.py",
+    │     "src/pipeline/utils.py",
+    │     "src/pipeline/train.py"
+    │   ],
+    │   "languages": [
+    │     "python"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": [
+    │     "src/pipeline/train.py"
+    │   ]
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ [
+    │   {
+    │     "cluster_name": "Cluster_0",
+    │     "purpose": "The Augmentor class generates augmented training images by applying transformations and noise to increase dataset diversity. It includes functions to simulate compression artifacts and sensor noise, supporting robust model training.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 5, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_1",
+    │     "purpose": "This community handles inference and real-time prediction for material classification. It includes settings management, a prediction function, and a real-time camera interface for deploying the trained model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 7, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_2",
+    │     "purpose": "The KnnModel class implements K-Nearest Neighbors classification with unknown sample rejection based on distance thresholds. It includes training, evaluation, and model persistence functions for robust classification.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 8, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_3",
+    │     "purpose": "This community focuses on data loading and orchestration for the machine learning pipeline. It includes a DataLoader class and main function to coordinate data processing, feature extraction, model training, and evaluation.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_4",
+    │     "purpose": "The FeatureExtractor class extracts comprehensive visual features using deep learning and traditional computer vision techniques. It combines ResNet50, HOG, LBP, color histograms, and other descriptors for model input.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 13, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_5",
+    │     "purpose": "This community generates comprehensive machine learning reports in Word format using the generate_report.py script.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 1, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_6",
+    │     "purpose": "The PCAFeatureReducer class performs dimensionality reduction using Principal Component Analysis with whitening. It includes functions to fit, transform, and persist the PCA model for efficient feature processing.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 9, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_7",
+    │     "purpose": "The SvmModel class implements SVM classification with unknown sample rejection based on decision function thresholds. It includes training, hyperparameter tuning, evaluation, and model persistence functions.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 12, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_8",
+    │     "purpose": "This community handles image preprocessing and batch testing for inference. It includes functions for white balance, CLAHE illumination stabilization, and batch prediction using the best saved model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [
+    │   {
+    │     "module": "src",
+    │     "submodules": [
+    │       "app",
+    │       "data",
+    │       "config",
+    │       "features",
+    │       "models",
+    │       "pipeline"
+    │     ]
+    │   },
+    │   {
+    │     "module": "app",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "data",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "config",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "features",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "models",
+    │     "submodules": [
+    │       "KNN",
+    │       "SVM"
+    │     ]
+    │   },
+    │   {
+    │     "module": "KNN",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "SVM",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "pipeline",
+    │     "submodules": []
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:53.926  (+12063ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │ 
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → semantic_search({"repo_id": "repo://AbanobEssam19/Test_ml", "search_text": "main function or entry point for execution", "node_kinds": "FILE,FUNCTION", "limit": 5})
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_ml", "function_name": "main", "direction": "out", "depth": 3, "limit": 50})
+    │   → get_node_code_snippets({"repo_id": "repo://AbanobEssam19/Test_ml", "node_names": ["main"], "snippet_chars": 600})
+    └───────────────────────────────────────────────────
+
+  ⏱ 14:06:53.926  (+12063ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "search_text": "main function or entry point for execution",
+        "node_kinds": "FILE,FUNCTION",
+        "limit": 5
+      }
+
+  ⏱ 14:06:54.126  (+12250ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+  ⏱ 14:06:54.126  (+12250ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "function_name": "main",
+        "direction": "out",
+        "depth": 3,
+        "limit": 50
+      }
+
+  ⏱ 14:06:54.251  (+12375ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2 chars)
+      []
+
+  ⏱ 14:06:54.251  (+12375ms)  TOOL → get_node_code_snippets
+    → get_node_code_snippets
+      {
+        "repo_id": "repo://AbanobEssam19/Test_ml",
+        "node_names": [
+          "main"
+        ],
+        "snippet_chars": 600
+      }
+
+  ⏱ 14:06:54.398  (+12531ms)  TOOL ← get_node_code_snippets
+    ← get_node_code_snippets  (1484 chars)
+      [
+        {
+          "name": "main",
+          "kind": "FUNCTION",
+          "file_path": "src/pipeline/train.py",
+          "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+        },
+        {
+          "name": "main",
+          "kind": "FUNCTION",
+          "file_path": "src/pipeline/train.py",
+          "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+        }
+      ]
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:54.400  (+12531ms)  Context SUFFICIENT for seq_main
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:06:54.401  (+12531ms)  Generation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Main Execution Flow
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - **Description**: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_ml
+    │ 
+    │ **Languages**: python
+    │ 
+    │ **Entry points**: `src/pipeline/train.py`
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_ml",
+    │   "uri": "repo://AbanobEssam19/Test_ml",
+    │   "file_count": 17,
+    │   "files": [
+    │     "generate_report.py",
+    │     "src/__init__.py",
+    │     "src/app/realtime_cam.py",
+    │     "src/data/data_loader.py",
+    │     "src/config/settings.py",
+    │     "src/features/feature_extraction.py",
+    │     "src/app/utils.py",
+    │     "src/data/augmentation.py",
+    │     "src/models/KNN/train_knn.py",
+    │     "src/features/pca_reducer.py",
+    │     "src/models/SVM/train_svm.py",
+    │     "src/pipeline/inference.py",
+    │     "src/pipeline/preprocess.py",
+    │     "src/models/evaluate.py",
+    │     "test.py",
+    │     "src/pipeline/utils.py",
+    │     "src/pipeline/train.py"
+    │   ],
+    │   "languages": [
+    │     "python"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": [
+    │     "src/pipeline/train.py"
+    │   ]
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ [
+    │   {
+    │     "cluster_name": "Cluster_0",
+    │     "purpose": "The Augmentor class generates augmented training images by applying transformations and noise to increase dataset diversity. It includes functions to simulate compression artifacts and sensor noise, supporting robust model training.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 5, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_1",
+    │     "purpose": "This community handles inference and real-time prediction for material classification. It includes settings management, a prediction function, and a real-time camera interface for deploying the trained model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 7, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_2",
+    │     "purpose": "The KnnModel class implements K-Nearest Neighbors classification with unknown sample rejection based on distance thresholds. It includes training, evaluation, and model persistence functions for robust classification.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 8, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_3",
+    │     "purpose": "This community focuses on data loading and orchestration for the machine learning pipeline. It includes a DataLoader class and main function to coordinate data processing, feature extraction, model training, and evaluation.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_4",
+    │     "purpose": "The FeatureExtractor class extracts comprehensive visual features using deep learning and traditional computer vision techniques. It combines ResNet50, HOG, LBP, color histograms, and other descriptors for model input.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 13, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_5",
+    │     "purpose": "This community generates comprehensive machine learning reports in Word format using the generate_report.py script.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 1, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_6",
+    │     "purpose": "The PCAFeatureReducer class performs dimensionality reduction using Principal Component Analysis with whitening. It includes functions to fit, transform, and persist the PCA model for efficient feature processing.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 9, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_7",
+    │     "purpose": "The SvmModel class implements SVM classification with unknown sample rejection based on decision function thresholds. It includes training, hyperparameter tuning, evaluation, and model persistence functions.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 12, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_8",
+    │     "purpose": "This community handles image preprocessing and batch testing for inference. It includes functions for white balance, CLAHE illumination stabilization, and batch prediction using the best saved model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [
+    │   {
+    │     "module": "src",
+    │     "submodules": [
+    │       "app",
+    │       "data",
+    │       "config",
+    │       "features",
+    │       "models",
+    │       "pipeline"
+    │     ]
+    │   },
+    │   {
+    │     "module": "app",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "data",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "config",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "features",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "models",
+    │     "submodules": [
+    │       "KNN",
+    │       "SVM"
+    │     ]
+    │   },
+    │   {
+    │     "module": "KNN",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "SVM",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "pipeline",
+    │     "submodules": []
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #4 [get_node_code_snippets]
+    │ Query: `get_node_code_snippets({"repo_id": "repo://AbanobEssam19/Test_ml", "node_names": ["main"], "snippet_chars": 600})`
+    │ ```json
+    │ [
+    │   {
+    │     "name": "main",
+    │     "kind": "FUNCTION",
+    │     "file_path": "src/pipeline/train.py",
+    │     "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+    │   },
+    │   {
+    │     "name": "main",
+    │     "kind": "FUNCTION",
+    │     "file_path": "src/pipeline/train.py",
+    │     "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+  ⏱ 14:07:02.444  (+20578ms)  Generation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Main Process"
+    │         participant Main as "main()"
+    │     end
+    │     box "Configuration"
+    │         participant Settings as "Settings()"
+    │     end
+    │     box "Data & Augmentation"
+    │         participant Augmentor as "Augmentor()"
+    │         participant DataLoader as "DataLoader()"
+    │     end
+    │     box "Feature Engineering"
+    │         participant FeatureExtractor as "FeatureExtractor()"
+    │         participant PCA as "PCAFeatureReducer()"
+    │     end
+    │     box "Model Training"
+    │         participant KNN as "KnnModel()"
+    │         participant SVM as "SvmModel()"
+    │     end
+    │     box "Reporting"
+    │         participant Report as "generate_report.py"
+    │     end
+    │ 
+    │     Main->>Settings: Load settings (debug, classes)
+    │     activate Settings
+    │     Settings-->>Main: Return settings
+    │     deactivate Settings
+    │ 
+    │     Main->>Main: Configure logging level
+    │     alt Processed data missing
+    │         Main->>Augmentor: Initialize Augmentor
+    │         activate Augmentor
+    │         Main->>Augmentor: augment_class(cls) for each class
+    │         Augmentor-->>Main: Return augmented images
+    │         deactivate Augmentor
+    │ 
+    │         Main->>DataLoader: Save processed data
+    │         activate DataLoader
+    │         DataLoader-->>Main: Acknowledge save
+    │         deactivate DataLoader
+    │     end
+    │ 
+    │     Main->>FeatureExtractor: Extract features from images
+    │     activate FeatureExtractor
+    │     FeatureExtractor-->>Main: Return feature vectors
+    │     deactivate FeatureExtractor
+    │ 
+    │     Main->>PCA: Fit and transform features
+    │     activate PCA
+    │     PCA-->>Main: Return reduced features
+    │     deactivate PCA
+    │ 
+    │     Main->>KNN: Train KNN model
+    │     activate KNN
+    │     KNN-->>Main: Return trained model
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: Train SVM model
+    │     activate SVM
+    │     SVM-->>Main: Return trained model
+    │     deactivate SVM
+    │ 
+    │     Main->>KNN: Evaluate KNN performance
+    │     activate KNN
+    │     KNN-->>Main: Return metrics
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: Evaluate SVM performance
+    │     activate SVM
+    │     SVM-->>Main: Return metrics
+    │     deactivate SVM
+    │ 
+    │     Main->>Report: Generate final ML report
+    │     activate Report
+    │     Report-->>Main: Return report path
+    │     deactivate Report
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:02.445  (+20578ms)  Validation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_ml",
+    │   "uri": "repo://AbanobEssam19/Test_ml",
+    │   "file_count": 17,
+    │   "files": [
+    │     "generate_report.py",
+    │     "src/__init__.py",
+    │     "src/app/realtime_cam.py",
+    │     "src/data/data_loader.py",
+    │     "src/config/settings.py",
+    │     "src/features/feature_extraction.py",
+    │     "src/app/utils.py",
+    │     "src/data/augmentation.py",
+    │     "src/models/KNN/train_knn.py",
+    │     "src/features/pca_reducer.py",
+    │     "src/models/SVM/train_svm.py",
+    │     "src/pipeline/inference.py",
+    │     "src/pipeline/preprocess.py",
+    │     "src/models/evaluate.py",
+    │     "test.py",
+    │     "src/pipeline/utils.py",
+    │     "src/pipeline/train.py"
+    │   ],
+    │   "languages": [
+    │     "python"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": [
+    │     "src/pipeline/train.py"
+    │   ]
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ [
+    │   {
+    │     "cluster_name": "Cluster_0",
+    │     "purpose": "The Augmentor class generates augmented training images by applying transformations and noise to increase dataset diversity. It includes functions to simulate compression artifacts and sensor noise, supporting robust model training.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 5, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_1",
+    │     "purpose": "This community handles inference and real-time prediction for material classification. It includes settings management, a prediction function, and a real-time camera interface for deploying the trained model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 7, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_2",
+    │     "purpose": "The KnnModel class implements K-Nearest Neighbors classification with unknown sample rejection based on distance thresholds. It includes training, evaluation, and model persistence functions for robust classification.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 8, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_3",
+    │     "purpose": "This community focuses on data loading and orchestration for the machine learning pipeline. It includes a DataLoader class and main function to coordinate data processing, feature extraction, model training, and evaluation.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_4",
+    │     "purpose": "The FeatureExtractor class extracts comprehensive visual features using deep learning and traditional computer vision techniques. It combines ResNet50, HOG, LBP, color histograms, and other descriptors for model input.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 13, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_5",
+    │     "purpose": "This community generates comprehensive machine learning reports in Word format using the generate_report.py script.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 1, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_6",
+    │     "purpose": "The PCAFeatureReducer class performs dimensionality reduction using Principal Component Analysis with whitening. It includes functions to fit, transform, and persist the PCA model for efficient feature processing.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 9, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_7",
+    │     "purpose": "The SvmModel class implements SVM classification with unknown sample rejection based on decision function thresholds. It includes training, hyperparameter tuning, evaluation, and model persistence functions.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 12, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_8",
+    │     "purpose": "This community handles image preprocessing and batch testing for inference. It includes functions for white balance, CLAHE illumination stabilization, and batch prediction using the best saved model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [
+    │   {
+    │     "module": "src",
+    │     "submodules": [
+    │       "app",
+    │       "data",
+    │       "config",
+    │       "features",
+    │       "models",
+    │       "pipeline"
+    │     ]
+    │   },
+    │   {
+    │     "module": "app",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "data",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "config",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "features",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "models",
+    │     "submodules": [
+    │       "KNN",
+    │       "SVM"
+    │     ]
+    │   },
+    │   {
+    │     "module": "KNN",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "SVM",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "pipeline",
+    │     "submodules": []
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #4 [get_node_code_snippets]
+    │ Query: `get_node_code_snippets({"repo_id": "repo://AbanobEssam19/Test_ml", "node_names": ["main"], "snippet_chars": 600})`
+    │ ```json
+    │ [
+    │   {
+    │     "name": "main",
+    │     "kind": "FUNCTION",
+    │     "file_path": "src/pipeline/train.py",
+    │     "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+    │   },
+    │   {
+    │     "name": "main",
+    │     "kind": "FUNCTION",
+    │     "file_path": "src/pipeline/train.py",
+    │     "code_snippet": "def main():\n    settings = Settings()\n    logging.basicConfig(level=logging.INFO if settings.debug else logging.WARNING)\n    logger = logging.getLogger(\"Train\")\n\n    classes = settings.classes\n    images, labels = [], []\n\n    # Load/augment data and get (path, label idx)\n    processed_root = \"data/processed\"\n    if not os.path.exists(processed_root) or not os.listdir(processed_root):\n        augmentor = Augmentor()\n        processedImgs = []\n\n        for cls in classes:\n            class_dir = os.path.join(\"data/raw\", cls)\n            if not os.path.exists(class_dir):\n                logger.in"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Main Process"
+    │         participant Main as "main()"
+    │     end
+    │     box "Configuration"
+    │         participant Settings as "Settings()"
+    │     end
+    │     box "Data & Augmentation"
+    │         participant Augmentor as "Augmentor()"
+    │         participant DataLoader as "DataLoader()"
+    │     end
+    │     box "Feature Engineering"
+    │         participant FeatureExtractor as "FeatureExtractor()"
+    │         participant PCA as "PCAFeatureReducer()"
+    │     end
+    │     box "Model Training"
+    │         participant KNN as "KnnModel()"
+    │         participant SVM as "SvmModel()"
+    │     end
+    │     box "Reporting"
+    │         participant Report as "generate_report.py"
+    │     end
+    │ 
+    │     Main->>Settings: Load settings (debug, classes)
+    │     activate Settings
+    │     Settings-->>Main: Return settings
+    │     deactivate Settings
+    │ 
+    │     Main->>Main: Configure logging level
+    │     alt Processed data missing
+    │         Main->>Augmentor: Initialize Augmentor
+    │         activate Augmentor
+    │         Main->>Augmentor: augment_class(cls) for each class
+    │         Augmentor-->>Main: Return augmented images
+    │         deactivate Augmentor
+    │ 
+    │         Main->>DataLoader: Save processed data
+    │         activate DataLoader
+    │         DataLoader-->>Main: Acknowledge save
+    │         deactivate DataLoader
+    │     end
+    │ 
+    │     Main->>FeatureExtractor: Extract features from images
+    │     activate FeatureExtractor
+    │     FeatureExtractor-->>Main: Return feature vectors
+    │     deactivate FeatureExtractor
+    │ 
+    │     Main->>PCA: Fit and transform features
+    │     activate PCA
+    │     PCA-->>Main: Return reduced features
+    │     deactivate PCA
+    │ 
+    │     Main->>KNN: Train KNN model
+    │     activate KNN
+    │     KNN-->>Main: Return trained model
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: Train SVM model
+    │     activate SVM
+    │     SVM-->>Main: Return trained model
+    │     deactivate SVM
+    │ 
+    │     Main->>KNN: Evaluate KNN performance
+    │     activate KNN
+    │     KNN-->>Main: Return metrics
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: Evaluate SVM performance
+    │     activate SVM
+    │     SVM-->>Main: Return metrics
+    │     deactivate SVM
+    │ 
+    │     Main->>Report: Generate final ML report
+    │     activate Report
+    │     Report-->>Main: Return report path
+    │     deactivate Report
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:12.156  (+30281ms)  Generation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% Data Processing Flow - Sequence Diagram
+    │ %% Based on entry point: src/pipeline/train.py
+    │ %% Clusters involved: Cluster_3 (data loading/orchestration), Cluster_4 (feature extraction), 
+    │ %% Cluster_6 (PCA reduction), Cluster_2 & Cluster_7 (model training), Cluster_5 (reporting)
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Pipeline Orchestration"
+    │         participant train as "train.py"
+    │     end
+    │     box "Data & Features"
+    │         participant loader as "DataLoader"
+    │         participant extractor as "FeatureExtractor"
+    │         participant augmentor as "Augmentor"
+    │         participant reducer as "PCAFeatureReducer"
+    │     end
+    │     box "Modeling"
+    │         participant knn_model as "KnnModel"
+    │         participant svm_model as "SvmModel"
+    │         participant evaluator as "evaluate.py"
+    │     end
+    │     box "Reporting"
+    │         participant reporter as "generate_report.py"
+    │     end
+    │ 
+    │     train->>loader: load_dataset(config)
+    │     activate loader
+    │     loader-->>train: raw_images, labels
+    │     deactivate loader
+    │ 
+    │     train->>augmentor: apply_transforms(raw_images)
+    │     activate augmentor
+    │     augmentor-->>train: augmented_images
+    │     deactivate augmentor
+    │ 
+    │     train->>extractor: extract_features(augmented_images)
+    │     activate extractor
+    │     extractor-->>train: combined_features
+    │     deactivate extractor
+    │ 
+    │     train->>reducer: fit_transform(combined_features)
+    │     activate reducer
+    │     reducer-->>train: reduced_features
+    │     deactivate reducer
+    │ 
+    │     train->>knn_model: train(reduced_features, labels)
+    │     activate knn_model
+    │     knn_model-->>train: trained_knn_model
+    │     deactivate knn_model
+    │ 
+    │     train->>svm_model: train(reduced_features, labels)
+    │     activate svm_model
+    │     svm_model-->>train: trained_svm_model
+    │     deactivate svm_model
+    │ 
+    │     train->>evaluator: evaluate(trained_knn_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: knn_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>evaluator: evaluate(trained_svm_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: svm_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>reporter: generate_report(knn_metrics, svm_metrics)
+    │     activate reporter
+    │     reporter-->>train: report_saved_path
+    │     deactivate reporter
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:12.157  (+30281ms)  Validation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_ml",
+    │   "uri": "repo://AbanobEssam19/Test_ml",
+    │   "file_count": 17,
+    │   "files": [
+    │     "generate_report.py",
+    │     "src/__init__.py",
+    │     "src/app/realtime_cam.py",
+    │     "src/data/data_loader.py",
+    │     "src/config/settings.py",
+    │     "src/features/feature_extraction.py",
+    │     "src/app/utils.py",
+    │     "src/data/augmentation.py",
+    │     "src/models/KNN/train_knn.py",
+    │     "src/features/pca_reducer.py",
+    │     "src/models/SVM/train_svm.py",
+    │     "src/pipeline/inference.py",
+    │     "src/pipeline/preprocess.py",
+    │     "src/models/evaluate.py",
+    │     "test.py",
+    │     "src/pipeline/utils.py",
+    │     "src/pipeline/train.py"
+    │   ],
+    │   "languages": [
+    │     "python"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": [
+    │     "src/pipeline/train.py"
+    │   ]
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ [
+    │   {
+    │     "cluster_name": "Cluster_0",
+    │     "purpose": "The Augmentor class generates augmented training images by applying transformations and noise to increase dataset diversity. It includes functions to simulate compression artifacts and sensor noise, supporting robust model training.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 5, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_1",
+    │     "purpose": "This community handles inference and real-time prediction for material classification. It includes settings management, a prediction function, and a real-time camera interface for deploying the trained model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 7, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_2",
+    │     "purpose": "The KnnModel class implements K-Nearest Neighbors classification with unknown sample rejection based on distance thresholds. It includes training, evaluation, and model persistence functions for robust classification.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 8, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_3",
+    │     "purpose": "This community focuses on data loading and orchestration for the machine learning pipeline. It includes a DataLoader class and main function to coordinate data processing, feature extraction, model training, and evaluation.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_4",
+    │     "purpose": "The FeatureExtractor class extracts comprehensive visual features using deep learning and traditional computer vision techniques. It combines ResNet50, HOG, LBP, color histograms, and other descriptors for model input.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 13, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_5",
+    │     "purpose": "This community generates comprehensive machine learning reports in Word format using the generate_report.py script.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 1, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_6",
+    │     "purpose": "The PCAFeatureReducer class performs dimensionality reduction using Principal Component Analysis with whitening. It includes functions to fit, transform, and persist the PCA model for efficient feature processing.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 9, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_7",
+    │     "purpose": "The SvmModel class implements SVM classification with unknown sample rejection based on decision function thresholds. It includes training, hyperparameter tuning, evaluation, and model persistence functions.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 12, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   },
+    │   {
+    │     "cluster_name": "Cluster_8",
+    │     "purpose": "This community handles image preprocessing and batch testing for inference. It includes functions for white balance, CLAHE illumination stabilization, and batch prediction using the best saved model.",
+    │     "feature_domain": "",
+    │     "metadata": "{\"size\": 6, \"resolution\": 1.6500000000000001, \"centroid\": null}"
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [
+    │   {
+    │     "module": "src",
+    │     "submodules": [
+    │       "app",
+    │       "data",
+    │       "config",
+    │       "features",
+    │       "models",
+    │       "pipeline"
+    │     ]
+    │   },
+    │   {
+    │     "module": "app",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "data",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "config",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "features",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "models",
+    │     "submodules": [
+    │       "KNN",
+    │       "SVM"
+    │     ]
+    │   },
+    │   {
+    │     "module": "KNN",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "SVM",
+    │     "submodules": []
+    │   },
+    │   {
+    │     "module": "pipeline",
+    │     "submodules": []
+    │   }
+    │ ]
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ %% Data Processing Flow - Sequence Diagram
+    │ %% Based on entry point: src/pipeline/train.py
+    │ %% Clusters involved: Cluster_3 (data loading/orchestration), Cluster_4 (feature extraction), 
+    │ %% Cluster_6 (PCA reduction), Cluster_2 & Cluster_7 (model training), Cluster_5 (reporting)
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Pipeline Orchestration"
+    │         participant train as "train.py"
+    │     end
+    │     box "Data & Features"
+    │         participant loader as "DataLoader"
+    │         participant extractor as "FeatureExtractor"
+    │         participant augmentor as "Augmentor"
+    │         participant reducer as "PCAFeatureReducer"
+    │     end
+    │     box "Modeling"
+    │         participant knn_model as "KnnModel"
+    │         participant svm_model as "SvmModel"
+    │         participant evaluator as "evaluate.py"
+    │     end
+    │     box "Reporting"
+    │         participant reporter as "generate_report.py"
+    │     end
+    │ 
+    │     train->>loader: load_dataset(config)
+    │     activate loader
+    │     loader-->>train: raw_images, labels
+    │     deactivate loader
+    │ 
+    │     train->>augmentor: apply_transforms(raw_images)
+    │     activate augmentor
+    │     augmentor-->>train: augmented_images
+    │     deactivate augmentor
+    │ 
+    │     train->>extractor: extract_features(augmented_images)
+    │     activate extractor
+    │     extractor-->>train: combined_features
+    │     deactivate extractor
+    │ 
+    │     train->>reducer: fit_transform(combined_features)
+    │     activate reducer
+    │     reducer-->>train: reduced_features
+    │     deactivate reducer
+    │ 
+    │     train->>knn_model: train(reduced_features, labels)
+    │     activate knn_model
+    │     knn_model-->>train: trained_knn_model
+    │     deactivate knn_model
+    │ 
+    │     train->>svm_model: train(reduced_features, labels)
+    │     activate svm_model
+    │     svm_model-->>train: trained_svm_model
+    │     deactivate svm_model
+    │ 
+    │     train->>evaluator: evaluate(trained_knn_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: knn_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>evaluator: evaluate(trained_svm_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: svm_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>reporter: generate_report(knn_metrics, svm_metrics)
+    │     activate reporter
+    │     reporter-->>train: report_saved_path
+    │     deactivate reporter
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+  ⏱ 14:07:18.185  (+36313ms)  Validation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% Data Processing Flow - Sequence Diagram
+    │ %% Based on entry point: src/pipeline/train.py
+    │ %% Clusters involved: Cluster_3 (data loading/orchestration), Cluster_4 (feature extraction), 
+    │ %% Cluster_6 (PCA reduction), Cluster_2 & Cluster_7 (model training), Cluster_5 (reporting)
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Pipeline Orchestration"
+    │         participant train as "train.py"
+    │     end
+    │     box "Data & Features"
+    │         participant loader as "DataLoader"
+    │         participant extractor as "FeatureExtractor"
+    │         participant augmentor as "Augmentor"
+    │         participant reducer as "PCAFeatureReducer"
+    │     end
+    │     box "Modeling"
+    │         participant knn_model as "KnnModel"
+    │         participant svm_model as "SvmModel"
+    │         participant evaluator as "evaluate.py"
+    │     end
+    │     box "Reporting"
+    │         participant reporter as "generate_report.py"
+    │     end
+    │ 
+    │     train->>loader: load_dataset(config)
+    │     activate loader
+    │     loader-->>train: raw_images, labels
+    │     deactivate loader
+    │ 
+    │     train->>augmentor: apply_transforms(raw_images)
+    │     activate augmentor
+    │     augmentor-->>train: augmented_images
+    │     deactivate augmentor
+    │ 
+    │     train->>extractor: extract_features(augmented_images)
+    │     activate extractor
+    │     extractor-->>train: combined_features
+    │     deactivate extractor
+    │ 
+    │     train->>reducer: fit_transform(combined_features)
+    │     activate reducer
+    │     reducer-->>train: reduced_features
+    │     deactivate reducer
+    │ 
+    │     train->>knn_model: train(reduced_features, labels)
+    │     activate knn_model
+    │     knn_model-->>train: trained_knn_model
+    │     deactivate knn_model
+    │ 
+    │     train->>svm_model: train(reduced_features, labels)
+    │     activate svm_model
+    │     svm_model-->>train: trained_svm_model
+    │     deactivate svm_model
+    │ 
+    │     train->>evaluator: evaluate(trained_knn_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: knn_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>evaluator: evaluate(trained_svm_model, reduced_features, labels)
+    │     activate evaluator
+    │     evaluator-->>train: svm_metrics
+    │     deactivate evaluator
+    │ 
+    │     train->>reporter: generate_report(knn_metrics, svm_metrics)
+    │     activate reporter
+    │     reporter-->>train: report_saved_path
+    │     deactivate reporter
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:18.186  (+36313ms)  Sanitize seq_data: CHANGED
+    BEFORE:
+      ```mermaid
+      %% Data Processing Flow - Sequence Diagram
+      %% Based on entry point: src/pipeline/train.py
+      %% Clusters involved: Cluster_3 (data loading/orchestration), Cluster_4 (feature extraction), 
+      %% Cluster_6 (PCA reduction), Cluster_2 & Cluster_7 (model training), Cluster_5 (reporting)
+      
+      sequenceDiagram
+          autonumber
+          box "Pipeline Orchestration"
+              participant train as "train.py"
+          end
+          box "Data & Features"
+              participant loader as "DataLoader"
+              participant extractor as "FeatureExtractor"
+              participant augmentor as "Augmentor"
+              participant reducer as "PCAFeatureReducer"
+          end
+          box "Modeling"
+              participant knn_model as "KnnModel"
+              participant svm_model as "SvmModel"
+              participant evaluator as "evaluate.py"
+          end
+          box "Reporting"
+              participant reporter as "generate_report.py"
+          end
+      
+          train->>loader: load_dataset(config)
+          activate loader
+          loader-->>train: raw_images, labels
+          deactivate loader
+      
+          train->>augmentor: apply_transforms(raw_images)
+          activate augmentor
+          augmentor-->>train: augmented_images
+          deactivate augmentor
+      
+          train->>extractor: extract_features(augmented_images)
+          activate extractor
+          extractor-->>train: combined_features
+          deactivate extractor
+      
+          train->>reducer: fit_transform(combined_features)
+          activate reducer
+          reducer-->>train: reduced_features
+          deactivate reducer
+      
+          train->>knn_model: train(reduced_features, labels)
+          activate knn_model
+          knn_model-->>train: trained_knn_model
+          deactivate knn_model
+      
+          train->>svm_model: train(reduced_features, labels)
+          activate svm_model
+          svm_model-->>train: trained_svm_model
+          deactivate svm_model
+      
+          train->>evaluator: evaluate(trained_knn_model, reduced_features, labels)
+          activate evaluator
+          evaluator-->>train: knn_metrics
+          deactivate evaluator
+      
+          train->>evaluator: evaluate(trained_svm_model, reduced_features, labels)
+          activate evaluator
+          evaluator-->>train: svm_metrics
+          deactivate evaluator
+      
+          train->>reporter: generate_report(knn_metrics, svm_metrics)
+          activate reporter
+          reporter-->>train: report_saved_path
+          deactivate reporter
+      ```
+    AFTER:
+      %% Data Processing Flow - Sequence Diagram
+      %% Based on entry point: src/pipeline/train.py
+      %% Clusters involved: Cluster_3 (data loading/orchestration), Cluster_4 (feature extraction), 
+      %% Cluster_6 (PCA reduction), Cluster_2 & Cluster_7 (model training), Cluster_5 (reporting)
+      
+      sequenceDiagram
+          autonumber
+          box "Pipeline Orchestration"
+              participant train as "train.py"
+          end
+          box "Data & Features"
+              participant loader as "DataLoader"
+              participant extractor as "FeatureExtractor"
+              participant augmentor as "Augmentor"
+              participant reducer as "PCAFeatureReducer"
+          end
+          box "Modeling"
+              participant knn_model as "KnnModel"
+              participant svm_model as "SvmModel"
+              participant evaluator as "evaluate.py"
+          end
+          box "Reporting"
+              participant reporter as "generate_report.py"
+          end
+      
+          train->>loader: load_dataset(config)
+          activate loader
+          loader-->>train: raw_images, labels
+          deactivate loader
+      
+          train->>augmentor: apply_transforms(raw_images)
+          activate augmentor
+          augmentor-->>train: augmented_images
+          deactivate augmentor
+      
+          train->>extractor: extract_features(augmented_images)
+          activate extractor
+          extractor-->>train: combined_features
+          deactivate extractor
+      
+          train->>reducer: fit_transform(combined_features)
+          activate reducer
+          reducer-->>train: reduced_features
+          deactivate reducer
+      
+          train->>knn_model: train(reduced_features, labels)
+          activate knn_model
+          knn_model-->>train: trained_knn_model
+          deactivate knn_model
+      
+          train->>svm_model: train(reduced_features, labels)
+          activate svm_model
+          svm_model-->>train: trained_svm_model
+          deactivate svm_model
+      
+          train->>evaluator: evaluate(trained_knn_model, reduced_features, labels)
+          activate evaluator
+          evaluator-->>train: knn_metrics
+          deactivate evaluator
+      
+          train->>evaluator: evaluate(trained_svm_model, reduced_features, labels)
+          activate evaluator
+          evaluator-->>train: svm_metrics
+          deactivate evaluator
+      
+          train->>reporter: generate_report(knn_metrics, svm_metrics)
+          activate reporter
+          reporter-->>train: report_saved_path
+          deactivate reporter
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:20.028  (+38156ms)  Diagram 'seq_data' renders OK
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:35.045  (+53172ms)  Validation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "Main Process"
+    │         participant Main as "main()"
+    │     end
+    │     box "Configuration"
+    │         participant Settings as "Settings()"
+    │     end
+    │     box "Data & Augmentation"
+    │         participant Augmentor as "Augmentor()"
+    │     end
+    │     box "Feature Engineering"
+    │         participant FeatureExtractor as "FeatureExtractor()"
+    │         participant PCA as "PCAFeatureReducer()"
+    │     end
+    │     box "Model Training & Evaluation"
+    │         participant KNN as "KnnModel()"
+    │         participant SVM as "SvmModel()"
+    │     end
+    │     box "Reporting"
+    │         participant Report as "generate_report.py"
+    │     end
+    │ 
+    │     Main->>Settings: Load configuration (debug, classes)
+    │     activate Settings
+    │     Settings-->>Main: Return settings object
+    │     deactivate Settings
+    │ 
+    │     Main->>Main: Set up logging based on settings
+    │ 
+    │     alt Processed data not found
+    │         Main->>Augmentor: Create Augmentor instance
+    │         activate Augmentor
+    │         loop For each class in settings.classes
+    │             Main->>Augmentor: augment_class(cls)
+    │         end
+    │         Augmentor-->>Main: Return augmented image paths
+    │         deactivate Augmentor
+    │ 
+    │         Main->>Main: Organize and save processed data
+    │     end
+    │ 
+    │     Main->>FeatureExtractor: extract_features(image_paths)
+    │     activate FeatureExtractor
+    │     FeatureExtractor-->>Main: Return raw feature vectors
+    │     deactivate FeatureExtractor
+    │ 
+    │     Main->>PCA: fit_transform(raw_features)
+    │     activate PCA
+    │     PCA-->>Main: Return reduced feature vectors
+    │     deactivate PCA
+    │ 
+    │     Main->>KNN: train(features, labels)
+    │     activate KNN
+    │     KNN-->>Main: Return trained KNN model
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: train(features, labels)
+    │     activate SVM
+    │     SVM-->>Main: Return trained SVM model
+    │     deactivate SVM
+    │ 
+    │     Main->>KNN: evaluate(test_features, test_labels)
+    │     activate KNN
+    │     KNN-->>Main: Return KNN metrics
+    │     deactivate KNN
+    │ 
+    │     Main->>SVM: evaluate(test_features, test_labels)
+    │     activate SVM
+    │     SVM-->>Main: Return SVM metrics
+    │     deactivate SVM
+    │ 
+    │     Main->>Report: generate_report(metrics, model_info)
+    │     activate Report
+    │     Report-->>Main: Return path to generated report
+    │     deactivate Report
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:35.046  (+53172ms)  Sanitize seq_main: CHANGED
+    BEFORE:
+      ```mermaid
+      sequenceDiagram
+          autonumber
+          box "Main Process"
+              participant Main as "main()"
+          end
+          box "Configuration"
+              participant Settings as "Settings()"
+          end
+          box "Data & Augmentation"
+              participant Augmentor as "Augmentor()"
+          end
+          box "Feature Engineering"
+              participant FeatureExtractor as "FeatureExtractor()"
+              participant PCA as "PCAFeatureReducer()"
+          end
+          box "Model Training & Evaluation"
+              participant KNN as "KnnModel()"
+              participant SVM as "SvmModel()"
+          end
+          box "Reporting"
+              participant Report as "generate_report.py"
+          end
+      
+          Main->>Settings: Load configuration (debug, classes)
+          activate Settings
+          Settings-->>Main: Return settings object
+          deactivate Settings
+      
+          Main->>Main: Set up logging based on settings
+      
+          alt Processed data not found
+              Main->>Augmentor: Create Augmentor instance
+              activate Augmentor
+              loop For each class in settings.classes
+                  Main->>Augmentor: augment_class(cls)
+              end
+              Augmentor-->>Main: Return augmented image paths
+              deactivate Augmentor
+      
+              Main->>Main: Organize and save processed data
+          end
+      
+          Main->>FeatureExtractor: extract_features(image_paths)
+          activate FeatureExtractor
+          FeatureExtractor-->>Main: Return raw feature vectors
+          deactivate FeatureExtractor
+      
+          Main->>PCA: fit_transform(raw_features)
+          activate PCA
+          PCA-->>Main: Return reduced feature vectors
+          deactivate PCA
+      
+          Main->>KNN: train(features, labels)
+          activate KNN
+          KNN-->>Main: Return trained KNN model
+          deactivate KNN
+      
+          Main->>SVM: train(features, labels)
+          activate SVM
+          SVM-->>Main: Return trained SVM model
+          deactivate SVM
+      
+          Main->>KNN: evaluate(test_features, test_labels)
+          activate KNN
+          KNN-->>Main: Return KNN metrics
+          deactivate KNN
+      
+          Main->>SVM: evaluate(test_features, test_labels)
+          activate SVM
+          SVM-->>Main: Return SVM metrics
+          deactivate SVM
+      
+          Main->>Report: generate_report(metrics, model_info)
+          activate Report
+          Report-->>Main: Return path to generated report
+          deactivate Report
+      ```
+    AFTER:
+      sequenceDiagram
+          autonumber
+          box "Main Process"
+              participant Main as "main()"
+          end
+          box "Configuration"
+              participant Settings as "Settings()"
+          end
+          box "Data & Augmentation"
+              participant Augmentor as "Augmentor()"
+          end
+          box "Feature Engineering"
+              participant FeatureExtractor as "FeatureExtractor()"
+              participant PCA as "PCAFeatureReducer()"
+          end
+          box "Model Training & Evaluation"
+              participant KNN as "KnnModel()"
+              participant SVM as "SvmModel()"
+          end
+          box "Reporting"
+              participant Report as "generate_report.py"
+          end
+      
+          Main->>Settings: Load configuration (debug, classes)
+          activate Settings
+          Settings-->>Main: Return settings object
+          deactivate Settings
+      
+          Main->>Main: Set up logging based on settings
+      
+          alt Processed data not found
+              Main->>Augmentor: Create Augmentor instance
+              activate Augmentor
+              loop For each class in settings.classes
+                  Main->>Augmentor: augment_class(cls)
+              end
+              Augmentor-->>Main: Return augmented image paths
+              deactivate Augmentor
+      
+              Main->>Main: Organize and save processed data
+          end
+      
+          Main->>FeatureExtractor: extract_features(image_paths)
+          activate FeatureExtractor
+          FeatureExtractor-->>Main: Return raw feature vectors
+          deactivate FeatureExtractor
+      
+          Main->>PCA: fit_transform(raw_features)
+          activate PCA
+          PCA-->>Main: Return reduced feature vectors
+          deactivate PCA
+      
+          Main->>KNN: train(features, labels)
+          activate KNN
+          KNN-->>Main: Return trained KNN model
+          deactivate KNN
+      
+          Main->>SVM: train(features, labels)
+          activate SVM
+          SVM-->>Main: Return trained SVM model
+          deactivate SVM
+      
+          Main->>KNN: evaluate(test_features, test_labels)
+          activate KNN
+          KNN-->>Main: Return KNN metrics
+          deactivate KNN
+      
+          Main->>SVM: evaluate(test_features, test_labels)
+          activate SVM
+          SVM-->>Main: Return SVM metrics
+          deactivate SVM
+      
+          Main->>Report: generate_report(metrics, model_info)
+          activate Report
+          Report-->>Main: Return path to generated report
+          deactivate Report
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 14:07:36.995  (+55125ms)  Diagram 'seq_main' renders OK
+
+====================================================================================================
+  TRACE COMPLETE — 50 events
+====================================================================================================

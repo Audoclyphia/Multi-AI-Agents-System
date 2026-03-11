@@ -1,0 +1,24 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_nn",
+  "variation": "full_3types",
+  "timestamp": "20260311_224420",
+  "elapsed_s": 322.71,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "class",
+      "sequence",
+      "architecture"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "class": 4373,
+    "sequence": 2041,
+    "architecture": 1468
+  },
+  "syntax_warnings": []
+}

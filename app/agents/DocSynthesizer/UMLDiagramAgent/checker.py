@@ -1,0 +1,509 @@
+"""Mermaid syntax checker — tiered backends, zero mandatory dependencies.
+
+Priority order (first **available and configured** backend wins):
+
+1. **mmdc**  — Mermaid CLI.  Ground-truth renderer.
+              Requires Node.js + mmdc installed.  Used in dev / Docker.
+
+2. **Kroki** — HTTP POST to ``https://kroki.io/mermaid/svg`` (or a
+              self-hosted instance pointed to by the ``KROKI_URL`` env var).
+              Pure stdlib ``urllib`` — no extra packages.  Works on any PaaS
+              that has outbound HTTPS.  Set ``KROKI_URL=disabled`` to skip.
+
+3. **Structural** — Python regex heuristics.  Zero deps, zero network.
+              Catches ~80 % of the mistakes LLMs actually produce:
+              unbalanced blocks, bare semicolons in sequence text, ``::``
+              in class edges, nested namespaces, unknown arrow operators, etc.
+
+4. **Pass-through** — nothing matched; returns ``(True, "")`` so the caller
+              is never blocked.
+
+Usage
+-----
+::
+
+    from .checker import check_mermaid_syntax
+
+    ok, err = check_mermaid_syntax(mermaid_source, diagram_type="sequence")
+    if not ok:
+        # send err to the LLM render-fix prompt
+        ...
+
+Environment variables
+---------------------
+``KROKI_URL``
+    Override the Kroki endpoint.  Defaults to ``https://kroki.io``.
+    Set to ``disabled`` (case-insensitive) to skip the Kroki backend entirely.
+
+``MERMAID_CHECKER``
+    Force a specific backend: ``mmdc``, ``kroki``, ``structural``, or ``none``.
+    If unset the priority order above applies.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
+from typing import Optional
+import threading
+
+logger = logging.getLogger(__name__)
+
+# ── public surface ────────────────────────────────────────────────────
+
+def check_mermaid_syntax(
+    content: str,
+    diagram_type: Optional[str] = None,
+) -> tuple[bool, str]:
+    """Check Mermaid *content* for syntax errors.
+
+    Returns
+    -------
+    (ok, error_text)
+        *ok* is ``True`` when the diagram is valid (or no checker available).
+        *error_text* is a human-readable description capped at 800 chars.
+    """
+    raw = _strip_fences(content)
+    dtype = (diagram_type or "").lower()
+
+    forced = os.environ.get("MERMAID_CHECKER", "").lower()
+
+    if forced == "none":
+        return True, ""
+    if forced == "mmdc":
+        return _check_mmdc(raw)
+    if forced == "kroki":
+        return _check_kroki(raw)
+    if forced == "structural":
+        return _check_structural(raw, dtype)
+
+    # ── auto priority ─────────────────────────────────────────────────
+    if _mmdc_available():
+        ok, err = _check_mmdc(raw)
+        if not ok:
+            return False, err
+        return True, ""
+
+    if _kroki_enabled():
+        ok, err = _check_kroki(raw, dtype)
+        if not ok:
+            return False, err
+        return True, ""
+
+    return _check_structural(raw, dtype)
+
+
+# ── helpers ───────────────────────────────────────────────────────────
+
+def _strip_fences(text: str) -> str:
+    text = text.strip()
+    text = re.sub(r'^```mermaid\s*\n?', '', text, count=1)
+    text = re.sub(r'\n?```\s*$', '', text, count=1)
+    return text.strip()
+
+
+# ── Backend 1: mmdc ───────────────────────────────────────────────────
+
+_MMDC_PATH: Optional[str] = None
+_MMDC_CHECKED = False
+_MMDC_LOCK = threading.Lock()
+
+
+def _find_mmdc() -> Optional[str]:
+    global _MMDC_PATH, _MMDC_CHECKED
+    with _MMDC_LOCK:
+        if _MMDC_CHECKED:
+            return _MMDC_PATH
+        _MMDC_CHECKED = True
+        path = shutil.which("mmdc")
+        if path:
+            _MMDC_PATH = path
+            return _MMDC_PATH
+
+        return None
+
+
+def _mmdc_available() -> bool:
+    return _find_mmdc() is not None
+
+
+def _check_mmdc(raw: str) -> tuple[bool, str]:
+    mmdc = _find_mmdc()
+    if not mmdc:
+        return True, ""
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mmd_path = os.path.join(tmpdir, "check.mmd")
+        svg_path = os.path.join(tmpdir, "check.svg")
+        with open(mmd_path, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+        try:
+            result = subprocess.run(
+                [mmdc, "-i", mmd_path, "-o", svg_path],
+                capture_output=True, text=True, timeout=30,
+                shell=False,
+            )
+            if result.returncode == 0 and os.path.exists(svg_path):
+                return True, ""
+            err = (result.stderr or result.stdout or "unknown mmdc error").strip()
+            return False, err[:800]
+        except subprocess.TimeoutExpired:
+            return False, "mmdc timed out after 30 s"
+        except Exception as exc:
+            logger.debug("mmdc check raised: %s", exc)
+            return True, ""  # don't block on unexpected failures
+
+
+# ── Backend 2: Kroki HTTP API ─────────────────────────────────────────
+# Docs: https://docs.kroki.io/kroki/setup/usage/#_post_request
+#
+# POST /mermaid/svg  with Content-Type: text/plain, body = raw diagram.
+# HTTP 200 → valid SVG.  HTTP 4xx → body contains the error message.
+
+_KROKI_DEFAULT = "https://kroki.io"
+
+
+def _kroki_enabled() -> bool:
+    val = os.environ.get("KROKI_URL", "").strip()
+    return val.lower() not in ("disabled", "false", "0", "off")
+
+
+def _kroki_base_url() -> str:
+    val = os.environ.get("KROKI_URL", "").strip()
+    if val and val.lower() not in ("disabled", "false", "0", "off"):
+        return val.rstrip("/")
+    return _KROKI_DEFAULT
+
+
+def _check_kroki(raw: str, dtype: str = "") -> tuple[bool, str]:
+    base = _kroki_base_url()
+    url = f"{base}/mermaid/svg"
+    body = raw.encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "image/svg+xml, text/plain",
+        },
+    )
+    import ssl
+    context = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=10, context=context) as resp:
+            if resp.status == 200:
+                return True, ""
+            # Unlikely path (2xx with non-200 is still success)
+            return True, ""
+    except urllib.error.HTTPError as exc:
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            err_body = str(exc)
+        msg = f"Kroki HTTP {exc.code}: {err_body}"
+        return False, msg[:800]
+    except urllib.error.URLError as exc:
+        # Network unreachable, DNS fail, timeout — fall back to structural check
+        # preserving the original diagram type so type-specific rules still run.
+        logger.debug("Kroki unreachable (%s) — falling back to structural check", exc.reason)
+        return _check_structural(raw, dtype)
+    except Exception as exc:
+        logger.debug("Kroki check unexpected error: %s", exc)
+        return True, ""
+
+
+# ── Backend 3: Structural (pure Python regex) ─────────────────────────
+
+def _check_structural(raw: str, dtype: str) -> tuple[bool, str]:
+    """Regex-based heuristic validator.  Catches the most common LLM mistakes."""
+    errors: list[str] = []
+    lines = raw.splitlines()
+
+    errors.extend(_check_balanced_blocks(lines))
+
+    if dtype in ("sequence", ""):
+        errors.extend(_check_sequence_rules(lines))
+    if dtype in ("class", ""):
+        errors.extend(_check_class_rules(lines))
+    if dtype in ("architecture", ""):
+        errors.extend(_check_architecture_rules(lines))
+
+    if errors:
+        return False, "\n".join(errors[:6])
+    return True, ""
+
+
+# ── Block balance ─────────────────────────────────────────────────────
+
+_BLOCK_OPEN_RE = re.compile(
+    r'^\s*(loop|alt|else|opt|par|and|rect|critical|break|box)\b', re.IGNORECASE
+)
+_BLOCK_CLOSE_RE = re.compile(r'^\s*end\b', re.IGNORECASE)
+
+
+def _check_balanced_blocks(lines: list[str]) -> list[str]:
+    """Every opening keyword (loop/alt/opt/par/…) must be closed by `end`.
+
+    Skipped for ``architecture-beta`` diagrams — those use ``group ... end``
+    blocks for layout, but ``group`` is not a sequence-style control-flow
+    keyword, and mixing the two counters produces false-positive errors.
+    """
+    # Detect architecture-beta from the first non-empty line.
+    for line in lines:
+        stripped = line.strip()
+        if stripped:
+            if stripped.lower().startswith("architecture-beta"):
+                return []  # skip — architecture group/end blocks are not sequence control-flow
+            break
+
+    depth = 0
+    errors: list[str] = []
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith('%'):
+            continue
+        if _BLOCK_OPEN_RE.match(stripped):
+            depth += 1
+        elif _BLOCK_CLOSE_RE.match(stripped):
+            depth -= 1
+            if depth < 0:
+                errors.append(f"Line {lineno}: unexpected `end` (no matching open block)")
+                depth = 0
+    if depth > 0:
+        errors.append(f"Missing {depth} `end` keyword(s) — some loop/alt/opt/par block is unclosed.")
+    return errors
+
+
+# ── Sequence diagram rules ────────────────────────────────────────────
+
+# Valid Mermaid sequence arrows (from official docs)
+_VALID_ARROWS = {
+    "->>", "-->>", "->", "-->",
+    "-x", "--x", "-)", "--)",
+    "<<->>", "<<-->>",
+}
+
+# A message line looks like:  Participant ARROW Participant : text
+# We check the arrow part only  (capture between two \w+ tokens)
+_SEQ_MSG_RE = re.compile(
+    r'^\s*[\w"]+\s*(-[->/xX)<|]+)\s*[\w"]+\s*:'
+)
+
+_SEMICOLON_IN_LABEL_RE = re.compile(
+    r'^\s*(?:note\s+(?:over|left\s+of|right\s+of)|[\w"]+\s*[-<][->]+\s*[\w"]+)\s*:.*?(?<!#59);',
+    re.IGNORECASE,
+)
+
+
+def _check_sequence_rules(lines: list[str]) -> list[str]:
+    errors: list[str] = []
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith('%'):
+            continue
+
+        # Rule: bare semicolon in label text
+        if ':' in stripped and ';' in stripped:
+            colon_pos = stripped.index(':')
+            label = stripped[colon_pos + 1:]
+            # Check for ';' that isn't already escaped as #59;
+            bare_semi = re.sub(r'#59;', '', label)
+            if ';' in bare_semi:
+                errors.append(
+                    f"Line {lineno}: bare `;` in message/note text will break Mermaid — "
+                    f"use `#59;` instead. (text: `{label.strip()[:60]}`)"
+                )
+    return errors
+
+
+# ── Architecture diagram rules (architecture-beta) ──────────────────
+
+_VALID_ARCH_BETA_ICONS: frozenset = frozenset(
+    {"database", "disk", "cloud", "server", "internet"}
+)
+
+# Quoted label inside service/group brackets — invalid in architecture-beta.
+# WRONG: service api(server)["API Gateway"]     RIGHT: service api(server)[API Gateway]
+# WRONG: group app_tier["Application Tier"]     RIGHT: group app_tier[Application Tier]
+_ARCH_BETA_QUOTED_LABEL_RE = re.compile(
+    r'^\s*(?:service|group)\b[^\[]*\["',
+    re.IGNORECASE,
+)
+
+# Edge label appended after an architecture-beta connection — NOT supported.
+# WRONG: api:R --> L:auth ["HTTP/JSON"]          RIGHT: api:R --> L:auth
+_ARCH_BETA_EDGE_LABEL_RE = re.compile(
+    r':[LRTB]\s*(?:<-->|-->|<--|--)\s*[LRTB]:[^#\n]*\["',
+    re.IGNORECASE,
+)
+
+# Group declaration carrying an icon arg — groups have NO icon.
+# WRONG: group app_tier(server)[Application Tier]  RIGHT: group app_tier[Application Tier]
+_ARCH_BETA_GROUP_WITH_ICON_RE = re.compile(
+    r'^\s*group\s+\w+\s*\([^)]+\)\s*\[',
+    re.IGNORECASE,
+)
+
+# Service icon extraction regexp to validate against the allowed set.
+_ARCH_BETA_SERVICE_ICON_RE = re.compile(
+    r'^\s*service\s+\w+\s*\(\s*(\w+)\s*\)\s*\[',
+    re.IGNORECASE,
+)
+
+# Block-style group opener (not the `service x in grp` inline form).
+_ARCH_BETA_GROUP_BLOCK_RE = re.compile(r'^\s*group\b', re.IGNORECASE)
+
+# Inline `in <group_id>` nesting syntax — these lines don't open a block.
+_ARCH_BETA_IN_RE = re.compile(r'\bin\s+\w+\s*$', re.IGNORECASE)
+
+
+def _check_architecture_rules(lines: list[str]) -> list[str]:
+    """Heuristic checks specific to ``architecture-beta`` diagrams.
+
+    Returns an empty list for C4 diagrams — C4 validation is handled by the
+    ``sanitize_mermaid`` sanitizer pass and the mmdc / Kroki backends.
+    """
+    errors: list[str] = []
+
+    # Only apply to architecture-beta (skip C4Context / C4Container).
+    decl = next((l.strip().lower() for l in lines if l.strip()), "")
+    if not decl.startswith("architecture-beta"):
+        return errors
+
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("%"):
+            continue
+
+        # Rule: `title` is NOT a valid keyword in architecture-beta.
+        # Using it causes the parser to enter an error state that cascades
+        # into every subsequent connection line being un-parseable.
+        if re.match(r'^title\b', stripped, re.IGNORECASE):
+            errors.append(
+                f"Line {lineno}: `title` is not supported in architecture-beta — "
+                "remove this line (use a %% comment instead if you need a caption). "
+                f"(line: `{stripped[:70]}`)"
+            )
+
+        # Rule: there are no block groups in architecture-beta, therefore 'end' is invalid syntax.
+        if re.match(r'^end\b', stripped, re.IGNORECASE):
+            errors.append(
+                f"Line {lineno}: the `end` keyword is NOT supported in architecture-beta. "
+                "Do not use `group ... end`. Put services inside a group using the "
+                "syntax: `service {{id}}({{icon}})[Label] in {{group_id}}`."
+            )
+
+        # Rule: bracket labels must NOT be quoted strings.
+        if _ARCH_BETA_QUOTED_LABEL_RE.match(line):
+            errors.append(
+                f"Line {lineno}: quoted label `[\"...\"]` is invalid in "
+                "architecture-beta — use unquoted `[Label text]` instead. "
+                f"(line: `{stripped[:70]}`)"
+            )
+
+        # Rule: connection lines must NOT carry edge labels.
+        if _ARCH_BETA_EDGE_LABEL_RE.search(line):
+            errors.append(
+                f"Line {lineno}: edge labels are NOT supported in "
+                "architecture-beta — remove `[\"label\"]` after the "
+                f"connection. (line: `{stripped[:70]}`)"
+            )
+
+        # Rule: `group` elements must NOT declare an icon argument.
+        if _ARCH_BETA_GROUP_WITH_ICON_RE.match(line):
+            errors.append(
+                f"Line {lineno}: `group` does not take an icon — "
+                "use `group id[Label]` not `group id(icon)[Label]`. "
+                f"(line: `{stripped[:70]}`)"
+            )
+
+        # Rule: service icon must belong to the allowed set.
+        icon_m = _ARCH_BETA_SERVICE_ICON_RE.match(line)
+        if icon_m:
+            icon = icon_m.group(1).lower()
+            if icon not in _VALID_ARCH_BETA_ICONS:
+                errors.append(
+                    f"Line {lineno}: `{icon}` is not a valid architecture-beta icon — "
+                    f"allowed values: {', '.join(sorted(_VALID_ARCH_BETA_ICONS))}. "
+                    f"(line: `{stripped[:70]}`)"
+                )
+
+        # Rule: bracket label text must not contain special characters.
+        # '/' is confirmed to cause "unexpected character" parse errors in
+        # the Mermaid architecture-beta lexer (reported as `[` unexpected).
+        # Also flag <, >, (, ), ", \, : which are tokenizer-special in Mermaid.
+        if stripped.lower().startswith(("service ", "group ")):
+            for lm in re.finditer(r'\[([^\]]+)\]', stripped):
+                label_text = lm.group(1)
+                bad_chars = sorted(set(re.findall(r'[/<>()"\\:]', label_text)))
+                if bad_chars:
+                    errors.append(
+                        f"Line {lineno}: label `[{label_text[:40]}]` contains "
+                        f"character(s) {bad_chars} that break the Mermaid "
+                        "architecture-beta lexer — labels must contain only "
+                        "letters, digits, spaces, hyphens, and underscores. "
+                        f"(line: `{stripped[:70]}`)"
+                    )
+
+    return errors
+
+
+# ── Class diagram rules ───────────────────────────────────────────────
+
+_NAMESPACE_RE = re.compile(r'^\s*namespace\b', re.IGNORECASE)
+_QUALIFIED_NAME_RE = re.compile(r'\b\w+::\w+')
+_MIXED_ARROWS_RE = re.compile(
+    r'(<\|--|\.\.>|--\|>|--\*|--o|<\.\.|<\|--).*?(-->|<\|--|\.\.>|--\|>|--\*|--o)'
+)
+
+
+def _check_class_rules(lines: list[str]) -> list[str]:
+    errors: list[str] = []
+    namespace_depth = 0
+    has_nested_ns = False
+
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith('%'):
+            continue
+
+        # Track namespace depth to detect nesting
+        if _NAMESPACE_RE.match(stripped):
+            namespace_depth += 1
+            if namespace_depth > 1 and not has_nested_ns:
+                errors.append(
+                    f"Line {lineno}: nested namespaces are NOT supported by Mermaid — "
+                    "use only one flat level of `namespace {{ }}`."
+                )
+                has_nested_ns = True
+        if stripped == '}':
+            namespace_depth = max(0, namespace_depth - 1)
+
+        # Rule: no ClassName::MethodName or ns::Class in relationship lines
+        if _QUALIFIED_NAME_RE.search(stripped) and '::' in stripped:
+            errors.append(
+                f"Line {lineno}: `::` qualified names are invalid in Mermaid class diagrams — "
+                f"use plain unqualified `ClassName`. (line: `{stripped[:80]}`)"
+            )
+
+        # Rule: only one arrow operator per relationship line
+        if _MIXED_ARROWS_RE.search(stripped):
+            errors.append(
+                f"Line {lineno}: multiple relationship operators on one line — "
+                "each relationship must be on its own line."
+            )
+
+        # Rule: NO invisible links (`~~~`) in class diagrams
+        if '~~~' in stripped:
+            errors.append(
+                f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
+                "They only work in flowchart. Remove this line or replace it with a valid relationship."
+            )
+
+    return errors

@@ -1,0 +1,31 @@
+[
+  {
+    "project_id": "nn_project",
+    "diagram_type": "sequence",
+    "score": 0.4057,
+    "gold_entities": 14,
+    "pred_entities": 6,
+    "entity_recall": 0.2143,
+    "entity_precision": 0.5,
+    "missed_entities": [
+      "20260303_204548",
+      "D1",
+      "D2",
+      "Gd",
+      "InL",
+      "Init",
+      "Loader",
+      "Loss",
+      "NN",
+      "OutL",
+      "Prep"
+    ],
+    "invented_entities": [
+      "NeuralNetwork",
+      "Preprocessor",
+      "Tensor"
+    ],
+    "reasoning_preview": "The sequence diagram must depict the runtime interactions during the execution of the Egypt housing price prediction use case. The entry point is the `main` method in `Main.java`. From the call chain data, `main` invokes several functions: `runPredictionMenu`, `maeDenormalized`, `mseDenormalized`, `formatEGP`, and `buildFeatureVector`. The `runPredictionMenu` function is an interactive menu for predictions, indicating user interaction. The `maeDenormalized` and `mseDenormalized` functions calcul",
+    "output_preview": "```mermaid\nsequenceDiagram\n    autonumber\n    actor User\n    participant Main\n    participant Preprocessor\n    participant Split\n    participant NeuralNetwork\n    participant Tensor\n\n    User->>Main: Run program\n    Main->>Preprocessor: preprocess(rawData)\n    activate Preprocessor\n    Preprocessor-->>Main: ProcessedDataset\n    deactivate Preprocessor\n\n    Main->>Split: trainTestSplit(X, y, testRatio)\n    activate Split\n    Split-->>Main: XTrain, yTrain, XTest, yTest (as Tensors)\n    deactivate Split\n\n    Main->>NeuralNetwork: compile(config)\n    Main->>NeuralNetwork: train(XTrain, yTrain)\n    activate NeuralNetwork\n    NeuralNetwork->>NeuralNetwork: forward/backward propagation\n    NeuralNetwork-->>Main: trained model\n\n    loop Prediction Menu\n        Main->>Main: runPredictionMenu()\n        Main->>Main: buildFeatureVector(userInput)\n        Main->>NeuralNetwork: predict(featureVector)\n        NeuralNetwork-->>Main: predicted normalized price\n        Main->>Main: denormalize(predicted"
+  }
+]

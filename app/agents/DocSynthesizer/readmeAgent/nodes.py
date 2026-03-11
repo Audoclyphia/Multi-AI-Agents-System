@@ -1,4 +1,4 @@
-"""Node functions for the README generation workflow.
+﻿"""Node functions for the README generation workflow.
 
 Workflow graph:
     agentic_retrieval → verify_context
@@ -49,6 +49,8 @@ from .context_processing import (
     context_chunks_to_repository_context,
     enrich_with_project_scope,
 )
+from app.infrastructure.knowledge_graph import queries as kg_queries
+from ..tool_utils import invoke_tool, build_tool_map
 from .prompts import (
     GAP_FILL_SYSTEM_PROMPT,
     build_full_readme_prompt,
@@ -79,78 +81,11 @@ _MAX_REMEDIATION_ROUNDS = 2
 # --------------------------------------------------------------------------- #
 
 _BULK_QUERIES: List[tuple] = [
-    (
-        "classes_and_interfaces",
-        """
-        MATCH (r:KGNode)-[:CONTAINS*1..3]->(n:KGNode)
-        WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.id = $repo_id)
-          AND n.kind IN ['CLASS', 'INTERFACE']
-        OPTIONAL MATCH (n)-[r2:INHERITS|IMPLEMENTS]->(parent:KGNode)
-        RETURN n.name        AS name,
-               n.kind        AS kind,
-               n.file_path   AS file_path,
-               n.summary_purpose        AS purpose,
-               n.summary_feature_domain AS feature_domain,
-               collect(DISTINCT {rel_kind: type(r2), target: parent.name}) AS hierarchy
-        LIMIT 50
-        """,
-    ),
-    (
-        "module_hierarchy",
-        """
-        MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})
-        WHERE r.uri = $repo_id OR r.name = $repo_id OR r.id = $repo_id
-        OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})
-        RETURN m.name AS module, collect(DISTINCT sub.name) AS submodules
-        """,
-    ),
-    (
-        "entry_points_and_snippets",
-        """
-        MATCH (r:KGNode)-[:CONTAINS*1..3]->(n:KGNode)
-        WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.id = $repo_id)
-          AND n.kind IN ['CLASS', 'FILE']
-          AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'
-               OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'
-               OR n.file_path CONTAINS 'main')
-        RETURN n.name       AS name,
-               n.kind       AS kind,
-               n.file_path  AS file_path,
-               n.code_snippet AS code_snippet,
-               n.summary_purpose AS purpose
-        LIMIT 8
-        """,
-    ),
-    (
-        "file_summaries",
-        """
-        MATCH (r:KGNode)-[:CONTAINS*1..2]->(f:KGNode {kind:'FILE'})
-        WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.id = $repo_id)
-        RETURN f.file_path      AS file_path,
-               f.language       AS language,
-               f.summary_purpose AS purpose,
-               f.summary_feature_domain AS feature_domain
-        LIMIT 60
-        """,
-    ),
+    ("classes_and_interfaces", kg_queries.classes_and_interfaces()),
+    ("module_hierarchy", kg_queries.module_hierarchy()),
+    ("entry_points_and_snippets", kg_queries.entry_points_and_snippets()),
+    ("file_summaries", kg_queries.file_summaries()),
 ]
-
-
-# ====================================================================== #
-# Tool invocation helper                                                  #
-# ====================================================================== #
-
-async def _invoke_tool(tool_map: Dict, name: str, args: Dict) -> str:
-    """Invoke a tool by name, returning JSON string or error."""
-    t = tool_map.get(name)
-    if t is None:
-        return json.dumps({"error": f"Tool '{name}' not found"})
-    try:
-        result = await t.ainvoke(args)
-        return result if isinstance(result, str) else json.dumps(result, default=str)
-    except Exception as exc:
-        logger.warning("Tool %s failed: %s", name, exc)
-        return json.dumps({"error": str(exc)})
 
 
 async def agentic_retrieval_node(
@@ -172,7 +107,7 @@ async def agentic_retrieval_node(
     """
     llm = config.get("configurable", {}).get("llm")
     tools: List = config.get("configurable", {}).get("tools", [])
-    tool_map = {getattr(t, "name", str(t)): t for t in tools}
+    tool_map = build_tool_map(tools)
 
     repo_id = state["repository_id"]
     schema_info = KG_SCHEMA
@@ -186,7 +121,7 @@ async def agentic_retrieval_node(
 
     # 1a. Repository overview
     if "get_repository_overview" in tool_map:
-        raw = await _invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
+        raw = await invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_repository_overview",
             query="get_repository_overview(repo_id)",
@@ -197,7 +132,7 @@ async def agentic_retrieval_node(
 
     # 1b. Cluster summaries
     if "get_cluster_summaries" in tool_map:
-        raw = await _invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
+        raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_cluster_summaries",
             query="get_cluster_summaries(repo_id)",
@@ -209,7 +144,7 @@ async def agentic_retrieval_node(
     if "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             params_json = json.dumps({"repo_id": repo_id})
-            raw = await _invoke_tool(
+            raw = await invoke_tool(
                 tool_map, "cypher_query",
                 {"query": cypher.strip(), "params": params_json},
             )
@@ -232,20 +167,9 @@ async def agentic_retrieval_node(
     if changed_files and "cypher_query" in tool_map:
         # Fetch details for the specific files that changed
         file_paths_json = json.dumps(changed_files[:50])
-        changed_cypher = (
-            "MATCH (f:KGNode {kind: 'FILE'})\n"
-            "WHERE f.file_path IN $file_paths\n"
-            "OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)\n"
-            "RETURN f.file_path      AS file_path,\n"
-            "       f.language       AS language,\n"
-            "       f.summary_purpose AS purpose,\n"
-            "       f.summary_feature_domain AS feature_domain,\n"
-            "       collect(DISTINCT {name: child.name, kind: child.kind, "
-            "purpose: child.summary_purpose})[0..10] AS children"
-        )
-        raw = await _invoke_tool(
+        raw = await invoke_tool(
             tool_map, "cypher_query",
-            {"query": changed_cypher, "params": json.dumps({"file_paths": changed_files[:50]})},
+            {"query": kg_queries.changed_files_detail(), "params": json.dumps({"repo_id": repo_id, "file_paths": changed_files[:50]})},
         )
         context_chunks.append(ContextChunk(
             source="relational",
@@ -309,7 +233,7 @@ async def agentic_retrieval_node(
 
                 # Execute tool calls (LLM may issue 1-3 in parallel)
                 for tc in response.tool_calls:
-                    result_str = await _invoke_tool(
+                    result_str = await invoke_tool(
                         tool_map, tc["name"], tc["args"],
                     )
                     gap_messages.append(

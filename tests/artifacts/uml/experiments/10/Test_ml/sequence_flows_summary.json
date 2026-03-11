@@ -1,0 +1,22 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_ml",
+  "variation": "sequence_flows",
+  "timestamp": "20260311_184327",
+  "elapsed_s": 400.75,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "seq_main",
+      "seq_data"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "seq_main": 1547,
+    "seq_data": 1847
+  },
+  "syntax_warnings": []
+}

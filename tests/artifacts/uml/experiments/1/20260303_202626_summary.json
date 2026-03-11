@@ -1,0 +1,20 @@
+{
+  "timestamp": "20260303_202626",
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "class",
+      "sequence",
+      "architecture"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "class": 5021,
+    "sequence": 372,
+    "architecture": 1307
+  }
+}

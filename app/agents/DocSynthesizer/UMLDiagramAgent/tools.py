@@ -1,0 +1,166 @@
+﻿"""Agentic tools for UML Diagram generation — dual-channel KG retrieval.
+
+All tools are proper LangChain ``@tool`` decorated async functions that can
+be bound to an LLM via ``llm.bind_tools(tools)``.  They close over a shared
+``KGContext`` that holds the Neo4j client and an embedding model.
+
+Public API
+----------
+``create_diagram_tools(kg_client, embed_model)``
+    Factory that returns ``List[BaseTool]`` ready for ``bind_tools``.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
+
+from langchain_core.tools import tool
+
+from app.agents.DocSynthesizer.graph_tools import KGContext, build_common_kg_tools
+from app.agents.DocSynthesizer.tool_utils import pivot_rows, truncate_rows
+from app.infrastructure.knowledge_graph import queries as kg_queries
+
+_MAX_RESULT_ROWS = 60
+
+
+def create_diagram_tools(
+    kg_client: Optional[Any] = None,
+    embed_model: Optional[Any] = None,
+    vector_index_name: str = "kg_node_embeddings",
+) -> List:
+    """Create LangChain tools for the UML diagram agent.
+
+    Returns the shared KG retrieval tools plus UML-specific helper stubs.
+    Replace the stub bodies with real Cypher queries when ready.
+    """
+
+    ctx = KGContext(kg_client, embed_model, vector_index_name)
+    tools = build_common_kg_tools(ctx)
+
+    @tool
+    async def get_class_relationships(
+        repo_id: str,
+        depth: int = 2,
+    ) -> str:
+        """Retrieve class inheritance and dependency edges for UML class diagrams.
+
+        Returns every CLASS and INTERFACE in the repository together with their
+        structural (INHERITS/IMPLEMENTS) and usage (USES) relationships, already
+        split into ``hierarchy`` and ``dependencies`` lists per class.
+
+        Args:
+            repo_id: Repository ID, name, or URI.
+            depth:   How many indirect USES hops to chase (1 = direct method
+                     calls only, max 3).
+        """
+
+        depth = max(1, min(depth, 3))
+
+        q = kg_queries.class_relationships(depth)
+
+        rows = await ctx.execute(q, {"repo_id": repo_id})
+        # Each row already contains nested hierarchy/dependencies lists per class;
+        # no further pivoting needed.
+        return truncate_rows(rows, text_limit=500)
+
+    @tool
+    async def get_call_chain(
+        node_uri: str,
+        direction: str = "outbound",
+        depth: int = 3,
+    ) -> str:
+        """Explore function/method call chains for sequence diagram generation.
+
+        Traverses USES edges between FUNCTION and ENDPOINT nodes reachable from
+        the given starting node and returns the direct edges among them.  Each
+        result row includes the owning CLASS or FILE of both caller and callee
+        so they can be used as Mermaid ``participant`` labels.
+
+        Obtain ``node_uri`` from previous tool results — the ``uri`` /
+        ``target_uri`` columns returned by ``get_class_relationships`` or
+        ``semantic_search`` contain valid values.
+
+        Args:
+            node_uri:  URI of the entry-point FUNCTION or ENDPOINT.
+            direction: Traversal direction — ``"outbound"`` (default, functions
+                       called by node), ``"inbound"`` (callers of node), or
+                       ``"both"``.
+            depth:     Max USES hops from the starting node (default 3, max 3).
+        """
+
+        depth = max(1, min(depth, 3))
+
+        if direction not in {"outbound", "inbound", "both"}:
+            direction = "outbound"
+
+        q = kg_queries.call_chain(direction, depth)
+
+        rows = await ctx.execute(q, {"node_uri": node_uri})
+        # Group rows by caller identity so each caller entry lists its callees.
+        rows = pivot_rows(rows, ["from_func", "from_class", "from_file"], "callees")
+        return truncate_rows(rows, text_limit=500)
+
+    @tool
+    async def get_architecture_components(
+        repo_id: str,
+        limit: int = 100,
+    ) -> str:
+        """Retrieve high-level architectural components and their inter-connections for architecture/component diagrams.
+
+        Finds MODULE, SERVICE, PACKAGE, and FILE nodes ranked by connectivity
+        (degree of IMPORTS/USES/DEPENDS_ON edges) and returns each component
+        together with its outgoing dependency edges.  Ideal for generating
+        architecture overview or component diagrams.
+
+        Args:
+            repo_id: Repository ID, name, or URI to scope the search.
+            limit: Maximum number of top components to return (max 60).
+        """
+
+        limit = min(limit, _MAX_RESULT_ROWS)
+
+        q = kg_queries.architecture_components()
+
+        rows = await ctx.execute(q, {"repo_id": repo_id, "limit": limit})
+        # Compact edges: [{k:"MODULE", n:"numpy", rel:"USES"}] → ["USES→numpy(M)"]
+        for row in rows:
+            raw_edges = row.get("edges")
+            if isinstance(raw_edges, list):
+                _KIND_ABBR = {"MODULE": "M", "FILE": "F"}
+                row["edges"] = [
+                    f"{e.get('rel', '?')}→{e.get('n', '?')}({_KIND_ABBR.get(e.get('k', ''), e.get('k', '?'))})"
+                    for e in raw_edges
+                    if isinstance(e, dict)
+                ]
+        return truncate_rows(rows, text_limit=500)
+
+    @tool
+    async def get_node_code_snippets(
+        node_uris: List[str],
+    ) -> str:
+        """Fetch code snippets for an arbitrary list of KG node URIs.
+
+        Works for any node kind (CLASS, FUNCTION, ENDPOINT, FILE).  Useful
+        during gap-fill when the collected context lacks detail needed for
+        accurate diagram generation.
+
+        Obtain URIs from previous tool results — the ``uri`` / ``target_uri``
+        columns returned by ``get_class_relationships`` or ``get_call_chain``
+        contain valid values.  Keep ``node_uris`` to ≤ 10 entries to avoid
+        inflating the context window.
+
+        Args:
+            node_uris: List of KGNode URIs to fetch (globally unique identifiers).
+        """
+        q = kg_queries.node_code_snippets()
+        rows = await ctx.execute(q, {"node_uris": node_uris})
+        # text_limit=None: return full code_snippet values without additional clipping.
+        return truncate_rows(rows, text_limit=None)
+
+    return tools + [
+        get_class_relationships,
+        get_call_chain,
+        get_architecture_components,
+        get_node_code_snippets,
+    ]

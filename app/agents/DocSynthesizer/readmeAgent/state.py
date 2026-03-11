@@ -111,91 +111,17 @@ class ReadmeSection(TypedDict):
     included: bool
 
 
-class RepositoryContext(TypedDict, total=False):
-    """Context gathered from knowledge graph."""
-    name: str
-    description: Optional[str]
-    tech_stack: List[str]
-    main_languages: List[str]
-    entry_points: List[str]
-    files: List[str]
-    directory_structure: str
-    dependencies: List[str]
-    core_components: List[Dict[str, Any]]
-    key_features: List[str]
-    has_cli: bool
-    has_api: bool
-    has_tests: bool
-    license_type: Optional[str]
-    package_manager: Optional[str]
-    scripts: Dict[str, str]
-    config_files: List[str]
-    project_types: List[str]
-    detected_badges: List[str]
-
-    # Project-scope fields (populated when project_scope=True in config)
-    project_name: Optional[str]
-    project_description: Optional[str]
-    sibling_repositories: List[Dict[str, Any]]
-
-    # Badge guidance text (from BadgeDetectorTool)
-    badge_guidance: Optional[str]
-
-
 # ============================================================================
-# KG Schema representation
+# Shared types  (canonical definitions live in DocSynthesizer/state.py)
+# Re-exported here so existing consumers don't need to change imports.
 # ============================================================================
 
-class KGSchemaInfo(TypedDict, total=False):
-    """Knowledge-graph schema descriptor."""
-    node_kinds: List[str]                         # e.g. ["REPOSITORY","FILE","CLASS",...]
-    relationship_types: List[str]                  # e.g. ["CONTAINS","USES",...]
-    properties_by_kind: Dict[str, List[str]]       # kind → [prop1, prop2, ...]
-    sample_nodes: List[Dict[str, Any]]             # small sample for LLM orientation
-    has_vector_index: bool                          # whether a vector index exists
-
-
-# Hardcoded schema — the indexing pipeline guarantees this structure.
-KG_SCHEMA: KGSchemaInfo = {
-    "node_kinds": [
-        "REPOSITORY", "MODULE", "FILE", "CLASS",
-        "INTERFACE", "FUNCTION", "CLUSTER",
-    ],
-    "relationship_types": [
-        "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS_ON",
-    ],
-    "properties_by_kind": {
-        "REPOSITORY": ["name", "uri", "file_path", "metadata_json", "created_at", "updated_at"],
-        "MODULE":     ["name", "uri", "file_path", "metadata_json", "created_at", "updated_at"],
-        "FILE":       ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "CLASS":      ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "INTERFACE":  ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "FUNCTION":   ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "CLUSTER":    ["name", "uri", "centroid", "summary_purpose", "summary_feature_domain",
-                       "metadata_json", "created_at", "updated_at"],
-    },
-    "has_vector_index": True,
-}
-
-
-# ============================================================================
-# Context collected during agentic retrieval
-# ============================================================================
-
-class ContextChunk(TypedDict, total=False):
-    """A single piece of retrieved context."""
-    source: str                       # "relational" | "semantic"
-    query: str                        # the Cypher or search text used
-    data: Any                         # raw result rows / text snippets
-    relevant_sections: List[str]      # which README sections this serves
+from ..state import (              # noqa: E402  — after local definitions
+    ContextChunk,
+    RepositoryContext,
+    KGSchemaInfo,
+    KG_SCHEMA,
+)
 
 
 # ============================================================================
