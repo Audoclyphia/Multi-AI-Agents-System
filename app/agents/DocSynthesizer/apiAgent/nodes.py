@@ -413,7 +413,7 @@ async def output_node(
     config: Optional[RunnableConfig] = None
 ) -> Dict[str, Any]:
     """
-    STEP 3: Format documentation and build final response for Orchestrator.
+    STEP 4: Format documentation and build final response for Orchestrator.
     
     - Adds generated endpoints to the YAML file
     - Formats all GeneratedDocumentation to target format (JSON/YAML/Markdown)
