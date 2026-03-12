@@ -103,8 +103,8 @@ Binary evaluation for specific aspects:
 - Accuracy: Correct HTTP method inference
 - OpenAPI Compliance: Valid structure and field naming
 
-### 3. DiscreteMetric (Clarity)
-Scores documentation clarity on a 0-10 scale based on:
+### 3. AspectCritic (Clarity)
+Binary evaluation (0 or 1) of documentation clarity based on:
 - Description quality
 - Parameter documentation
 - Response documentation
@@ -129,20 +129,20 @@ BATCH EVALUATION SUMMARY
 ============================================================
 
 /auth/login (POST):
-  Average Score: 0.72
+  Average Score: 0.70
   - completeness: 0.80
   - accuracy: 1.00
-  - clarity: 0.75
+  - clarity: 1.00
   - openapi_compliance: 1.00
 
 /users/{id} (GET):
-  Average Score: 0.68
+  Average Score: 0.60
   - completeness: 0.60
   - accuracy: 1.00
-  - clarity: 0.70
+  - clarity: 0.00
   - openapi_compliance: 0.80
 
-Overall Average: 0.70
+Overall Average: 0.65
 ```
 
 ## Writing New Tests
