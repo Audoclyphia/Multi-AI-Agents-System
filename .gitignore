@@ -207,3 +207,6 @@ marimo/_lsp/
 __marimo__/
 
 trees.db
+
+# Testing
+*.tests/artifacts

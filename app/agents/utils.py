@@ -6,7 +6,7 @@ from typing import List, Any, Union, Optional
 import logging
 import json
 # Configuration: set to False to use compact JSON instead
-USE_TOON = True
+USE_TOON = False
 
 # Try importing pytoon_encoder
 try:

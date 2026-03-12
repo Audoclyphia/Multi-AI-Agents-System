@@ -238,8 +238,16 @@ def _build_type_constraints(diagram_type: str) -> str:
         )
     if diagram_type == "architecture":
         return (
+            "- **CRITICAL**: If the repository has a single entry point (e.g., LmsApplication.java) "
+            "and MVC package structure (controller/, service/, repository/), it is a MONOLITHIC app. "
+            "Show LOGICAL LAYERS (one component per layer), NOT individual service classes.\n"
+            "- **CRITICAL**: For monoliths, the Business Logic tier must have EXACTLY ONE component "
+            "called \"Service Layer\" - NOT separate boxes for AuthService, CourseService, UserService, etc.\n"
+            "- **CRITICAL**: If you create 6+ service boxes (auth_service, course_service, user_service, etc.), "
+            "you are WRONG. Collapse them into ONE \"Service Layer\" component.\n"
+            "- For monoliths: Use ≤ 6 components total (Client → Controllers → Services → Repositories → Database).\n"
+            "- For microservices: Use at most 12 containers/services; group cohesive classes into a single named container.\n"
             "- PREFER `architecture-beta` over C4 for any system with ≥ 3 peer subsystems.\n"
-            "- Use at most 12 containers/services; group cohesive classes into a single named container.\n"
             "- Organise ALL elements into 3–4 horizontal tiers: User → Entry point → "
             "Business logic → Data.  Peer services in the same tier MUST appear "
             "side-by-side, not stacked vertically.\n"
@@ -540,6 +548,10 @@ def build_validation_prompt(
         "- If the diagram has > 12 containers: merge the most closely related "
         "ones (e.g. Activations + Loss + Optimizers → \"ML Components\").\n"
         "**Architecture diagrams (`architecture-beta`):**\n"
+        "- **CRITICAL**: If the diagram shows 6+ separate service boxes (AuthService, CourseService, etc.) "
+        "for a Spring Boot/Django/Rails app with MVC structure, it is COMPLETELY WRONG. "
+        "Collapse ALL service classes into ONE \"Service Layer\" component. "
+        "The Business Logic tier should have EXACTLY ONE service box, not 8 separate ones.\n"
         "- If connections lack explicit side specs, add them: "
         "`svc1:R --> L:svc2` not `svc1 --> svc2`.\n"
         "- If services are not grouped in tier-named groups, assign them using `in {group_id}` "
