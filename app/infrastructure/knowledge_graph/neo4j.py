@@ -2,8 +2,8 @@ import os
 import json
 from .provider import KnowledgeGraphProvider
 from typing import List, Dict, Any
-from domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
-from domain.enums.KG_Schema.relation import Relation
+from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
+from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
 
