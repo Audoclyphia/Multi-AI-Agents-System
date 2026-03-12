@@ -50,9 +50,18 @@ class Neo4jKG(KnowledgeGraphProvider):
             if limit:
                 query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
             else:
-                query = """Match (n:KGNode) RETURN properties(n) AS props"""    
-            
-        rows = self.kg.query(query, {"node_type": node_type, "limit": limit}) 
+                query = """Match (n:KGNode) RETURN properties(n) AS props"""
+
+        if node_type and limit:
+            params = {"node_type": node_type, "limit": limit}
+        elif node_type:
+            params = {"node_type": node_type}
+        elif limit:
+            params = {"limit": limit}
+        else:
+            params = None
+
+        rows = self.kg.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
     def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
