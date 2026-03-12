@@ -8,7 +8,7 @@ class KnowledgeGraphProvider(ABC):
         pass
         
     @abstractmethod
-    def get_all_nodes(self, node_type: NodeKind, limit: int = None) -> List[Node]:
+    def get_all_nodes(self, node_type: str, limit: int = None) -> List[Node]:
         pass
     
     @abstractmethod
