@@ -78,7 +78,7 @@ def check_env():
         print("❌ OPENROUTER_API_KEY not set in environment")
         return False
     
-    print(f"✓ OPENROUTER_API_KEY: {api_key[:20]}...")
+    print("✓ OPENROUTER_API_KEY is set")
     print(f"✓ OPENROUTER_MODEL: {os.getenv('OPENROUTER_MODEL', 'not set')}")
     print(f"✓ OPENROUTER_EVAL_MODEL: {os.getenv('OPENROUTER_EVAL_MODEL', 'not set')}")
     
