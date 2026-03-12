@@ -120,7 +120,7 @@ class Neo4jKG(KnowledgeGraphProvider):
 
         // 2-hop: neighbours of CLASS nodes found at 1 hop
         MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
-        WHERE dst.kind = 'CLASS'
+        WHERE mid.kind = 'CLASS'
         RETURN properties(dst) AS dst_props, type(r2) AS rel_type
         """
         rows = self.kg.query(cypher, {"uri": node_uri}) or []
