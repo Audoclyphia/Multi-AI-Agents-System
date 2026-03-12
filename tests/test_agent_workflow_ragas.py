@@ -16,6 +16,8 @@ import pytest
 from typing import Dict, Any, List
 from dataclasses import dataclass
 
+from tests.helpers import parse_generated_docs, run_agent_for_endpoint
+
 
 @dataclass
 class WorkflowEvaluationResult:
@@ -201,31 +203,6 @@ class AgentWorkflowEvaluator:
         )
 
 
-def parse_generated_docs(output: Dict[str, Any]) -> Dict[str, Any]:
-    """Extract generated documentation from agent output."""
-    if isinstance(output, dict):
-        if "documentation" in output:
-            docs = output["documentation"]
-            if isinstance(docs, str):
-                try:
-                    return json.loads(docs)
-                except json.JSONDecodeError:
-                    return {"raw_output": docs}
-            return docs
-        return output
-    return {"raw_output": str(output)}
-
-
-async def run_agent_for_endpoint(api_agent, endpoint: str, summary: str) -> Dict[str, Any]:
-    """Run the API agent for a single endpoint."""
-    result = await api_agent.document_endpoint(
-        endpoint=endpoint,
-        repository="test-repo/api-service",
-        output_format="openapi_json"
-    )
-    return result
-
-
 class TestAgentWorkflowEvaluation:
     """Test suite for workflow-level agent evaluation."""
     
@@ -241,7 +218,7 @@ class TestAgentWorkflowEvaluation:
         summary = "Authenticates user with email and password"
         
         # Run agent
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         docs = parse_generated_docs(result)
         
         # Evaluate workflow
@@ -274,7 +251,7 @@ class TestAgentWorkflowEvaluation:
         results = []
         
         for endpoint, summary, expected_method in crud_endpoints:
-            result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+            result = await run_agent_for_endpoint(api_agent, endpoint)
             docs = parse_generated_docs(result)
             
             eval_result = await self.evaluator.evaluate_comprehensive(
