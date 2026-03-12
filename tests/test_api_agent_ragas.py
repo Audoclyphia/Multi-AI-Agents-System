@@ -17,6 +17,8 @@ import pytest
 from typing import Dict, Any, List
 from dataclasses import dataclass
 
+from tests.helpers import parse_generated_docs, run_agent_for_endpoint
+
 
 # ============================================================================
 # DATA CLASSES FOR TEST RESULTS
@@ -50,37 +52,12 @@ class AgentTestResult:
 # TEST HELPERS
 # ============================================================================
 
-def parse_generated_docs(output: Dict[str, Any]) -> Dict[str, Any]:
-    """Extract generated documentation from agent output."""
-    if isinstance(output, dict):
-        if "documentation" in output:
-            docs = output["documentation"]
-            if isinstance(docs, str):
-                try:
-                    return json.loads(docs)
-                except json.JSONDecodeError:
-                    return {"raw_output": docs}
-            return docs
-        return output
-    return {"raw_output": str(output)}
-
-
 def extract_doc_response(output: Dict[str, Any]) -> str:
     """Extract documentation as string for evaluation."""
     docs = parse_generated_docs(output)
     if isinstance(docs, dict):
         return json.dumps(docs, indent=2)
     return str(docs)
-
-
-async def run_agent_for_endpoint(api_agent, endpoint: str, summary: str) -> Dict[str, Any]:
-    """Run the API agent for a single endpoint."""
-    result = await api_agent.document_endpoint(
-        endpoint=endpoint,
-        repository="test-repo/api-service",
-        output_format="openapi_json"
-    )
-    return result
 
 
 # ============================================================================
@@ -365,7 +342,7 @@ class TestApiAgentWithRagas:
         endpoint = "/auth/login"
         summary = "Authenticates user with email and password credentials"
         
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         
         assert result is not None
         assert result.get("status") in ["success", "error", None]  # Agent may not always set status
@@ -397,7 +374,7 @@ class TestApiAgentWithRagas:
         endpoint = "/users/{id}"
         summary = "Retrieves user details by their unique identifier"
         
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         
         docs = parse_generated_docs(result)
         
@@ -422,7 +399,7 @@ class TestApiAgentWithRagas:
         endpoint = "/orders"
         summary = "Creates a new order with specified items"
         
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         
         docs = parse_generated_docs(result)
         
@@ -441,7 +418,7 @@ class TestApiAgentWithRagas:
         endpoint = "/users/{id}"
         summary = "Deletes a user account permanently"
         
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         
         docs = parse_generated_docs(result)
         
@@ -460,7 +437,7 @@ class TestApiAgentWithRagas:
         endpoint = "/auth/login"
         summary = "Authenticates user with email and password credentials"
         
-        result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+        result = await run_agent_for_endpoint(api_agent, endpoint)
         
         docs = parse_generated_docs(result)
         reference = reference_openapi_docs.get(endpoint, {})
@@ -489,7 +466,7 @@ class TestApiAgentWithRagas:
             summary = ep_config["summary"]
             expected_method = ep_config["expected_method"]
             
-            result = await run_agent_for_endpoint(api_agent, endpoint, summary)
+            result = await run_agent_for_endpoint(api_agent, endpoint)
             docs = parse_generated_docs(result)
             
             eval_results = await self.evaluator.evaluate_all(
