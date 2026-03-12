@@ -8,7 +8,22 @@ from langchain_neo4j import Neo4jGraph
 
 
 class Neo4jKG(KnowledgeGraphProvider):
-    
+
+    _ALLOWED_REL_TYPES = frozenset({
+        "USES",
+        "INHERITS",
+        "CALLS",
+        "DEFINES",
+        "IMPORTS",
+        "CONTAINS",
+        "DEPENDS_ON",
+        "HAS_DEPENDENCY",
+        "EXTENDS",
+        "USES_LANGUAGE",
+        "HAS_METHOD",
+        "HAS_FUNCTION",
+    })
+
     def __init__(self):
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
@@ -103,7 +118,24 @@ class Neo4jKG(KnowledgeGraphProvider):
             centroid=props.get("centroid"),
             metadata=metadata,
         )
-    
+
+    def _validate_rel_type(self, relation_type: str) -> str:
+        """Validate a relationship type against the known allowlist.
+
+        Neo4j does not support parameterized relationship types, so the value
+        must be checked before being interpolated into a Cypher query.
+
+        Raises:
+            ValueError: if ``relation_type`` is not in the allowlist.
+        """
+        normalized = relation_type.upper()
+        if normalized not in self._ALLOWED_REL_TYPES:
+            raise ValueError(
+                f"Invalid relation type '{relation_type}'. "
+                f"Allowed types: {sorted(self._ALLOWED_REL_TYPES)}"
+            )
+        return normalized
+
     def get_api_context(self, node_uri: str) -> List[Node]:
         """Return context nodes for a given URI.
 
