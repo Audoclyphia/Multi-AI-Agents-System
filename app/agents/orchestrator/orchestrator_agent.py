@@ -50,9 +50,7 @@ class OrchestratorAgent:
             doc_synthesizer_agent=doc_synthesizer_agent,
             changelog_agent=changelog_agent,
         )
-        self.llm_with_tools = llm.bind_tools(
-            [t for t in self.tools]
-        )
+        self.llm_with_tools = llm.bind_tools(self.tools)
         self._graph = self._build_graph(checkpointer, store)
 
     # ------------------------------------------------------------------

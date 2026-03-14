@@ -1,4 +1,4 @@
-"""
+﻿"""
 Base agent  compile-once pattern with BaseChatModel.
 
 Subclasses implement _build_workflow and _get_system_prompt.
@@ -6,7 +6,7 @@ The compiled graph is reused across invocations.
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, TypeVar, Generic
 from dataclasses import dataclass, field
 import asyncio
 import logging
@@ -15,10 +15,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph
 
-from .state import GraphState
 from ...domain.enums.agent_type import AgentType
 
 logger = logging.getLogger(__name__)
+
+S = TypeVar("S")
 
 
 @dataclass
@@ -44,7 +45,7 @@ class AgentResult:
         }
 
 
-class BaseAgent(ABC):
+class BaseAgent(ABC, Generic[S]):
     """Abstract base class for all documentation agents.
 
     Key changes vs. the legacy version:
@@ -94,23 +95,10 @@ class BaseAgent(ABC):
     # Execution
     # ------------------------------------------------------------------
 
-    def create_initial_state(self, **kwargs) -> GraphState:
+    @abstractmethod
+    def create_initial_state(self, **kwargs) -> S:
         """Create initial ``GraphState`` with sensible defaults."""
-        return GraphState(
-            messages=[],
-            agent_type=self.agent_type,
-            current_task=kwargs.get("task"),
-            repository_context=kwargs.get("repository_context", {}),
-            file_changes=kwargs.get("file_changes", []),
-            intermediate_results=[],
-            final_result=None,
-            metadata={
-                **kwargs.get("metadata", {}),
-                "agent_type": self.agent_type.value,
-            },
-            next_agent=None,
-            error=None,
-        )
+        ...
 
     async def execute(self, **kwargs) -> AgentResult:
         """Run the compiled graph with retry logic."""
@@ -118,7 +106,7 @@ class BaseAgent(ABC):
             try:
                 initial_state = self.create_initial_state(**kwargs)
                 processed_state = await self._pre_process(initial_state)
-                final_state = await self._compiled_graph.ainvoke(dict(processed_state))
+                final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=self._get_run_config())
 
                 if final_state.get("error"):
                     raise RuntimeError(final_state["error"])
@@ -151,7 +139,15 @@ class BaseAgent(ABC):
     # Pre / post hooks (overridable)
     # ------------------------------------------------------------------
 
-    async def _pre_process(self, state: GraphState) -> GraphState:
+    def _get_run_config(self) -> dict:
+        """Return the config dict passed to ``ainvoke``.
+
+        Override in subclasses that need to inject tools or other values
+        via the LangGraph ``configurable`` dict.
+        """
+        return {}
+
+    async def _pre_process(self, state: S) -> S:
         """Prepend system prompt to messages."""
         state["messages"] = [
             SystemMessage(content=self._get_system_prompt()),
@@ -159,7 +155,7 @@ class BaseAgent(ABC):
         ]
         return state
 
-    async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+    async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:  # noqa: D401
         """Extract content from final state."""
         return {
             "content": final_state.get("final_result", ""),

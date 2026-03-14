@@ -94,6 +94,7 @@ class Neo4jKG(KnowledgeGraphProvider):
                 metadata = json.loads(metadata_json)
             except Exception:
                 metadata = {}
+
         summary_purpose = props.get("summary_purpose")
         summary = None
         if summary_purpose is not None:
