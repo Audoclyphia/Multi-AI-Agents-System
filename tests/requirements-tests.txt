@@ -1,0 +1,24 @@
+# ============================================================================
+# Test Dependencies for Ragas-based API Agent Testing
+# ============================================================================
+#
+# Install with: pip install -r tests/requirements-tests.txt
+#
+
+# Testing framework
+pytest>=7.0.0
+pytest-asyncio>=0.23.0
+
+# Ragas evaluation framework
+ragas>=0.2.0
+
+# LLM providers (OpenAI client for OpenRouter)
+openai>=1.0.0
+instructor>=1.0.0
+
+# Required for Ragas embeddings
+sentence-transformers>=2.0.0
+
+# Already in main requirements.txt but listed for completeness:
+# langchain-openai>=0.3
+# python-dotenv

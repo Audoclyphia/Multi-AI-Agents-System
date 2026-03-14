@@ -12,5 +12,16 @@ class Relation:
 class UnClearRelation:
     src: str  # stable_uri
     node_name: str
-    dist: str
+    dst: str
     type: str  # e.g., "USES", "INHERITS"
+
+    @property
+    def dist(self) -> str:
+        """
+        Backwards-compatible alias for the 'dst' field.
+        """
+        return self.dst
+
+    @dist.setter
+    def dist(self, value: str) -> None:
+        self.dst = value

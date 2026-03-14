@@ -3,13 +3,29 @@ import json
 import asyncio
 from typing import List, Dict, Any, Optional
 from .provider import KnowledgeGraphProvider
+from typing import List, Dict, Any
 from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
 from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
 
 class Neo4jKG(KnowledgeGraphProvider):
-    
+
+    _ALLOWED_REL_TYPES = frozenset({
+        "USES",
+        "INHERITS",
+        "CALLS",
+        "DEFINES",
+        "IMPORTS",
+        "CONTAINS",
+        "DEPENDS_ON",
+        "HAS_DEPENDENCY",
+        "EXTENDS",
+        "USES_LANGUAGE",
+        "HAS_METHOD",
+        "HAS_FUNCTION",
+    })
+
     def __init__(self):
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
@@ -36,9 +52,18 @@ class Neo4jKG(KnowledgeGraphProvider):
             if limit:
                 query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
             else:
-                query = """Match (n:KGNode) RETURN properties(n) AS props"""    
-            
-        rows = self.kg.query(query, {"node_type": node_type, "limit": limit}) 
+                query = """Match (n:KGNode) RETURN properties(n) AS props"""
+
+        if node_type and limit:
+            params = {"node_type": node_type, "limit": limit}
+        elif node_type:
+            params = {"node_type": node_type}
+        elif limit:
+            params = {"limit": limit}
+        else:
+            params = None
+
+        rows = self.kg.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
     def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
@@ -113,3 +138,42 @@ class Neo4jKG(KnowledgeGraphProvider):
             centroid=props.get("centroid"),
             metadata=metadata,
         )
+
+    def _validate_rel_type(self, relation_type: str) -> str:
+        """Validate a relationship type against the known allowlist.
+
+        Neo4j does not support parameterized relationship types, so the value
+        must be checked before being interpolated into a Cypher query.
+
+        Raises:
+            ValueError: if ``relation_type`` is not in the allowlist.
+        """
+        normalized = relation_type.upper()
+        if normalized not in self._ALLOWED_REL_TYPES:
+            raise ValueError(
+                f"Invalid relation type '{relation_type}'. "
+                f"Allowed types: {sorted(self._ALLOWED_REL_TYPES)}"
+            )
+        return normalized
+
+    def get_api_context(self, node_uri: str) -> List[Node]:
+        """Return context nodes for a given URI.
+
+        - Non-CLASS 1-hop neighbours are returned as-is (1 hop).
+        - CLASS nodes found at 1 hop are included, and their own
+          direct neighbours are also returned (2 hops through CLASS).
+        """
+        cypher = """
+        // 1-hop: all direct neighbours (any kind)
+        MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
+        RETURN properties(dst) AS dst_props, type(r) AS rel_type
+
+        UNION
+
+        // 2-hop: neighbours of CLASS nodes found at 1 hop
+        MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
+        WHERE mid.kind = 'CLASS'
+        RETURN properties(dst) AS dst_props, type(r2) AS rel_type
+        """
+        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        return [self._props_to_node(row["dst_props"]) for row in rows]
