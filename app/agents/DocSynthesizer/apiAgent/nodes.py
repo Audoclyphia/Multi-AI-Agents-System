@@ -1,0 +1,524 @@
+"""Node functions for API Documentation Agent workflow.
+
+4-step workflow:
+1. PROCESS DELETES - Handle DELETE operations first
+2. QUERY KG - Get endpoint + summary for ADD/MODIFY
+3. LLM PROCESSING - Infer and generate full documentation
+4. FORMAT OUTPUT - Convert to target format and apply to YAML
+"""
+
+from typing import Dict, Any, Optional
+import json
+import time
+
+from langchain_core.runnables import RunnableConfig
+from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
+
+from .state import (
+    ApiAgentState,
+    EndpointData,
+    GeneratedDocumentation,
+    AgentOutput,
+    OutputFormat,
+    OperationType,
+    EndpointOperation,
+    ReflectionResult,
+    ReflectionIssue,
+)
+from .tools import KnowledgeGraphTool, OutputFormatterTool, DocumentationGeneratorTool, YAMLFileTool
+
+
+# ============================================================================
+# STEP 0: PROCESS DELETE OPERATIONS
+# ============================================================================
+
+async def process_deletes_node(
+    state: ApiAgentState,
+    config: Optional[RunnableConfig] = None
+) -> Dict[str, Any]:
+    """
+    STEP 0: Process DELETE and MODIFY (delete part) operations.
+    
+    - DELETE: Remove endpoint from YAML
+    - MODIFY: Remove old endpoint from YAML (new one added later)
+    """
+    config = config or {}
+    configurable = config.get("configurable", {})
+    yaml_tool: YAMLFileTool = configurable.get("yaml_tool")
+    
+    start_time = time.time()
+    operations = state.get("endpoint_operations", [])
+    operations_completed = state.get("operations_completed", [])
+    errors = state.get("errors", [])
+    
+    if yaml_tool is None:
+        yaml_tool = YAMLFileTool()
+    
+    for op in operations:
+        op_type = op.get("operation", "").lower()
+        
+        if op_type == OperationType.DELETE.value:
+            # DELETE operation: remove endpoint from YAML
+            endpoint = op.get("endpoint", "")
+            method = op.get("method")
+            
+            if endpoint:
+                success, message = yaml_tool.delete_endpoint(endpoint, method)
+                if success:
+                    operations_completed.append(f"DELETE: {message}")
+                else:
+                    errors.append(f"DELETE failed: {message}")
+        
+        elif op_type == OperationType.MODIFY.value:
+            # MODIFY operation: delete old endpoint first
+            old_endpoint = op.get("old_endpoint", "")
+            old_method = op.get("old_method") or op.get("method")
+            
+            if old_endpoint:
+                success, message = yaml_tool.delete_endpoint(old_endpoint, old_method)
+                if success:
+                    operations_completed.append(f"MODIFY (delete old): {message}")
+                # Don't add error - old endpoint might not exist yet
+    
+    return {
+        "operations_completed": operations_completed,
+        "errors": errors,
+        "start_time": start_time,
+        "current_step": "query_kg",
+    }
+
+
+# ============================================================================
+# STEP 1: QUERY KNOWLEDGE GRAPH
+# ============================================================================
+
+async def query_knowledge_graph_node(
+    state: ApiAgentState,
+    config: Optional[RunnableConfig] = None
+) -> Dict[str, Any]:
+    """
+    STEP 1: Query KG for endpoint + summary.
+    
+    That's all the KG has - LLM will infer the rest.
+    Also retrieves related nodes (siblings/neighbors) for additional context.
+    """
+    config = config or {}
+    configurable = config.get("configurable", {})
+    kg_tool: KnowledgeGraphTool = configurable.get("kg_tool")
+    
+    repository_id = state.get("repository_id", "")
+    
+    
+    start_time = time.time()
+    
+    
+    endpoint_data = kg_tool.get_endpoints_data()
+    
+    # Query KG for related context nodes for all endpoints
+    kg = kg_tool.get_kg()
+    kg_context_nodes = {}  # Dict mapping uri -> list of context nodes
+    for ep in endpoint_data:
+        uri = ep["uri"]
+        kg_context_nodes[uri] = []  # Initialize list for this endpoint
+        context_nodes = kg.get_api_context(uri)
+        # Convert Node objects to dicts for the prompt
+        for node in context_nodes:
+            kg_context_nodes[uri].append({
+                "name": node.name,
+                "kind": node.kind.value if hasattr(node.kind, 'value') else str(node.kind),
+                "summary": node.summary.purpose if node.summary else "",
+                "code_snippet": node.code_snippet or "",
+            })
+    
+    return {
+        "endpoint_data": endpoint_data,
+        "kg_context_nodes": kg_context_nodes,
+        "kg_query_success": True,
+        "current_step": "llm_processing",
+        "start_time": start_time,
+    }
+
+
+# ============================================================================
+# STEP 2: LLM PROCESSING
+# ============================================================================
+
+async def llm_processing_node(
+    state: ApiAgentState,
+    config: Optional[RunnableConfig] = None
+) -> Dict[str, Any]:
+    """
+    STEP 2: LLM infers and generates full documentation for all endpoints.
+    
+    Uses DocumentationGeneratorTool to:
+    - Take each endpoint + summary from KG
+    - Include context nodes (siblings/neighbors) for better understanding
+    - Call LLM with prompt
+    - Return list of GeneratedDocumentation
+    
+    For regeneration: Only regenerates endpoints in `endpoints_to_regenerate`,
+    keeping previously generated docs that passed validation.
+    """
+    config = config or {}
+    configurable = config.get("configurable", {})
+    doc_generator: DocumentationGeneratorTool = configurable.get("doc_generator")
+    
+    endpoint_data_list = state.get("endpoint_data", [])
+    kg_context_nodes = state.get("kg_context_nodes", {})  # Dict: uri -> list of context nodes
+    endpoints_to_regenerate = state.get("endpoints_to_regenerate", [])
+    existing_generated_docs = state.get("generated_docs", [])
+    regeneration_count = state.get("regeneration_count", 0)
+    
+    if doc_generator is None:
+        doc_generator = DocumentationGeneratorTool(llm=None)
+    
+    errors = state.get("errors", [])
+    
+    # If this is a regeneration pass, keep docs that passed validation
+    if endpoints_to_regenerate:
+        # Keep docs that are NOT being regenerated
+        all_generated_docs = [
+            doc for doc in existing_generated_docs 
+            if doc.get("endpoint") not in endpoints_to_regenerate
+        ]
+        # Only process endpoints that need regeneration
+        endpoints_to_process = [
+            ep for ep in endpoint_data_list 
+            if ep.get("endpoint") in endpoints_to_regenerate
+        ]
+        errors.append(f"Regeneration attempt {regeneration_count + 1}: Regenerating {len(endpoints_to_process)} endpoint(s)")
+    else:
+        all_generated_docs = []
+        endpoints_to_process = endpoint_data_list
+    
+    for endpoint_data in endpoints_to_process:
+        uri = endpoint_data.get("uri", "")
+        endpoint = endpoint_data.get("endpoint", "")
+        summary = endpoint_data.get("summary", "")
+        code_snippets = endpoint_data.get("codeSnippets", "")
+        method = endpoint_data.get("method", "")
+        # Get context nodes specific to this endpoint
+        endpoint_context = kg_context_nodes.get(uri, [])
+        
+        # Add hint for regeneration to help LLM correct errors
+        enhanced_summary = summary
+        if endpoints_to_regenerate and endpoint in endpoints_to_regenerate:
+            enhanced_summary = f"{summary}\n\nIMPORTANT: Previous generation had errors. HTTP method MUST be {method}. Generate accurate documentation matching this method."
+        
+        try:
+            generated_doc = await doc_generator.generate(
+                endpoint, 
+                enhanced_summary, 
+                code_snippets, 
+                method,
+                context_nodes=endpoint_context
+            )
+            all_generated_docs.append({
+                "endpoint": endpoint,
+                "documentation": generated_doc
+            })
+        except Exception as e:
+            errors.append(f"Documentation generation failed for {endpoint}: {str(e)}")
+    
+    return {
+        "generated_docs": all_generated_docs,
+        "llm_success": len(all_generated_docs) > 0,
+        "errors": errors,
+        "endpoints_to_regenerate": [],  # Clear after processing
+        "regeneration_count": regeneration_count + 1 if endpoints_to_regenerate else regeneration_count,
+        "current_step": "reflector" if all_generated_docs else "output",
+    }
+
+
+# ============================================================================
+# STEP 3: REFLECTOR - VALIDATE LLM OUTPUT AGAINST KG DATA
+# ============================================================================
+
+async def reflector_node(
+    state: ApiAgentState,
+    config: Optional[RunnableConfig] = None
+) -> Dict[str, Any]:
+    """
+    STEP 3: Validate LLM-generated documentation against original KG data.
+    
+    Checks for:
+    - Endpoint URL mismatches
+    - HTTP method mismatches (if KG provided method)
+    - Missing required fields
+    - Hallucinated endpoints (generated endpoints not in KG data)
+    - Summary/description relevance
+    """
+    generated_docs_list = state.get("generated_docs", [])
+    endpoint_data_list = state.get("endpoint_data", [])
+    errors = state.get("errors", [])
+    
+    # Build lookup for KG endpoint data
+    kg_endpoints = {}
+    for ep_data in endpoint_data_list:
+        endpoint = ep_data.get("endpoint", "")
+        kg_endpoints[endpoint] = ep_data
+    
+    issues: list[ReflectionIssue] = []
+    endpoints_passed = 0
+    needs_regeneration: list[str] = []
+    
+    for doc_item in generated_docs_list:
+        endpoint = doc_item.get("endpoint", "")
+        docs = doc_item.get("documentation", {})
+        has_critical_issue = False
+        
+        # Check 1: Is this endpoint in our KG data?
+        if endpoint not in kg_endpoints:
+            issues.append({
+                "endpoint": endpoint,
+                "issue_type": "hallucination",
+                "severity": "error",
+                "field": "endpoint",
+                "expected": f"One of: {list(kg_endpoints.keys())}",
+                "actual": endpoint,
+                "message": f"Endpoint '{endpoint}' was generated but not found in KG data"
+            })
+            has_critical_issue = True
+            needs_regeneration.append(endpoint)
+            continue
+        
+        kg_data = kg_endpoints[endpoint]
+        
+        # Check 2: HTTP method match (if KG provided method)
+        kg_method = kg_data.get("method", "").upper()
+        generated_method = docs.get("method", "").upper()
+        
+        if kg_method and generated_method and kg_method != generated_method:
+            issues.append({
+                "endpoint": endpoint,
+                "issue_type": "mismatch",
+                "severity": "error",
+                "field": "method",
+                "expected": kg_method,
+                "actual": generated_method,
+                "message": f"HTTP method mismatch: KG says '{kg_method}' but LLM generated '{generated_method}'"
+            })
+            has_critical_issue = True
+            needs_regeneration.append(endpoint)
+        
+        # Check 3: Required fields present
+        required_fields = ["summary", "description", "responses"]
+        for field in required_fields:
+            if not docs.get(field):
+                issues.append({
+                    "endpoint": endpoint,
+                    "issue_type": "missing_field",
+                    "severity": "warning",
+                    "field": field,
+                    "expected": "Non-empty value",
+                    "actual": "Empty or missing",
+                    "message": f"Generated documentation missing required field: '{field}'"
+                })
+        
+        # Check 4: Summary relevance (simple check - summary should contain key words from KG summary)
+        kg_summary = kg_data.get("summary", "").lower()
+        gen_summary = docs.get("summary", "").lower()
+        gen_description = docs.get("description", "").lower()
+        
+        # Extract key words from KG summary (words > 3 chars)
+        kg_keywords = set(word for word in kg_summary.split() if len(word) > 3)
+        gen_text = gen_summary + " " + gen_description
+        
+        if kg_keywords:
+            # Check if at least 20% of KG keywords appear in generated text
+            matching_keywords = sum(1 for kw in kg_keywords if kw in gen_text)
+            match_ratio = matching_keywords / len(kg_keywords) if kg_keywords else 1
+            
+            if match_ratio < 0.2 and len(kg_keywords) >= 2:
+                issues.append({
+                    "endpoint": endpoint,
+                    "issue_type": "inconsistency",
+                    "severity": "warning",
+                    "field": "summary",
+                    "expected": f"Should relate to: {kg_summary}",
+                    "actual": gen_summary,
+                    "message": f"Generated summary may not be relevant to original KG summary"
+                })
+        
+        # Check 5: Validate parameters based on endpoint pattern
+        if "/{" in endpoint:  # Path parameter expected
+            params = docs.get("parameters", [])
+            path_params = [p for p in params if p.get("in") == "path"]
+            
+            # Extract expected path params from endpoint
+            import re
+            expected_path_params = re.findall(r'\{(\w+)\}', endpoint)
+            actual_path_params = [p.get("name") for p in path_params]
+            
+            for expected_param in expected_path_params:
+                if expected_param not in actual_path_params:
+                    issues.append({
+                        "endpoint": endpoint,
+                        "issue_type": "missing_field",
+                        "severity": "warning",
+                        "field": "parameters",
+                        "expected": f"Path parameter: {expected_param}",
+                        "actual": str(actual_path_params),
+                        "message": f"Missing path parameter '{expected_param}' in generated documentation"
+                    })
+        
+        if not has_critical_issue:
+            endpoints_passed += 1
+    
+    # Build reflection result
+    reflection_result: ReflectionResult = {
+        "is_valid": len(needs_regeneration) == 0,
+        "issues": issues,
+        "endpoints_validated": len(generated_docs_list),
+        "endpoints_passed": endpoints_passed,
+        "needs_regeneration": needs_regeneration
+    }
+    
+    # Log reflection results
+    if issues:
+        error_count = sum(1 for i in issues if i.get("severity") == "error")
+        warning_count = sum(1 for i in issues if i.get("severity") == "warning")
+        if error_count > 0:
+            errors.append(f"Reflection found {error_count} error(s) and {warning_count} warning(s)")
+    
+    # Check if we should trigger regeneration
+    regeneration_count = state.get("regeneration_count", 0)
+    max_regenerations = state.get("max_regenerations", 2)
+    
+    should_regenerate = (
+        len(needs_regeneration) > 0 and 
+        regeneration_count < max_regenerations
+    )
+    
+    if should_regenerate:
+        errors.append(f"Triggering regeneration for {len(needs_regeneration)} endpoint(s): {needs_regeneration}")
+    elif len(needs_regeneration) > 0:
+        errors.append(f"Max regenerations ({max_regenerations}) reached. Proceeding with {len(needs_regeneration)} failed endpoint(s).")
+    
+    return {
+        "reflection_result": reflection_result,
+        "reflection_passed": reflection_result["is_valid"],
+        "endpoints_to_regenerate": needs_regeneration if should_regenerate else [],
+        "errors": errors,
+        "current_step": "llm_processing" if should_regenerate else "output",
+    }
+
+
+# ============================================================================
+# STEP 4: FORMAT & OUTPUT
+# ============================================================================
+
+async def output_node(
+    state: ApiAgentState,
+    config: Optional[RunnableConfig] = None
+) -> Dict[str, Any]:
+    """
+    STEP 4: Format documentation and build final response for Orchestrator.
+    
+    - Adds generated endpoints to the YAML file
+    - Formats all GeneratedDocumentation to target format (JSON/YAML/Markdown)
+    - Wraps in AgentOutput envelope with metadata
+    """
+    config = config or {}
+    configurable = config.get("configurable", {})
+    formatter: OutputFormatterTool = configurable.get("formatter")
+    yaml_tool: YAMLFileTool = configurable.get("yaml_tool")
+    
+    generated_docs_list = state.get("generated_docs", [])
+    output_format = state.get("output_format", OutputFormat.OPENAPI_JSON)
+    errors = state.get("errors", [])
+    operations_completed = state.get("operations_completed", [])
+    start_time = state.get("start_time", time.time())
+    
+    if formatter is None:
+        formatter = OutputFormatterTool()
+    
+    if yaml_tool is None:
+        yaml_tool = YAMLFileTool()
+    
+    # Build combined OpenAPI spec with all endpoints and add to YAML
+    all_paths = {}
+    all_tags = set()
+    
+    for doc_item in generated_docs_list:
+        endpoint = doc_item.get("endpoint", "/")
+        docs = doc_item.get("documentation", {})
+        
+        # Collect tags from all endpoints
+        if docs.get("tags"):
+            all_tags.update(docs["tags"])
+        
+        # Format each endpoint and merge paths
+        formatted = formatter.format_output(
+            endpoint=endpoint,
+            documentation=docs,
+            output_format=OutputFormat.OPENAPI_JSON,  # Always build JSON first
+        )
+        
+        try:
+            spec = json.loads(formatted)
+            paths = spec.get("paths", {})
+            all_paths.update(paths)
+            
+            # Add each endpoint to YAML file
+            for path, methods in paths.items():
+                for method, operation in methods.items():
+                    success, message = yaml_tool.add_endpoint(path, method, operation)
+                    if success:
+                        operations_completed.append(f"ADD: {message}")
+                    else:
+                        errors.append(f"ADD failed: {message}")
+        except Exception as e:
+            errors.append(f"Failed to process {endpoint}: {str(e)}")
+    
+    # Build final combined spec - single complete OpenAPI file
+    combined_spec = {
+        "openapi": "3.0.3",
+        "info": {
+            "title": "API Documentation",
+            "description": f"Auto-generated documentation for {len(generated_docs_list)} endpoints",
+            "version": "1.0.0"
+        },
+        "tags": [{"name": tag} for tag in sorted(all_tags)],
+        "paths": all_paths
+    }
+    
+    # Calculate processing time
+    processing_time_ms = int((time.time() - start_time) * 1000)
+    
+    # Convert to requested output format
+    if output_format == OutputFormat.OPENAPI_JSON:
+        documentation = combined_spec
+    elif output_format == OutputFormat.OPENAPI_YAML:
+        import yaml
+        documentation = {"yaml": yaml.dump(combined_spec, default_flow_style=False, sort_keys=False)}
+    elif output_format == OutputFormat.MARKDOWN:
+        # Generate markdown for each endpoint
+        md_lines = ["# API Documentation\n"]
+        for doc_item in generated_docs_list:
+            endpoint = doc_item.get("endpoint", "/")
+            docs = doc_item.get("documentation", {})
+            md_lines.append(formatter._format_markdown(endpoint, docs))
+        documentation = {"markdown": "\n".join(md_lines)}
+    else:
+        documentation = combined_spec
+    
+    # Build final output
+    status = "error" if errors and not generated_docs_list else "success"
+    error_message = "; ".join(errors) if errors else None
+    
+    agent_output = AgentOutput(
+        agent="api_agent",
+        endpoint=f"{len(generated_docs_list)} endpoints",
+        documentation=documentation,
+        status=status,
+        processing_time_ms=processing_time_ms,
+        error_message=error_message,
+        operations_completed=operations_completed if operations_completed else None,
+    )
+    
+    return {
+        "agent_output": agent_output,
+        "operations_completed": operations_completed,
+        "current_step": "complete",
+    }

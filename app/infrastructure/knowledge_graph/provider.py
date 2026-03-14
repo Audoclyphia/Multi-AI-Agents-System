@@ -22,3 +22,7 @@ class KnowledgeGraphProvider(ABC):
     @abstractmethod
     def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
         pass
+
+    @abstractmethod
+    def get_api_context(self, node_uri: str) -> List[Node]:
+        pass
