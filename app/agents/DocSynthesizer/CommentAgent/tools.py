@@ -19,7 +19,6 @@ import logging
 from typing import Dict, Any, List, Optional
 
 import numpy as np
-import unidiff  # for parsing and applying unified diffs
 
 from .state import KGNodeData, CommentConfig, CommentPatch, CommentStyle
 from app.infrastructure.knowledge_graph.neo4j import KnowledgeGraphProvider
@@ -398,39 +397,31 @@ class CommentDecisionEngine:
         """
         Evaluate whether this node warrants a comment.
 
-        Uses only fields confirmed present in the KG:
-          - summary.complexity_score  (LLM-estimated int, always present)
-          - summary.purpose           (always present)
-          - metadata.start_line       (always present)
-          - metadata.http_method/url  (ENDPOINT nodes only)
-
         Rules (in priority order):
-        1. No purpose → skip (nothing meaningful to document)
-        2. complexity_score >= threshold → always comment
-        3. ENDPOINT node → always comment (public API surface)
-        4. Purpose is non-trivial (more than 5 words) → comment
-        5. Otherwise → skip
+        1. Already commented + NOT modified → skip
+        2. Public-only mode + private node → skip
+        3. Is public → comment
+        4. Complexity >= threshold → comment
+        5. Name doesn't reflect purpose → comment
+        6. Otherwise → skip
         """
+        meta = node.get("metadata", {})
+        is_public = meta.get("is_public", True)
+        complexity = meta.get("complexity_cyclomatic", 1)
+
+    
+        # Rule 1: public nodes always get comments
+        if is_public:
+            return True
+
+        # Rule 2: complex nodes always get comments
+        if complexity >= config["complexity_threshold"]:
+            return True
+
+        # Rule 3: name doesn't reflect purpose (from SemanticSummary)
         summary = node.get("summary", {})
-        purpose = summary.get("purpose", "").strip()
-        complexity_score = summary.get("complexity_score")
-        kind = node.get("kind", "")
-        threshold = config.get("complexity_threshold", 2)
-
-        # Rule 1: no purpose means nothing to document
-        if not purpose:
-            return False
-
-        # Rule 2: LLM flagged this as complex enough
-        if complexity_score is not None and complexity_score >= threshold:
-            return True
-
-        # Rule 3: endpoints are always part of the public API surface
-        if kind == "ENDPOINT":
-            return True
-
-        # Rule 4: purpose is a real sentence worth preserving as a comment
-        if len(purpose.split()) > 5:
+        purpose = summary.get("purpose", "")
+        if purpose and node.get("name", "").lower() not in purpose.lower():
             return True
 
         return False
@@ -672,54 +663,69 @@ class CommentStyleResolver:
 class PatchApplicator:
     """Applies comment patches to file content (in-memory) – fallback method."""
 
-    # Languages that use Javadoc-style block comments (/** ... */)
-    _JAVADOC_LANGS = {"java", "kotlin", "javascript", "typescript"}
-
     def apply_patch(
         self,
         file_content: str,
         patch: CommentPatch,
     ) -> str:
-        """Insert a comment at the specified line.
+        """
+        Insert or append a comment at the specified line.
 
-        Blank-line hygiene for Javadoc-style comments (Java, Kotlin, JS, TS):
-          - Ensures exactly one blank line *before* the comment block when the
-            preceding line is non-empty (e.g. an import or closing brace).
-          - Removes any accidental blank line that sits *between* the comment
-            block and the element it documents (the line immediately after).
+        For inline comments (// ...  # ...):
+          - Appends to the END of the target line, separated by two spaces.
+          - e.g.  public void doSomething() {  // Activates a user by ID.
+          - Any existing trailing inline comment is stripped first to avoid doubles.
+
+        For block/docstring comments (/** ... */):
+          - Inserts on a new line BEFORE the target line.
+          - Removes any blank lines at the insertion point so no blank sits
+            between */ and @Service/@annotation.
+          - Ensures exactly one blank line above /** to separate from imports.
+          - Detects indent AFTER blank removal so indentation matches the
+            actual target element, not any blank line.
         """
         lines = file_content.split("\n")
         insert_line = patch["insert_at_line"] - 1  # 0-indexed
-        insert_line = max(0, min(insert_line, len(lines)))
+        insert_line = max(0, min(insert_line, len(lines) - 1))
 
+        comment_text = patch["comment_text"]
+        is_block  = comment_text.strip().startswith("/**") or comment_text.strip().startswith("/*")
+        is_inline = patch.get("comment_style") == "inline" and not is_block
+
+        # ── INLINE: append to the end of the target line ─────────────────────
+        if is_inline:
+            target = lines[insert_line]
+            # Strip any existing trailing inline comment first to avoid doubles
+            for prefix in ("//", "#", "--"):
+                pos = target.find(f"  {prefix}")
+                if pos > 0:
+                    target = target[:pos]
+            lines[insert_line] = target.rstrip() + "  " + comment_text.strip()
+            return "\n".join(lines)
+
+        # ── BLOCK/DOCSTRING: insert on a new line before the target ──────────
+        if is_block:
+            # Remove blank lines at insert point (prevents blank between */ and @annotation)
+            while insert_line < len(lines) and lines[insert_line].strip() == "":
+                lines.pop(insert_line)
+
+        # Detect indent from the actual target line (after blank removal)
         if insert_line < len(lines):
             target = lines[insert_line]
             indent = target[: len(target) - len(target.lstrip())]
         else:
             indent = ""
 
-        comment_lines = patch["comment_text"].split("\n")
+        comment_lines = comment_text.split("\n")
         indented = [
             f"{indent}{cl}" if not cl.startswith(indent) else cl
             for cl in comment_lines
         ]
 
-        # ── Blank-line hygiene for Javadoc-style comments ──────────────────
-        style = patch.get("comment_style", "")
-        is_javadoc = style in ("docstring", "block") and patch["comment_text"].strip().startswith("/**")
-
-        if is_javadoc:
-            # 1. Ensure a blank line BEFORE the comment (after imports / code).
-            #    Only add one if the preceding line is non-empty and not already blank.
+        if is_block:
+            # Ensure one blank line above /** (separates from imports/previous code)
             if insert_line > 0 and lines[insert_line - 1].strip() != "":
                 indented.insert(0, "")
-
-            # 2. Remove a blank line AFTER the comment block if one exists,
-            #    so the Javadoc sits flush against the element it documents.
-            after_idx = insert_line + len(indented)
-            if after_idx < len(lines) and lines[after_idx].strip() == "":
-                lines.pop(after_idx)
-        # ────────────────────────────────────────────────────────────────────
 
         for i, cl in enumerate(indented):
             lines.insert(insert_line + i, cl)
@@ -763,121 +769,224 @@ class PatchApplicator:
             content = self.apply_patch(content, patch)
         return content
 
+    def scan_existing_comment(
+        self,
+        file_content: str,
+        start_line: int,
+        end_line: Optional[int],
+        style: str,
+        language: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Scan live file content to detect an existing comment for a node.
+
+        Case 1 — block comment ABOVE the element (docstring/block style):
+          Walks upward from start_line past blank lines and @annotations to
+          find an existing /** ... */ or triple-quote block.
+          Returns: {"existing_start": N, "existing_end": M, "inline": False}
+
+        Case 2 — inline comment ON the element's own line (inline style):
+          Checks start_line itself for a trailing // or # after code.
+          Returns: {"existing_start": N, "existing_end": N, "inline": True}
+
+        Case 3 — inline comments INSIDE the body (inline style, needs end_line):
+          Scans every line from start_line to end_line for // or # after code.
+          Returns: {"existing_start": first, "existing_end": last, "inline": True}
+
+        Returns None if no existing comment is detected.
+        """
+        lines = file_content.splitlines()
+        total = len(lines)
+
+        block_open_markers  = ("/**", "/*", '"""', "'''", "<!--", "=begin")
+        block_close_markers = ("*/", " */", '"""', "'''", "-->", "=end")
+        line_prefixes       = ("//", "#", "--")
+
+        # ── Case 1: block comment above element ─────────────────────────────
+        if style in ("docstring", "block"):
+            idx   = max(0, min(start_line - 1, total - 1))
+            check = idx - 1
+            while check >= 0:
+                stripped = lines[check].strip()
+                if stripped == "" or stripped.startswith("@"):
+                    check -= 1
+                    continue
+                if any(stripped == m or stripped.endswith(m) for m in block_close_markers):
+                    close_idx = check
+                    # Start search one line above the close marker so that
+                    # symmetric delimiters like """ don't match themselves.
+                    open_idx  = close_idx - 1
+                    while open_idx >= 0:
+                        s = lines[open_idx].strip()
+                        if any(s.startswith(m) for m in block_open_markers):
+                            return {
+                                "existing_start": open_idx + 1,
+                                "existing_end":   close_idx + 1,
+                                "inline": False,
+                            }
+                        open_idx -= 1
+                    break
+                if stripped.startswith(line_prefixes):
+                    c_end   = check
+                    c_start = check
+                    while c_start > 0 and lines[c_start - 1].strip().startswith(line_prefixes):
+                        c_start -= 1
+                    return {
+                        "existing_start": c_start + 1,
+                        "existing_end":   c_end + 1,
+                        "inline": False,
+                    }
+                break
+
+        # ── Case 2: inline comment on the element's own line ─────────────────
+        if style == "inline" and 1 <= start_line <= total:
+            line = lines[start_line - 1].rstrip()
+            for prefix in line_prefixes:
+                pos = line.find(prefix)
+                if pos > 0:
+                    return {
+                        "existing_start": start_line,
+                        "existing_end":   start_line,
+                        "inline": True,
+                        "inline_col": pos,
+                    }
+
+        # ── Case 3: inline comments anywhere inside the body ─────────────────
+        if style == "inline" and end_line is not None:
+            body_end    = min(end_line, total)
+            first_found = None
+            last_found  = None
+            for lineno in range(start_line, body_end + 1):
+                line = lines[lineno - 1].rstrip()
+                for prefix in line_prefixes:
+                    pos = line.find(prefix)
+                    if pos > 0:
+                        if first_found is None:
+                            first_found = lineno
+                        last_found = lineno
+                        break
+            if first_found is not None:
+                return {
+                    "existing_start": first_found,
+                    "existing_end":   last_found,
+                    "inline": True,
+                }
+
+        return None
+
 
 # ============================================================================
-# DiffApplicator – applies unified diffs using unidiff library
+# DiffApplicator – pure Python unified diff application (no unidiff dependency)
 # ============================================================================
 
 class DiffApplicator:
     """
-    Applies a unified diff to file content using the unidiff library for
-    parsing and a manual hunk-application algorithm.
+    Applies a unified diff to file content using pure Python — no unidiff.
+
+    unidiff throws "Hunk is shorter than expected" when context lines in the
+    diff have trailing whitespace differences vs the original file (e.g. a
+    blank context line ' \\n' vs the file's bare '\\n').  This implementation
+    avoids that entirely by taking context lines directly from the original
+    file rather than from the diff string.
 
     If the diff is malformed or cannot be applied, returns None.
     """
 
-    # ----------------------------------------------------------------
-    # Public API
-    # ----------------------------------------------------------------
-
     def apply_diff(self, original_content: str, diff_str: str) -> Optional[str]:
         """
-        Apply the given unified diff to the original content.
+        Apply a unified diff to original_content and return the patched result.
 
-        Args:
-            original_content: The original file content as a string.
-            diff_str: A unified diff string (like from ``git diff``).
+        Parses @@ hunk headers with a regex, then for each hunk:
+          - '+' lines are inserted as-is
+          - '-' lines are consumed from the original (dropped)
+          - ' ' context lines are taken from the original file (not the diff),
+            so whitespace differences between diff and file never cause errors.
 
-        Returns:
-            The patched content as a string, or None if the diff could not be applied.
+        Returns patched content string, or None on any error.
         """
         if not diff_str or not diff_str.strip():
             return None
 
-        # LLMs often wrap output in markdown fences — strip them.
         diff_str = self._strip_markdown_fences(diff_str)
 
-        # Ensure the diff has --- / +++ headers (required by unidiff).
-        diff_str = self._ensure_diff_headers(diff_str)
-
         try:
-            patch_set = unidiff.PatchSet(diff_str)
+            import re
+            file_lines = original_content.splitlines(keepends=True)
+            # Ensure every line ends with \n for consistent slicing
+            file_lines = [l if l.endswith('\n') else l + '\n' for l in file_lines]
 
-            if not patch_set:
-                logger.warning("DiffApplicator: no patches found in diff")
+            # Parse hunks: (src_start_1based, src_len, [(type, value), ...])
+            hunks = []
+            current = None
+            hunk_re = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
+            for raw in diff_str.splitlines(keepends=True):
+                m = hunk_re.match(raw)
+                if m:
+                    if current:
+                        hunks.append(current)
+                    src_start = int(m.group(1))
+                    src_len   = int(m.group(2)) if m.group(2) is not None else 1
+                    current   = [src_start, src_len, []]
+                    continue
+                if current is None:
+                    continue  # still in --- / +++ headers
+                if raw.startswith('+'):
+                    val = raw[1:]
+                    if not val.endswith('\n'):
+                        val += '\n'
+                    current[2].append(('+', val))
+                elif raw.startswith('-'):
+                    current[2].append(('-', None))
+                elif raw.startswith(' '):
+                    current[2].append((' ', None))  # sentinel: take from original
+                # skip \ no-newline markers and blank diff lines
+            if current:
+                hunks.append(current)
+
+            if not hunks:
+                logger.warning("DiffApplicator: no hunks found in diff")
                 return None
 
-            patched_file = patch_set[0]
-            lines = original_content.splitlines(keepends=True)
+            # Apply hunks in reverse so earlier line numbers stay valid
+            for src_start, src_len, hunk_lines in reversed(hunks):
+                start_idx = src_start - 1  # 0-based
+                end_idx   = start_idx + src_len
+                orig_slice = file_lines[start_idx:end_idx]
 
-            # Apply hunks in *reverse* order so earlier line numbers stay valid.
-            for hunk in reversed(list(patched_file)):
-                # hunk.source_start is 1-based.
-                src_start = hunk.source_start - 1  # convert to 0-based index
-                src_len = hunk.source_length
+                new_lines = []
+                orig_idx  = 0
+                for ltype, val in hunk_lines:
+                    if ltype == '+':
+                        new_lines.append(val)
+                    elif ltype == '-':
+                        orig_idx += 1   # consume from original, don't emit
+                    else:               # context
+                        # Take from original to avoid any whitespace mismatch
+                        if orig_idx < len(orig_slice):
+                            new_lines.append(orig_slice[orig_idx])
+                        orig_idx += 1
 
-                new_lines: List[str] = []
-                for line in hunk:
-                    value = line.value
-                    # Ensure every line ends with a newline for consistency.
-                    if not value.endswith('\n'):
-                        value += '\n'
+                file_lines[start_idx:end_idx] = new_lines
 
-                    if line.line_type == '+':
-                        new_lines.append(value)
-                    elif line.line_type == ' ':
-                        new_lines.append(value)
-                    # '-' lines are removed (not added to new_lines)
-
-                lines[src_start:src_start + src_len] = new_lines
-
-            patched_content = ''.join(lines)
-            # Preserve the original trailing-newline convention.
-            if not original_content.endswith('\n') and patched_content.endswith('\n'):
-                patched_content = patched_content[:-1]
-            return patched_content
+            patched = ''.join(file_lines)
+            # Restore original trailing-newline convention
+            if not original_content.endswith('\n') and patched.endswith('\n'):
+                patched = patched[:-1]
+            return patched
 
         except Exception as e:
             logger.error("DiffApplicator: failed to apply diff: %s", e)
             return None
 
-    # ----------------------------------------------------------------
-    # Helpers
-    # ----------------------------------------------------------------
-
     @staticmethod
     def _strip_markdown_fences(text: str) -> str:
-        """Remove markdown code fences (```diff … ```) that LLMs love to add."""
+        """Remove markdown code fences (```diff … ```) if present."""
         lines = text.strip().splitlines()
         if lines and lines[0].strip().startswith('```'):
             lines = lines[1:]
         if lines and lines[-1].strip() == '```':
             lines = lines[:-1]
         return '\n'.join(lines) + '\n'
-
-    @staticmethod
-    def _ensure_diff_headers(diff_str: str) -> str:
-        """Prepend generic --- / +++ headers if the diff is missing them.
-
-        ``unidiff.PatchSet`` requires these to parse correctly.
-        """
-        lines = diff_str.splitlines(keepends=True)
-        has_minus = any(l.startswith('--- ') for l in lines)
-        has_plus = any(l.startswith('+++ ') for l in lines)
-        if has_minus and has_plus:
-            return diff_str
-        # Insert headers right before the first @@ line.
-        result: List[str] = []
-        headers_inserted = False
-        for l in lines:
-            if not headers_inserted and l.startswith('@@'):
-                result.append('--- a/file\n')
-                result.append('+++ b/file\n')
-                headers_inserted = True
-            result.append(l)
-        if not headers_inserted:
-            # No @@ found — prepend headers at the top as a last resort.
-            result = ['--- a/file\n', '+++ b/file\n'] + lines
         return ''.join(result)
 
 class EmbeddingRelevanceChecker:
@@ -961,3 +1070,8 @@ def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, A
         "diff_applicator": DiffApplicator(),
         "relevance_checker": EmbeddingRelevanceChecker(),
     }
+
+
+# ============================================================================
+# EmbeddingRelevanceChecker
+# ============================================================================

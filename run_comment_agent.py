@@ -74,7 +74,7 @@ async def main() -> None:
     print("Loading LLM …")
     llm = get_chat_model()
 
-    # ── DEBUG: inspect raw KG data for every input URI ──────────────────────
+
     print("\n" + "═" * 60)
     print("KG NODE INSPECTION")
     print("═" * 60)
@@ -94,17 +94,22 @@ async def main() -> None:
         print(f"  is_modified        : {meta.get('is_modified', 'MISSING')}")
         print(f"  has_existing_comment: {meta.get('has_existing_comment', 'MISSING')}")
         print(f"  start_line         : {meta.get('start_line', 'MISSING')}")
+        print(f"  end_line           : {meta.get('end_line', 'MISSING')}")
         print(f"  summary keys       : {list(summary.keys()) or 'EMPTY'}")
         print(f"  complexity_score   : {summary.get('complexity_score', 'MISSING')}")
         print(f"  purpose            : {(summary.get('purpose') or '')[:80]}")
     print("\n" + "═" * 60 + "\n")
-    # ── END DEBUG ────────────────────────────────────────────────────────────
-
     # 3. Build agent
+    # InMemoryStore persists for the lifetime of this process.
+    # Replace with a persistent store (e.g. Redis, SQLite) to retain
+    # memories across separate runs.
+    store = {}  # simple dict store — keys are namespaces, values are lists of memory entries
+
     agent = CommentAgent(
         agent_type=AgentType.COMMENTS,
         llm=llm,
         knowledge_graph=kg,
+        store=store,
     )
 
     # 4. Run
@@ -125,8 +130,14 @@ async def main() -> None:
         print(f"FILE: {fr['file_path']}")
         print(f"  nodes processed : {fr.get('nodes_processed', '?')}")
         print(f"  nodes skipped   : {fr.get('nodes_skipped', '?')}")
+        print(f"  applied via     : {fr.get('applied_via', '?')}")
         if fr.get("errors"):
             print(f"  errors          : {fr['errors']}")
+
+        if fr.get("diff"):
+            print("\n── DIFF ──")
+            print(fr["diff"])
+
         print("\n── UPDATED CONTENT ──")
         print(fr["updated_content"])
 
@@ -134,6 +145,46 @@ async def main() -> None:
     if result["all_patches"]:
         print("\n── ALL PATCHES (JSON) ──")
         print(json.dumps(result["all_patches"], indent=2))
+
+    # ── Memory inspection ─────────────────────────────────────────────────────
+    print("\n" + "═" * 60)
+    print("MEMORY AFTER THIS RUN")
+    print("═" * 60)
+
+    namespace = ("comment_agent", REPOSITORY_ID)
+    try:
+        entries = store.get(namespace, [])
+        if not entries:
+            print("  (empty — no memories stored yet)")
+        else:
+            good_entries    = [e for e in entries if e.get("type") == "good_example"]
+            failure_entries = [e for e in entries if e.get("type") == "failure_pattern"]
+
+            print(f"  Total entries : {len(entries)}")
+            print(f"  Good examples : {len(good_entries)}")
+            print(f"  Failures      : {len(failure_entries)}")
+
+            if good_entries:
+                print("\n── GOOD EXAMPLES ──")
+                for e in good_entries:
+                    print(f"\n  [{e.get('kind')}] key={e.get('_key')}")
+                    print(f"  language : {e.get('language')}")
+                    print(f"  purpose  : {e.get('purpose', '')[:80]}")
+                    print(f"  comment  : {e.get('comment', '')[:150]}")
+
+            if failure_entries:
+                print("\n── FAILURE PATTERNS ──")
+                for e in failure_entries:
+                    print(f"\n  [{e.get('kind')}] key={e.get('_key')}")
+                    print(f"  language       : {e.get('language')}")
+                    print(f"  failure_reason : {e.get('failure_reason', '')}")
+                    print(f"  bad_comment    : {e.get('bad_comment', '')[:100]}")
+                    print(f"  purpose        : {e.get('purpose', '')[:80]}")
+
+    except Exception as exc:
+        print(f"  failed to read memory: {exc}")
+
+    print("═" * 60)
 
 
 if __name__ == "__main__":

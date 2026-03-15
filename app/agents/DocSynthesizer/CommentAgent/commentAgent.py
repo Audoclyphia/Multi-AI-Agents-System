@@ -334,6 +334,10 @@ class CommentAgent(BaseAgent):
         config["kg_tool"] = create_comment_tools(kg_client=self.knowledge_graph)
         for key, value in self.comment_tools.items():
             config[key] = value
+        # nodes.py reads config["embedding_checker"] but create_comment_tools
+        # registers it as "relevance_checker" — bridge the gap here.
+        if "relevance_checker" in config and "embedding_checker" not in config:
+            config["embedding_checker"] = config["relevance_checker"]
 
         if not input_node_uris:
             logger.warning("CommentAgent.generate called with no URIs — returning empty result")
@@ -423,7 +427,7 @@ class CommentAgent(BaseAgent):
             max_retries=2,
             language="python",
             check_grammar=False,
-            relevance_threshold=0.5,
+            relevance_threshold=0.4,
             batch_size=20,
         )
 
@@ -437,7 +441,7 @@ class CommentAgent(BaseAgent):
         max_retries: int = 2,
         language: str = "python",
         check_grammar: bool = False,
-        relevance_threshold: float = 0.5,
+        relevance_threshold: float = 0.4,
         batch_size: int = 20,
     ) -> CommentConfig:
         """Create a CommentConfig with the given parameters."""

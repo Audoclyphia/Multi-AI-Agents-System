@@ -105,6 +105,8 @@ class FileResult(TypedDict):
     nodes_processed: int
     nodes_skipped: int
     errors: List[str]
+    diff: str                  # unified diff of the changes applied
+    applied_via: str           # "diff" | "patched_content" | "unchanged"
 
 
 class CommentAgentState(TypedDict, total=False):
@@ -119,6 +121,9 @@ class CommentAgentState(TypedDict, total=False):
 
     # ── Memory (from LangMem) ──
     memories: List[Dict[str, Any]]
+
+    # ── Memory entries collected during this run (written to store at the end) ──
+    memory_entries: List[Dict[str, Any]]
 
     # ── Files to process ──
     modified_files: List[str]

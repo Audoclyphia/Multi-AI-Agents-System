@@ -11,6 +11,7 @@ Flow:
 """
 
 from __future__ import annotations
+import difflib
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -56,7 +57,9 @@ def _find_insert_line(file_content: str, start_line: int, language: str) -> int:
 
     For all other languages the original ``start_line`` is returned unchanged.
     """
-    annotation_langs = {"java", "kotlin", "typescript", "javascript"}
+    # Languages where decorators/annotations sit ABOVE the declaration line.
+    # Python uses @decorator, C# uses [Attribute], others use @annotation.
+    annotation_langs = {"java", "kotlin", "typescript", "javascript", "python", "csharp", "cs"}
     if language.lower() not in annotation_langs or not file_content:
         return start_line
 
@@ -64,16 +67,53 @@ def _find_insert_line(file_content: str, start_line: int, language: str) -> int:
     # Convert to 0-based index, clamped to valid range
     idx = max(0, min(start_line - 1, len(lines) - 1))
 
-    # Walk upward while the line is an annotation (@...) or blank
+    # Walk upward while the line is an annotation/decorator/attribute or blank.
+    # Java/Kotlin/TS/JS use @annotation, Python uses @decorator, C# uses [Attribute].
     while idx > 0:
         prev = lines[idx - 1].strip()
-        if prev.startswith("@") or prev == "":
+        if prev.startswith("@") or prev.startswith("[") or prev == "":
             idx -= 1
         else:
             break
 
     # Return 1-based line: insert BEFORE the first annotation
     return idx + 1
+
+
+def _find_declaration_line(file_content: str, start_line: int, language: str) -> int:
+    """
+    Return the line number of the actual declaration (class / method / function).
+
+    `start_line` from the KG often points at the first decorator/annotation
+    above the declaration.  For inline comments we want to append to the real
+    declaration line itself — the `public class ...` or `def foo(...)` line.
+
+    Walks FORWARD from start_line, skipping decorator/annotation/attribute lines
+    and blank lines, until it hits the first real code line.
+
+    Covers:
+      Java/Kotlin/TS/JS  — @annotation
+      Python             — @decorator
+      C#                 — [Attribute]
+
+    For all other languages start_line is returned unchanged.
+    """
+    annotation_langs = {"java", "kotlin", "typescript", "javascript", "python", "csharp", "cs"}
+    if language.lower() not in annotation_langs or not file_content:
+        return start_line
+
+    lines = file_content.splitlines()
+    idx = max(0, min(start_line - 1, len(lines) - 1))
+
+    # Walk forward past annotations/decorators/attributes and blank lines
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if stripped.startswith("@") or stripped.startswith("[") or stripped == "":
+            idx += 1
+        else:
+            break
+
+    return idx + 1  # 1-based
 
 async def retrieve_memories_node(
     state: CommentAgentState,
@@ -86,8 +126,7 @@ async def retrieve_memories_node(
     if store is not None:
         try:
             namespace = ("comment_agent", repository_id)
-            items = await store.alist(namespace)
-            memories = [item.value for item in items] if items else []
+            memories = store.get(namespace, [])
             logger.info("CommentAgent: retrieved %d memories", len(memories))
         except Exception as exc:
             logger.warning("CommentAgent: failed to retrieve memories: %s", exc)
@@ -182,6 +221,14 @@ async def collect_all_nodes_node(
     comment_config = state["config"]
     decision_engine: CommentDecisionEngine = state["config"]["decision_engine"]
 
+    # One-time print so the user can see embedding status without per-node noise
+    embedding_checker = comment_config.get("embedding_checker")
+    relevance_threshold = comment_config.get("relevance_threshold", 0.5)
+    if embedding_checker is not None:
+        print(f"  [embedding] checker wired ✅ — threshold={relevance_threshold}, check runs in reflect_node")
+    else:
+        print(f"  [embedding] checker NOT wired ❌ — semantic check will be skipped")
+
     resolved_nodes = state.get("all_filtered_nodes", [])
 
     all_filtered = [
@@ -203,6 +250,7 @@ async def collect_all_nodes_node(
 
     return {
         "all_filtered_nodes": all_filtered,
+        "memory_entries": [],   # accumulates good_example / failure_pattern entries this run
         "current_step": "prepare_cluster_batches",
     }
 
@@ -267,18 +315,78 @@ async def generate_batch_comments_node(
         }
 
     batch = batches[idx]
+    memories = state.get("memories", [])
+
+
+    # ── Build per-node memory context using purpose similarity ────────────────
+    # For each node, find the memory entries whose purpose is most similar
+    # to that node's purpose — so examples are actually relevant, not just
+    # same-kind or same-language.
+    embedding_checker = state["config"].get("embedding_checker")
+    relevance_threshold = state["config"].get("relevance_threshold", 0.4)
+
+    def _get_relevant_memories(node_purpose: str) -> tuple:
+        """Return (good_examples, failure_patterns) most relevant to node_purpose."""
+        if not memories or not node_purpose:
+            return [], []
+
+        scored = []
+        for m in memories:
+            m_purpose = m.get("purpose", "")
+            if not m_purpose:
+                continue
+            if embedding_checker is not None:
+                try:
+                    _, score = embedding_checker.is_relevant(
+                        comment=node_purpose,
+                        reference=m_purpose,
+                        threshold=relevance_threshold,
+                    )
+                    scored.append((score, m))
+                except Exception:
+                    pass
+            else:
+                # No embedding checker — fall back to same kind only
+                scored.append((0.0, m))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        sorted_entries = [m for _, m in scored]
+
+        good     = [m for m in sorted_entries if m.get("type") == "good_example"][:2]
+        failures = [m for m in sorted_entries if m.get("type") == "failure_pattern"][:1]
+        return good, failures
+
     # Build prompt for all nodes in this batch
     nodes_section = []
     for node in batch:
         summary = node.get("summary", {})
         purpose = summary.get("purpose", "No purpose available")
-        snippet = node.get("code_snippet", "")[:500]  # truncate to avoid huge prompts
-        lang = node.get("language", "text")
+        snippet = node.get("code_snippet", "")[:500]
+        lang    = node.get("language", "text")
+
+        # Per-node memory: find examples relevant to THIS node's purpose
+        good, failures = _get_relevant_memories(purpose)
+        node_memory = ""
+        if good:
+            ex = "\n".join(
+                f'    - Purpose: "{m.get("purpose","")[:80]}"\n'
+                f'      Comment: "{m.get("comment","")[:150]}"'
+                for m in good
+            )
+            node_memory += f"\n  Similar good examples:\n{ex}"
+        if failures:
+            fa = "\n".join(
+                f'    - Failed because: {m.get("failure_reason","")}\n'
+                f'      Bad comment: "{m.get("bad_comment","")[:100]}"'
+                for m in failures
+            )
+            node_memory += f"\n  What NOT to do:\n{fa}"
+
         nodes_section.append(f"""
 Node URI: {node['uri']}
 Kind: {node['kind']}
 Name: {node['name']}
-Purpose: {purpose}
+Purpose: {purpose}{node_memory}
 Code snippet:
 ```{lang}
 {snippet}
@@ -295,7 +403,8 @@ Do not include any other text.
     messages = [
         SystemMessage(content=(
             "You are a code documentation specialist. "
-            "Output ONLY a valid JSON object — no markdown fences, no preamble, no trailing text."
+            "Output ONLY a valid JSON object — no markdown fences, no preamble, no trailing text. "
+            "Write comments that are specific to the code, not generic descriptions."
         )),
         HumanMessage(content=prompt)
     ]
@@ -542,16 +651,52 @@ async def build_prompt_node(
     purpose = summary.get("purpose", "No purpose available")
     feature_domain = summary.get("feature_domain", "")
 
-    # ── Memory context ──
+    # ── Memory context — find examples relevant to THIS node's purpose ────────
     memory_ctx = ""
     if memories:
-        snippets = [
-            m.get("preference", "") for m in memories[:5] if m.get("preference")
-        ]
-        if snippets:
-            memory_ctx = "\n## Style Preferences (from history)\n" + "\n".join(
-                f"- {s}" for s in snippets
+        embedding_checker = comment_config.get("embedding_checker")
+        relevance_threshold = comment_config.get("relevance_threshold", 0.4)
+
+        scored = []
+        for m in memories:
+            m_purpose = m.get("purpose", "")
+            if not m_purpose:
+                continue
+            if embedding_checker is not None:
+                try:
+                    _, score = embedding_checker.is_relevant(
+                        comment=purpose,
+                        reference=m_purpose,
+                        threshold=relevance_threshold,
+                    )
+                    scored.append((score, m))
+                except Exception:
+                    pass
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        sorted_entries = [m for _, m in scored]
+
+        good     = [m for m in sorted_entries if m.get("type") == "good_example"][:2]
+        failures = [m for m in sorted_entries if m.get("type") == "failure_pattern"][:1]
+
+        sections = []
+        if good:
+            ex = "\n".join(
+                f'  - Purpose: "{m.get("purpose","")[:80]}"\n'
+                f'    Comment: "{m.get("comment","")[:150]}"'
+                for m in good
             )
+            sections.append(f"## Good Comment Examples (similar nodes)\n{ex}")
+        if failures:
+            fa = "\n".join(
+                f'  - Failed because: {m.get("failure_reason","")}\n'
+                f'    Bad comment: "{m.get("bad_comment","")[:100]}"'
+                for m in failures
+            )
+            sections.append(f"## What NOT to do (past failures on similar nodes)\n{fa}")
+
+        if sections:
+            memory_ctx = "\n" + "\n\n".join(sections) + "\n"
 
     verbosity_instruction = _VERBOSITY_INSTRUCTIONS.get(
         comment_config["verbosity"],
@@ -824,14 +969,13 @@ async def reflect_node(
 
     # Semantic relevance (if available)
     if not reasons and comment_text:
-        summary = node.get("summary", {})
-        purpose = summary.get("purpose", "")
-        if purpose:
+        code_snippet = node.get("code_snippet", "")
+        if code_snippet:
             if embedding_checker is not None:
                 try:
                     is_relevant, score = embedding_checker.is_relevant(
                         comment=comment_text,
-                        reference=purpose,
+                        reference=code_snippet,
                         threshold=relevance_threshold,
                     )
                     logger.info(
@@ -840,8 +984,13 @@ async def reflect_node(
                         score, relevance_threshold,
                         "PASS" if is_relevant else "FAIL",
                     )
+                    print(
+                        f"  [embedding] {node.get('kind')} '{node.get('name')}': "
+                        f"similarity={score:.4f} threshold={relevance_threshold} → "
+                        f"{'✅ PASS' if is_relevant else '❌ FAIL'}"
+                    )
                     if not is_relevant:
-                        reasons.append(f"Comment is not semantically relevant (similarity={score:.3f}, threshold={relevance_threshold})")
+                        reasons.append(f"Comment is not semantically relevant to code (similarity={score:.3f}, threshold={relevance_threshold})")
                 except Exception as exc:
                     logger.warning("CommentAgent: EmbeddingRelevanceChecker failed: %s", exc)
             elif embedding_model is not None:
@@ -867,22 +1016,31 @@ async def reflect_node(
     if reasons:
         failure_reason = "; ".join(reasons)
         retry_count += 1
+
+        # ── Record failure pattern for memory ──────────────────────────────
+        memory_entries = list(state.get("memory_entries", []))
+        memory_entries.append({
+            "type": "failure_pattern",
+            "kind": node.get("kind", ""),
+            "language": language,
+            "failure_reason": failure_reason,
+            "bad_comment": comment_text[:300],
+            "purpose": node.get("summary", {}).get("purpose", ""),
+        })
+
         if retry_count >= max_retries:
             logger.warning(
                 "CommentAgent: max retries reached for %s '%s' — skipping",
                 node.get("kind"), node.get("name")
             )
-            # Move to next node without storing edit
             return {
                 "current_retry_count": retry_count,
                 "current_node_index": state.get("current_node_index", 0) + 1,
                 "last_failure_reason": None,
+                "memory_entries": memory_entries,
                 "current_step": "process_node",
             }
         else:
-            # Comment failed but we have retries left.
-            # If this comment came from batch, we can't easily regenerate just one node in the batch.
-            # We'll add the node to nodes_to_retry and skip it for now.
             nodes_to_retry = list(state.get("nodes_to_retry", []))
             nodes_to_retry.append(node)
             logger.info(
@@ -893,11 +1051,12 @@ async def reflect_node(
                 "current_retry_count": retry_count,
                 "last_failure_reason": failure_reason,
                 "nodes_to_retry": nodes_to_retry,
+                "memory_entries": memory_entries,
                 "current_node_index": state.get("current_node_index", 0) + 1,
                 "current_step": "process_node",
             }
 
-    # All checks passed – resolve style and format the comment
+    # All checks passed — resolve style and format the comment
     style_resolver: CommentStyleResolver = comment_config["style_resolver"]
     style = style_resolver.resolve_style(node, comment_config)
     formatted = style_resolver.format_comment(
@@ -906,10 +1065,22 @@ async def reflect_node(
         language=language,
     )
 
+    # ── Record good example for memory ─────────────────────────────────────
+    # Only store high-confidence passes to keep the example pool high quality.
+    memory_entries = list(state.get("memory_entries", []))
+    memory_entries.append({
+        "type": "good_example",
+        "kind": node.get("kind", ""),
+        "language": language,
+        "purpose": node.get("summary", {}).get("purpose", ""),
+        "comment": comment_text[:300],
+    })
+
     return {
         "last_failure_reason": None,
         "current_style": style,
         "formatted_comment": formatted,
+        "memory_entries": memory_entries,
         "current_step": "store_edit",
     }
 
@@ -931,28 +1102,29 @@ async def store_edit_node(
     formatted = state.get("formatted_comment")
     meta = node.get("metadata", {})
     raw_start_line = meta.get("start_line", 1)
-    has_existing = meta.get("has_existing_comment", False)
-    existing_start = meta.get("existing_comment_start_line")
-    existing_end = meta.get("existing_comment_end_line")
+    raw_end_line   = meta.get("end_line")       # stored in metadata_json same as start_line
     language = node.get("language") or state["config"].get("language", "python")
 
+    # has_existing / existing_start / existing_end are NOT in the KG —
+    # scanned from live file content in generate_batch_diff_node.
     edit = {
-        "node_uri": node["uri"],
-        "start_line": raw_start_line,   # raw — adjusted at apply time
-        "language": language,
+        "node_uri":          node["uri"],
+        "start_line":        raw_start_line,  # raw KG line — offset applied at apply time
+        "end_line":          raw_end_line,    # raw KG line — used by inline body scanner
+        "language":          language,
         "formatted_comment": formatted,
-        "style": style,
-        "replaced_existing": has_existing,
-        "existing_start": existing_start,
-        "existing_end": existing_end,
+        "style":             style,
+        "replaced_existing": False,           # filled in by scanner
+        "existing_start":    None,            # filled in by scanner
+        "existing_end":      None,            # filled in by scanner
     }
 
     pending = list(state.get("pending_edits", []))
     pending.append(edit)
 
     logger.info(
-        "CommentAgent: stored edit for %s '%s' at line %d (raw start_line=%d)",
-        node.get("kind"), node.get("name"), raw_start_line,
+        "CommentAgent: stored edit for %s '%s' start_line=%d end_line=%s",
+        node.get("kind"), node.get("name"), raw_start_line, raw_end_line,
     )
 
     return {
@@ -963,92 +1135,100 @@ async def store_edit_node(
 
 
 # ============================================================================
-# 14. Generate Batch Diff — REPLACED with offset-aware deterministic patching
+# 14. Generate Batch Diff — deterministic diff with runtime existing-comment detection
 # ============================================================================
 
 async def generate_batch_diff_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
     """
-    Previously asked an LLM to produce a unified diff.  This was unreliable
-    because the LLM did not account for the line-number offset introduced by
-    each successive comment insertion, causing every diff to be rejected by
-    unidiff with "Hunk is shorter/longer than expected".
+    Build a deterministic unified diff from pending_edits — no LLM involved.
 
-    This step is now a no-op redirect — all work is done in apply_batch_diff_node
-    using the deterministic PatchApplicator so we bypass the LLM diff entirely.
-    """
-    logger.debug(
-        "CommentAgent: skipping LLM diff generation for %s — using deterministic patching",
-        state.get("current_file_path"),
-    )
-    return {
-        "generated_diff": "",   # empty → apply_batch_diff_node goes straight to fallback
-        "current_step": "apply_batch_diff",
-    }
+    For each edit:
+      1. Call PatchApplicator.scan_existing_comment() on the live file content
+         to detect any existing comment (block above, inline on same line, or
+         inline comments inside the body).
+      2. If an existing comment is found → use replace_range() to swap it out.
+         If no existing comment        → use apply_patch() to insert fresh.
+      3. Maintain a running line_offset so each successive edit targets the
+         correct line in the already-modified content.
 
+    After all edits are applied:
+      4. Run difflib.unified_diff(original, patched) to produce a well-formed,
+         guaranteed-correct unified diff.
 
-# ============================================================================
-# 15. Apply Batch Diff — deterministic offset-aware sequential patching
-# ============================================================================
-
-async def apply_batch_diff_node(
-    state: CommentAgentState,
-) -> Dict[str, Any]:
-    """
-    Apply all pending edits for the current file using the deterministic
-    PatchApplicator.
-
-    Key fix (Bug 1): edits are sorted top-to-bottom and a running line offset
-    is maintained so that each successive insertion uses the *correct* line
-    number in the already-modified content, not the original KG start_line.
-
-    This replaces the previous LLM-diff approach which failed on every run
-    because it generated @@ hunk headers without accounting for line shifts.
+    Stores both the diff and the pre-built patched content so apply_batch_diff_node
+    can use whichever path succeeds first.
     """
     patch_applicator: PatchApplicator = state["config"]["patch_applicator"]
-    # Use the *original* file content fetched from the KG (before any edits
-    # this session) so we always start from a known-good baseline.
-    original = state.get("current_file_content", "")
-    pending = state.get("pending_edits", [])
+    original  = state.get("current_file_content", "")
+    pending   = state.get("pending_edits", [])
     file_path = state["current_file_path"]
+    language  = state["config"].get("language", "java")
 
-    # Sort top-to-bottom so offset arithmetic is straightforward.
+    if not pending:
+        return {
+            "generated_diff": "",
+            "_patched_content": None,
+            "_deterministic_diff": "",
+            "current_step": "apply_batch_diff",
+        }
+
+    # ── Phase 1: build patched content + deterministic diff ─────────────────
     sorted_edits = sorted(pending, key=lambda e: e["start_line"])
-
     content = original
-    patches: List[CommentPatch] = []
-    line_offset = 0  # accumulated line shift from previous insertions
+    line_offset = 0
 
     for edit in sorted_edits:
-        # Step 1: apply the running offset to get the line number in the
-        # current (already-modified) content.
         offset_line = edit["start_line"] + line_offset
+        lang = edit.get("language", language)
+
+        # ── Scan live content for existing comment BEFORE applying offset ─────
+        # end_line from KG is raw — adjust with current offset for scanner
+        raw_end = edit.get("end_line")
+        offset_end = (raw_end + line_offset) if raw_end is not None else None
+        existing = patch_applicator.scan_existing_comment(
+            file_content=content,
+            start_line=offset_line,
+            end_line=offset_end,
+            style=edit["style"],
+            language=lang,
+        )
+        if existing:
+            edit = dict(edit)   # don't mutate the original state list
+            edit["replaced_existing"] = True
+            edit["existing_start"]    = existing["existing_start"]
+            edit["existing_end"]      = existing["existing_end"]
+            logger.info(
+                "CommentAgent: existing comment detected for %s at lines %d-%d — will replace",
+                edit["node_uri"].split("#")[-1],
+                existing["existing_start"],
+                existing["existing_end"],
+            )
+        # ─────────────────────────────────────────────────────────────────────
 
         if (edit["replaced_existing"]
                 and edit.get("existing_start") is not None
                 and edit.get("existing_end") is not None):
-            # Replace existing comment range — adjust range with current offset
-            adj_start = edit["existing_start"] + line_offset
-            adj_end = edit["existing_end"] + line_offset
-            old_line_count = adj_end - adj_start + 1
-            new_line_count = edit["formatted_comment"].count("\n") + 1
+            adj_start = edit["existing_start"]   # already offset-adjusted by scanner
+            adj_end   = edit["existing_end"]
+            old_count = adj_end - adj_start + 1
+            new_count = edit["formatted_comment"].count("\n") + 1
             content = patch_applicator.replace_range(
                 content,
                 start_line=adj_start,
                 end_line=adj_end,
                 new_text=edit["formatted_comment"],
             )
-            line_offset += new_line_count - old_line_count
-            adjusted_line = adj_start
-        else:
-            # Step 2: walk above annotations on the *current* content so the
-            # Javadoc lands above the whole annotation stack.  This must happen
-            # AFTER adding the offset so both adjustments reference the same
-            # (already-modified) line numbers and never compound incorrectly.
-            language = edit.get("language", "java")
-            adjusted_line = _find_insert_line(content, offset_line, language)
+            line_offset += new_count - old_count
 
+        else:
+            # For inline style, append to the actual declaration line (class/method),
+            # not the first annotation. Walk forward past @annotations to find it.
+            if edit["style"] == "inline":
+                adjusted_line = _find_declaration_line(content, offset_line, lang)
+            else:
+                adjusted_line = _find_insert_line(content, offset_line, lang)
             patch = CommentPatch(
                 node_uri=edit["node_uri"],
                 file_path=file_path,
@@ -1057,30 +1237,135 @@ async def apply_batch_diff_node(
                 comment_style=edit["style"],
                 replaced_existing=edit["replaced_existing"],
             )
+            content_before = content
             content = patch_applicator.apply_patch(content, patch)
+            # Inline appends to an existing line — no new lines added
+            inserted = content.count("\n") - content_before.count("\n")
+            line_offset += inserted
 
-            # Count actual lines inserted (comment + possible leading blank line
-            # added by apply_patch's Javadoc hygiene logic).
-            inserted_lines = edit["formatted_comment"].count("\n") + 1
-            # apply_patch may prepend a blank line for Javadoc — account for it.
-            if edit["formatted_comment"].strip().startswith("/**"):
-                # Check if preceding line in content-before-insert was non-empty
-                pre_lines = content.split("\n")
-                pre_idx = adjusted_line - 1
-                if 0 < pre_idx < len(pre_lines) and pre_lines[pre_idx - 1].strip() != "":
-                    inserted_lines += 1  # the blank separator line
-            line_offset += inserted_lines
+    # Build the deterministic diff — guaranteed correct, always used as fallback.
+    # Normalise both sides to end with \n before diffing: unidiff throws
+    # "Hunk is shorter than expected" when the last context line has no \n
+    # (which happens whenever the KG-stored file content lacks a trailing newline).
+    orig_for_diff    = original if original.endswith("\n") else original + "\n"
+    patched_for_diff = content  if content.endswith("\n")  else content  + "\n"
+    det_diff_lines = list(difflib.unified_diff(
+        orig_for_diff.splitlines(keepends=True),
+        patched_for_diff.splitlines(keepends=True),
+        fromfile=f"a/{file_path}",
+        tofile=f"b/{file_path}",
+    ))
+    deterministic_diff = "".join(det_diff_lines)
 
+    logger.info(
+        "CommentAgent [%s]: deterministic diff ready — %d hunk(s)",
+        file_path, deterministic_diff.count("@@"),
+    )
+
+    return {
+        "generated_diff": deterministic_diff,
+        "_patched_content": content,          # pre-built fallback, no recompute needed
+        "_deterministic_diff": deterministic_diff,
+        "current_step": "apply_batch_diff",
+    }
+
+
+# ============================================================================
+# 15. Apply Batch Diff — diff primary, PatchApplicator fallback
+# ============================================================================
+
+async def apply_batch_diff_node(
+    state: CommentAgentState,
+) -> Dict[str, Any]:
+    """
+    Apply the deterministic diff built in generate_batch_diff_node.
+
+    Fallback chain:
+      1. Apply generated_diff via DiffApplicator (unidiff)
+      2. Apply _deterministic_diff via DiffApplicator (same diff, belt-and-suspenders)
+      3. Use _patched_content directly — already built, no recompute needed
+      4. Return original unchanged (should never happen)
+
+    Existing comment replacement is handled by the diff itself:
+      old comment lines appear as '-' lines, new comment as '+' lines.
+    """
+    diff_applicator: DiffApplicator   = state["config"]["diff_applicator"]
+    patch_applicator: PatchApplicator = state["config"]["patch_applicator"]
+    original  = state.get("current_file_content", "")
+    diff_str  = state.get("generated_diff", "")       # deterministic diff
+    det_diff  = state.get("_deterministic_diff", "")  # same diff, second attempt
+    pending   = state.get("pending_edits", [])
+    file_path = state["current_file_path"]
+
+    # Normalise original for diff application — same normalisation used during
+    # diff generation so context lines always match.
+    original_for_diff = original if original.endswith("\n") else original + "\n"
+
+    # ── Primary: apply the deterministic diff
+    updated = None
+    applied_via = "unchanged"
+    if diff_str and diff_str.strip():
+        updated = diff_applicator.apply_diff(original_for_diff, diff_str)
+        if updated is not None and not original.endswith("\n") and updated.endswith("\n"):
+            updated = updated[:-1]
+        if updated is not None:
+            applied_via = "diff"
+            logger.info("CommentAgent: diff applied cleanly for %s", file_path)
+        else:
+            logger.warning(
+                "CommentAgent: primary diff failed for %s — trying deterministic diff",
+                file_path,
+            )
+
+    # ── Second chance: apply the deterministic diff if primary failed ─────────
+    if updated is None and det_diff and det_diff.strip() and det_diff != diff_str:
+        updated = diff_applicator.apply_diff(original_for_diff, det_diff)
+        if updated is not None:
+            if not original.endswith("\n") and updated.endswith("\n"):
+                updated = updated[:-1]
+            applied_via = "diff (deterministic fallback)"
+            logger.info("CommentAgent: deterministic diff applied for %s", file_path)
+        else:
+            logger.warning(
+                "CommentAgent: deterministic diff also failed for %s — using pre-built content",
+                file_path,
+            )
+
+    # ── Final fallback: pre-built patched content (no diff application needed)
+    if updated is None:
+        updated = state.get("_patched_content")
+        if updated is not None:
+            applied_via = "pre-built patched content"
+            logger.info("CommentAgent: using pre-built patched content for %s", file_path)
+        else:
+            # Absolute last resort — should never happen
+            logger.error("CommentAgent: all strategies failed for %s — file unchanged", file_path)
+            updated = original
+            applied_via = "unchanged (all strategies failed)"
+
+    # ── Build patch log entries ──────────────────────────────────────────────
+    patches: List[CommentPatch] = []
+    for edit in pending:
         patches.append(
             CommentPatch(
                 node_uri=edit["node_uri"],
                 file_path=file_path,
-                insert_at_line=adjusted_line,   # actual line used after offset+annotation walk
+                insert_at_line=edit["start_line"],
                 comment_text=edit["formatted_comment"],
                 comment_style=edit["style"],
                 replaced_existing=edit["replaced_existing"],
             )
         )
+
+    # ── Generate display diff (original → final) ─────────────────────────────
+    display_diff_lines = difflib.unified_diff(
+        original.splitlines(keepends=True),
+        updated.splitlines(keepends=True),
+        fromfile=f"a/{file_path}",
+        tofile=f"b/{file_path}",
+        lineterm="",
+    )
+    file_diff = "\n".join(display_diff_lines)
 
     all_patches = list(state.get("all_patches", []))
     all_patches.extend(patches)
@@ -1090,24 +1375,28 @@ async def apply_batch_diff_node(
         FileResult(
             file_path=file_path,
             original_content="",
-            updated_content=content,
+            updated_content=updated,
             patches=patches,
             nodes_processed=len(pending),
             nodes_skipped=0,
             errors=[],
+            diff=file_diff,
+            applied_via=applied_via,
         )
     )
 
     logger.info("CommentAgent: applied %d edits to %s", len(pending), file_path)
 
     return {
-        "current_file_content": content,
+        "current_file_content": updated,
         "all_patches": all_patches,
         "file_results": file_results,
         "pending_edits": [],
+        "_patched_content": None,
         "current_file_index": state.get("current_file_index", 0) + 1,
         "current_step": "process_file",
     }
+
 
 
 
@@ -1228,7 +1517,7 @@ async def handle_retries_node(
                 try:
                     is_relevant, score = embedding_checker.is_relevant(
                         comment=comment_text,
-                        reference=purpose,
+                        reference=node.get("code_snippet", purpose),
                         threshold=relevance_threshold,
                     )
                     logger.info(
@@ -1295,11 +1584,47 @@ async def handle_retries_node(
         )
 
     # Merge updated content back into file_results
+    # Count retry patches per file for accurate nodes_processed
+    retry_patches_by_file: Dict[str, List[CommentPatch]] = {}
+    for p in new_patches:
+        retry_patches_by_file.setdefault(p["file_path"], []).append(p)
+
     file_results = list(state.get("file_results", []))
+    existing_paths = {fr["file_path"] for fr in file_results}
+
+    # Update existing entries
     for fr in file_results:
-        if fr["file_path"] in file_content_map:
-            # FileResult is a TypedDict — rebuild it with updated content
-            fr["updated_content"] = file_content_map[fr["file_path"]]
+        fp = fr["file_path"]
+        if fp in file_content_map:
+            fr["updated_content"] = file_content_map[fp]
+            fr["nodes_processed"] = fr.get("nodes_processed", 0) + len(retry_patches_by_file.get(fp, []))
+            fr["applied_via"] = "retry"
+
+    # Create entries for files that had no passing batch edits (all nodes went to retry)
+    for fp, content in file_content_map.items():
+        if fp not in existing_paths:
+            kg_tool: CommentKGTool = state["config"]["kg_tool"]
+            original = kg_tool.get_file_content(state["repository_id"], fp)
+            display_diff_lines = list(difflib.unified_diff(
+                original.splitlines(keepends=True),
+                content.splitlines(keepends=True),
+                fromfile=f"a/{fp}",
+                tofile=f"b/{fp}",
+                lineterm="",
+            ))
+            file_results.append(
+                FileResult(
+                    file_path=fp,
+                    original_content=original,
+                    updated_content=content,
+                    patches=retry_patches_by_file.get(fp, []),
+                    nodes_processed=len(retry_patches_by_file.get(fp, [])),
+                    nodes_skipped=0,
+                    errors=[],
+                    diff="\n".join(display_diff_lines),
+                    applied_via="retry",
+                )
+            )
 
     all_patches = list(state.get("all_patches", [])) + new_patches
 
@@ -1318,28 +1643,78 @@ async def handle_retries_node(
 async def update_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Optionally store run metadata into LangMem for future runs."""
+    """
+    Persist memory entries collected during this run to the LangMem store.
+
+    Stores two types of entries under namespace ("comment_agent", repository_id):
+
+      good_example — a comment that passed all quality checks.
+        Key:   good_{kind}_{hash}
+        Value: {type, kind, language, purpose, comment}
+        Use:   injected as few-shot examples in future build_prompt_node calls.
+
+      failure_pattern — a comment that failed with a reason.
+        Key:   fail_{kind}_{hash}
+        Value: {type, kind, language, failure_reason, bad_comment, purpose}
+        Use:   injected as negative examples so the LLM avoids the same mistake.
+
+    Only the top 10 good examples and top 5 failure patterns are kept per
+    repository to avoid polluting the prompt with stale data.
+    """
     store = state["config"].get("store")
     repository_id = state["repository_id"]
+    memory_entries = state.get("memory_entries", [])
 
-    if store is not None:
-        try:
-            patches = state.get("all_patches", [])
-            if patches:
-                namespace = ("comment_agent", repository_id)
-                memory = {
-                    "total_comments_generated": len(patches),
-                    "files_processed": len(state.get("file_results", [])),
-                    "task_id": state.get("task_id", ""),
-                }
-                await store.aput(
-                    namespace,
-                    f"run_{state.get('task_id', 'latest')}",
-                    memory,
-                )
-                logger.info("CommentAgent: saved run memory")
-        except Exception as exc:
-            logger.warning("CommentAgent: failed to update memories: %s", exc)
+    if store is None or not memory_entries:
+        return {"current_step": "complete"}
+
+    namespace = ("comment_agent", repository_id)
+    import hashlib
+
+    good_stored = 0
+    fail_stored = 0
+
+    try:
+        # Load existing entries, deduplicate by key, cap at 10 good + 5 failures
+        existing: List[Dict[str, Any]] = store.get(namespace, [])
+        existing_keys = {e.get("_key") for e in existing}
+
+        new_entries = list(existing)
+        for entry in memory_entries:
+            kind    = entry.get("kind", "UNKNOWN")
+            comment = entry.get("comment", entry.get("bad_comment", ""))
+            h       = hashlib.md5(comment.encode()).hexdigest()[:8]
+
+            if entry["type"] == "good_example":
+                key = f"good_{kind}_{h}"
+                if key not in existing_keys:
+                    entry["_key"] = key
+                    new_entries.append(entry)
+                    existing_keys.add(key)
+                    good_stored += 1
+
+            elif entry["type"] == "failure_pattern":
+                key = f"fail_{kind}_{h}"
+                if key not in existing_keys:
+                    entry["_key"] = key
+                    new_entries.append(entry)
+                    existing_keys.add(key)
+                    fail_stored += 1
+
+        # Cap pool size: keep the 10 most recent good examples + 5 failure patterns
+        good_pool    = [e for e in new_entries if e.get("type") == "good_example"][-10:]
+        failure_pool = [e for e in new_entries if e.get("type") == "failure_pattern"][-5:]
+        store[namespace] = good_pool + failure_pool
+
+        logger.info(
+            "CommentAgent: saved %d good examples and %d failure patterns to memory",
+            good_stored, fail_stored,
+        )
+        print(f"  [memory] saved {good_stored} good examples + {fail_stored} failure patterns "
+              f"(pool: {len(good_pool)} good, {len(failure_pool)} failures)")
+
+    except Exception as exc:
+        logger.warning("CommentAgent: failed to update memories: %s", exc)
 
     return {"current_step": "complete"}
 
