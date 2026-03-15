@@ -16,6 +16,14 @@ class KnowledgeGraphProvider(ABC):
         pass
 
     @abstractmethod
+    def get_modified_files(self, file_path) -> List[Dict[str, Any]]:
+        pass
+
+    @abstractmethod
+    def get_file_content(self, file_path: str) -> str:
+        pass
+
+    
     async def execute_query(self, cypher: str, parameters: Dict[str, Any] = None):
         """Async-friendly query entrypoint used by LangGraph tools."""
         pass

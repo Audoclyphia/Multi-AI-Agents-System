@@ -39,8 +39,8 @@ class LLMSettings(BaseSettings):
     Supported providers: ``huggingface`` (default), ``openrouter``, ``local``.
     """
     provider: str = Field(
-        default="huggingface",
-        description="LLM provider: huggingface | openrouter | local",
+        default="openrouter",
+        description="LLM provider: openrouter",
     )
     model_name: str = Field(
         default="deepseek-ai/DeepSeek-V3.1-Terminus",
@@ -60,7 +60,11 @@ class LLMSettings(BaseSettings):
     hf_token: Optional[str] = Field(default=None, description="HuggingFace API token")
 
     # --- OpenRouter ---
-    openrouter_api_key: Optional[str] = Field(default=None, description="OpenRouter API key")
+    openrouter_api_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("OPENROUTER_API_KEY", "LLM_OPENROUTER_API_KEY"),
+        description="OpenRouter API key",
+    )
 
     # --- Local (Ollama / vLLM) ---
     local_base_url: Optional[str] = Field(

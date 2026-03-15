@@ -65,6 +65,8 @@ class BaseAgent(ABC, Generic[S]):
         self.agent_type = agent_type
         self.llm = llm
         self.max_retries = max_retries
+        self.store = store
+        self.checkpointer = checkpointer
 
         self.tools: List[Any] = self._initialize_tools()
         self._compiled_graph = self._build_workflow().compile(

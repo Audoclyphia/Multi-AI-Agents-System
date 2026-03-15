@@ -8,6 +8,8 @@ from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
 from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
+# Node kinds that are commentable (subset of NodeKind enum)
+_COMMENTABLE_KINDS = {"FUNCTION", "CLASS", "METHOD", "INTERFACE", "MODULE"}
 
 class Neo4jKG(KnowledgeGraphProvider):
 
@@ -26,11 +28,12 @@ class Neo4jKG(KnowledgeGraphProvider):
         "HAS_FUNCTION",
     })
 
-    def __init__(self):
+    def __init__(self, repo_id: str):
+        self.repo_id = repo_id
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
         self.password = os.getenv("NEO4J_PASSWORD")
-        self.database = os.getenv("NEO4J_DATABASE")
+        self.database = os.getenv("NEO4J_DATABASE")        
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
@@ -41,6 +44,18 @@ class Neo4jKG(KnowledgeGraphProvider):
             password=self.password,
             database=self.database,
         )
+        
+        if not self._verify_repo():
+            raise ValueError("Neo4j repo not found.")
+        
+        
+    def _verify_repo(self) -> bool:
+        cypher = """MATCH (r:KGNode {kind: 'REPOSITORY', uri: $repository_id}) RETURN count(r) > 0 AS exists"""
+        repo_uri = "repo://" + self.repo_id
+        print("Repo URI: ", repo_uri)
+        rows = self.kg.query(cypher, {"repository_id": repo_uri}) or []
+        return rows[0]["exists"] if rows else False
+        
     
     def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:
         if node_type:
@@ -81,6 +96,71 @@ class Neo4jKG(KnowledgeGraphProvider):
         rows = self.kg.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]
 
+    def kg_vector_search(self, query, top_k=5):
+        pass
+
+    def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+        return self.kg.query(cypher, parameters)
+
+    # =========================================================================
+    # CommentAgent KG Queries
+    # =========================================================================
+
+    def get_modified_files(self, file_path) -> List[Dict[str, Any]]:
+        """Return all commentable code nodes for a given file.
+
+        Returns raw row dicts with kind in {FUNCTION, CLASS, METHOD, INTERFACE, MODULE}.
+        Properties map directly to the project's ``Node`` Pydantic model.
+        """
+        kind_list = list(_COMMENTABLE_KINDS)
+        cypher = """
+        MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE {file_path: $file_path})
+              -[:CONTAINS]->(n)
+        WHERE n.kind IN $kind_list
+        RETURN n.uri           AS uri,
+               n.name          AS name,
+               n.kind          AS kind,
+               n.file_path     AS file_path,
+               n.language      AS language,
+               n.code_snippet  AS code_snippet,
+               n.code_hash     AS code_hash,
+               n.summary       AS summary,
+               n.metadata      AS metadata
+        ORDER BY n.metadata.start_line
+        """
+        rows = self.kg.query(cypher, {
+            "repository_id": self.repo_id,
+            "file_path": file_path,
+            "kind_list": kind_list,
+        }) or []
+        return rows
+
+    def get_file_content(self, file_path: str) -> str:
+        """Retrieve the current file content from the KG."""
+        cypher = """
+        MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE {file_path: $file_path})
+        RETURN f.content AS content
+        """
+        rows = self.kg.query(cypher, {
+            "repository_id": self.repo_id,
+            "file_path": file_path,
+        }) or []
+        if rows and "content" in rows[0]:
+            return rows[0]["content"]
+        return ""
+
+    # =========================================================================
+    # Internal helpers
+    # =========================================================================
+
+    def _validate_rel_type(self, relation_type: str) -> str:
+        """Validate and return a safe relation type string for Cypher injection."""
+        # Only allow alphanumeric and underscores
+        cleaned = "".join(c for c in relation_type if c.isalnum() or c == "_")
+        if not cleaned:
+            raise ValueError(f"Invalid relation type: {relation_type}")
+        return cleaned
+
     async def execute_query(self, cypher: str, parameters: Optional[Dict[str, Any]] = None):
         """Async-friendly wrapper that reuses the sync Neo4jGraph client.
 
@@ -111,8 +191,8 @@ class Neo4jKG(KnowledgeGraphProvider):
             summary = SemanticSummary(
                 purpose=summary_purpose,
                 feature_domain=props.get("summary_feature_domain"),
+                complexity_score=props.get("summary_complexity_score"),
                 # side_effects=props.get("summary_side_effects"),
-                # complexity_score=props.get("summary_complexity_score"),
                 # technical_tags=props.get("summary_technical_tags") or [],
                 # extracted_claims=props.get("summary_extracted_claims") or [],
             )
