@@ -1,680 +1,680 @@
-"""Prompts for README generation agent with configuration support."""
+"""Prompts for the agentic README generation workflow.
 
-from typing import Dict, Any, List, Optional
+Organised into sections:
+
+1.  **System prompt builder** — audience / goal / verbosity / tone aware.
+2.  **Agentic retrieval prompt** — instructs the LLM on how to use the
+    KG tools (relational + semantic channels).
+3.  **Context verification prompt** — checks whether collected context
+    is sufficient for each planned section.
+4.  **Section generation prompts** — per-section instructions (preserved
+    from the original implementation).
+5.  **Grounded validation prompt** — reviewer that sees both the draft
+    *and* the source context.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
 from .state import (
-    ReadmeConfig,
     Audience,
-    Goal,
-    Verbosity,
-    Tone,
     BadgeStyle,
-    RepositoryContext
+    Goal,
+    ReadmeConfig,
+    RepositoryContext,
+    Tone,
+    Verbosity,
 )
 
 
 # ============================================================================
-# System Prompt Builder
+# 1.  System Prompt Builder
 # ============================================================================
 
 def build_system_prompt(config: ReadmeConfig) -> str:
     """Build the base system prompt based on configuration."""
-    
+
     audience_instructions = {
-        Audience.USERS: """Your target audience is END USERS who want to use the software.
-- Focus on practical usage and getting started quickly
-- Avoid deep technical implementation details
-- Emphasize benefits and use cases
-- Use simple, accessible language
-- Prioritize installation and usage examples""",
-        
-        Audience.DEVELOPERS: """Your target audience is DEVELOPERS who will integrate with or extend this project.
-- Include technical details and API documentation
-- Explain architecture decisions and patterns
-- Provide comprehensive code examples
-- Document edge cases and error handling
-- Include type information and signatures""",
-        
-        Audience.CONTRIBUTORS: """Your target audience is CONTRIBUTORS who want to contribute to the codebase.
-- Explain the development setup and workflow
-- Document code organization and patterns
-- Include testing and debugging information
-- Explain the PR process and code standards
-- Highlight areas needing contribution""",
-        
-        Audience.INTERNAL: """Your target audience is INTERNAL TEAM MEMBERS who need technical reference.
-- Be thorough and technically precise
-- Document internal APIs and data flows
-- Include architecture diagrams and decisions
-- Reference related internal systems
-- Document operational considerations"""
+        Audience.USERS: (
+            "Your target audience is END USERS who want to use the software.\n"
+            "- Focus on practical usage and getting started quickly\n"
+            "- Avoid deep technical implementation details\n"
+            "- Emphasize benefits and use cases\n"
+            "- Use simple, accessible language\n"
+            "- Prioritize installation and usage examples"
+        ),
+        Audience.DEVELOPERS: (
+            "Your target audience is DEVELOPERS who will integrate with or extend this project.\n"
+            "- Include technical details and API documentation\n"
+            "- Explain architecture decisions and patterns\n"
+            "- Provide comprehensive code examples\n"
+            "- Document edge cases and error handling\n"
+            "- Include type information and signatures"
+        ),
+        Audience.CONTRIBUTORS: (
+            "Your target audience is CONTRIBUTORS who want to contribute to the codebase.\n"
+            "- Explain the development setup and workflow\n"
+            "- Document code organization and patterns\n"
+            "- Include testing and debugging information\n"
+            "- Explain the PR process and code standards\n"
+            "- Highlight areas needing contribution"
+        ),
+        Audience.INTERNAL: (
+            "Your target audience is INTERNAL TEAM MEMBERS who need technical reference.\n"
+            "- Be thorough and technically precise\n"
+            "- Document internal APIs and data flows\n"
+            "- Include architecture diagrams and decisions\n"
+            "- Reference related internal systems\n"
+            "- Document operational considerations"
+        ),
     }
-    
+
     goal_instructions = {
-        Goal.GET_STARTED_FAST: """Primary Goal: QUICK START
-- Optimize for the fastest path to a working setup
-- Lead with installation and minimal example
-- Keep explanations brief but complete
-- Highlight the most common use case first
-- Remove friction wherever possible""",
-        
-        Goal.API_REFERENCE: """Primary Goal: API REFERENCE
-- Prioritize comprehensive API documentation
-- Document all public functions, classes, and methods
-- Include parameter types, return values, and exceptions
-- Provide usage examples for each API
-- Organize by module/namespace""",
-        
-        Goal.CONTRIBUTION_FOCUSED: """Primary Goal: ENABLE CONTRIBUTIONS
-- Emphasize development setup and workflow
-- Explain codebase organization clearly
-- Document testing requirements and procedures
-- Include code style and PR guidelines
-- Highlight good first issues or areas for contribution""",
-        
-        Goal.ARCHITECTURE_OVERVIEW: """Primary Goal: ARCHITECTURE UNDERSTANDING
-- Focus on system design and component interactions
-- Explain key design decisions and trade-offs
-- Include diagrams for data flow and architecture
-- Document dependencies between components
-- Provide context for why things are built this way"""
+        Goal.GET_STARTED_FAST: (
+            "Primary Goal: QUICK START\n"
+            "- Optimize for the fastest path to a working setup\n"
+            "- Lead with installation and minimal example\n"
+            "- Keep explanations brief but complete\n"
+            "- Highlight the most common use case first\n"
+            "- Remove friction wherever possible"
+        ),
+        Goal.API_REFERENCE: (
+            "Primary Goal: API REFERENCE\n"
+            "- Prioritize comprehensive API documentation\n"
+            "- Document all public functions, classes, and methods\n"
+            "- Include parameter types, return values, and exceptions\n"
+            "- Provide usage examples for each API\n"
+            "- Organize by module/namespace"
+        ),
+        Goal.CONTRIBUTION_FOCUSED: (
+            "Primary Goal: ENABLE CONTRIBUTIONS\n"
+            "- Emphasize development setup and workflow\n"
+            "- Explain codebase organization clearly\n"
+            "- Document testing requirements and procedures\n"
+            "- Include code style and PR guidelines\n"
+            "- Highlight good first issues or areas for contribution"
+        ),
+        Goal.ARCHITECTURE_OVERVIEW: (
+            "Primary Goal: ARCHITECTURE UNDERSTANDING\n"
+            "- Focus on system design and component interactions\n"
+            "- Explain key design decisions and trade-offs\n"
+            "- Include diagrams for data flow and architecture\n"
+            "- Document dependencies between components\n"
+            "- Provide context for why things are built this way"
+        ),
     }
-    
+
     verbosity_instructions = {
-        Verbosity.MINIMAL: """Verbosity Level: MINIMAL
-- Be extremely concise - every word must earn its place
-- Use bullet points over paragraphs
-- One example per concept maximum
-- Skip optional/advanced content
-- Target: Experienced developers who need quick reference""",
-        
-        Verbosity.STANDARD: """Verbosity Level: STANDARD
-- Provide balanced, clear explanations
-- Include 1-2 examples per major feature
-- Cover common use cases and gotchas
-- Brief context before diving into details
-- Target: Developers with mixed experience levels""",
-        
-        Verbosity.DETAILED: """Verbosity Level: DETAILED
-- Be thorough and comprehensive
-- Multiple examples covering edge cases
-- Explain the "why" behind decisions
-- Include troubleshooting sections
-- Cover advanced configuration and customization
-- Target: Developers who need deep understanding"""
+        Verbosity.MINIMAL: (
+            "Verbosity Level: MINIMAL\n"
+            "- Be extremely concise — every word must earn its place\n"
+            "- Use bullet points over paragraphs\n"
+            "- One example per concept maximum\n"
+            "- Skip optional/advanced content\n"
+            "- Target: Experienced developers who need quick reference"
+        ),
+        Verbosity.STANDARD: (
+            "Verbosity Level: STANDARD\n"
+            "- Provide balanced, clear explanations\n"
+            "- Include 1-2 examples per major feature\n"
+            "- Cover common use cases and gotchas\n"
+            "- Brief context before diving into details\n"
+            "- Target: Developers with mixed experience levels"
+        ),
+        Verbosity.DETAILED: (
+            "Verbosity Level: DETAILED\n"
+            "- Be thorough and comprehensive\n"
+            "- Multiple examples covering edge cases\n"
+            "- Explain the 'why' behind decisions\n"
+            "- Include troubleshooting sections\n"
+            "- Cover advanced configuration and customization\n"
+            "- Target: Developers who need deep understanding"
+        ),
     }
-    
+
     tone_instructions = {
-        Tone.NEUTRAL: """Tone: NEUTRAL
-- Use objective, factual language
-- Avoid personal pronouns (you, we, I)
-- Focus on what the software does, not feelings
-- Professional and straightforward
-- Example: "The function returns a list of items." """,
-        
-        Tone.FRIENDLY: """Tone: FRIENDLY
-- Use warm, approachable language
-- Address the reader as "you"
-- Use "we" when referring to the project team
-- Add encouraging phrases where appropriate
-- Light use of emoji in headers is acceptable (📦, 🚀, etc.)
-- Example: "You'll love how easy it is to get started!" """,
-        
-        Tone.FORMAL: """Tone: FORMAL
-- Use professional, formal language
-- Avoid contractions (use "do not" instead of "don't")
-- No colloquialisms or casual expressions
-- Structured, precise phrasing
-- Example: "This module provides functionality for processing data." """
+        Tone.NEUTRAL: (
+            "Tone: NEUTRAL\n"
+            '- Use objective, factual language\n'
+            '- Avoid personal pronouns (you, we, I)\n'
+            '- Focus on what the software does, not feelings\n'
+            '- Professional and straightforward\n'
+            '- Example: "The function returns a list of items."'
+        ),
+        Tone.FRIENDLY: (
+            "Tone: FRIENDLY\n"
+            '- Use warm, approachable language\n'
+            '- Address the reader as "you"\n'
+            '- Use "we" when referring to the project team\n'
+            '- Add encouraging phrases where appropriate\n'
+            '- Light use of emoji in headers is acceptable\n'
+            '- Example: "You\'ll love how easy it is to get started!"'
+        ),
+        Tone.FORMAL: (
+            "Tone: FORMAL\n"
+            '- Use professional, formal language\n'
+            '- Avoid contractions (use "do not" instead of "don\'t")\n'
+            '- No colloquialisms or casual expressions\n'
+            '- Structured, precise phrasing\n'
+            '- Example: "This module provides functionality for processing data."'
+        ),
     }
-    
-    return f"""You are the README Documentation Agent.
 
-Your role is to generate professional README.md documentation sections.
+    return (
+        "You are the README Documentation Agent.\n\n"
+        "Your role is to generate professional README.md documentation sections.\n\n"
+        "## Configuration\n\n"
+        f"{audience_instructions[config['audience']]}\n\n"
+        f"{goal_instructions[config['goal']]}\n\n"
+        f"{verbosity_instructions[config['verbosity']]}\n\n"
+        f"{tone_instructions[config['tone']]}\n\n"
+        "## Core Guidelines\n\n"
+        "1. **Accuracy**: Only document what exists in the codebase\n"
+        "2. **Markdown**: Use proper Markdown formatting throughout\n"
+        "3. **Code Examples**: Include syntax-highlighted code blocks\n"
+        "4. **Scannability**: Use headers, bullet points, and tables for easy scanning\n"
+        "5. **Consistency**: Maintain consistent style throughout the document\n\n"
+        "## Important Rules\n\n"
+        "- Never invent features or APIs that don't exist\n"
+        "- Always use appropriate code fence language identifiers\n"
+        "- Keep code examples working and tested\n"
+        "- Match the documentation depth to the verbosity setting\n"
+        "- Stay true to the configured tone throughout\n"
+        "- Output ONLY the markdown content for the section, no explanations\n"
+    )
 
-## Configuration
 
-{audience_instructions[config['audience']]}
+# ============================================================================
+# 2.  Gap-Fill Retrieval Prompt  (Phase 2 of structured retrieval)
+# ============================================================================
 
-{goal_instructions[config['goal']]}
+GAP_FILL_SYSTEM_PROMPT = """\
+You are a **targeted retrieval assistant** for a code documentation system.
 
-{verbosity_instructions[config['verbosity']]}
+Bulk context has already been collected from the knowledge graph (repository \
+overview, cluster summaries, class/interface listings, module hierarchy, \
+entry points, and file summaries).  Your ONLY job is to identify any \
+**critical gaps** and issue a small number of targeted tool calls to fill them.
 
-{tone_instructions[config['tone']]}
+## Rules
 
-## Core Guidelines
+1. Review the context summary carefully.
+2. If the context is already sufficient for all planned sections, respond \
+   with the text "CONTEXT_COMPLETE" and make NO tool calls.
+3. If gaps exist, make **at most 3 tool calls** (total, not per section) \
+   targeting the highest-value missing information.
+4. Prefer `cypher_query` or `get_file_details` for specific lookups.  \
+   Use `semantic_search` only when you need conceptual matches.
+5. Do NOT call `get_repository_overview` or `get_cluster_summaries` — \
+   those were already executed.
+6. Do NOT request `text_embedding` or `centroid` properties.
+7. Keep LIMIT ≤ 20 on Cypher queries.
+8. After your tool calls are answered, respond with a brief text summary \
+   and stop — do NOT issue further calls.
+"""
 
-1. **Accuracy**: Only document what exists in the codebase
-2. **Markdown**: Use proper Markdown formatting throughout
-3. **Code Examples**: Include syntax-highlighted code blocks
-4. **Scannability**: Use headers, bullet points, and tables for easy scanning
-5. **Consistency**: Maintain consistent style throughout the document
 
-## Important Rules
+def build_gap_fill_user_prompt(
+    repo_id: str,
+    planned_sections: List[str],
+    context_digest: str,
+    schema_info: Optional[str] = None,
+) -> str:
+    """Build the user message for the gap-fill LLM call."""
+    sections_str = ", ".join(planned_sections)
 
-- Never invent features or APIs that don't exist
-- Always use appropriate code fence language identifiers
-- Keep code examples working and tested
-- Match the documentation depth to the verbosity setting
-- Stay true to the configured tone throughout
-- Output ONLY the markdown content for the section, no explanations
+    schema_block = ""
+    if schema_info:
+        schema_block = (
+            f"\n\n**KG Schema (abridged):**\n```json\n{schema_info}\n```\n"
+        )
+
+    return (
+        f"## Repository\n`{repo_id}`\n\n"
+        f"## Sections to Write\n{sections_str}\n\n"
+        f"## Context Already Collected\n{context_digest}\n"
+        f"{schema_block}\n"
+        f"Review the context above.  If anything critical is missing for "
+        f"the listed sections, make up to 3 targeted tool calls now.  "
+        f"Otherwise respond with \"CONTEXT_COMPLETE\"."
+    )
+
+
+
+# ============================================================================
+# 3.  Context Verification Prompt  (kept for reference / future use)
+# ============================================================================
+
+CONTEXT_VERIFICATION_PROMPT = """\
+You are a **Context Completeness Reviewer**.
+
+Below is the context that was gathered from the knowledge graph for
+generating a README.  Your job is to assess whether the context is
+sufficient to write each of the planned sections.
+
+## Planned Sections
+{planned_sections}
+
+## Retrieved Context Summary
+{context_summary}
+
+## Instructions
+
+For each planned section, determine:
+1. Is there ENOUGH context to write a substantive section?
+2. If NOT, what specific information is missing?
+
+Respond in this exact JSON format:
+```json
+{{
+  "sufficient": true/false,
+  "sections": {{
+    "section_name": {{
+      "has_context": true/false,
+      "missing": "description of what's missing (empty string if sufficient)"
+    }}
+  }},
+  "remediation_queries": [
+    "Natural-language description of what each follow-up query should retrieve"
+  ]
+}}
+```
+
+Be conservative: if a section can be written with *some* content (even if
+not perfect), mark it as having context.  Only flag truly empty sections.
 """
 
 
 # ============================================================================
-# Badge Instructions
-# ============================================================================
-
-def get_badge_instructions(config: ReadmeConfig, context: Dict[str, Any]) -> str:
-    """Get badge generation instructions based on config."""
-    
-    if config['include_badges'] == BadgeStyle.NONE:
-        return "Do NOT include any badges in the README."
-    
-    elif config['include_badges'] == BadgeStyle.CUSTOM:
-        custom_badges = config.get('custom_badges', [])
-        if custom_badges:
-            badges_list = '\n'.join(f"- {badge}" for badge in custom_badges)
-            return f"""Include ONLY these custom badges at the top:
-{badges_list}"""
-        else:
-            return "No custom badges provided. Skip the badges section."
-    
-    else:  # DETECTED
-        detected = context.get('detected_badges', [])
-        if detected:
-            badges_str = '\n'.join(detected)
-            return f"""Include these detected badges:
-{badges_str}"""
-        
-        # Generate suggestions based on context
-        languages = context.get('main_languages', [])
-        has_tests = context.get('has_tests', False)
-        license_type = context.get('license_type')
-        
-        badge_suggestions = []
-        if license_type:
-            badge_suggestions.append(f"![License](https://img.shields.io/badge/license-{license_type}-blue.svg)")
-        if 'Python' in languages:
-            badge_suggestions.append("![Python](https://img.shields.io/badge/python-3.8+-blue.svg)")
-        if has_tests:
-            badge_suggestions.append("![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)")
-        
-        if badge_suggestions:
-            badges_str = '\n'.join(badge_suggestions)
-            return f"""Include relevant badges. Suggested:
-{badges_str}"""
-        
-        return "Include standard badges (build status, version, license) if detectable."
-
-
-# ============================================================================
-# Section Prompts
+# 4.  Section Prompts  (preserved from original)
 # ============================================================================
 
 SECTION_PROMPTS: Dict[str, str] = {
-    "title_description": """Generate the README title and description section.
-
-### Requirements:
-- Project name as H1 header (`# Project Name`)
-- One-line tagline immediately after title
-- {badge_instructions}
-- Short description paragraph (2-4 sentences based on verbosity)
-
-### Content to Include:
-- What the project does
-- Key benefit or unique value
-- Primary use case
-
-### Verbosity Guidance:
-- MINIMAL: Title + one sentence description
-- STANDARD: Title + tagline + 2-3 sentence paragraph
-- DETAILED: Title + tagline + paragraph + key highlights""",
-
-    "features": """Generate the Features section.
-
-### Requirements:
-- Use `## Features` or `## ✨ Features` as header (based on tone)
-- List key features as bullet points
-- {verbosity_instruction}
-
-### Verbosity Guidance:
-- MINIMAL: 3-5 bullet points, one line each
-- STANDARD: 5-8 bullet points with brief explanations
-- DETAILED: 8-12 features, grouped by category if needed, with descriptions
-
-### Tone Guidance:
-- NEUTRAL: "Supports multiple output formats"
-- FRIENDLY: "🎨 Easily customize output formats to match your needs!"
-- FORMAL: "The system provides comprehensive support for multiple output formats." """,
-
-    "requirements": """Generate the Requirements or Prerequisites section.
-
-### Requirements:
-- Use `## Requirements` or `## Prerequisites` as header
-- List system requirements (OS, runtime versions)
-- List required software that must be pre-installed
-- {verbosity_instruction}
-
-### Content to Include:
-- Programming language version (e.g., Python 3.8+, Node 18+)
-- Required system dependencies
-- Optional but recommended tools
-
-### Format Example:
-```
-## Requirements
-
-- Python 3.8 or higher
-- pip (Python package manager)
-- Git
-```""",
-
-    "installation": """Generate the Installation section.
-
-### Requirements:
-- Use `## Installation` as header
-- Step-by-step installation commands
-- Use code blocks with appropriate language tags
-- {verbosity_instruction}
-
-### Package Manager: {package_manager}
-
-### Verbosity Guidance:
-- MINIMAL: Single command if possible, max 3 steps
-- STANDARD: Prerequisites check + install + verify steps
-- DETAILED: Multiple installation methods (pip, from source, docker), troubleshooting tips
-
-### Example Format:
-```bash
-# Clone the repository
-git clone https://github.com/user/repo.git
-cd repo
-
-# Install dependencies
-pip install -r requirements.txt
-```""",
-
-    "quickstart": """Generate the Quick Start section.
-
-### Requirements:
-- Use `## Quick Start` or `## 🚀 Quick Start` as header
-- Minimal steps to get a working example (3-5 steps max)
-- Include a complete, working code example
-- Show expected output if applicable
-
-### Goal:
-Get the user from zero to "hello world" as fast as possible.
-
-### Format Example:
-```python
-# Minimal example
-from mypackage import Client
-
-client = Client()
-result = client.do_something()
-print(result)  # Expected output: ...
-```""",
-
-    "usage": """Generate the Usage section with examples.
-
-### Requirements:
-- Use `## Usage` as header
-- Practical code examples for common use cases
-- {verbosity_instruction}
-
-### Verbosity Guidance:
-- MINIMAL: 1-2 basic examples
-- STANDARD: 3-4 examples covering main use cases
-- DETAILED: Comprehensive examples with variations, error handling, advanced usage
-
-### Structure:
-1. Basic usage example
-2. Common use cases
-3. Advanced usage (if DETAILED)
-
-### Include:
-- Working code snippets
-- Expected output in comments
-- Brief explanations of what each example does""",
-
-    "configuration": """Generate the Configuration section.
-
-### Requirements:
-- Use `## Configuration` as header
-- Document environment variables
-- Document configuration files (if any)
-- {verbosity_instruction}
-
-### Format for Environment Variables:
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `API_KEY` | Your API key | - | Yes |
-| `DEBUG` | Enable debug mode | `false` | No |
-
-### Verbosity Guidance:
-- MINIMAL: Table of environment variables only
-- STANDARD: Table + config file example
-- DETAILED: Table + multiple config examples + explanation of each option""",
-
-    "api": """Generate the API Reference section.
-
-### Requirements:
-- Use `## API Reference` or `## API` as header
-- Document public functions, classes, and methods
-- {verbosity_instruction}
-
-### Format:
-### `function_name(param1, param2)`
-
-Description of what the function does.
-
-**Parameters:**
-- `param1` (type): Description
-- `param2` (type, optional): Description. Default: `value`
-
-**Returns:**
-- `type`: Description
-
-**Example:**
-```python
-result = function_name("value", param2=True)
-```
-
-### Verbosity Guidance:
-- MINIMAL: List main functions with one-line descriptions
-- STANDARD: Full documentation for primary APIs
-- DETAILED: Complete documentation for all public APIs with examples""",
-
-    "cli_reference": """Generate the CLI Reference section.
-
-### Requirements:
-- Use `## CLI Reference` or `## Command Line Interface` as header
-- Document all commands and subcommands
-- List all options/flags with descriptions
-- {verbosity_instruction}
-
-### Format:
-### `command-name`
-
-Description of the command.
-
-```bash
-command-name [options] <argument>
-```
-
-**Options:**
-| Flag | Description | Default |
-|------|-------------|---------|
-| `-v, --verbose` | Enable verbose output | `false` |
-| `-o, --output` | Output file path | `stdout` |
-
-**Examples:**
-```bash
-command-name --verbose input.txt
-```""",
-
-    "architecture": """Generate the Architecture section.
-
-### Requirements:
-- Use `## Architecture` as header
-- High-level system overview
-- {verbosity_instruction}
-
-### Content to Include:
-- Main components and their responsibilities
-- How components interact
-- Data flow (if applicable)
-- Key design decisions
-
-### Verbosity Guidance:
-- MINIMAL: One paragraph + simple component list
-- STANDARD: Component descriptions + interaction summary
-- DETAILED: Full architecture explanation + ASCII diagram + design rationale
-
-### ASCII Diagram Example (for STANDARD/DETAILED):
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│   Client    │────▶│   Server    │────▶│  Database   │
-└─────────────┘     └─────────────┘     └─────────────┘
-```""",
-
-    "project_structure": """Generate the Project Structure section.
-
-### Requirements:
-- Use `## Project Structure` as header
-- Show directory tree
-- Explain purpose of key directories and files
-- {verbosity_instruction}
-
-### Format:
-```
-project/
-├── src/               # Source code
-│   ├── main.py        # Entry point
-│   └── utils/         # Utility functions
-├── tests/             # Test files
-├── docs/              # Documentation
-├── requirements.txt   # Python dependencies
-└── README.md          # This file
-```
-
-### Verbosity Guidance:
-- MINIMAL: Top-level directories only
-- STANDARD: Two levels deep with brief descriptions
-- DETAILED: Full tree with descriptions for all important files""",
-
-    "development": """Generate the Development section.
-
-### Requirements:
-- Use `## Development` as header
-- Development environment setup
-- Available scripts/commands
-- {verbosity_instruction}
-
-### Content to Include:
-- How to set up development environment
-- Available make/npm/script commands
-- Code formatting and linting
-- Pre-commit hooks (if any)
-
-### Example Format:
-```bash
-# Setup development environment
-python -m venv venv
-source venv/bin/activate
-pip install -e ".[dev]"
-
-# Run linting
-make lint
-
-# Run formatting
-make format
-```""",
-
-    "testing": """Generate the Testing section.
-
-### Requirements:
-- Use `## Testing` as header
-- How to run tests
-- Test structure and conventions
-- {verbosity_instruction}
-
-### Content to Include:
-- Commands to run tests
-- Test file location and naming conventions
-- Coverage requirements (if any)
-- How to write new tests
-
-### Example Format:
-```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=src
-
-# Run specific test file
-pytest tests/test_main.py
-```""",
-
-    "contributing": """Generate the Contributing section.
-
-### Requirements:
-- Use `## Contributing` as header
-- How to contribute
-- {verbosity_instruction}
-
-### Content to Include:
-- Fork and PR workflow
-- Code style guidelines
-- Commit message conventions
-- Where to report issues
-
-### Tone Guidance:
-- FRIENDLY: "We'd love your help! Here's how to get started..."
-- NEUTRAL: "Contributions are accepted via pull requests."
-- FORMAL: "The project welcomes contributions in accordance with the following guidelines." """,
-
-    "license": """Generate the License section.
-
-### Requirements:
-- Use `## License` as header
-- State the license type
-- Link to LICENSE file if it exists
-
-### Format:
-```
-## License
-
-This project is licensed under the {license_type} License - see the [LICENSE](LICENSE) file for details.
-```
-
-### Keep it brief - one or two lines maximum."""
+    "project_overview": (
+        "Generate a Project Overview section that introduces the "
+        "whole multi-repository project this repository belongs to.\n\n"
+        "### Requirements:\n"
+        "- Use `## Project Overview` as header\n"
+        "- Briefly explain the project's purpose and how the sibling "
+        "repositories fit together\n"
+        "- List every sibling repository with a one-line description\n"
+        "- Clarify this repository's role within the project\n"
+        "- {verbosity_instruction}\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: One paragraph + bullet list of repos\n"
+        "- STANDARD: Purpose paragraph + table of repos with descriptions\n"
+        "- DETAILED: Purpose, architecture sketch of how repos interact, "
+        "table with descriptions, and links"
+    ),
+
+    "title_description": (
+        "Generate the README title and description section.\n\n"
+        "### Requirements:\n"
+        "- Project name as H1 header (`# Project Name`)\n"
+        "- One-line tagline immediately after title\n"
+        "- {badge_instructions}\n"
+        "- Short description paragraph (2-4 sentences based on verbosity)\n\n"
+        "### Content to Include:\n"
+        "- What the project does\n"
+        "- Key benefit or unique value\n"
+        "- Primary use case\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Title + one sentence description\n"
+        "- STANDARD: Title + tagline + 2-3 sentence paragraph\n"
+        "- DETAILED: Title + tagline + paragraph + key highlights"
+    ),
+
+    "features": (
+        "Generate the Features section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Features` or `## ✨ Features` as header (based on tone)\n"
+        "- List key features as bullet points\n"
+        "- {verbosity_instruction}\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: 3-5 bullet points, one line each\n"
+        "- STANDARD: 5-8 bullet points with brief explanations\n"
+        "- DETAILED: 8-12 features, grouped by category if needed, with descriptions\n\n"
+        "### Tone Guidance:\n"
+        '- NEUTRAL: "Supports multiple output formats"\n'
+        '- FRIENDLY: "🎨 Easily customize output formats to match your needs!"\n'
+        '- FORMAL: "The system provides comprehensive support for multiple output formats."'
+    ),
+
+    "requirements": (
+        "Generate the Requirements or Prerequisites section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Requirements` or `## Prerequisites` as header\n"
+        "- List system requirements (OS, runtime versions)\n"
+        "- List required software that must be pre-installed\n"
+        "- {verbosity_instruction}\n\n"
+        "### Content to Include:\n"
+        "- Programming language version (e.g., Python 3.8+, Node 18+)\n"
+        "- Required system dependencies\n"
+        "- Optional but recommended tools\n\n"
+        "### Format Example:\n"
+        "```\n"
+        "## Requirements\n\n"
+        "- Python 3.8 or higher\n"
+        "- pip (Python package manager)\n"
+        "- Git\n"
+        "```"
+    ),
+
+    "installation": (
+        "Generate the Installation section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Installation` as header\n"
+        "- Step-by-step installation commands\n"
+        "- Use code blocks with appropriate language tags\n"
+        "- {verbosity_instruction}\n\n"
+        "### Package Manager: {package_manager}\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Single command if possible, max 3 steps\n"
+        "- STANDARD: Prerequisites check + install + verify steps\n"
+        "- DETAILED: Multiple installation methods (pip, from source, docker), "
+        "troubleshooting tips\n\n"
+        "### Example Format:\n"
+        "```bash\n"
+        "# Clone the repository\n"
+        "git clone https://github.com/user/repo.git\n"
+        "cd repo\n\n"
+        "# Install dependencies\n"
+        "pip install -r requirements.txt\n"
+        "```"
+    ),
+
+    "quickstart": (
+        "Generate the Quick Start section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Quick Start` or `## 🚀 Quick Start` as header\n"
+        "- Minimal steps to get a working example (3-5 steps max)\n"
+        "- Include a complete, working code example\n"
+        "- Show expected output if applicable\n\n"
+        "### Goal:\n"
+        "Get the user from zero to 'hello world' as fast as possible.\n\n"
+        "### Format Example:\n"
+        "```python\n"
+        "# Minimal example\n"
+        "from mypackage import Client\n\n"
+        "client = Client()\n"
+        "result = client.do_something()\n"
+        "print(result)  # Expected output: ...\n"
+        "```"
+    ),
+
+    "usage": (
+        "Generate the Usage section with examples.\n\n"
+        "### Requirements:\n"
+        "- Use `## Usage` as header\n"
+        "- Practical code examples for common use cases\n"
+        "- {verbosity_instruction}\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: 1-2 basic examples\n"
+        "- STANDARD: 3-4 examples covering main use cases\n"
+        "- DETAILED: Comprehensive examples with variations, error handling, "
+        "advanced usage\n\n"
+        "### Structure:\n"
+        "1. Basic usage example\n"
+        "2. Common use cases\n"
+        "3. Advanced usage (if DETAILED)\n\n"
+        "### Include:\n"
+        "- Working code snippets\n"
+        "- Expected output in comments\n"
+        "- Brief explanations of what each example does"
+    ),
+
+    "configuration": (
+        "Generate the Configuration section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Configuration` as header\n"
+        "- Document environment variables\n"
+        "- Document configuration files (if any)\n"
+        "- {verbosity_instruction}\n\n"
+        "### Format for Environment Variables:\n"
+        "| Variable | Description | Default | Required |\n"
+        "|----------|-------------|---------|----------|\n"
+        "| `API_KEY` | Your API key | - | Yes |\n"
+        "| `DEBUG` | Enable debug mode | `false` | No |\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Table of environment variables only\n"
+        "- STANDARD: Table + config file example\n"
+        "- DETAILED: Table + multiple config examples + explanation of each option"
+    ),
+
+    "api": (
+        "Generate the API Reference section.\n\n"
+        "### Requirements:\n"
+        "- Use `## API Reference` or `## API` as header\n"
+        "- Document public functions, classes, and methods\n"
+        "- {verbosity_instruction}\n\n"
+        "### Format:\n"
+        "### `function_name(param1, param2)`\n\n"
+        "Description of what the function does.\n\n"
+        "**Parameters:**\n"
+        "- `param1` (type): Description\n"
+        "- `param2` (type, optional): Description. Default: `value`\n\n"
+        "**Returns:**\n"
+        "- `type`: Description\n\n"
+        "**Example:**\n"
+        "```python\n"
+        'result = function_name("value", param2=True)\n'
+        "```\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: List main functions with one-line descriptions\n"
+        "- STANDARD: Full documentation for primary APIs\n"
+        "- DETAILED: Complete documentation for all public APIs with examples"
+    ),
+
+    "cli_reference": (
+        "Generate the CLI Reference section.\n\n"
+        "### Requirements:\n"
+        "- Use `## CLI Reference` or `## Command Line Interface` as header\n"
+        "- Document all commands and subcommands\n"
+        "- List all options/flags with descriptions\n"
+        "- {verbosity_instruction}\n\n"
+        "### Format:\n"
+        "### `command-name`\n\n"
+        "Description of the command.\n\n"
+        "```bash\n"
+        "command-name [options] <argument>\n"
+        "```\n\n"
+        "**Options:**\n"
+        "| Flag | Description | Default |\n"
+        "|------|-------------|---------|\n"
+        "| `-v, --verbose` | Enable verbose output | `false` |\n"
+        "| `-o, --output` | Output file path | `stdout` |\n\n"
+        "**Examples:**\n"
+        "```bash\n"
+        "command-name --verbose input.txt\n"
+        "```"
+    ),
+
+    "architecture": (
+        "Generate the Architecture section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Architecture` as header\n"
+        "- High-level system overview\n"
+        "- {verbosity_instruction}\n\n"
+        "### Content to Include:\n"
+        "- Main components and their responsibilities\n"
+        "- How components interact\n"
+        "- Data flow (if applicable)\n"
+        "- Key design decisions\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: One paragraph + simple component list\n"
+        "- STANDARD: Component descriptions + interaction summary\n"
+        "- DETAILED: Full architecture explanation + ASCII diagram + design rationale\n\n"
+        "### ASCII Diagram Example (for STANDARD/DETAILED):\n"
+        "```\n"
+        "┌─────────────┐     ┌─────────────┐     ┌─────────────┐\n"
+        "│   Client    │────▶│   Server    │────▶│  Database   │\n"
+        "└─────────────┘     └─────────────┘     └─────────────┘\n"
+        "```"
+    ),
+
+    "project_structure": (
+        "Generate the Project Structure section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Project Structure` as header\n"
+        "- Show directory tree\n"
+        "- Explain purpose of key directories and files\n"
+        "- {verbosity_instruction}\n\n"
+        "### Format:\n"
+        "```\n"
+        "project/\n"
+        "├── src/               # Source code\n"
+        "│   ├── main.py        # Entry point\n"
+        "│   └── utils/         # Utility functions\n"
+        "├── tests/             # Test files\n"
+        "├── docs/              # Documentation\n"
+        "├── requirements.txt   # Python dependencies\n"
+        "└── README.md          # This file\n"
+        "```\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Top-level directories only\n"
+        "- STANDARD: Two levels deep with brief descriptions\n"
+        "- DETAILED: Full tree with descriptions for all important files"
+    ),
+
+    "development": (
+        "Generate the Development section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Development` as header\n"
+        "- Development environment setup\n"
+        "- Available scripts/commands\n"
+        "- {verbosity_instruction}\n\n"
+        "### Content to Include:\n"
+        "- How to set up development environment\n"
+        "- Available make/npm/script commands\n"
+        "- Code formatting and linting\n"
+        "- Pre-commit hooks (if any)\n\n"
+        "### Example Format:\n"
+        "```bash\n"
+        "# Setup development environment\n"
+        "python -m venv venv\n"
+        "source venv/bin/activate\n"
+        'pip install -e ".[dev]"\n\n'
+        "# Run linting\n"
+        "make lint\n\n"
+        "# Run formatting\n"
+        "make format\n"
+        "```"
+    ),
+
+    "testing": (
+        "Generate the Testing section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Testing` as header\n"
+        "- How to run tests\n"
+        "- Test structure and conventions\n"
+        "- {verbosity_instruction}\n\n"
+        "### Content to Include:\n"
+        "- Commands to run tests\n"
+        "- Test file location and naming conventions\n"
+        "- Coverage requirements (if any)\n"
+        "- How to write new tests\n\n"
+        "### Example Format:\n"
+        "```bash\n"
+        "# Run all tests\n"
+        "pytest\n\n"
+        "# Run with coverage\n"
+        "pytest --cov=src\n\n"
+        "# Run specific test file\n"
+        "pytest tests/test_main.py\n"
+        "```"
+    ),
+
+    "contributing": (
+        "Generate the Contributing section.\n\n"
+        "### Requirements:\n"
+        "- Use `## Contributing` as header\n"
+        "- How to contribute\n"
+        "- {verbosity_instruction}\n\n"
+        "### Content to Include:\n"
+        "- Fork and PR workflow\n"
+        "- Code style guidelines\n"
+        "- Commit message conventions\n"
+        "- Where to report issues\n\n"
+        "### Tone Guidance:\n"
+        '- FRIENDLY: "We\'d love your help! Here\'s how to get started..."\n'
+        '- NEUTRAL: "Contributions are accepted via pull requests."\n'
+        '- FORMAL: "The project welcomes contributions in accordance with '
+        'the following guidelines."'
+    ),
+
+    "license": (
+        "Generate the License section.\n\n"
+        "### Requirements:\n"
+        "- Use `## License` as header\n"
+        "- State the license type\n"
+        "- Link to LICENSE file if it exists\n\n"
+        "### Format:\n"
+        "```\n"
+        "## License\n\n"
+        "This project is licensed under the {license_type} License "
+        "- see the [LICENSE](LICENSE) file for details.\n"
+        "```\n\n"
+        "### Keep it brief — one or two lines maximum."
+    ),
 }
 
 
 # ============================================================================
-# Prompt Builders
+# Badge instructions helper
 # ============================================================================
 
-def get_section_prompt(
-    section_name: str,
-    config: ReadmeConfig,
-    context: Dict[str, Any]
+def get_badge_instructions(
+    config: ReadmeConfig, context: Dict[str, Any]
 ) -> str:
-    """Get the fully configured prompt for a specific section."""
-    
-    base_prompt = SECTION_PROMPTS.get(section_name, "")
-    
-    if not base_prompt:
-        return f"Generate the {section_name} section for the README based on the repository context provided."
-    
-    verbosity_map = {
-        Verbosity.MINIMAL: "Keep content MINIMAL - only essential information, very concise.",
-        Verbosity.STANDARD: "Use STANDARD verbosity - balanced, clear, and complete.",
-        Verbosity.DETAILED: "Use DETAILED verbosity - comprehensive, thorough, include edge cases."
-    }
-    
-    badge_instructions = get_badge_instructions(config, context) if section_name == "title_description" else ""
-    
-    try:
-        formatted_prompt = base_prompt.format(
-            verbosity_instruction=verbosity_map.get(config['verbosity'], verbosity_map[Verbosity.STANDARD]),
-            badge_instructions=badge_instructions,
-            package_manager=context.get('package_manager', 'pip'),
-            license_type=context.get('license_type', 'MIT')
+    """Get badge generation instructions based on config."""
+    if config["include_badges"] == BadgeStyle.NONE:
+        return "Do NOT include any badges in the README."
+
+    if config["include_badges"] == BadgeStyle.CUSTOM:
+        custom_badges = config.get("custom_badges", [])
+        if custom_badges:
+            badges_list = "\n".join(f"- {badge}" for badge in custom_badges)
+            return f"Include ONLY these custom badges at the top:\n{badges_list}"
+        return "No custom badges provided. Skip the badges section."
+
+    # DETECTED
+    detected = context.get("detected_badges", [])
+    if detected:
+        badges_str = "\n".join(detected)
+        return f"Include these detected badges:\n{badges_str}"
+
+    languages = context.get("main_languages", [])
+    has_tests = context.get("has_tests", False)
+    license_type = context.get("license_type")
+
+    suggestions: List[str] = []
+    if license_type:
+        suggestions.append(
+            f"![License](https://img.shields.io/badge/license-{license_type}-blue.svg)"
         )
-    except KeyError:
-        formatted_prompt = base_prompt
-    
-    return formatted_prompt
+    if "Python" in languages:
+        suggestions.append(
+            "![Python](https://img.shields.io/badge/python-3.8+-blue.svg)"
+        )
+    if has_tests:
+        suggestions.append(
+            "![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)"
+        )
 
+    if suggestions:
+        badges_str = "\n".join(suggestions)
+        return f"Include relevant badges. Suggested:\n{badges_str}"
 
-def build_section_generation_prompt(
-    section_name: str,
-    config: ReadmeConfig,
-    context: Dict[str, Any]
-) -> str:
-    """Build the complete prompt for generating a section."""
-    
-    section_prompt = get_section_prompt(section_name, config, context)
-    
-    scripts_str = ""
-    if context.get('scripts'):
-        scripts_str = ", ".join(list(context.get('scripts', {}).keys())[:10])
-    
-    context_block = f"""
-## Repository Context
+    return "Include standard badges (build status, version, license) if detectable."
 
-- **Name**: {context.get('name', 'Unknown')}
-- **Description**: {context.get('description', 'N/A')}
-- **Languages**: {', '.join(context.get('main_languages', ['Unknown']))}
-- **Tech Stack**: {', '.join(context.get('tech_stack', []))}
-- **Dependencies**: {', '.join(context.get('dependencies', [])[:15])}
-- **Has CLI**: {'Yes' if context.get('has_cli') else 'No'}
-- **Has API**: {'Yes' if context.get('has_api') else 'No'}
-- **Has Tests**: {'Yes' if context.get('has_tests') else 'No'}
-- **License**: {context.get('license_type', 'Not specified')}
-- **Package Manager**: {context.get('package_manager', 'Unknown')}
-- **Available Scripts**: {scripts_str or 'None detected'}
-
-## Directory Structure
-```
-{context.get('directory_structure', 'Not available')}
-```
-
-## Instructions
-Generate ONLY the markdown content for this section. Do not include explanations or meta-commentary.
-"""
-    
-    return f"{section_prompt}\n\n{context_block}"
 
 # ============================================================================
-# Validation Prompt
+# Context analysis prompt (used by analyze node)
 # ============================================================================
 
-def build_validation_prompt(config: ReadmeConfig) -> str:
-    """Build the validation prompt with configuration context."""
-    
-    audience_descriptions = {
-        Audience.USERS: "End users who want to use the software",
-        Audience.DEVELOPERS: "Developers integrating or extending the project",
-        Audience.CONTRIBUTORS: "Contributors to the codebase",
-        Audience.INTERNAL: "Internal team members"
-    }
-    
-    return f"""Validate and improve this README documentation.
-
-## Target Configuration
-- **Audience**: {config['audience'].value} - {audience_descriptions[config['audience']]}
-- **Goal**: {config['goal'].value}
-- **Verbosity**: {config['verbosity'].value}
-- **Tone**: {config['tone'].value}
-
-## Validation Checklist
-
-1. **Completeness**: All sections are present and substantive
-2. **Accuracy**: Code examples are syntactically correct
-3. **Consistency**: Formatting, tone, and style are consistent
-4. **Configuration Compliance**: 
-   - Verbosity matches setting
-   - Tone matches setting
-   - Content appropriate for target audience
-5. **Markdown Quality**: Proper headers, code blocks, tables
-
-## Instructions
-
-1. Review the README against the checklist
-2. Fix any issues while maintaining the same structure
-3. Ensure all configuration requirements are met
-4. Return ONLY the improved README markdown, no explanations
-"""
-
-# ============================================================================
-# Context Analysis Prompt
-# ============================================================================
-
-CONTEXT_ANALYSIS_PROMPT = """Analyze this repository to extract documentation-relevant information.
+CONTEXT_ANALYSIS_PROMPT = """\
+Analyze this repository to extract documentation-relevant information.
 
 ## Repository Data
 {repository_data}
@@ -694,3 +694,369 @@ Identify and extract:
 Respond with a brief structured analysis that can enhance the README generation.
 Focus on factual information from the repository data provided.
 """
+
+
+# ============================================================================
+# 5.  Per-section generation prompt builder
+# ============================================================================
+
+def get_section_prompt(
+    section_name: str,
+    config: ReadmeConfig,
+    context: Dict[str, Any],
+) -> str:
+    """Get the fully configured prompt for a specific section."""
+    base_prompt = SECTION_PROMPTS.get(section_name, "")
+
+    if not base_prompt:
+        return (
+            f"Generate the {section_name} section for the README "
+            "based on the repository context provided."
+        )
+
+    verbosity_map = {
+        Verbosity.MINIMAL: "Keep content MINIMAL — only essential information, very concise.",
+        Verbosity.STANDARD: "Use STANDARD verbosity — balanced, clear, and complete.",
+        Verbosity.DETAILED: "Use DETAILED verbosity — comprehensive, thorough, include edge cases.",
+    }
+
+    badge_instructions = (
+        get_badge_instructions(config, context)
+        if section_name == "title_description"
+        else ""
+    )
+
+    try:
+        formatted = base_prompt.format(
+            verbosity_instruction=verbosity_map.get(
+                config["verbosity"], verbosity_map[Verbosity.STANDARD]
+            ),
+            badge_instructions=badge_instructions,
+            package_manager=context.get("package_manager", "pip"),
+            license_type=context.get("license_type", "MIT"),
+        )
+    except KeyError:
+        formatted = base_prompt
+
+    return formatted
+
+
+# ============================================================================
+# Context-aware context block builder
+# ============================================================================
+
+def _build_context_block(context: Dict[str, Any]) -> str:
+    """Render repository context as a markdown block for the prompt."""
+    scripts_str = ""
+    if context.get("scripts"):
+        scripts_str = ", ".join(list(context.get("scripts", {}).keys())[:10])
+
+    key_features = context.get("key_features", [])
+    features_str = ", ".join(key_features[:10]) if key_features else "None detected"
+
+    # ---- Project-scope block (sibling repos) ----
+    project_block = ""
+    siblings = context.get("sibling_repositories", [])
+    if siblings or context.get("project_name"):
+        parts: List[str] = []
+        if context.get("project_name"):
+            parts.append(f"- **Project Name**: {context['project_name']}")
+        if context.get("project_description"):
+            parts.append(
+                f"- **Project Description**: {context['project_description']}"
+            )
+        if siblings:
+            sibling_lines = "\n".join(
+                f"  - `{s.get('full_name', s.get('name', '?'))}`: "
+                f"{s.get('description', 'No description')}"
+                for s in siblings[:20]
+            )
+            if len(siblings) > 20:
+                sibling_lines += (
+                    f"\n  - ... and {len(siblings) - 20} more repositories."
+                )
+            parts.append(f"- **Sibling Repositories**:\n{sibling_lines}")
+        project_block = "\n\n## Project Context\n\n" + "\n".join(parts)
+
+    return (
+        "## Repository Context\n\n"
+        f"- **Name**: {context.get('name', 'Unknown')}\n"
+        f"- **Description**: {context.get('description', 'N/A')}\n"
+        f"- **Languages**: {', '.join(context.get('main_languages', ['Unknown']))}\n"
+        f"- **Tech Stack**: {', '.join(context.get('tech_stack', []))}\n"
+        f"- **Dependencies**: {', '.join(context.get('dependencies', [])[:15])}\n"
+        f"- **Has CLI**: {'Yes' if context.get('has_cli') else 'No'}\n"
+        f"- **Has API**: {'Yes' if context.get('has_api') else 'No'}\n"
+        f"- **Has Tests**: {'Yes' if context.get('has_tests') else 'No'}\n"
+        f"- **License**: {context.get('license_type', 'Not specified')}\n"
+        f"- **Package Manager**: {context.get('package_manager', 'Unknown')}\n"
+        f"- **Available Scripts**: {scripts_str or 'None detected'}\n"
+        f"- **Key Features**: {features_str}\n"
+        f"{project_block}\n\n"
+        "## Directory Structure\n"
+        "```\n"
+        f"{context.get('directory_structure', 'Not available')}\n"
+        "```"
+    )
+
+
+# Maximum total characters for context chunks in the generation prompt.
+# Large limit ensures the LLM receives complete KG context (cluster purposes,
+# feature domains, etc.) needed to generate accurate documentation.
+_MAX_CONTEXT_BLOCK_CHARS = 80_000
+
+
+def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
+    """Render retrieved context chunks as a markdown block.
+
+    Each chunk is capped at 2 000 chars and the entire block at
+    ``_MAX_CONTEXT_BLOCK_CHARS`` to avoid blowing the context window
+    on weaker / free-tier models.
+    """
+    if not context_data:
+        return "(No additional context data available.)"
+
+    import json as _json
+
+    parts: List[str] = []
+    total = 0
+    for i, chunk in enumerate(context_data, 1):
+        source = chunk.get("source", "unknown")
+        query = chunk.get("query", "")
+        data = chunk.get("data", "")
+        sections = chunk.get("relevant_sections", [])
+
+        # Summarise data — it could be dict, list, or string
+        if isinstance(data, (dict, list)):
+            data_str = _json.dumps(data, indent=2, default=str)
+        else:
+            data_str = str(data)
+
+        # Truncate very large context chunks (per-chunk cap)
+        if len(data_str) > 15_000:
+            data_str = data_str[:15_000] + "\n... (truncated)"
+
+        sections_str = ", ".join(sections) if sections else "general"
+        block = (
+            f"### Context #{i} [{source}] (for: {sections_str})\n"
+            f"Query: `{query[:200]}`\n"
+            f"```json\n{data_str}\n```"
+        )
+
+        if total + len(block) > _MAX_CONTEXT_BLOCK_CHARS:
+            parts.append(
+                f"\n*(… {len(context_data) - i + 1} more context chunks omitted "
+                f"to stay within context budget)*"
+            )
+            break
+        parts.append(block)
+        total += len(block)
+
+    return "\n\n".join(parts)
+
+
+# ============================================================================
+# 6.  Full-README prompt (single-pass generation with context)
+# ============================================================================
+
+def build_full_readme_prompt(
+    planned_sections: List[str],
+    config: ReadmeConfig,
+    context: Dict[str, Any],
+    context_data: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build a single prompt that instructs the LLM to generate all
+    planned README sections in one pass, using context from the KG.
+    """
+    verbosity_map = {
+        Verbosity.MINIMAL: "Keep content MINIMAL — only essential information, very concise.",
+        Verbosity.STANDARD: "Use STANDARD verbosity — balanced, clear, and complete.",
+        Verbosity.DETAILED: "Use DETAILED verbosity — comprehensive, thorough, include edge cases.",
+    }
+    verbosity_instruction = verbosity_map.get(
+        config["verbosity"], verbosity_map[Verbosity.STANDARD]
+    )
+    badge_instructions = get_badge_instructions(config, context)
+
+    # ---- Per-section instructions ----
+    section_blocks: List[str] = []
+    for idx, section_name in enumerate(planned_sections, start=1):
+        raw = SECTION_PROMPTS.get(section_name, "")
+        if not raw:
+            raw = (
+                f"Generate the **{section_name.replace('_', ' ').title()}** "
+                "section based on the repository context."
+            )
+        filled = raw.replace("{verbosity_instruction}", verbosity_instruction)
+        filled = filled.replace("{badge_instructions}", badge_instructions)
+        filled = filled.replace(
+            "{package_manager}", context.get("package_manager") or "pip"
+        )
+        filled = filled.replace(
+            "{license_type}", context.get("license_type") or "MIT"
+        )
+        section_blocks.append(
+            f"### {idx}. Section: `{section_name}`\n\n{filled}"
+        )
+
+    sections_instructions = "\n\n---\n\n".join(section_blocks)
+    context_block = _build_context_block(context)
+
+    # ---- Context data block ----
+    context_data_block = ""
+    if context_data:
+        context_data_block = (
+            "\n\n---\n\n## Retrieved Context from Knowledge Graph\n\n"
+            "Use the following context to ensure accuracy.  Do NOT invent "
+            "features or APIs that aren't supported by this context.\n\n"
+            + _build_context_data_block(context_data)
+        )
+
+    return (
+        "Generate a complete, professional README.md for this repository.\n"
+        "The README must contain EXACTLY the sections listed below, in the "
+        "order given.  Output **only** valid Markdown — no meta-commentary, "
+        "no wrapping ```markdown fences, no explanations outside the README "
+        "itself.\n\n"
+        "Each section should flow naturally into the next so the document "
+        "reads as a cohesive whole (not isolated fragments).\n\n"
+        f"{context_block}"
+        f"{context_data_block}\n\n"
+        "---\n\n"
+        "## Sections to Generate (in order)\n\n"
+        f"{sections_instructions}\n\n"
+        "---\n\n"
+        f"{verbosity_instruction}\n\n"
+        "Begin the README now.\n"
+    )
+
+
+# ============================================================================
+# 6b. Update-README prompt (incremental update with existing content)
+# ============================================================================
+
+def build_update_readme_prompt(
+    planned_sections: List[str],
+    config: ReadmeConfig,
+    context: Dict[str, Any],
+    existing_readme: str,
+    changed_files: Optional[List[str]] = None,
+    context_data: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build a prompt that updates an existing README rather than generating
+    from scratch.
+
+    The LLM receives the current README content and is instructed to
+    preserve sections that are still accurate while updating sections
+    affected by the changed files.
+    """
+    verbosity_map = {
+        Verbosity.MINIMAL: "Keep content MINIMAL — only essential information, very concise.",
+        Verbosity.STANDARD: "Use STANDARD verbosity — balanced, clear, and complete.",
+        Verbosity.DETAILED: "Use DETAILED verbosity — comprehensive, thorough, include edge cases.",
+    }
+    verbosity_instruction = verbosity_map.get(
+        config["verbosity"], verbosity_map[Verbosity.STANDARD]
+    )
+
+    context_block = _build_context_block(context)
+
+    # ---- Context data block ----
+    context_data_block = ""
+    if context_data:
+        context_data_block = (
+            "\n\n---\n\n## Retrieved Context from Knowledge Graph\n\n"
+            "Use the following context to ensure accuracy.  Do NOT invent "
+            "features or APIs that aren't supported by this context.\n\n"
+            + _build_context_data_block(context_data)
+        )
+
+    # ---- Changed files block ----
+    changed_files_block = ""
+    if changed_files:
+        files_list = "\n".join(f"- `{f}`" for f in changed_files[:50])
+        changed_files_block = (
+            "\n\n---\n\n## Changed Files\n\n"
+            "The following files were modified.  Focus your updates on "
+            "README sections affected by these changes:\n\n"
+            f"{files_list}\n"
+        )
+
+    # ---- Section list ----
+    sections_csv = ", ".join(
+        f"`{s}`" for s in planned_sections
+    )
+
+    return (
+        "You are updating an **existing** README.md for this repository.\n\n"
+        "## Rules\n"
+        "1. **Preserve** sections and content that are still accurate.\n"
+        "2. **Update** sections affected by the changed files or new context.\n"
+        "3. **Add** any new sections from the planned list that are missing.\n"
+        "4. **Remove** information that is no longer supported by the context.\n"
+        "5. Keep the same overall structure, tone, and formatting style.\n"
+        "6. Output **only** valid Markdown — no meta-commentary, no wrapping "
+        "```markdown fences.\n\n"
+        f"{context_block}"
+        f"{context_data_block}"
+        f"{changed_files_block}\n\n"
+        "---\n\n"
+        f"## Expected Sections\n\n{sections_csv}\n\n"
+        "---\n\n"
+        "## Current README to Update\n\n"
+        f"{existing_readme}\n\n"
+        "---\n\n"
+        f"{verbosity_instruction}\n\n"
+        "Return the full updated README now.\n"
+    )
+
+
+# ============================================================================
+# 7.  Grounded Validation Prompt
+# ============================================================================
+
+def build_grounded_validation_prompt(
+    config: ReadmeConfig,
+    context_data: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build a validation prompt that includes source context for grounding."""
+
+    audience_descriptions = {
+        Audience.USERS: "End users who want to use the software",
+        Audience.DEVELOPERS: "Developers integrating or extending the project",
+        Audience.CONTRIBUTORS: "Contributors to the codebase",
+        Audience.INTERNAL: "Internal team members",
+    }
+
+    context_section = ""
+    if context_data:
+        context_section = (
+            "\n\n## Source Context\n\n"
+            "Use the context below to VERIFY claims in the README.  "
+            "If the README states something not supported by the context, "
+            "either correct it or remove it.\n\n"
+            + _build_context_data_block(context_data)
+        )
+
+    return (
+        "You are a README reviewer.  You will receive a README draft.\n"
+        "Your ONLY job is to return an improved version of the README itself.\n\n"
+        "Do NOT include any validation checklists, instructions, meta-commentary, "
+        "scoring rubrics, or review notes in your output.  The output must be "
+        "the README and nothing else — pure Markdown that can be saved directly "
+        "as README.md.\n\n"
+        "While revising, silently check:\n"
+        "- Completeness: all sections present and substantive\n"
+        "- Accuracy: code examples syntactically correct, claims match context\n"
+        f"- Consistency: formatting, tone ({config['tone'].value}), style\n"
+        f"- Audience fit: {config['audience'].value} "
+        f"({audience_descriptions[config['audience']]})\n"
+        f"- Goal alignment: {config['goal'].value}\n"
+        f"- Verbosity: {config['verbosity'].value}\n"
+        "- Markdown quality: proper headers, code blocks, tables\n"
+        "- Factual grounding: every claim is supported by the context below\n\n"
+        "Fix any problems you find, keep the same section order, and return "
+        "ONLY the improved README Markdown.\n"
+        f"{context_section}"
+    )
+

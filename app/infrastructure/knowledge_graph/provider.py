@@ -16,13 +16,6 @@ class KnowledgeGraphProvider(ABC):
         pass
 
     @abstractmethod
-    def get_related_nodes(self, node_uri: str) -> List[Node]:
-        pass
-
-    @abstractmethod
-    def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
-        pass
-    @abstractmethod
     def get_modified_files(self, file_path) -> List[Dict[str, Any]]:
         pass
 
@@ -31,3 +24,18 @@ class KnowledgeGraphProvider(ABC):
         pass
 
     
+    async def execute_query(self, cypher: str, parameters: Dict[str, Any] = None):
+        """Async-friendly query entrypoint used by LangGraph tools."""
+        pass
+
+    @abstractmethod
+    def get_related_nodes(self, node_uri: str) -> List[Node]:
+        pass
+
+    @abstractmethod
+    def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
+        pass
+
+    @abstractmethod
+    def get_api_context(self, node_uri: str) -> List[Node]:
+        pass

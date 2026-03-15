@@ -1,9 +1,19 @@
-"""README Agent - Generates README documentation using LangGraph workflow."""
+"""README Agent — agentic KG retrieval with dual-channel context grounding.
 
-from typing import Optional, Any, Dict
+Implements a hybrid GraphSearch + Youtu-GraphRAG approach:
+1. Agentic retrieval     — LLM-driven tool-calling loop (Cypher + semantic)
+2. Context verification — gap detection with optional remediation loop
+3. Section planning      — Context-aware section selection
+4. Context-grounded generation — README from real KG data
+5. Grounded validation   — fact-check against source Context
+"""
+
+from typing import Optional, Any, Dict, List
 from langgraph.graph import StateGraph, END
 from langchain_core.language_models import BaseChatModel
 
+from ....domain.enums.agent_type import AgentType
+from ...base.agent import BaseAgent, AgentResult
 from .state import (
     ReadmeAgentState,
     ReadmeConfig,
@@ -12,117 +22,285 @@ from .state import (
     Verbosity,
     Tone,
     BadgeStyle,
-    ALL_AVAILABLE_SECTIONS
+    ALL_AVAILABLE_SECTIONS,
 )
 from .nodes import (
-    gather_context_node,
-    analyze_repository_node,
+    agentic_retrieval_node,
+    verify_context_node,
     plan_sections_node,
     generate_sections_node,
-    assemble_readme_node,
-    validate_readme_node
+    grounded_validation_node,
 )
 from .tools import create_readme_tools
+from .prompts import build_system_prompt
 
 
-class ReadmeAgent:
+class ReadmeAgent(BaseAgent[ReadmeAgentState]):
+    """Agent for generating README documentation with agentic KG retrieval.
+
+    Uses a LangGraph workflow with an inner tool-calling loop so the LLM
+    can adaptively query the Neo4j knowledge graph via relational (Cypher)
+    and semantic (vector) channels before generating context-grounded
+    documentation.
     """
-    Agent for generating README documentation with configurable output.
-    
-    Uses a LangGraph workflow to:
-    1. Gather context from knowledge graph
-    2. Analyze repository structure
-    3. Plan sections based on config
-    4. Generate each section individually
-    5. Assemble into final README
-    6. Validate and refine output
-    """
-    
+
     def __init__(
         self,
         llm: BaseChatModel,
-        knowledge_graph: Optional[Any] = None
+        knowledge_graph: Optional[Any] = None,
+        embed_model: Optional[Any] = None,
+        vector_index_name: str = "kg_node_embeddings",
+        checkpointer: Optional[Any] = None,
+        store: Optional[Any] = None,
     ):
+        """Initialise the README Agent.
+
+        Parameters
+        ----------
+        llm:
+            Language model used for retrieval reasoning, generation, and
+            validation.
+        knowledge_graph:
+            Async Neo4j service with ``execute_query(cypher, params)``.
+        embed_model:
+            Optional embedding model with ``embed_query(text)`` or
+            ``encode(text)`` for semantic search.  If *None* the semantic
+            search tool falls back to brute-force cosine in Cypher.
+        vector_index_name:
+            Name of the Neo4j vector index on ``KGNode.text_embedding``.
+        checkpointer:
+            LangGraph checkpointer for state persistence.
+        store:
+            LangGraph BaseStore for long-term memory.
         """
-        Initialize the README Agent.
-        
-        Args:
-            llm: Language model for generation
-            knowledge_graph: Knowledge graph client for context retrieval
+        self._knowledge_graph = knowledge_graph
+        self._embed_model = embed_model
+        self._vector_index_name = vector_index_name
+        super().__init__(
+            agent_type=AgentType.README,
+            llm=llm,
+            checkpointer=checkpointer,
+            store=store,
+        )
+
+    # ------------------------------------------------------------------
+    # BaseAgent abstract method implementations
+    # ------------------------------------------------------------------
+
+    def _initialize_tools(self) -> List[Any]:
+        """Create LangChain @tool functions for KG retrieval."""
+        self._tools_list = create_readme_tools(
+            kg_client=self._knowledge_graph,
+            embed_model=self._embed_model,
+            vector_index_name=self._vector_index_name,
+        )
+        return self._tools_list
+
+    def _get_system_prompt(self) -> str:
+        """Fallback system prompt used by ``BaseAgent._pre_process``.
+
+        The per-invocation config-aware prompt is built inside
+        ``generate_sections_node`` via ``build_system_prompt(config)``.
         """
-        self.llm = llm
-        self.tools = create_readme_tools(knowledge_graph)
-        self.graph = self._build_graph()
-    
-    def _build_graph(self) -> StateGraph:
-        """Build the README generation workflow graph."""
-        
+        return build_system_prompt(self._get_default_config())
+
+    def create_initial_state(self, **kwargs) -> ReadmeAgentState:
+        """Build the initial ``ReadmeAgentState`` from ``execute()`` kwargs."""
+        config = {**self._get_default_config(), **(kwargs.get("config") or {})}
+
+        # Infer mode from inputs when not explicitly set
+        existing_readme = kwargs.get("existing_readme") or None
+        changed_files = kwargs.get("changed_files") or None
+        if config.get("mode", "generate") == "generate" and existing_readme:
+            config["mode"] = "update"
+
+        return {
+            "repository_id": kwargs.get("repository_id", ""),
+            "task_id": kwargs.get("task_id", ""),
+            "config": config,
+            "current_step": "agentic_retrieval",
+            # Agentic retrieval state
+            "messages": [],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
+            # Generation state
+            "planned_sections": [],
+            "sections": [],
+            "readme_content": "",
+            "retry_count": 0,
+            # Update mode
+            "existing_readme": existing_readme,
+            "changed_files": changed_files,
+        }
+
+    async def _pre_process(self, state: ReadmeAgentState) -> ReadmeAgentState:
+        """Skip the default system-prompt injection.
+
+        The agentic retrieval node builds its own message history with a
+        specialised system prompt.  Injecting the generic one here would
+        just waste tokens.
+        """
+        return state
+
+    async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        """Extract ``readme_content`` as the content for ``AgentResult``."""
+        return {
+            "content": final_state.get("readme_content", ""),
+            "metadata": {
+                **final_state.get("metadata", {}),
+                "retrieval_rounds": final_state.get("retrieval_rounds", 0),
+                "context_chunks": len(
+                    final_state.get("retrieved_context", [])
+                ),
+                "planned_sections": final_state.get("planned_sections", []),
+            },
+            "intermediate_steps": [],
+        }
+
+    def _get_run_config(self) -> Dict[str, Any]:
+        """Pass LLM and tools to nodes via the LangGraph configurable dict."""
+        return {
+            "configurable": {
+                "llm": self.llm,
+                "tools": self._tools_list,
+            }
+        }
+
+    def _build_workflow(self) -> StateGraph:
+        """Build the agentic README generation workflow.
+
+        Graph:
+
+            agentic_retrieval ◄──┐
+                    │            │
+                    ▼            │
+            verify_context ──────┘  (back-edge if not sufficient)
+                    │
+                    ▼
+            plan_sections
+                    │
+                    ▼
+            generate_sections
+                    │
+                    ▼
+            grounded_validation
+                    │
+                    ▼
+                   END
+        """
         workflow = StateGraph(ReadmeAgentState)
-        
-        # Add nodes
-        workflow.add_node("gather_context", gather_context_node)
-        workflow.add_node("analyze", analyze_repository_node)
+
+        # --- nodes ---
+        workflow.add_node("agentic_retrieval", agentic_retrieval_node)
+        workflow.add_node("verify_context", verify_context_node)
         workflow.add_node("plan_sections", plan_sections_node)
         workflow.add_node("generate_sections", generate_sections_node)
-        workflow.add_node("assemble", assemble_readme_node)
-        workflow.add_node("validate", validate_readme_node)
-        
-        # Define edges - linear flow
-        workflow.set_entry_point("gather_context")
-        workflow.add_edge("gather_context", "analyze")
-        workflow.add_edge("analyze", "plan_sections")
+        workflow.add_node("grounded_validation", grounded_validation_node)
+
+        # --- edges ---
+        workflow.set_entry_point("agentic_retrieval")
+        workflow.add_edge("agentic_retrieval", "verify_context")
+
+        # Conditional back-edge: loop to retrieval or proceed
+        workflow.add_conditional_edges(
+            "verify_context",
+            lambda s: (
+                "agentic_retrieval"
+                if not s.get("context_sufficient", False)
+                else "plan_sections"
+            ),
+            {
+                "agentic_retrieval": "agentic_retrieval",
+                "plan_sections": "plan_sections",
+            },
+        )
+
         workflow.add_edge("plan_sections", "generate_sections")
-        workflow.add_edge("generate_sections", "assemble")
-        workflow.add_edge("assemble", "validate")
-        workflow.add_edge("validate", END)
-        
-        return workflow.compile()
-    
+        workflow.add_edge("generate_sections", "grounded_validation")
+        workflow.add_edge("grounded_validation", END)
+
+        return workflow  # uncompiled; BaseAgent.__init__ calls .compile()
+
+    # ------------------------------------------------------------------
+    # Public helpers
+    # ------------------------------------------------------------------
+
     async def generate(
         self,
         repository_id: str,
         task_id: str,
-        config: Optional[ReadmeConfig] = None
+        config: Optional[ReadmeConfig] = None,
     ) -> str:
+        """Generate README for a repository.
+
+        Parameters
+        ----------
+        repository_id:
+            ID of the repository in the knowledge graph.
+        task_id:
+            Task tracking ID.
+        config:
+            README configuration (audience, goal, sections, etc.).
+
+        Returns
+        -------
+        str
+            Generated README content as markdown.
         """
-        Generate README for a repository.
-        
-        Args:
-            repository_id: ID of the repository in knowledge graph
-            task_id: Task tracking ID
-            config: README configuration (audience, goal, sections, etc.)
-            
-        Returns:
-            Generated README content as markdown string
-        """
-        if config is None:
-            config = self._get_default_config()
-        
-        initial_state: ReadmeAgentState = {
-            "repository_id": repository_id,
-            "task_id": task_id,
-            "config": config,
-            "current_step": "gather_context",
-            "planned_sections": [],
-            "sections": [],
-            "readme_content": "",
-            "retry_count": 0
-        }
-        
-        result = await self.graph.ainvoke(
-            initial_state,
-            config={
-                "configurable": {
-                    "llm": self.llm,
-                    "kg_tool": self.tools["kg_tool"],
-                    "project_detector": self.tools["project_detector"],
-                    "badge_detector": self.tools["badge_detector"]
-                }
-            }
+        state = self.create_initial_state(
+            repository_id=repository_id,
+            task_id=task_id,
+            config=config,
         )
-        
-        return result.get("readme_content", "")
-    
+        result: AgentResult = await self.execute(initial_state=state)
+        return result.content
+
+    async def update(
+        self,
+        repository_id: str,
+        task_id: str,
+        existing_readme: str,
+        changed_files: Optional[List[str]] = None,
+        config: Optional[ReadmeConfig] = None,
+    ) -> str:
+        """Update an existing README based on new context.
+
+        Instead of generating from scratch, the LLM receives the current
+        README and is instructed to preserve unchanged sections while
+        updating parts affected by *changed_files*.
+
+        Parameters
+        ----------
+        repository_id:
+            ID of the repository in the knowledge graph.
+        task_id:
+            Task tracking ID.
+        existing_readme:
+            Current README content to be updated.
+        changed_files:
+            Optional list of file paths that changed.  When provided,
+            retrieval adds a targeted query for these files and the
+            generation prompt focuses updates on affected sections.
+        config:
+            README configuration overrides.
+
+        Returns
+        -------
+        str
+            Updated README content as markdown.
+        """
+        merged_config = {**(config or {}), "mode": "update"}
+        state = self.create_initial_state(
+            repository_id=repository_id,
+            task_id=task_id,
+            config=merged_config,
+            existing_readme=existing_readme,
+            changed_files=changed_files,
+        )
+        result: AgentResult = await self.execute(initial_state=state)
+        return result.content
+
     def _get_default_config(self) -> ReadmeConfig:
         """Get default README configuration."""
         return {
@@ -132,9 +310,11 @@ class ReadmeAgent:
             "tone": Tone.FRIENDLY,
             "include_badges": BadgeStyle.DETECTED,
             "custom_badges": None,
-            "sections": ALL_AVAILABLE_SECTIONS
+            "sections": ALL_AVAILABLE_SECTIONS,
+            "project_scope": False,
+            "mode": "generate",
         }
-    
+
     @staticmethod
     def create_config(
         audience: Audience = Audience.DEVELOPERS,
@@ -143,23 +323,11 @@ class ReadmeAgent:
         tone: Tone = Tone.FRIENDLY,
         include_badges: BadgeStyle = BadgeStyle.DETECTED,
         custom_badges: Optional[list] = None,
-        sections: Optional[list] = None
+        sections: Optional[list] = None,
+        project_scope: bool = False,
+        mode: str = "generate",
     ) -> ReadmeConfig:
-        """
-        Helper to create a README configuration.
-        
-        Args:
-            audience: Target audience for the README
-            goal: Primary goal of the documentation
-            verbosity: Level of detail (minimal/standard/detailed)
-            tone: Writing tone (neutral/friendly/formal)
-            include_badges: Badge style (none/detected/custom)
-            custom_badges: List of custom badge markdown strings
-            sections: List of sections to include (in order)
-            
-        Returns:
-            ReadmeConfig dictionary
-        """
+        """Helper to create a README configuration dict."""
         return {
             "audience": audience,
             "goal": goal,
@@ -167,5 +335,7 @@ class ReadmeAgent:
             "tone": tone,
             "include_badges": include_badges,
             "custom_badges": custom_badges,
-            "sections": sections or ALL_AVAILABLE_SECTIONS
+            "sections": sections or ALL_AVAILABLE_SECTIONS,
+            "project_scope": project_scope,
+            "mode": mode,
         }

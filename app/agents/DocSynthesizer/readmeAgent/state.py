@@ -1,7 +1,24 @@
-"""State definitions for README generation agent."""
+"""State definitions for README generation agent.
+
+Implements the hybrid **GraphSearch + Youtu-GraphRAG** agentic retrieval
+approach:
+
+1.  Agentic dual-channel retrieval  – LLM-driven tool-calling loop that
+    issues both *relational* Cypher queries and *semantic* vector searches
+    against Neo4j
+2.  Context verification  – LLM checks completeness per section and
+    optionally triggers a remediation retrieval round
+3.  Per-section generation  – each section receives only its relevant
+    context slice
+4.  Grounded validation  – reviewer has access to context, not just the
+    draft
+"""
 
 from typing import TypedDict, Optional, List, Literal, Dict, Any
 from enum import Enum
+from langchain_core.messages import AnyMessage
+from langgraph.graph import add_messages
+from typing import Annotated
 
 
 # ============================================================================
@@ -51,6 +68,7 @@ class BadgeStyle(str, Enum):
 
 ALL_AVAILABLE_SECTIONS: List[str] = [
     "title_description",
+    "project_overview",
     "features",
     "requirements",
     "installation",
@@ -81,6 +99,8 @@ class ReadmeConfig(TypedDict):
     include_badges: BadgeStyle
     custom_badges: Optional[List[str]]
     sections: List[str]
+    project_scope: bool  # True → README covers the full project (all sibling repos)
+    mode: str  # "generate" (default) | "update" | "partial"
 
 
 class ReadmeSection(TypedDict):
@@ -91,60 +111,69 @@ class ReadmeSection(TypedDict):
     included: bool
 
 
-class RepositoryContext(TypedDict, total=False):
-    """Context gathered from knowledge graph."""
-    name: str
-    description: Optional[str]
-    tech_stack: List[str]
-    main_languages: List[str]
-    entry_points: List[str]
-    files: List[str]
-    directory_structure: str
-    dependencies: List[str]
-    key_features: List[str]
-    has_cli: bool
-    has_api: bool
-    has_tests: bool
-    license_type: Optional[str]
-    package_manager: Optional[str]
-    scripts: Dict[str, str]
-    config_files: List[str]
-    project_types: List[str]
-    detected_badges: List[str]
+# ============================================================================
+# Shared types  (canonical definitions live in DocSynthesizer/state.py)
+# Re-exported here so existing consumers don't need to change imports.
+# ============================================================================
 
+from ..state import (              # noqa: E402  — after local definitions
+    ContextChunk,
+    RepositoryContext,
+    KGSchemaInfo,
+    KG_SCHEMA,
+)
+
+
+# ============================================================================
+# Main workflow state
+# ============================================================================
 
 class ReadmeAgentState(TypedDict, total=False):
-    """State for README generation workflow."""
-    # Input
+    """State for the agentic README generation workflow.
+
+    The ``messages`` field uses LangGraph's ``add_messages`` reducer so
+    the agentic retrieval node can accumulate tool-call / tool-result
+    messages across iterations.
+    """
+
+    # ---- Input ----------------------------------------------------------
     repository_id: str
     task_id: str
 
-    # Configuration
+    # ---- Configuration ---------------------------------------------------
     config: ReadmeConfig
 
-    # Context from KG
+    # ---- LLM message history (for the agentic retrieval loop) -----------
+    messages: Annotated[list[AnyMessage], add_messages]
+
+    # ---- Agentic retrieval results --------------------------------------
+    retrieved_context: List[ContextChunk]
+    retrieval_rounds: int              # how many retrieve→verify iterations done
+    context_sufficient: bool           # set by the verification node
+
+    # ---- Structured context (built from context chunks) -----------------
     repository_context: RepositoryContext
 
-    # Generation state
-    current_step: Literal[
-        "gather_context",
-        "analyze",
-        "plan_sections",
-        "generate_sections",
-        "assemble",
-        "validate",
-        "complete"
-    ]
-
-    # Section planning
+    # ---- Section planning ------------------------------------------------
     planned_sections: List[str]
 
-    # Generated sections
-    sections: List[ReadmeSection]
+    # ---- Generation state ------------------------------------------------
+    current_step: Literal[
+        "agentic_retrieval",
+        "verify_context",
+        "plan_sections",
+        "generate_sections",
+        "grounded_validation",
+        "complete",
+    ]
 
-    # Output
+    # ---- Output ----------------------------------------------------------
     readme_content: str
 
-    # Error handling
+    # ---- Update mode (optional) -----------------------------------------
+    existing_readme: Optional[str]       # previous README content for updates
+    changed_files: Optional[List[str]]   # files that changed (scoped updates)
+
+    # ---- Error handling --------------------------------------------------
     error: Optional[str]
     retry_count: int

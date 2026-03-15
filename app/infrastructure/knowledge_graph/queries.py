@@ -1,0 +1,772 @@
+"""Centralised Cypher snippets for knowledge-graph access.
+
+All DocSynth agents (README, UML, etc.) should import queries from here so
+migrating to a different backend only requires touching this module.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+
+# ---------------------------------------------------------------------------
+# README bulk retrieval
+# ---------------------------------------------------------------------------
+
+def classes_and_interfaces() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+      AND n.kind IN ['CLASS', 'INTERFACE']
+    OPTIONAL MATCH (n)-[r2:INHERITS|IMPLEMENTS]->(parent:KGNode)
+    RETURN n.name        AS name,
+           n.kind        AS kind,
+           n.file_path   AS file_path,
+           n.summary_purpose        AS purpose,
+           n.summary_feature_domain AS feature_domain,
+           collect(DISTINCT {rel_kind: type(r2), target: parent.name}) AS hierarchy
+    LIMIT 50
+    """
+
+
+def module_hierarchy() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})
+    WHERE r.uri = $repo_id OR r.name = $repo_id
+    OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})
+    RETURN m.name AS module, collect(DISTINCT sub.name) AS submodules
+    """
+
+
+def entry_points_and_snippets() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+      AND n.kind IN ['CLASS', 'FILE']
+      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'
+           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'
+           OR n.file_path CONTAINS 'main')
+    RETURN n.name       AS name,
+           n.kind       AS kind,
+           n.file_path  AS file_path,
+           n.code_snippet AS code_snippet,
+           n.summary_purpose AS purpose
+    LIMIT 8
+    """
+
+
+def file_summaries() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..2]->(f:KGNode {kind:'FILE'})
+    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+    RETURN f.file_path      AS file_path,
+           f.language       AS language,
+           f.summary_purpose AS purpose,
+           f.summary_feature_domain AS feature_domain
+    LIMIT 60
+    """
+
+
+def changed_files_detail() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.uri = $repo_id OR r.name = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
+    WHERE f.file_path IN $file_paths
+    OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)
+    RETURN f.file_path      AS file_path,
+           f.language       AS language,
+           f.summary_purpose AS purpose,
+           f.summary_feature_domain AS feature_domain,
+           collect(DISTINCT {name: child.name, kind: child.kind,
+                              purpose: child.summary_purpose})[0..10] AS children
+    """
+
+
+# ---------------------------------------------------------------------------
+# UML diagram helpers
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Diagram: Architecture
+# ---------------------------------------------------------------------------
+
+def architecture_components() -> str:
+    """
+    Return the most-connected MODULE and FILE nodes in a repository, together
+    with their outgoing USES/DEPENDS edges to other modules/files.
+
+    Cypher parameters
+    -----------------
+    $repo_id : str  – repo short-name (e.g. "myrepo") OR full name
+                      (e.g. "owner/myrepo") OR full URI
+                      ("repo://owner/myrepo").  All three forms are handled.
+    $limit   : int  – max number of components to return (default 40).
+
+    Returns columns
+    ---------------
+    component      – node name
+    kind           – MODULE | FILE
+    file_path      – relative path from repo root
+    summary        – LLM purpose summary
+    feature_domain – feature domain label
+    degree         – in + out degree on USES/DEPENDS edges
+    edges          – list of {k, n, fp, rel} dicts for outgoing neighbours
+    """
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id
+       OR r.uri  = $repo_id
+       OR r.uri  = 'repo://' + $repo_id
+
+    // Walk CONTAINS to any depth – modules can be nested arbitrarily deep
+    MATCH (r)-[:CONTAINS*1..]->(n:KGNode)
+    WHERE n.kind IN ['MODULE', 'FILE']
+
+    // Degree = total USES/DEPENDS edges touching this node (in + out)
+    WITH n,
+         COUNT { MATCH (n)-[:USES|DEPENDS]->(:KGNode) } +
+         COUNT { MATCH (:KGNode)-[:USES|DEPENDS]->(n) } AS degree
+
+    ORDER BY degree DESC
+    LIMIT $limit
+
+    // Collect outgoing inter-component edges for diagram arrows
+    OPTIONAL MATCH (n)-[rel:USES|DEPENDS]->(m:KGNode)
+    WHERE m.kind IN ['MODULE', 'FILE']
+
+    WITH n, degree,
+         collect(DISTINCT {
+             k:   m.kind,
+             n:   m.name,
+             fp:  m.file_path,
+             rel: type(rel)
+         }) AS edges
+
+    RETURN n.name                   AS component,
+           n.kind                   AS kind,
+           n.file_path              AS file_path,
+           n.summary_purpose        AS summary,
+           n.summary_feature_domain AS feature_domain,
+           degree,
+           edges
+    ORDER BY degree DESC
+    """
+
+
+def scoped_architecture_components() -> str:
+    """
+    Same as architecture_components() but restricted to a sub-tree of the
+    repository (e.g. a single service directory "src/services").
+
+    Cypher parameters
+    -----------------
+    $repo_id    : str  – repository identifier (same rules as above).
+    $scope_path : str  – file_path of the MODULE / FILE that acts as the root
+                         of the sub-tree (e.g. "src/services").
+    $limit      : int  – max number of components to return (default 30).
+
+    Returns columns: same as architecture_components().
+    """
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id
+       OR r.uri  = $repo_id
+       OR r.uri  = 'repo://' + $repo_id
+
+    // Locate the scoping root (MODULE or FILE at the given path)
+    MATCH (r)-[:CONTAINS*1..]->(scope_root:KGNode)
+    WHERE scope_root.kind IN ['MODULE', 'FILE']
+      AND scope_root.file_path = $scope_path
+
+    // Everything inside that sub-tree (depth 0 = the root itself)
+    MATCH (scope_root)-[:CONTAINS*0..]->(n:KGNode)
+    WHERE n.kind IN ['MODULE', 'FILE']
+
+    WITH n,
+         COUNT { MATCH (n)-[:USES|DEPENDS]->(:KGNode) } +
+         COUNT { MATCH (:KGNode)-[:USES|DEPENDS]->(n) } AS degree
+
+    ORDER BY degree DESC
+    LIMIT $limit
+
+    OPTIONAL MATCH (n)-[rel:USES|DEPENDS]->(m:KGNode)
+    WHERE m.kind IN ['MODULE', 'FILE']
+
+    WITH n, degree,
+         collect(DISTINCT {
+             k:   m.kind,
+             n:   m.name,
+             fp:  m.file_path,
+             rel: type(rel)
+         }) AS edges
+
+    RETURN n.name                   AS component,
+           n.kind                   AS kind,
+           n.file_path              AS file_path,
+           n.summary_purpose        AS summary,
+           n.summary_feature_domain AS feature_domain,
+           degree,
+           edges
+    ORDER BY degree DESC
+    """
+
+
+# ---------------------------------------------------------------------------
+# Diagram: Class
+# ---------------------------------------------------------------------------
+
+def class_members() -> str:
+    """
+    Return every CLASS and INTERFACE in a repository with all their directly
+    contained FUNCTION / ENDPOINT members.
+
+    The `metadata_json` field on each member is a JSON string; parse it client-
+    side to extract parameters, start_line / end_line, http_method, url.
+
+    Cypher parameters
+    -----------------
+    $repo_id : str – repository identifier.
+
+    Returns columns
+    ---------------
+    uri          – stable URI of the class/interface
+    class_name   – display name
+    kind         – CLASS | INTERFACE
+    file_path    – source file
+    summary      – LLM purpose summary
+    class_meta   – metadata_json of the class itself (start/end lines)
+    members      – list of {name, kind, uri, summary, metadata} dicts
+    """
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id
+       OR r.uri  = $repo_id
+       OR r.uri  = 'repo://' + $repo_id
+
+    // All classes and interfaces anywhere in the repo
+    MATCH (r)-[:CONTAINS*1..]->(cls:KGNode)
+    WHERE cls.kind IN ['CLASS', 'INTERFACE']
+
+    // Direct members only (one CONTAINS hop)
+    OPTIONAL MATCH (cls)-[:CONTAINS]->(member:KGNode)
+    WHERE member.kind IN ['FUNCTION', 'ENDPOINT']
+
+    WITH cls,
+         collect({
+             name:     member.name,
+             kind:     member.kind,
+             uri:      member.uri,
+             summary:  member.summary_purpose,
+             metadata: member.metadata_json
+         }) AS members
+
+    RETURN cls.uri           AS uri,
+           cls.name          AS class_name,
+           cls.kind          AS kind,
+           cls.file_path     AS file_path,
+           cls.summary_purpose AS summary,
+           cls.metadata_json AS class_meta,
+           members
+    ORDER BY cls.file_path, cls.name
+    """
+
+
+def class_relationships(depth: int = 1) -> str:
+    """
+    Return every CLASS / INTERFACE in a repository together with its
+    structural (INHERITS / IMPLEMENTS) and dependency (USES) relationships
+    to other classes.
+
+    Two relationship categories are returned separately so the diagram agent
+    can draw arrows differently:
+      • hierarchy   – direct INHERITS / IMPLEMENTS edges
+      • dependencies – USES edges, both direct class-level and indirect
+                       (class → method → class, up to `depth` hops).
+
+    Parameters
+    ----------
+    depth : int – how many USES hops away from a class member to chase
+                  indirect class dependencies (default 1 = direct method
+                  calls only).
+
+    Cypher parameters
+    -----------------
+    $repo_id : str – repository identifier.
+
+    Returns columns
+    ---------------
+    uri          – stable URI of the class
+    class_name   – display name
+    kind         – CLASS | INTERFACE
+    file_path    – source file
+    summary      – LLM purpose summary
+    hierarchy    – list of {target, target_fp, target_uri, rel} dicts
+                   rel ∈ {INHERITS, IMPLEMENTS}
+    dependencies – list of {target, target_fp, target_uri, rel:'USES'} dicts
+                   (items already in hierarchy are excluded to avoid duplicates)
+    """
+    return f"""
+    MATCH (r:KGNode {{kind: 'REPOSITORY'}})
+    WHERE r.name = $repo_id
+       OR r.uri  = $repo_id
+       OR r.uri  = 'repo://' + $repo_id
+
+    MATCH (r)-[:CONTAINS*1..]->(cls:KGNode)
+    WHERE cls.kind IN ['CLASS', 'INTERFACE']
+
+    // ── 1. Structural: inheritance / interface implementation ─────────────
+    OPTIONAL MATCH (cls)-[hier_rel:INHERITS|IMPLEMENTS]->(parent:KGNode)
+    WHERE parent.kind IN ['CLASS', 'INTERFACE']
+
+    // ── 2. Direct class-level USES (e.g. field type / import detected by linker)
+    OPTIONAL MATCH (cls)-[:USES]->(dep_direct:KGNode)
+    WHERE dep_direct.kind IN ['CLASS', 'INTERFACE']
+      AND dep_direct <> cls
+
+    // ── 3. Indirect: class → (method)+ → class  (composition via method calls)
+    OPTIONAL MATCH (cls)-[:CONTAINS]->(method:KGNode)-[:USES*1..{depth}]->(dep_indirect:KGNode)
+    WHERE dep_indirect.kind IN ['CLASS', 'INTERFACE']
+      AND dep_indirect <> cls
+
+    WITH cls,
+         collect(DISTINCT {{
+             target:     parent.name,
+             target_fp:  parent.file_path,
+             target_uri: parent.uri,
+             rel:        type(hier_rel)
+         }}) AS hierarchy,
+         collect(DISTINCT {{
+             target:     dep_direct.name,
+             target_fp:  dep_direct.file_path,
+             target_uri: dep_direct.uri,
+             rel:        'USES'
+         }}) +
+         collect(DISTINCT {{
+             target:     dep_indirect.name,
+             target_fp:  dep_indirect.file_path,
+             target_uri: dep_indirect.uri,
+             rel:        'USES'
+         }}) AS all_deps
+
+    // Remove from deps anything already expressed as hierarchy
+    WITH cls, hierarchy,
+         [d IN all_deps
+          WHERE d.target IS NOT NULL
+            AND NOT d.target IN [h IN hierarchy | h.target]] AS dependencies
+
+    RETURN cls.uri            AS uri,
+           cls.name           AS class_name,
+           cls.kind           AS kind,
+           cls.file_path      AS file_path,
+           cls.summary_purpose AS summary,
+           hierarchy,
+           dependencies
+    ORDER BY cls.file_path, cls.name
+    """
+
+
+# ---------------------------------------------------------------------------
+# Diagram: Sequence
+# ---------------------------------------------------------------------------
+
+def call_chain(direction: str = "outbound", depth: int = 3) -> str:
+    """
+    Return every direct function-to-function USES edge reachable from a
+    starting node within `depth` hops, for use in Mermaid sequence diagrams.
+
+    The query first collects all reachable FUNCTION / ENDPOINT nodes, then
+    returns only the *direct* edges among them so the diagram agent gets a
+    clean edge-list rather than all path expansions.
+
+    For each edge the parent CLASS or FILE of both caller and callee is
+    returned — these become the Mermaid `participant` labels.
+
+    Parameters
+    ----------
+    direction : "outbound" | "inbound" | "both"
+        outbound – functions the start node calls (default, most useful for
+                   sequence diagrams).
+        inbound  – functions that call the start node.
+        both     – the full neighbourhood in either direction.
+    depth : int – maximum USES hops from the starting node (default 3).
+
+    Cypher parameters
+    -----------------
+    $node_uri : str – URI of the entry-point FUNCTION or ENDPOINT.
+
+    Returns columns
+    ---------------
+    from_func   – caller function name
+    from_class  – parent CLASS / FILE of the caller
+    from_file   – file_path of the caller
+    to_func     – callee function name
+    to_class    – parent CLASS / FILE of the callee
+    to_file     – file_path of the callee
+    to_summary  – LLM purpose of the callee
+    ORDER: from_file, from_func, to_func
+    """
+    _dir_map = {
+        "outbound": f"-[:USES*0..{depth}]->",
+        "inbound":  f"<-[:USES*0..{depth}]-",
+        "both":     f"-[:USES*0..{depth}]-",
+    }
+    traverse = _dir_map.get(direction, _dir_map["outbound"])
+
+    return f"""
+    // ── Step 1: collect all reachable function nodes ─────────────────────
+    MATCH (start:KGNode)
+    WHERE start.uri = $node_uri
+      AND start.kind IN ['FUNCTION', 'ENDPOINT']
+
+    MATCH (start){traverse}(reachable:KGNode)
+    WHERE reachable.kind IN ['FUNCTION', 'ENDPOINT']
+
+    WITH collect(DISTINCT reachable) AS chain_nodes
+
+    // ── Step 2: return only the direct edges within that set ──────────────
+    UNWIND chain_nodes AS caller
+    MATCH (caller)-[:USES]->(callee:KGNode)
+    WHERE callee IN chain_nodes
+      AND callee.kind IN ['FUNCTION', 'ENDPOINT']
+
+    // Resolve the owning CLASS or FILE for Mermaid participant labels
+    OPTIONAL MATCH (caller_parent:KGNode)-[:CONTAINS]->(caller)
+    WHERE caller_parent.kind IN ['CLASS', 'FILE']
+
+    OPTIONAL MATCH (callee_parent:KGNode)-[:CONTAINS]->(callee)
+    WHERE callee_parent.kind IN ['CLASS', 'FILE']
+
+    RETURN DISTINCT
+           caller.name         AS from_func,
+           caller_parent.name  AS from_class,
+           caller.file_path    AS from_file,
+           callee.name         AS to_func,
+           callee_parent.name  AS to_class,
+           callee.file_path    AS to_file,
+           callee.summary_purpose AS to_summary
+    ORDER BY from_file, from_func, to_func
+    """
+
+
+# ---------------------------------------------------------------------------
+# Shared utilities (used by all diagram types)
+# ---------------------------------------------------------------------------
+
+def function_body() -> str:
+    """
+    Fetch the full source code and metadata for a single FUNCTION or ENDPOINT.
+
+    Used by the sequence-diagram agent to embed actual code context when the
+    call chain alone is insufficient for accurate diagram generation.
+
+    Cypher parameters
+    -----------------
+    $node_uri : str – URI of the function / endpoint.
+
+    Returns columns
+    ---------------
+    uri         – stable URI
+    name        – display name
+    kind        – FUNCTION | ENDPOINT
+    file_path   – source file
+    language    – programming language
+    code        – full source code snippet
+    metadata    – metadata_json string (parameters, start/end lines, http info)
+    summary     – LLM purpose summary
+    parent_name – name of the containing CLASS or FILE
+    parent_kind – CLASS | FILE
+    """
+    return """
+    MATCH (fn:KGNode)
+    WHERE fn.uri = $node_uri
+      AND fn.kind IN ['FUNCTION', 'ENDPOINT']
+
+    // Walk up one CONTAINS step to find the owning class or file
+    OPTIONAL MATCH (parent:KGNode)-[:CONTAINS]->(fn)
+    WHERE parent.kind IN ['CLASS', 'FILE']
+
+    RETURN fn.uri           AS uri,
+           fn.name          AS name,
+           fn.kind          AS kind,
+           fn.file_path     AS file_path,
+           fn.language      AS language,
+           fn.code_snippet  AS code,
+           fn.metadata_json AS metadata,
+           fn.summary_purpose AS summary,
+           parent.name      AS parent_name,
+           parent.kind      AS parent_kind
+    """
+
+
+def node_code_snippets() -> str:
+    """
+    Bulk-fetch code snippets for an arbitrary list of node URIs.
+
+    Works for any node kind (CLASS, FUNCTION, FILE, etc.).  Useful when the
+    diagram agent has already determined which nodes it needs and just wants
+    their source code in one round-trip.
+
+    Cypher parameters
+    -----------------
+    $node_uris : List[str] – list of URIs to fetch.
+
+    Returns columns
+    ---------------
+    uri          – stable URI
+    name         – display name
+    kind         – node kind
+    file_path    – source file
+    language     – programming language
+    code_snippet – raw source code
+    summary      – LLM purpose summary
+    parent_name  – owning CLASS or FILE name (null for top-level nodes)
+    parent_kind  – CLASS | FILE | null
+    ORDER: kind, file_path, name
+    """
+    return """
+    MATCH (n:KGNode)
+    WHERE n.uri IN $node_uris
+
+    OPTIONAL MATCH (parent:KGNode)-[:CONTAINS]->(n)
+    WHERE parent.kind IN ['CLASS', 'FILE']
+
+    RETURN n.uri           AS uri,
+           n.name          AS name,
+           n.kind          AS kind,
+           n.file_path     AS file_path,
+           n.language      AS language,
+           n.code_snippet  AS code_snippet,
+           n.summary_purpose AS summary,
+           parent.name     AS parent_name,
+           parent.kind     AS parent_kind
+    ORDER BY n.kind, n.file_path, n.name
+    """
+
+
+# ---------------------------------------------------------------------------
+# Shared KG tool queries (previously inline in graph_tools)
+# ---------------------------------------------------------------------------
+
+def cluster_summaries() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(c:KGNode {kind: 'CLUSTER'})
+    RETURN c.name                    AS cluster_name,
+           c.summary_purpose         AS purpose,
+           c.summary_feature_domain  AS feature_domain,
+           c.metadata_json           AS metadata
+    ORDER BY c.name
+    """
+
+
+def cluster_summaries_fallback() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (c:KGNode {kind: 'CLUSTER'})
+    WHERE c.uri STARTS WITH r.uri
+    RETURN c.name                    AS cluster_name,
+           c.summary_purpose         AS purpose,
+           c.summary_feature_domain  AS feature_domain,
+           c.metadata_json           AS metadata
+    ORDER BY c.name
+    """
+
+
+def repository_overview() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
+    WITH r,
+         collect(DISTINCT f.file_path) AS files,
+         collect(DISTINCT f.language)  AS languages
+    OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
+                   -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
+    WHERE dep.kind = 'MODULE'
+       AND NOT (r)-[:CONTAINS]->(dep)
+    WITH r, files, languages, collect(DISTINCT dep.name) AS deps
+    RETURN r.name        AS name,
+           r.uri         AS uri,
+           size(files)   AS file_count,
+           files,
+           [l IN languages WHERE l IS NOT NULL] AS languages,
+           deps
+    """
+
+
+def core_components() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS]->(f1:KGNode {kind: 'FILE'})
+          -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(f2:KGNode {kind: 'FILE'})
+          <-[:CONTAINS]-(r)
+    WITH f2, count(f1) AS refs
+    ORDER BY refs DESC LIMIT 10
+    RETURN f2.file_path AS path, f2.name AS name, refs AS references
+    """
+
+
+def entry_points() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
+    OPTIONAL MATCH (f)-[:CONTAINS]->(fn:KGNode)
+    WHERE fn.kind = 'FUNCTION'
+      AND toLower(fn.name) IN ['main','run','execute']
+    WITH f, fn
+    WHERE fn IS NOT NULL
+       OR f.name CONTAINS 'main'
+       OR f.name CONTAINS 'index'
+       OR f.name CONTAINS 'app'
+       OR f.name = '__main__.py'
+    RETURN collect(DISTINCT f.file_path) AS entry_points
+    """
+
+
+def file_details(include_code: bool = False) -> str:
+    code_field = ", f.code_snippet AS code_snippet" if include_code else ""
+    return f"""
+    MATCH (r:KGNode {{kind: 'REPOSITORY'}})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS]->(f:KGNode {{kind: 'FILE'}})
+    WHERE f.file_path = $file_path OR f.name = $file_path
+    OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)
+    OPTIONAL MATCH (f)-[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
+    RETURN f.name AS name,
+           f.file_path AS path,
+           f.language AS language,
+           f.summary_purpose AS summary,
+           f.summary_feature_domain AS feature_domain
+           {code_field},
+           collect(DISTINCT {{kind: child.kind, name: child.name,
+                               summary: child.summary_purpose}}) AS children,
+           collect(DISTINCT dep.name) AS dependencies
+    """
+
+
+def explore_node_neighbourhood(depth: int, node_kind: str = "") -> str:
+    depth = max(1, min(depth, 2))
+    kind_clause = f"AND n.kind = '{node_kind.upper()}'" if node_kind.strip() else ""
+    return f"""
+    MATCH (r:KGNode {{kind: 'REPOSITORY'}})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
+    WHERE (n.name = $node_name OR n.file_path = $node_name) {kind_clause}
+    WITH n LIMIT 1
+    MATCH (n)-[rel:CONTAINS|USES|DEPENDS|INHERITS|BELONGS_TO|IMPLEMENTS*1..{depth}]-(neighbour:KGNode)
+    UNWIND rel AS r2
+    WITH DISTINCT neighbour, r2
+    RETURN neighbour.kind          AS kind,
+           neighbour.name          AS name,
+           neighbour.file_path     AS file_path,
+           neighbour.summary_purpose AS summary_purpose,
+           type(r2)               AS relationship
+    LIMIT $limit
+    """
+
+
+# ---------------------------------------------------------------------------
+# Semantic search queries
+# ---------------------------------------------------------------------------
+
+def semantic_vector_query(kind_filter: str) -> str:
+    """Vector-index semantic search (db.index.vector.queryNodes)."""
+    return f"""
+    CALL db.index.vector.queryNodes($index_name, $top_k, $query_vec)
+    YIELD node AS n, score
+    WHERE (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
+        AND (r.name = $repo_id OR r.uri = $repo_id)
+        {kind_filter}
+    RETURN n.kind AS kind, n.name AS name,
+        n.file_path AS file_path,
+        n.summary_purpose AS summary_purpose,
+        n.summary_feature_domain AS feature_domain,
+        n.code_snippet AS code_snippet,
+        score
+    ORDER BY score DESC LIMIT $limit
+    """
+
+
+def semantic_bruteforce_query(kind_filter: str) -> str:
+    """Brute-force cosine similarity when no vector index exists."""
+    return f"""
+    MATCH (r:KGNode {{kind:'REPOSITORY'}})
+    WHERE r.name = $repo_id OR r.uri = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
+    WHERE n.text_embedding IS NOT NULL {kind_filter}
+    WITH n,
+        gds.similarity.cosine(n.text_embedding, $query_vec) AS score
+    ORDER BY score DESC LIMIT $limit
+    RETURN n.kind AS kind, n.name AS name,
+        n.file_path AS file_path,
+        n.summary_purpose AS summary_purpose,
+        n.summary_feature_domain AS feature_domain,
+        n.code_snippet AS code_snippet,
+        score
+    """
+
+
+# ---------------------------------------------------------------------------
+# Delta-update queries  (used by triage_node and type_retrieval_node)
+# ---------------------------------------------------------------------------
+
+def nodes_by_uris() -> str:
+    """Batch URI → kind / name / file_path lookup.
+
+    Parameters (Cypher):
+        $uris:  List of KGNode URIs provided by the upstream KG indexer.
+
+    Used by ``triage_node`` to resolve raw URIs into node metadata so the
+    triage logic can determine which diagram types are affected by this commit.
+    No ``$repo_id`` filter is needed — KGNode URIs are globally unique.
+    """
+    return """
+    MATCH (n:KGNode)
+    WHERE n.uri IN $uris
+    RETURN n.uri          AS uri,
+           n.kind         AS kind,
+           n.name         AS name,
+           n.file_path    AS file_path,
+           n.summary_purpose AS purpose
+    """
+
+
+def changed_node_neighborhood(depth: int = 1) -> str:
+    """Delta context: changed nodes + their immediate neighbourhood.
+
+    Parameters (Cypher):
+        $uris:  List of KGNode URIs that changed in this commit.
+        $limit: Maximum rows to return (default 60).
+
+    Returns the changed nodes themselves plus all nodes reachable within
+    ``depth`` relationship hops via CONTAINS / USES / DEPENDS / INHERITS /
+    IMPLEMENTS.  Includes code snippets (first 800 chars) so the LLM has
+    enough raw material to produce an accurate incremental diagram update.
+
+    Used by ``type_retrieval_node`` in ``delta_update`` mode as a cheap
+    replacement for the full strategy retrieval calls.
+    """
+    depth = max(1, min(depth, 2))
+    return f"""
+    MATCH (n:KGNode)
+    WHERE n.uri IN $uris
+    WITH collect(n) AS changed_nodes
+    UNWIND changed_nodes AS n
+    OPTIONAL MATCH (n)-[rel:CONTAINS|USES|DEPENDS|INHERITS|IMPLEMENTS*1..{depth}]-(nb:KGNode)
+    WITH n, nb, rel
+    UNWIND (CASE WHEN nb IS NOT NULL THEN [nb] ELSE [] END + [n]) AS node
+    WITH DISTINCT node, n.uri AS source_uri
+    RETURN node.uri           AS uri,
+           node.kind          AS kind,
+           node.name          AS name,
+           node.file_path     AS file_path,
+           node.summary_purpose  AS purpose,
+           left(coalesce(node.code_snippet, ''), 800) AS code_snippet,
+           source_uri         AS changed_uri
+    LIMIT $limit
+    """

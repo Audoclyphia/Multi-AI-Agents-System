@@ -1,30 +1,42 @@
 import os
 import json
-from .provider import KnowledgeGraphProvider
+import asyncio
 from typing import List, Dict, Any, Optional
-from domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
-from domain.enums.KG_Schema.relation import Relation
+from .provider import KnowledgeGraphProvider
+from typing import List, Dict, Any
+from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
+from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
 # Node kinds that are commentable (subset of NodeKind enum)
 _COMMENTABLE_KINDS = {"FUNCTION", "CLASS", "METHOD", "INTERFACE", "MODULE"}
 
-
 class Neo4jKG(KnowledgeGraphProvider):
-    
+
+    _ALLOWED_REL_TYPES = frozenset({
+        "USES",
+        "INHERITS",
+        "CALLS",
+        "DEFINES",
+        "IMPORTS",
+        "CONTAINS",
+        "DEPENDS_ON",
+        "HAS_DEPENDENCY",
+        "EXTENDS",
+        "USES_LANGUAGE",
+        "HAS_METHOD",
+        "HAS_FUNCTION",
+    })
+
     def __init__(self, repo_id: str):
         self.repo_id = repo_id
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
         self.password = os.getenv("NEO4J_PASSWORD")
-        self.database = os.getenv("NEO4J_DATABASE")
-        
-
-        
+        self.database = os.getenv("NEO4J_DATABASE")        
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
-        
 
         self.kg = Neo4jGraph(
             url=self.uri,
@@ -55,12 +67,21 @@ class Neo4jKG(KnowledgeGraphProvider):
             if limit:
                 query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
             else:
-                query = """Match (n:KGNode) RETURN properties(n) AS props"""    
-            
-        rows = self.kg.query(query, {"node_type": node_type, "limit": limit}) 
+                query = """Match (n:KGNode) RETURN properties(n) AS props"""
+
+        if node_type and limit:
+            params = {"node_type": node_type, "limit": limit}
+        elif node_type:
+            params = {"node_type": node_type}
+        elif limit:
+            params = {"limit": limit}
+        else:
+            params = None
+
+        rows = self.kg.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
-    def get_related_nodes(self, node_uri: str, relation_type: str = None) -> List[Node]:
+    def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
         if relation_type:
             rel_type = self._validate_rel_type(relation_type)
             cypher = f"""
@@ -140,6 +161,20 @@ class Neo4jKG(KnowledgeGraphProvider):
             raise ValueError(f"Invalid relation type: {relation_type}")
         return cleaned
 
+    async def execute_query(self, cypher: str, parameters: Optional[Dict[str, Any]] = None):
+        """Async-friendly wrapper that reuses the sync Neo4jGraph client.
+
+        LangGraph tools call ``await kg_client.execute_query(...)``; this makes
+        the existing synchronous ``query`` compatible without changing callers.
+        """
+        return await asyncio.to_thread(self.query, cypher, parameters or {})
+
+    def kg_vector_search(self, query, top_k = 5):
+        pass
+
+    def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+        return self.kg.query(cypher, parameters)
+    
     def _props_to_node(self, props: Dict[str, Any]) -> Node:
         # props are neo4j node properties (flat)
         metadata = {}
@@ -183,3 +218,42 @@ class Neo4jKG(KnowledgeGraphProvider):
             centroid=props.get("centroid"),
             metadata=metadata,
         )
+
+    def _validate_rel_type(self, relation_type: str) -> str:
+        """Validate a relationship type against the known allowlist.
+
+        Neo4j does not support parameterized relationship types, so the value
+        must be checked before being interpolated into a Cypher query.
+
+        Raises:
+            ValueError: if ``relation_type`` is not in the allowlist.
+        """
+        normalized = relation_type.upper()
+        if normalized not in self._ALLOWED_REL_TYPES:
+            raise ValueError(
+                f"Invalid relation type '{relation_type}'. "
+                f"Allowed types: {sorted(self._ALLOWED_REL_TYPES)}"
+            )
+        return normalized
+
+    def get_api_context(self, node_uri: str) -> List[Node]:
+        """Return context nodes for a given URI.
+
+        - Non-CLASS 1-hop neighbours are returned as-is (1 hop).
+        - CLASS nodes found at 1 hop are included, and their own
+          direct neighbours are also returned (2 hops through CLASS).
+        """
+        cypher = """
+        // 1-hop: all direct neighbours (any kind)
+        MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
+        RETURN properties(dst) AS dst_props, type(r) AS rel_type
+
+        UNION
+
+        // 2-hop: neighbours of CLASS nodes found at 1 hop
+        MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
+        WHERE mid.kind = 'CLASS'
+        RETURN properties(dst) AS dst_props, type(r2) AS rel_type
+        """
+        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        return [self._props_to_node(row["dst_props"]) for row in rows]

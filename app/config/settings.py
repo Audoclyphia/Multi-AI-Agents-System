@@ -3,8 +3,8 @@ from pathlib import Path
 from functools import lru_cache
 from typing import Optional
 
-from pydantic import AliasChoices, Field
-from pydantic_settings import BaseSettings
+from pydantic import AliasChoices, Field, ConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Load .env into os.environ BEFORE any BaseSettings subclass is instantiated.
 # Nested BaseSettings models can only read from os.environ, not from the
@@ -27,9 +27,10 @@ class RabbitMQSettings(BaseSettings):
     result_queue: str = Field(default="ai_doc_results")
     prefetch_count: int = Field(default=1)
 
-    class Config:
-        env_prefix = "RABBITMQ_"
-        populate_by_name = True
+    model_config = SettingsConfigDict(
+        env_prefix="RABBITMQ_",
+        populate_by_name=True,
+    )
 
 
 class LLMSettings(BaseSettings):
@@ -71,9 +72,10 @@ class LLMSettings(BaseSettings):
         description="Base URL for a local OpenAI-compatible server",
     )
 
-    class Config:
-        env_prefix = "LLM_"
-        populate_by_name = True
+    model_config = SettingsConfigDict(
+        env_prefix="LLM_",
+        populate_by_name=True,
+    )
 
 
 class LangchainSettings(BaseSettings):
@@ -86,9 +88,10 @@ class LangchainSettings(BaseSettings):
     )
     project: str = Field(default="audoclyphia-agents")
 
-    class Config:
-        env_prefix = "LANGCHAIN_"
-        populate_by_name = True
+    model_config = SettingsConfigDict(
+        env_prefix="LANGCHAIN_",
+        populate_by_name=True,
+    )
 
 
 class KnowledgeGraphSettings(BaseSettings):
@@ -117,9 +120,10 @@ class KnowledgeGraphSettings(BaseSettings):
         validation_alias=AliasChoices("AURA_INSTANCENAME", "KNOWLEDGEGRAPH_AURA_INSTANCENAME"),
     )
 
-    class Config:
-        env_prefix = "KNOWLEDGEGRAPH_"
-        populate_by_name = True
+    model_config = SettingsConfigDict(
+        env_prefix="KNOWLEDGEGRAPH_",
+        populate_by_name=True,
+    )
 
 class RelationalDBSettings(BaseSettings):
     """Supabase / PostgreSQL database.
@@ -151,9 +155,10 @@ class RelationalDBSettings(BaseSettings):
             )
         return None
 
-    class Config:
-        env_prefix = "RELATIONALDB_"
-        populate_by_name = True
+    model_config = SettingsConfigDict(
+        env_prefix="RELATIONALDB_",
+        populate_by_name=True,
+    )
 
 
 class CheckpointSettings(BaseSettings):
@@ -167,8 +172,7 @@ class CheckpointSettings(BaseSettings):
         description="PostgreSQL connection string for PostgresSaver",
     )
 
-    class Config:
-        env_prefix = "CHECKPOINT_"
+    model_config = SettingsConfigDict(env_prefix="CHECKPOINT_")
 
 
 class MemoryStoreSettings(BaseSettings):
@@ -182,8 +186,7 @@ class MemoryStoreSettings(BaseSettings):
         description="PostgreSQL connection string for PostgresStore",
     )
 
-    class Config:
-        env_prefix = "MEMORYSTORE_"
+    model_config = SettingsConfigDict(env_prefix="MEMORYSTORE_")
 
 
 class Settings(BaseSettings):
@@ -199,10 +202,11 @@ class Settings(BaseSettings):
     checkpoint: CheckpointSettings = Field(default_factory=CheckpointSettings)
     memory_store: MemoryStoreSettings = Field(default_factory=MemoryStoreSettings)
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        extra = "ignore"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 
 @lru_cache()
