@@ -1,1 +1,0 @@
-Given the fields `diagram_type`, `generation_context`, produce the fields `reasoning`, `mermaid_code`.

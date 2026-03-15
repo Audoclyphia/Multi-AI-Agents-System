@@ -209,4 +209,4 @@ __marimo__/
 trees.db
 
 # Testing
-*.tests/artifacts
+tests/artifacts
