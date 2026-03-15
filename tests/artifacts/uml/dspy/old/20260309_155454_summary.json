@@ -1,0 +1,16 @@
+{
+  "run_id": "20260309_155454",
+  "source_timestamps": {
+    "6": "20260309_011452"
+  },
+  "projects": [
+    "6"
+  ],
+  "artifact_count": 3,
+  "gold_count": 0,
+  "dataset_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\dspy\\20260309_155454_dataset.jsonl",
+  "optimization": {
+    "status": "skipped",
+    "reason": "Only one project. Use --allow-single-project for exploratory runs."
+  }
+}

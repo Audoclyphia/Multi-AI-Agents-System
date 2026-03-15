@@ -1,0 +1,24 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_fuzzy_logic",
+  "variation": "sequence_flows",
+  "timestamp": "20260311_174908",
+  "elapsed_s": 449.71,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "seq_main",
+      "seq_data"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "seq_main": 2036,
+    "seq_data": 1766
+  },
+  "syntax_warnings": [
+    "seq_main: Error: Trying to inactivate an inactive participant (FLE)"
+  ]
+}

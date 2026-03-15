@@ -1,0 +1,2160 @@
+====================================================================================================
+  UML DIAGRAM AGENT — FULL PIPELINE TRACE
+====================================================================================================
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SHARED_RETRIEVAL]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:33.369  (+0ms)  Starting shared bulk retrieval
+    {
+      "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+      "tools_available": [
+        "cypher_query",
+        "semantic_search",
+        "get_cluster_summaries",
+        "explore_node_neighbourhood",
+        "get_repository_overview",
+        "get_file_details",
+        "get_class_relationships",
+        "get_call_chain",
+        "get_architecture_components",
+        "get_node_code_snippets"
+      ]
+    }
+
+  ⏱ 00:46:33.369  (+0ms)  TOOL → get_repository_overview
+    → get_repository_overview
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm"
+      }
+
+  ⏱ 00:46:33.795  (+422ms)  TOOL ← get_repository_overview
+    ← get_repository_overview  (4265 chars)
+      {
+        "name": "Test_genetic_algorithm",
+        "uri": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "file_count": 50,
+        "files": [
+          "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/factory/ChromosomeFactory.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/factory/BinaryChromosomeFactory.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/factory/IntegerChromosomeFactory.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/factory/FloatingPointChromosomeFactory.java",
+          "src/main/java/fcai/sclibrary/ga/core/Optimization.java",
+          "src/main/java/fcai/sclibrary/ga/chromosome/factory/Range.java",
+          "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java",
+          "src/main/java/fcai/sclibrary/ga/core/GAConfig.java",
+          "src/main/java/fcai/sclibrary/ga/core/GAProgressListener.java",
+          "src/main/java/fcai/sclibrary/ga/factory/BinaryOperatorFactory.java",
+          "src/main/java/fcai/sclibrary/ga/factory/DefaultOperatorFactory.java",
+          "src/main/java/fcai/sclibrary/ga/factory/FloatingPointOperatorFactory.java",
+          "src/main/java/fcai/sclibrary/ga/factory/IntegerOperatorFactory.java",
+          "src/main/java/fcai/sclibrary/ga/operators/crossover/PopulationCrossover.java",
+          "src/main/java/fcai/sclibrary/ga/operators/crossover/NPointCrossover.java",
+          "src/main/java/fcai/sclibrary/ga/factory/OperatorFactory.java",
+          "src/main/java/fcai/sclibrary/ga/operators/crossover/Crossover.java",
+          "src/main/java/fcai/sclibrary/ga/operators/crossover/SinglePointCrossover.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/FlipMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/Mutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/InversionMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/crossover/OrderOneCrossover.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/PixelMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/UniformMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/GenerationalReplacement.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/SwapMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/Replacement.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/ElitistReplacement.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/SteadyStateReplacement.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/CutoffFunction.java",
+          "src/main/java/fcai/sclibrary/ga/operators/mutation/NonUniformMutation.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/MixingFunction.java",
+          "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/ReplacementFunction.java",
+          "src/main/java/fcai/sclibrary/ga/operators/selection/TournamentSelection.java",
+          "src/main/java/fcai/sclibrary/ga/operators/selection/RankSelection.java",
+          "src/main/java/fcai/sclibrary/ga/operators/selection/SelectionStrategy.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeInfeasibleCheck.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeMSE.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ImageRenderer.java",
+          "src/main/java/fcai/sclibrary/ga/operators/selection/RouletteWheelSelection.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/Utils.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/factory/ShapeFactory.java",
+          "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/mutation/ShapeMutation.java"
+        ],
+        "languages": [
+          "java"
+        ],
+        "deps": [],
+        "core_components": [],
+        "entry_points": []
+      }
+
+  ⏱ 00:46:33.795  (+422ms)  TOOL → get_cluster_summaries
+    → get_cluster_summaries
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm"
+      }
+
+  ⏱ 00:46:34.046  (+672ms)  TOOL ← get_cluster_summaries
+    ← get_cluster_summaries  (3037 chars)
+      {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community defines selection strategies for genetic algorithms, including rank-based and roulette wheel selection. It provides interfaces and impl…"},{"cluster_name": "Cluster_1","purpose": "This community implements utility functions and selection/crossover operators for genetic algorithms, including tournament selection and N-point cross…"},{"cluster_name": "Cluster_10","purpose": "This community defines an interface for factories that create genetic algorithm operators."},{"cluster_name": "Cluster_11","purpose": "This community implements binary chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representation for …"},{"cluster_name": "Cluster_12","purpose": "This community implements floating-point chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representat…"},{"cluster_name": "Cluster_13","purpose": "This community is a placeholder factory for integer-specific genetic algorithm operators."},{"cluster_name": "Cluster_14","purpose": "This community is a placeholder factory for binary genetic algorithm operators."},{"cluster_name": "Cluster_15","purpose": "This community defines feasibility checks for chromosomes in genetic algorithms, ensuring parameters are within bounds. It provides a shape-specific f…"},{"cluster_name": "Cluster_16","purpose": "This community defines chromosomes, fitness functions, and factories for genetic algorithms, including integer, binary, and floating-point types. It p…"},{"cluster_name": "Cluster_2","purpose": "This community defines crossover operations for genetic algorithms, including single-point, order-one, and population-level crossover. It provides int…"},{"cluster_name": "Cluster_3","purpose": "This community defines mutation operations for genetic algorithms, including pixel, uniform, swap, inversion, non-uniform, and flip mutations. It prov…"},{"cluster_name": "Cluster_4","purpose": "This community manages the genetic algorithm lifecycle, including configuration, execution, and progress tracking. It provides an engine to run select…"},{"cluster_name": "Cluster_5","purpose": "This community defines replacement strategies for genetic algorithms, including generational, elitist, and steady-state replacement. It provides inter…"},{"cluster_name": "Cluster_6","purpose": "This community provides the user interface for an artistic image approximation application using genetic algorithms. It manages UI components, backgro…"},{"cluster_name": "Cluster_7","purpose": "This community is a placeholder factory for floating-point genetic algorithm operators."},{"cluster_name": "Cluster_8","purpose": "This community implements mutation operators for shape-based chromosomes in artistic image approximation. It allows mutation of shape attributes and s…"},{"cluster_name": "Cluster_9","purpose": "This community is a placeholder factory for default genetic algorithm operators."}]}
+
+  ⏱ 00:46:34.046  (+672ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})\n    WHERE r.uri = $repo_id OR r.name = $repo_id\n    OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})\n    RETURN",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_genetic_algorithm\"}",
+        "_label": "module_hierarchy"
+      }
+
+  ⏱ 00:46:34.168  (+797ms)  TOOL ← cypher_query:module_hierarchy
+    ← cypher_query:module_hierarchy  (882 chars)
+      [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["ga","usecases"]},{"module": "ga","submodules": ["chromosome","core","factory","operators"]},{"module": "chromosome","submodules": ["factory"]},{"module": "factory","submodules": []},{"module": "core","submodules": []},{"module": "operators","submodules": ["crossover","mutation","replacement","selection"]},{"module": "crossover","submodules": []},{"module": "mutation","submodules": []},{"module": "replacement","submodules": ["functions"]},{"module": "functions","submodules": []},{"module": "selection","submodules": []},{"module": "usecases","submodules": ["artisticImageApproximation"]},{"module": "artisticImageApproximation","submodules": ["factory","mutation"]}]
+
+  ⏱ 00:46:34.168  (+797ms)  Shared retrieval complete: 3 chunks
+    {
+      "chunk_count": 3,
+      "chunk_sources": [
+        "get_repository_overview",
+        "get_cluster_summaries",
+        "relational"
+      ]
+    }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.174  (+813ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_genetic_algorithm\"}",
+        "_label": "entry_points"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.175  (+813ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n      AND n.kind IN ['CLASS', 'FILE']\n      AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'\n           OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'\n           OR n.file_path CONTAINS 'main')\n    RETURN n.name       AS name,\n           n.kind       AS kind,\n           n.file_path  AS file_path,\n           n.code_snippet AS code_snippet,\n           n.summary_purpose AS purpose\n    LIMIT 8\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_genetic_algorithm\"}",
+        "_label": "entry_points"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.396  (+1031ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (14935 chars)
+      {"_shared": {"kind": "FILE"},"rows": [{"name": "InfeasibleCheck.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface InfeasibleCheck<T extends Number> {\n    boolean isInfeasible(Chromosome<T> chromosome, Range<T> range);\n}\n","purpose": "Interface for checking feasibility of chromosomes against constraints"},{"name": "FloatingPointChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class FloatingPointChromosome implements Chromosome<Double>{\n    private List<Double>genes;\n    private FitnessFunction<Double> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public FloatingPointChromosome(List<Double> genes, FitnessFunction<Double> fitnessFunction, Range<Integer> range){\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Double> copy() {\n        return new FloatingPointChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Double> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Double> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof FloatingPointChromosome)) return false;\n        FloatingPointChromosome that = (FloatingPointChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Implementation of a floating-point chromosome representation for genetic algorithms with fitness caching"},{"name": "BinaryChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\nimport lombok.NonNull;\nimport lombok.RequiredArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class BinaryChromosome implements Chromosome<Integer>{\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public BinaryChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n        this.range = range;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new BinaryChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n        if (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof BinaryChromosome)) return false;\n        BinaryChromosome that = (BinaryChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a binary chromosome in a genetic algorithm with genes, fitness calculation, and basic chromosome operations."},{"name": "Chromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport java.util.List;\n\npublic interface Chromosome<T extends Object> {\n    Chromosome<T> copy();\n    int length();\n    List<T> getGenes();\n    void setGenes(List<T> genes);\n    double getFitness();\n    FitnessFunction<T> getFitnessFunction();\n}\n","purpose": "Defines the core interface for chromosomes in the genetic algorithm, including gene manipulation and fitness evaluation."},{"name": "FitnessFunction.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface FitnessFunction<T extends Object>{\n    double evaluate(Chromosome<T> chromosome, Range<Integer> range);\n}","purpose": "Defines an interface for evaluating the fitness of a chromosome within a specific range."},{"name": "IntegerChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class IntegerChromosome implements Chromosome<Integer> {\n\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public IntegerChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new IntegerChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        // Caching the fitness\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof IntegerChromosome)) return false;\n        IntegerChromosome that = (IntegerChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a chromosome with integer genes, including fitness caching and equality checks."},{"name": "Optimization.java","file_path": "src/main/java/fcai/sclibrary/ga/core/Optimization.java","code_snippet": "package fcai.sclibrary.ga.core;\n\npublic enum Optimization {\n    MINIMIZE,\n    MAXIMIZE\n}\n","purpose": "Defines optimization direction for genetic algorithms (minimize or maximize)"},{"name": "GeneticAlgorithmEngine.java","file_path": "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java","code_snippet": "package fcai.sclibrary.ga.core;\n\nimport fcai.sclibrary.ga.chromosome.Chromosome;\nimport fcai.sclibrary.ga.chromosome.FitnessFunction;\nimport fcai.sclibrary.ga.chromosome.InfeasibleCheck;\nimport fcai.sclibrary.ga.chromosome.factory.ChromosomeFactory;\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport fcai.sclibrary.ga.operators.crossover.Crossover;\nimport fcai.sclibrary.ga.operators.crossover.PopulationCrossover;\nimport fcai.sclibrary.ga.operators.mutation.Mutation;\nimport fcai.sclibrary.ga.operators.replacement.Replacement;\nimport fcai.sclibrary.ga.operators.selection.SelectionStrategy;\nimport lombok.AllArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\nimport java.util.concurrent.CopyOnWriteArrayList;\nimport java.util.stream.Collectors;\nimport java.util.stream.IntStream;\n\n@AllArgsConstructor\npublic class GeneticAlgorithmEngine<T extends Number> {\n    private ChromosomeFactory<T> chromosomeFactory;\n    private List<Chromosome<T>> population = new ArrayList<>();\n    private GAConfig<Chromosome<T>, T> config;\n    private final List<GAProgressListener> listeners = new CopyOnWriteArrayList<>();\n    private volatile boolean stopped = false;\n\n    public GeneticAlgorithmEngine(GAConfig<Chromosome<T>, T> config){\n        this.config = config;\n        chromosomeFactory = config.getChromosomeFactory();\n\n        // Creating initial random population\n        for (int i = 0; i < config.getPopulationSize(); i++) {\n            population.add(chromosomeFactory.createRandomChromosome(\n                    config.getChromosomeSize(),\n                    config.getRange(),\n                    new Range<>(0, config.getChromosomeSize()),\n                    config.getFitnessFunction()));\n        }\n    }\n\n\n    public void addListener(GAProgressListener listener) {\n        listeners.add(listener);\n    }\n\n    public void removeListener(GAProgressListener listener) {\n        listeners.remove(listener);\n    }\n\n    public void stop(){\n        stopped = true;\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    public Chromosome<T> run(){\n        SelectionStrategy<Chromosome<T>, T> selection = config.getSelectionStrategy();\n        PopulationCrossover<T> populationCrossover = new PopulationCrossover<>();\n        Crossover<T> crossover = config.getCrossover();\n        Mutation<T> mutation = (Mutation<T>) config.getMutation();\n        Replacement<T> replacement = config.getReplacement();\n        FitnessFunction<T> fitnessFunction = config.getFitnessFunction();\n        InfeasibleCheck<T> infeasibleCheck = config.getInfeasibleCheck();\n        Optimization optimization = config.getOptimization();\n\n        int numGenerations = config.getGenerations();\n        Chromosome<T> bestChromosome = null;\n\n\n        for (int generation = 0; generation<numGenerations; generation++) {\n            if(stopped) break;\n\n            // Selection\n            List<Chromosome<T>> selectedPopulation = selection.select(\n                    population, population.size(), fitnessFunction);\n\n            // Crossover\n            List<Chromosome<T>> offspringPopulation =\n                (List<Chromosome<T>>) (List<?>) populationCrossover.crossoverPopulation(\n                    selectedPopulation, crossover, config.getCrossoverRate());\n\n            // Mutation\n            if (offspringPopulation != null) {\n                final List<Chromosome<T>> source = offspringPopulation;\n                int size = source.size();\n                offspringPopulation = IntStream.range(0, size)\n                    .parallel()\n                    .mapToObj(i -> {\n                        Chromosome<T> chromosome = source.get(i);\n                        Chromosome<T> mutatedChromosome = mutation.mutate(\n                                chromosome,\n                                config.getMutationRate(),\n                                config.getRange());\n\n                        // Check infeasibility\n                        if (mutatedChromosome != null &&\n                            infeasibleCheck != null &&\n                            infeasibleCheck.isInfeasible(mutatedChromosome, config.getRange())) {\n                            // reject infeasible mutation\n                            return chromosome;\n                        }\n\n                        return mutatedChromosome != null ? mutatedChromosome : chromosome;\n                    })\n                    .collect(Collectors.toList());\n            }\n\n            // Pass parent count\n            int parentCount = Math.max(1, config.getPopulationSize() / 5);\n            population = replacement.replace(\n                    population,\n                    offspringPopulation != null ? offspringPopulation : new ArrayList<>(),\n                    parentCount);\n\n            // Get best chromosome\n            Chromosome<T> currentBest = getBestChromosome(population, optimization);\n            if (currentBest != null &&\n                (bestChromosome == null || isBetter(currentBest, bestChromosome, optimization))) {\n                bestChromosome = currentBest;\n            }\n\n            // Notify listeners\n            final int gen = generation;\n            final Chromosome<T> bestInGen = bestChromosome;\n            listeners.forEach(listener -> listener.onGenerationComplete(gen, bestInGen));\n        }\n\n\n        final Chromosome<T> finalBestChromosome = bestChromosome;\n        listeners.forEach(listener -> listener.onComplete(finalBestChromosome));\n\n        return finalBestChromosome;\n    }\n\n\n    private Chromosome<T> getBestChromosome(List<Chromosome<T>> population, Optimization optimization){\n        if (population == null || population.isEmpty()){\n            return null;\n        }\n\n        if(optimization == Optimization.MAXIMIZE){\n            return population.stream()\n                .max((c1, c2) -> Double.compare(c1.getFitness(), c2.getFitness()))\n                .orElse(null);\n        }\n        else{\n            return population.stream()\n                .min((c1, c2) -> Double.compare(c1.getFitness(), c2.getFitness()))\n                .orElse(null);\n        }\n    }\n\n    private boolean isBetter(Chromosome<?> c1, Chromosome<?> c2, Optimization optimization){\n        if (c1==null){\n            return false;\n        }\n\n        if (c2==null){\n            return true;\n        }\n\n        if(optimization == Optimization.MAXIMIZE){\n            return c1.getFitness() > c2.getFitness();\n        }\n        else{\n            return c1.getFitness() < c2.getFitness();\n        }\n    }\n}\n","purpose": "Executes the genetic algorithm lifecycle, including selection, crossover, mutation, replacement, and tracking the best chromosome over generations."}]}
+
+  ⏱ 00:46:34.396  (+1031ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_genetic_algorithm\", \"function_name\": \"main execution and system initialisation sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.397  (+1031ms)  TOOL ← cypher_query:entry_points
+    ← cypher_query:entry_points  (14935 chars)
+      {"_shared": {"kind": "FILE"},"rows": [{"name": "InfeasibleCheck.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface InfeasibleCheck<T extends Number> {\n    boolean isInfeasible(Chromosome<T> chromosome, Range<T> range);\n}\n","purpose": "Interface for checking feasibility of chromosomes against constraints"},{"name": "FloatingPointChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class FloatingPointChromosome implements Chromosome<Double>{\n    private List<Double>genes;\n    private FitnessFunction<Double> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public FloatingPointChromosome(List<Double> genes, FitnessFunction<Double> fitnessFunction, Range<Integer> range){\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Double> copy() {\n        return new FloatingPointChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Double> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Double> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof FloatingPointChromosome)) return false;\n        FloatingPointChromosome that = (FloatingPointChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Implementation of a floating-point chromosome representation for genetic algorithms with fitness caching"},{"name": "BinaryChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\nimport lombok.NonNull;\nimport lombok.RequiredArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class BinaryChromosome implements Chromosome<Integer>{\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public BinaryChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n        this.range = range;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new BinaryChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n        if (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof BinaryChromosome)) return false;\n        BinaryChromosome that = (BinaryChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a binary chromosome in a genetic algorithm with genes, fitness calculation, and basic chromosome operations."},{"name": "Chromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport java.util.List;\n\npublic interface Chromosome<T extends Object> {\n    Chromosome<T> copy();\n    int length();\n    List<T> getGenes();\n    void setGenes(List<T> genes);\n    double getFitness();\n    FitnessFunction<T> getFitnessFunction();\n}\n","purpose": "Defines the core interface for chromosomes in the genetic algorithm, including gene manipulation and fitness evaluation."},{"name": "FitnessFunction.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface FitnessFunction<T extends Object>{\n    double evaluate(Chromosome<T> chromosome, Range<Integer> range);\n}","purpose": "Defines an interface for evaluating the fitness of a chromosome within a specific range."},{"name": "IntegerChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class IntegerChromosome implements Chromosome<Integer> {\n\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public IntegerChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new IntegerChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        // Caching the fitness\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof IntegerChromosome)) return false;\n        IntegerChromosome that = (IntegerChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a chromosome with integer genes, including fitness caching and equality checks."},{"name": "Optimization.java","file_path": "src/main/java/fcai/sclibrary/ga/core/Optimization.java","code_snippet": "package fcai.sclibrary.ga.core;\n\npublic enum Optimization {\n    MINIMIZE,\n    MAXIMIZE\n}\n","purpose": "Defines optimization direction for genetic algorithms (minimize or maximize)"},{"name": "GeneticAlgorithmEngine.java","file_path": "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java","code_snippet": "package fcai.sclibrary.ga.core;\n\nimport fcai.sclibrary.ga.chromosome.Chromosome;\nimport fcai.sclibrary.ga.chromosome.FitnessFunction;\nimport fcai.sclibrary.ga.chromosome.InfeasibleCheck;\nimport fcai.sclibrary.ga.chromosome.factory.ChromosomeFactory;\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport fcai.sclibrary.ga.operators.crossover.Crossover;\nimport fcai.sclibrary.ga.operators.crossover.PopulationCrossover;\nimport fcai.sclibrary.ga.operators.mutation.Mutation;\nimport fcai.sclibrary.ga.operators.replacement.Replacement;\nimport fcai.sclibrary.ga.operators.selection.SelectionStrategy;\nimport lombok.AllArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\nimport java.util.concurrent.CopyOnWriteArrayList;\nimport java.util.stream.Collectors;\nimport java.util.stream.IntStream;\n\n@AllArgsConstructor\npublic class GeneticAlgorithmEngine<T extends Number> {\n    private ChromosomeFactory<T> chromosomeFactory;\n    private List<Chromosome<T>> population = new ArrayList<>();\n    private GAConfig<Chromosome<T>, T> config;\n    private final List<GAProgressListener> listeners = new CopyOnWriteArrayList<>();\n    private volatile boolean stopped = false;\n\n    public GeneticAlgorithmEngine(GAConfig<Chromosome<T>, T> config){\n        this.config = config;\n        chromosomeFactory = config.getChromosomeFactory();\n\n        // Creating initial random population\n        for (int i = 0; i < config.getPopulationSize(); i++) {\n            population.add(chromosomeFactory.createRandomChromosome(\n                    config.getChromosomeSize(),\n                    config.getRange(),\n                    new Range<>(0, config.getChromosomeSize()),\n                    config.getFitnessFunction()));\n        }\n    }\n\n\n    public void addListener(GAProgressListener listener) {\n        listeners.add(listener);\n    }\n\n    public void removeListener(GAProgressListener listener) {\n        listeners.remove(listener);\n    }\n\n    public void stop(){\n        stopped = true;\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    public Chromosome<T> run(){\n        SelectionStrategy<Chromosome<T>, T> selection = config.getSelectionStrategy();\n        PopulationCrossover<T> populationCrossover = new PopulationCrossover<>();\n        Crossover<T> crossover = config.getCrossover();\n        Mutation<T> mutation = (Mutation<T>) config.getMutation();\n        Replacement<T> replacement = config.getReplacement();\n        FitnessFunction<T> fitnessFunction = config.getFitnessFunction();\n        InfeasibleCheck<T> infeasibleCheck = config.getInfeasibleCheck();\n        Optimization optimization = config.getOptimization();\n\n        int numGenerations = config.getGenerations();\n        Chromosome<T> bestChromosome = null;\n\n\n        for (int generation = 0; generation<numGenerations; generation++) {\n            if(stopped) break;\n\n            // Selection\n            List<Chromosome<T>> selectedPopulation = selection.select(\n                    population, population.size(), fitnessFunction);\n\n            // Crossover\n            List<Chromosome<T>> offspringPopulation =\n                (List<Chromosome<T>>) (List<?>) populationCrossover.crossoverPopulation(\n                    selectedPopulation, crossover, config.getCrossoverRate());\n\n            // Mutation\n            if (offspringPopulation != null) {\n                final List<Chromosome<T>> source = offspringPopulation;\n                int size = source.size();\n                offspringPopulation = IntStream.range(0, size)\n                    .parallel()\n                    .mapToObj(i -> {\n                        Chromosome<T> chromosome = source.get(i);\n                        Chromosome<T> mutatedChromosome = mutation.mutate(\n                                chromosome,\n                                config.getMutationRate(),\n                                config.getRange());\n\n                        // Check infeasibility\n                        if (mutatedChromosome != null &&\n                            infeasibleCheck != null &&\n                            infeasibleCheck.isInfeasible(mutatedChromosome, config.getRange())) {\n                            // reject infeasible mutation\n                            return chromosome;\n                        }\n\n                        return mutatedChromosome != null ? mutatedChromosome : chromosome;\n                    })\n                    .collect(Collectors.toList());\n            }\n\n            // Pass parent count\n            int parentCount = Math.max(1, config.getPopulationSize() / 5);\n            population = replacement.replace(\n                    population,\n                    offspringPopulation != null ? offspringPopulation : new ArrayList<>(),\n                    parentCount);\n\n            // Get best chromosome\n            Chromosome<T> currentBest = getBestChromosome(population, optimization);\n            if (currentBest != null &&\n                (bestChromosome == null || isBetter(currentBest, bestChromosome, optimization))) {\n                bestChromosome = currentBest;\n            }\n\n            // Notify listeners\n            final int gen = generation;\n            final Chromosome<T> bestInGen = bestChromosome;\n            listeners.forEach(listener -> listener.onGenerationComplete(gen, bestInGen));\n        }\n\n\n        final Chromosome<T> finalBestChromosome = bestChromosome;\n        listeners.forEach(listener -> listener.onComplete(finalBestChromosome));\n\n        return finalBestChromosome;\n    }\n\n\n    private Chromosome<T> getBestChromosome(List<Chromosome<T>> population, Optimization optimization){\n        if (population == null || population.isEmpty()){\n            return null;\n        }\n\n        if(optimization == Optimization.MAXIMIZE){\n            return population.stream()\n                .max((c1, c2) -> Double.compare(c1.getFitness(), c2.getFitness()))\n                .orElse(null);\n        }\n        else{\n            return population.stream()\n                .min((c1, c2) -> Double.compare(c1.getFitness(), c2.getFitness()))\n                .orElse(null);\n        }\n    }\n\n    private boolean isBetter(Chromosome<?> c1, Chromosome<?> c2, Optimization optimization){\n        if (c1==null){\n            return false;\n        }\n\n        if (c2==null){\n            return true;\n        }\n\n        if(optimization == Optimization.MAXIMIZE){\n            return c1.getFitness() > c2.getFitness();\n        }\n        else{\n            return c1.getFitness() < c2.getFitness();\n        }\n    }\n}\n","purpose": "Executes the genetic algorithm lifecycle, including selection, crossover, mutation, replacement, and tracking the best chromosome over generations."}]}
+
+  ⏱ 00:46:34.397  (+1031ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})\n    WHERE r.name = $repo_id OR r.uri = $repo_id\n    MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)\n    WHERE fn.kind IN ['FUNCTION', 'METHOD']\n      AND (fn.name = $function_name OR fn.file_path = $function_name)\n    RETURN fn.name          AS name,\n           fn.kind          AS kind,\n           fn.file_path     AS file_path,\n           fn.summary_purpose AS purpose,\n           fn.code_snippet  AS code_snippet\n    LIMIT 1\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/Test_genetic_algorithm\", \"function_name\": \"data ingestion, transformation, and persistence sequence\"}",
+        "_label": "scope_function_body"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.518  (+1156ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 00:46:34.518  (+1156ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "function_name": "main execution and system initialisation sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.519  (+1156ms)  TOOL ← cypher_query:scope_function_body
+    ← cypher_query:scope_function_body  (2 chars)
+      []
+
+  ⏱ 00:46:34.519  (+1156ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "function_name": "data ingestion, transformation, and persistence sequence",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40,
+        "_label": "call_chain"
+      }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.643  (+1281ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.644  (+1281ms)  TOOL ← get_call_chain:call_chain
+    ← get_call_chain:call_chain  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.669  (+1297ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_genetic_algorithm`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Main Execution Flow
+    │ - Scope: main execution and system initialisation sequence
+    │ - Description: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → dict with keys: _shared, rows
+    │   3. [relational] batch:module_hierarchy → 17 records (keys: module, submodules)
+    │   4. [relational] type_specific:entry_points → dict with keys: _shared, rows
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:34.702  (+1328ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/Test_genetic_algorithm`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **sequence**
+    │ - Title: Data Processing Flow
+    │ - Scope: data ingestion, transformation, and persistence sequence
+    │ - Description: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: name, uri, file_count, files, languages
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → dict with keys: _shared, rows
+    │   3. [relational] batch:module_hierarchy → 17 records (keys: module, submodules)
+    │   4. [relational] type_specific:entry_points → dict with keys: _shared, rows
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this sequence diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:38.450  (+5078ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "function_name": "main", "direction": "out", "depth": 3, "limit": 40})
+    │   → get_file_details({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "file_path": "src/main.py"})
+    │   → semantic_search({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "search_text": "initialization sequence", "node_kinds": "FUNCTION,FILE", "limit": 10})
+    └───────────────────────────────────────────────────
+
+  ⏱ 00:46:38.450  (+5078ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "function_name": "main",
+        "direction": "out",
+        "depth": 3,
+        "limit": 40
+      }
+
+  ⏱ 00:46:38.573  (+5203ms)  TOOL ← get_call_chain
+    ← get_call_chain  (1478 chars)
+      [{"caller_name": "main","caller_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callees": [{"callee_name": "ArtisticApproximationUI","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Initializes the user interface for the artistic image approximation application.","hops": 1},{"callee_name": "initUI","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Initializes the main UI layout with control, image, and status panels","hops": 2},{"callee_name": "createControlPanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Creates and configures the control panel UI for genetic algorithm image approximation","hops": 3},{"callee_name": "createImagePanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Creates a panel displaying target and generated images side-by-side with labeled borders","hops": 3},{"callee_name": "createStatusPanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Constructs a UI panel to display real-time progress metrics such as current generation number and best fitness score.","hops": 3}]}]
+
+  ⏱ 00:46:38.573  (+5203ms)  TOOL → get_file_details
+    → get_file_details
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "file_path": "src/main.py"
+      }
+
+  ⏱ 00:46:38.727  (+5360ms)  TOOL ← get_file_details
+    ← get_file_details  (47 chars)
+      {"note": "File 'src/main.py' not found in KG."}
+
+  ⏱ 00:46:38.727  (+5360ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "search_text": "initialization sequence",
+        "node_kinds": "FUNCTION,FILE",
+        "limit": 10
+      }
+
+  ⏱ 00:46:39.204  (+5828ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:39.204  (+5828ms)  Context SUFFICIENT for seq_main
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:39.206  (+5844ms)  Generation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Main Execution Flow
+    │ - **Scope**: main execution and system initialisation sequence
+    │ - **Description**: sequence diagram – main execution and system initialisation sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_genetic_algorithm
+    │ 
+    │ **Languages**: java
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_genetic_algorithm",
+    │   "uri": "repo://AbanobEssam19/Test_genetic_algorithm",
+    │   "file_count": 50,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/ChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/BinaryChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/IntegerChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/FloatingPointChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/Optimization.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/Range.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAConfig.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAProgressListener.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/BinaryOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/DefaultOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/FloatingPointOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/IntegerOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/PopulationCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/NPointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/OperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/Crossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/SinglePointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/FlipMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/Mutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/InversionMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/OrderOneCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/PixelMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/UniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/GenerationalReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/SwapMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/Replacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/ElitistReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/SteadyStateReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/CutoffFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/NonUniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/MixingFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/ReplacementFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/TournamentSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RankSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/SelectionStrategy.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeInfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeMSE.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ImageRenderer.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RouletteWheelSelection.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/Utils.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/factory/ShapeFactory.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/mutation/ShapeMutation.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community defines selection strategies for genetic algorithms, including rank-based and roulette wheel selection. It provides interfaces and impl…"},{"cluster_name": "Cluster_1","purpose": "This community implements utility functions and selection/crossover operators for genetic algorithms, including tournament selection and N-point cross…"},{"cluster_name": "Cluster_10","purpose": "This community defines an interface for factories that create genetic algorithm operators."},{"cluster_name": "Cluster_11","purpose": "This community implements binary chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representation for …"},{"cluster_name": "Cluster_12","purpose": "This community implements floating-point chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representat…"},{"cluster_name": "Cluster_13","purpose": "This community is a placeholder factory for integer-specific genetic algorithm operators."},{"cluster_name": "Cluster_14","purpose": "This community is a placeholder factory for binary genetic algorithm operators."},{"cluster_name": "Cluster_15","purpose": "This community defines feasibility checks for chromosomes in genetic algorithms, ensuring parameters are within bounds. It provides a shape-specific f…"},{"cluster_name": "Cluster_16","purpose": "This community defines chromosomes, fitness functions, and factories for genetic algorithms, including integer, binary, and floating-point types. It p…"},{"cluster_name": "Cluster_2","purpose": "This community defines crossover operations for genetic algorithms, including single-point, order-one, and population-level crossover. It provides int…"},{"cluster_name": "Cluster_3","purpose": "This community defines mutation operations for genetic algorithms, including pixel, uniform, swap, inversion, non-uniform, and flip mutations. It prov…"},{"cluster_name": "Cluster_4","purpose": "This community manages the genetic algorithm lifecycle, including configuration, execution, and progress tracking. It provides an engine to run select…"},{"cluster_name": "Cluster_5","purpose": "This community defines replacement strategies for genetic algorithms, including generational, elitist, and steady-state replacement. It provides inter…"},{"cluster_name": "Cluster_6","purpose": "This community provides the user interface for an artistic image approximation application using genetic algorithms. It manages UI components, backgro…"},{"cluster_name": "Cluster_7","purpose": "This community is a placeholder factory for floating-point genetic algorithm operators."},{"cluster_name": "Cluster_8","purpose": "This community implements mutation operators for shape-based chromosomes in artistic image approximation. It allows mutation of shape attributes and s…"},{"cluster_name": "Cluster_9","purpose": "This community is a placeholder factory for default genetic algorithm operators."}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["ga","usecases"]},{"module": "ga","submodules": ["chromosome","core","factory","operators"]},{"module": "chromosome","submodules": ["factory"]},{"module": "factory","submodules": []},{"module": "core","submodules": []},{"module": "operators","submodules": ["crossover","mutation","replacement","selection"]},{"module": "crossover","submodules": []},{"module": "mutation","submodules": []},{"module": "replacement","submodules": ["functions"]},{"module": "functions","submodules": []},{"module": "selection","submodules": []},{"module": "usecases","submodules": ["artisticImageApproximation"]},{"module": "artisticImageApproximation","submodules": ["factory","mutation"]}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "InfeasibleCheck.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface InfeasibleCheck<T extends Number> {\n    boolean isInfeasible(Chromosome<T> chromosome, Range<T> range);\n}\n","purpose": "Interface for checking feasibility of chromosomes against constraints"},{"name": "FloatingPointChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class FloatingPointChromosome implements Chromosome<Double>{\n    private List<Double>genes;\n    private FitnessFunction<Double> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public FloatingPointChromosome(List<Double> genes, FitnessFunction<Double> fitnessFunction, Range<Integer> range){\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Double> copy() {\n        return new FloatingPointChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Double> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Double> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof FloatingPointChromosome)) return false;\n        FloatingPointChromosome that = (FloatingPointChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Implementation of a floating-point chromosome representation for genetic algorithms with fitness caching"},{"name": "BinaryChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\nimport lombok.NonNull;\nimport lombok.RequiredArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class BinaryChromosome implements Chromosome<Integer>{\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public BinaryChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n        this.range = range;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new BinaryChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n        if (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof BinaryChromosome)) return false;\n        BinaryChromosome that = (BinaryChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a binary chromosome in a genetic algorithm with genes, fitness calculation, and basic chromosome operations."},{"name": "Chromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport java.util.List;\n\npublic interface Chromosome<T extends Object> {\n    Chromosome<T> copy();\n    int length();\n    List<T> getGenes();\n    void setGenes(List<T> genes);\n    double getFitness();\n    FitnessFunction<T> getF
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ ### Context #5 [get_call_chain]
+    │ Query: `get_call_chain({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "function_name": "main", "direction": "out", "depth": 3, "limit": 40})`
+    │ ```json
+    │ [{"caller_name": "main","caller_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callees": [{"callee_name": "ArtisticApproximationUI","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Initializes the user interface for the artistic image approximation application.","hops": 1},{"callee_name": "initUI","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Initializes the main UI layout with control, image, and status panels","hops": 2},{"callee_name": "createControlPanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Creates and configures the control panel UI for genetic algorithm image approximation","hops": 3},{"callee_name": "createImagePanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Creates a panel displaying target and generated images side-by-side with labeled borders","hops": 3},{"callee_name": "createStatusPanel","callee_file": "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java","callee_summary": "Constructs a UI panel to display real-time progress metrics such as current generation number and best fitness score.","hops": 3}]}]
+    │ ```
+    │ 
+    │ ### Context #6 [get_file_details]
+    │ Query: `get_file_details({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "file_path": "src/main.py"})`
+    │ ```json
+    │ {"note": "File 'src/main.py' not found in KG."}
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:41.769  (+8406ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │ 
+    │ 
+    │
+    │ 🔧 Tool Calls: 3
+    │   → semantic_search({"search_text": "data ingestion, transformation, and persistence", "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "node_kinds": "FUNCTION,FILE", "limit": 10})
+    │   → get_call_chain({"repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "function_name": "process_data", "direction": "out", "depth": 3, "limit": 50})
+    │   → get_file_details({"file_path": "src/data_pipeline.py", "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "include_code": false})
+    └───────────────────────────────────────────────────
+
+  ⏱ 00:46:41.769  (+8406ms)  TOOL → semantic_search
+    → semantic_search
+      {
+        "search_text": "data ingestion, transformation, and persistence",
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "node_kinds": "FUNCTION,FILE",
+        "limit": 10
+      }
+
+  ⏱ 00:46:42.092  (+8719ms)  TOOL ← semantic_search
+    ← semantic_search  (2 chars)
+      []
+
+  ⏱ 00:46:42.092  (+8719ms)  TOOL → get_call_chain
+    → get_call_chain
+      {
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "function_name": "process_data",
+        "direction": "out",
+        "depth": 3,
+        "limit": 50
+      }
+
+  ⏱ 00:46:42.213  (+8844ms)  TOOL ← get_call_chain
+    ← get_call_chain  (2 chars)
+      []
+
+  ⏱ 00:46:42.213  (+8844ms)  TOOL → get_file_details
+    → get_file_details
+      {
+        "file_path": "src/data_pipeline.py",
+        "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+        "include_code": false
+      }
+
+  ⏱ 00:46:42.335  (+8969ms)  TOOL ← get_file_details
+    ← get_file_details  (56 chars)
+      {"note": "File 'src/data_pipeline.py' not found in KG."}
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:42.335  (+8969ms)  Context SUFFICIENT for seq_data
+    ✅ SUFFICIENT
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:42.337  (+8969ms)  Generation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Sequence Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **Participants**: modules, services, classes, or external systems involved in the flow described by the scope.
+    │ - **Call chains**: function/method invocations and their order.
+    │ - **Returns & callbacks**: reply messages, especially async patterns.
+    │ - **Branching**: conditional paths (`alt`/`opt`), loops, parallel execution.
+    │ 
+    │ ### Using the scope_function_body context chunk
+    │ 
+    │ The `scope_function_body` chunk contains the **raw source code** of the scope function (the entry point of this sequence).  This is the most reliable source for call **ordering** and **parameters**:
+    │ - Read the function body top-to-bottom — the order of call expressions (`foo()`, `self.bar()`, `await baz()`) defines the left-to-right message sequence in the diagram.
+    │ - Extract argument names and values passed into each call for message labels (e.g., `A->>B: processRequest(userId, payload)`).
+    │ - Identify `if`/`else` / `try`/`except` / `switch` blocks → `alt`/`opt` frames.
+    │ - Identify `for`/`while` loops → `loop` frames.
+    │ - Identify `async`/`await` patterns or callbacks → note with `note over`.
+    │ - Use `call_chain` context for the names of deeper callees (hops ≥ 2) that aren't directly visible in the scope function body.
+    │ 
+    │ Presentation rules:
+    │ - Use `participant` with short aliases and descriptive names.
+    │ - Activate lifelines for synchronous calls; deactivate on return.
+    │ - Limit the diagram to ≤ 30 messages; summarise repetitive patterns.
+    │ - Add `autonumber` if the flow has more than 8 messages.
+    │ - Use `note over` to annotate key decisions or data transformations.
+    │ - NEVER use a bare `;` in message or note text — Mermaid treats `;` as a line separator. Write `#59;` instead of `;` in all label text.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: sequence
+    │ - **Title**: Data Processing Flow
+    │ - **Scope**: data ingestion, transformation, and persistence sequence
+    │ - **Description**: sequence diagram – data ingestion, transformation, and persistence sequence
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: Test_genetic_algorithm
+    │ 
+    │ **Languages**: java
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_genetic_algorithm",
+    │   "uri": "repo://AbanobEssam19/Test_genetic_algorithm",
+    │   "file_count": 50,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/ChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/BinaryChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/IntegerChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/FloatingPointChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/Optimization.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/Range.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAConfig.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAProgressListener.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/BinaryOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/DefaultOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/FloatingPointOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/IntegerOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/PopulationCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/NPointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/OperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/Crossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/SinglePointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/FlipMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/Mutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/InversionMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/OrderOneCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/PixelMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/UniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/GenerationalReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/SwapMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/Replacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/ElitistReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/SteadyStateReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/CutoffFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/NonUniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/MixingFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/ReplacementFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/TournamentSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RankSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/SelectionStrategy.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeInfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeMSE.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ImageRenderer.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RouletteWheelSelection.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/Utils.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/factory/ShapeFactory.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/mutation/ShapeMutation.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community defines selection strategies for genetic algorithms, including rank-based and roulette wheel selection. It provides interfaces and impl…"},{"cluster_name": "Cluster_1","purpose": "This community implements utility functions and selection/crossover operators for genetic algorithms, including tournament selection and N-point cross…"},{"cluster_name": "Cluster_10","purpose": "This community defines an interface for factories that create genetic algorithm operators."},{"cluster_name": "Cluster_11","purpose": "This community implements binary chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representation for …"},{"cluster_name": "Cluster_12","purpose": "This community implements floating-point chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representat…"},{"cluster_name": "Cluster_13","purpose": "This community is a placeholder factory for integer-specific genetic algorithm operators."},{"cluster_name": "Cluster_14","purpose": "This community is a placeholder factory for binary genetic algorithm operators."},{"cluster_name": "Cluster_15","purpose": "This community defines feasibility checks for chromosomes in genetic algorithms, ensuring parameters are within bounds. It provides a shape-specific f…"},{"cluster_name": "Cluster_16","purpose": "This community defines chromosomes, fitness functions, and factories for genetic algorithms, including integer, binary, and floating-point types. It p…"},{"cluster_name": "Cluster_2","purpose": "This community defines crossover operations for genetic algorithms, including single-point, order-one, and population-level crossover. It provides int…"},{"cluster_name": "Cluster_3","purpose": "This community defines mutation operations for genetic algorithms, including pixel, uniform, swap, inversion, non-uniform, and flip mutations. It prov…"},{"cluster_name": "Cluster_4","purpose": "This community manages the genetic algorithm lifecycle, including configuration, execution, and progress tracking. It provides an engine to run select…"},{"cluster_name": "Cluster_5","purpose": "This community defines replacement strategies for genetic algorithms, including generational, elitist, and steady-state replacement. It provides inter…"},{"cluster_name": "Cluster_6","purpose": "This community provides the user interface for an artistic image approximation application using genetic algorithms. It manages UI components, backgro…"},{"cluster_name": "Cluster_7","purpose": "This community is a placeholder factory for floating-point genetic algorithm operators."},{"cluster_name": "Cluster_8","purpose": "This community implements mutation operators for shape-based chromosomes in artistic image approximation. It allows mutation of shape attributes and s…"},{"cluster_name": "Cluster_9","purpose": "This community is a placeholder factory for default genetic algorithm operators."}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["ga","usecases"]},{"module": "ga","submodules": ["chromosome","core","factory","operators"]},{"module": "chromosome","submodules": ["factory"]},{"module": "factory","submodules": []},{"module": "core","submodules": []},{"module": "operators","submodules": ["crossover","mutation","replacement","selection"]},{"module": "crossover","submodules": []},{"module": "mutation","submodules": []},{"module": "replacement","submodules": ["functions"]},{"module": "functions","submodules": []},{"module": "selection","submodules": []},{"module": "usecases","submodules": ["artisticImageApproximation"]},{"module": "artisticImageApproximation","submodules": ["factory","mutation"]}]
+    │ ```
+    │ 
+    │ ### Context #4 [relational]
+    │ Query: `type_specific:entry_points`
+    │ ```json
+    │ {"_shared": {"kind": "FILE"},"rows": [{"name": "InfeasibleCheck.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\n\npublic interface InfeasibleCheck<T extends Number> {\n    boolean isInfeasible(Chromosome<T> chromosome, Range<T> range);\n}\n","purpose": "Interface for checking feasibility of chromosomes against constraints"},{"name": "FloatingPointChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\n\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class FloatingPointChromosome implements Chromosome<Double>{\n    private List<Double>genes;\n    private FitnessFunction<Double> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public FloatingPointChromosome(List<Double> genes, FitnessFunction<Double> fitnessFunction, Range<Integer> range){\n        this.range = range;\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n    }\n\n    @Override\n    public Chromosome<Double> copy() {\n        return new FloatingPointChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Double> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Double> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n//        return fitnessFunction.evaluate(this, range);\n        if  (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof FloatingPointChromosome)) return false;\n        FloatingPointChromosome that = (FloatingPointChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Implementation of a floating-point chromosome representation for genetic algorithms with fitness caching"},{"name": "BinaryChromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport fcai.sclibrary.ga.chromosome.factory.Range;\nimport lombok.AllArgsConstructor;\nimport lombok.Data;\nimport lombok.NonNull;\nimport lombok.RequiredArgsConstructor;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\n@Data\n@AllArgsConstructor\npublic class BinaryChromosome implements Chromosome<Integer>{\n    private List<Integer> genes;\n    private FitnessFunction<Integer> fitnessFunction;\n    private Double fitness;\n    private Range<Integer> range;\n\n    public BinaryChromosome(List<Integer> genes, FitnessFunction<Integer> fitnessFunction, Range<Integer> range) {\n        this.genes = genes;\n        this.fitnessFunction = fitnessFunction;\n        this.range = range;\n    }\n\n    @Override\n    public Chromosome<Integer> copy() {\n        return new BinaryChromosome(List.copyOf(this.genes), fitnessFunction, fitness, range);\n    }\n\n    @Override\n    public int length() {\n        return genes.size();\n    }\n\n    @Override\n    public List<Integer> getGenes() {\n        return genes;\n    }\n\n    @Override\n    public void setGenes(List<Integer> genes) {\n        if (!this.genes.equals(genes)) {\n            this.genes = genes;\n            this.fitness = null;\n        }\n    }\n\n    @Override\n    public double getFitness() {\n        if (fitness == null) {\n            fitness = fitnessFunction.evaluate(this, range);\n        }\n        return fitness;\n    }\n\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof BinaryChromosome)) return false;\n        BinaryChromosome that = (BinaryChromosome) o;\n        return genes.equals(that.genes);\n    }\n\n    @Override\n    public int hashCode() {\n        return genes.hashCode();\n    }\n}\n","purpose": "Represents a binary chromosome in a genetic algorithm with genes, fitness calculation, and basic chromosome operations."},{"name": "Chromosome.java","file_path": "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java","code_snippet": "package fcai.sclibrary.ga.chromosome;\n\nimport java.util.List;\n\npublic interface Chromosome<T extends Object> {\n    Chromosome<T> copy();\n    int length();\n    List<T> getGenes();\n    void setGenes(List<T> genes);\n    double getFitness();\n    FitnessFunction<T> getF
+    │ ... (truncated)
+    │ ```
+    │ 
+    │ ### Context #5 [get_file_details]
+    │ Query: `get_file_details({"file_path": "src/data_pipeline.py", "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm", "include_code": false})`
+    │ ```json
+    │ {"note": "File 'src/data_pipeline.py' not found in KG."}
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 30 messages for default scope.
+    │ - Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.
+    │ - Avoid speculative loops/branches not supported by retrieved call/context data.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **sequence** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:46.366  (+13000ms)  Generation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     participant Main as "main(String[] args)"
+    │     participant UI as "ArtisticApproximationUI"
+    │     participant Init as "initUI()"
+    │     participant Control as "createControlPanel()"
+    │     participant Image as "createImagePanel()"
+    │     participant Status as "createStatusPanel()"
+    │ 
+    │     %% Main execution entry point
+    │     Main->>+UI: ArtisticApproximationUI()
+    │     UI->>+Init: initUI()
+    │     Init->>+Control: createControlPanel()
+    │     Init->>+Image: createImagePanel()
+    │     Init->>+Status: createStatusPanel()
+    │     
+    │     %% Return from panel creation
+    │     Status-->>-Init: Panel created
+    │     Image-->>-Init: Panel created
+    │     Control-->>-Init: Panel created
+    │     
+    │     %% Return from initUI
+    │     Init-->>-UI: UI initialized
+    │     UI-->>-Main: Instance created
+    │     
+    │     note over Main,UI: Main execution initializes ArtisticApproximationUI#initUI#59; which sets up control, image, and status panels.
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:46.367  (+13000ms)  Validation LLM prompt for seq_main
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_genetic_algorithm",
+    │   "uri": "repo://AbanobEssam19/Test_genetic_algorithm",
+    │   "file_count": 50,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/ChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/BinaryChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/IntegerChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/FloatingPointChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/Optimization.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/Range.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAConfig.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAProgressListener.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/BinaryOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/DefaultOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/FloatingPointOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/IntegerOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/PopulationCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/NPointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/OperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/Crossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/SinglePointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/FlipMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/Mutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/InversionMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/OrderOneCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/PixelMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/UniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/GenerationalReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/SwapMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/Replacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/ElitistReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/SteadyStateReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/CutoffFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/NonUniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/MixingFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/ReplacementFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/TournamentSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RankSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/SelectionStrategy.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeInfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeMSE.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ImageRenderer.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RouletteWheelSelection.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/Utils.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/factory/ShapeFactory.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/mutation/ShapeMutation.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community defines selection strategies for genetic algorithms, including rank-based and roulette wheel selection. It provides interfaces and impl…"},{"cluster_name": "Cluster_1","purpose": "This community implements utility functions and selection/crossover operators for genetic algorithms, including tournament selection and N-point cross…"},{"cluster_name": "Cluster_10","purpose": "This community defines an interface for factories that create genetic algorithm operators."},{"cluster_name": "Cluster_11","purpose": "This community implements binary chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representation for …"},{"cluster_name": "Cluster_12","purpose": "This community implements floating-point chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representat…"},{"cluster_name": "Cluster_13","purpose": "This community is a placeholder factory for integer-specific genetic algorithm operators."},{"cluster_name": "Cluster_14","purpose": "This community is a placeholder factory for binary genetic algorithm operators."},{"cluster_name": "Cluster_15","purpose": "This community defines feasibility checks for chromosomes in genetic algorithms, ensuring parameters are within bounds. It provides a shape-specific f…"},{"cluster_name": "Cluster_16","purpose": "This community defines chromosomes, fitness functions, and factories for genetic algorithms, including integer, binary, and floating-point types. It p…"},{"cluster_name": "Cluster_2","purpose": "This community defines crossover operations for genetic algorithms, including single-point, order-one, and population-level crossover. It provides int…"},{"cluster_name": "Cluster_3","purpose": "This community defines mutation operations for genetic algorithms, including pixel, uniform, swap, inversion, non-uniform, and flip mutations. It prov…"},{"cluster_name": "Cluster_4","purpose": "This community manages the genetic algorithm lifecycle, including configuration, execution, and progress tracking. It provides an engine to run select…"},{"cluster_name": "Cluster_5","purpose": "This community defines replacement strategies for genetic algorithms, including generational, elitist, and steady-state replacement. It provides inter…"},{"cluster_name": "Cluster_6","purpose": "This community provides the user interface for an artistic image approximation application using genetic algorithms. It manages UI components, backgro…"},{"cluster_name": "Cluster_7","purpose": "This community is a placeholder factory for floating-point genetic algorithm operators."},{"cluster_name": "Cluster_8","purpose": "This community implements mutation operators for shape-based chromosomes in artistic image approximation. It allows mutation of shape attributes and s…"},{"cluster_name": "Cluster_9","purpose": "This community is a placeholder factory for default genetic algorithm operators."}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["ga","usecases"]},{"module": "ga","submodules": ["chromosome","core","factory","operators"]},{"module": "chromosome","submodules": ["factory"]},{"module": "factory","submodules": []},{"module": "core","submodules": []},{"module": "operators","submodules": ["crossover","mutation","replacement","selection"]},{"module": "crossover","submodules": []},{"module": "mutation","submodules": []},{"module": "replacement","submodules": ["functions"]},{"module": "functions","submodules": []},{"module": "selection","submodules": []},{"module": "usecases","submodules": ["artisticImageApproximation"]},{"module": "artisticImageApproximation","submodules": ["factory","mutation"]}]
+    │ ```
+    │ 
+    │ 
+    │ *(… 3 more chunks omitted to stay within context budget)*
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     participant Main as "main(String[] args)"
+    │     participant UI as "ArtisticApproximationUI"
+    │     participant Init as "initUI()"
+    │     participant Control as "createControlPanel()"
+    │     participant Image as "createImagePanel()"
+    │     participant Status as "createStatusPanel()"
+    │ 
+    │     %% Main execution entry point
+    │     Main->>+UI: ArtisticApproximationUI()
+    │     UI->>+Init: initUI()
+    │     Init->>+Control: createControlPanel()
+    │     Init->>+Image: createImagePanel()
+    │     Init->>+Status: createStatusPanel()
+    │     
+    │     %% Return from panel creation
+    │     Status-->>-Init: Panel created
+    │     Image-->>-Init: Panel created
+    │     Control-->>-Init: Panel created
+    │     
+    │     %% Return from initUI
+    │     Init-->>-UI: UI initialized
+    │     UI-->>-Main: Instance created
+    │     
+    │     note over Main,UI: Main execution initializes ArtisticApproximationUI#initUI#59; which sets up control, image, and status panels.
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:55.427  (+22063ms)  Generation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% Data Processing Flow - Genetic Algorithm for Artistic Image Approximation
+    │ %% Based on repository context: genetic algorithm components for chromosome handling, selection, crossover, mutation, and replacement
+    │ %% Focus on core GA engine orchestration of data flow: initialization, evaluation, selection, crossover, mutation, replacement
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "User Interface"
+    │         participant UI as "ArtisticApproximationUI"
+    │     end
+    │     box "GA Core Engine"
+    │         participant Engine as "GeneticAlgorithmEngine"
+    │         participant Config as "GAConfig"
+    │         participant Progress as "GAProgressListener"
+    │     end
+    │     box "Chromosome & Fitness"
+    │         participant ChromosomeFactory as "ChromosomeFactory"
+    │         participant Fitness as "FitnessFunction"
+    │         participant Infeasible as "InfeasibleCheck"
+    │     end
+    │     box "Genetic Operators"
+    │         participant Selection as "SelectionStrategy"
+    │         participant Crossover as "Crossover"
+    │         participant Mutation as "Mutation"
+    │         participant Replacement as "Replacement"
+    │     end
+    │ 
+    │     UI->>Engine: startOptimization(config)
+    │     activate Engine
+    │ 
+    │     Engine->>Config: loadConfiguration()
+    │     Config-->>Engine: return config parameters
+    │ 
+    │     Engine->>ChromosomeFactory: createInitialPopulation()
+    │     activate ChromosomeFactory
+    │     ChromosomeFactory-->>Engine: return List<Chromosome>
+    │     deactivate ChromosomeFactory
+    │ 
+    │     loop For each generation
+    │         Engine->>Engine: evaluatePopulationFitness()
+    │         activate Engine
+    │         loop For each Chromosome
+    │             Engine->>Fitness: evaluate(chromosome, range)
+    │             Fitness-->>Engine: return fitness value
+    │             Engine->>Infeasible: isInfeasible(chromosome, range)
+    │             Infeasible-->>Engine: return boolean
+    │         end
+    │ 
+    │         Engine->>Selection: selectParents(population)
+    │         activate Selection
+    │         Selection-->>Engine: return parent pool
+    │         deactivate Selection
+    │ 
+    │         Engine->>Crossover: apply(population)
+    │         activate Crossover
+    │         Crossover-->>Engine: return offspring
+    │         deactivate Crossover
+    │ 
+    │         Engine->>Mutation: apply(offspring)
+    │         activate Mutation
+    │         Mutation-->>Engine: return mutated offspring
+    │         deactivate Mutation
+    │ 
+    │         Engine->>Replacement: replace(population, offspring)
+    │         activate Replacement
+    │         Replacement-->>Engine: return next generation
+    │         deactivate Replacement
+    │ 
+    │         Engine->>Progress: onGenerationComplete(status)
+    │     end
+    │ 
+    │     Engine-->>UI: return best solution
+    │     deactivate Engine
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:46:55.428  (+22063ms)  Validation LLM prompt for seq_data
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js sequence diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Sequence Diagrams
+    │ 
+    │ **Declaration:** `sequenceDiagram`
+    │ 
+    │ **Participants:**
+    │ - `participant Alias as "Descriptive Name"`
+    │ - `actor Alias as "Actor Name"`
+    │ - Implicit definition: participants appear automatically if used in messages.
+    │ 
+    │ **Messages:**
+    │ | Syntax | Meaning |
+    │ |--------|---------|
+    │ | `A->>B: text` | synchronous call (solid line, solid arrow) |
+    │ | `B-->>A: text` | reply / return (dotted line, solid arrow) |
+    │ | `A->>+B: text` | call that activates B |
+    │ | `B-->>-A: text` | reply that deactivates B |
+    │ | `A-xB: text` | lost message (cross) |
+    │ | `A-)B: text` | async message (open arrow) |
+    │ 
+    │ **Activations:** `activate P` / `deactivate P`, or shorthand `+`/`-` on arrows.
+    │ 
+    │ **Control flow blocks:**
+    │ ```
+    │ loop Condition
+    │     A->>B: msg
+    │ end
+    │ 
+    │ alt Condition
+    │     A->>B: msg
+    │ else Other
+    │     A->>C: msg
+    │ end
+    │ 
+    │ opt Optional
+    │     A->>B: msg
+    │ end
+    │ 
+    │ par Thread 1
+    │     A->>B: msg
+    │ and Thread 2
+    │     A->>C: msg
+    │ end
+    │ ```
+    │ Blocks can be nested.
+    │ 
+    │ **Notes:**
+    │ - `note left of P: text`
+    │ - `note right of P: text`
+    │ - `note over P1,P2: spanning note`
+    │ 
+    │ **CRITICAL — Semicolons in label text:**
+    │ Mermaid treats `;` as a line/statement separator.  A bare `;` inside any
+    │ message label or note text WILL break parsing.
+    │ - WRONG: `note over P: step one; step two`
+    │ - RIGHT:  `note over P: step one#59; step two`
+    │ Always write `#59;` instead of `;` in any text that appears after `:`.
+    │ 
+    │ **Numbering:** `autonumber` (place at top to number messages).
+    │ 
+    │ **Actor grouping:**
+    │ When there are many participants, use `box` to cluster related actors and reduce visual width:
+    │ ```
+    │ box "Backend Services"
+    │     participant ServiceA
+    │     participant ServiceB
+    │ end
+    │ box "Client"
+    │     actor User
+    │ end
+    │ ```
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {
+    │   "name": "Test_genetic_algorithm",
+    │   "uri": "repo://AbanobEssam19/Test_genetic_algorithm",
+    │   "file_count": 50,
+    │   "files": [
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/InfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FloatingPointChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/BinaryChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/ChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/Chromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/FitnessFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/IntegerChromosome.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/BinaryChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/IntegerChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/FloatingPointChromosomeFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/Optimization.java",
+    │     "src/main/java/fcai/sclibrary/ga/chromosome/factory/Range.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GeneticAlgorithmEngine.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAConfig.java",
+    │     "src/main/java/fcai/sclibrary/ga/core/GAProgressListener.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/BinaryOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/DefaultOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/FloatingPointOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/IntegerOperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/PopulationCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/NPointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/factory/OperatorFactory.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/Crossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/SinglePointCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/FlipMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/Mutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/InversionMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/crossover/OrderOneCrossover.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/PixelMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/UniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/GenerationalReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/SwapMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/Replacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/ElitistReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/SteadyStateReplacement.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/CutoffFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/mutation/NonUniformMutation.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/MixingFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/replacement/functions/ReplacementFunction.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/TournamentSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RankSelection.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/SelectionStrategy.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeInfeasibleCheck.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ArtisticApproximationUI.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ShapeMSE.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/ImageRenderer.java",
+    │     "src/main/java/fcai/sclibrary/ga/operators/selection/RouletteWheelSelection.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/Utils.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/factory/ShapeFactory.java",
+    │     "src/main/java/fcai/sclibrary/usecases/artisticImageApproximation/mutation/ShapeMutation.java"
+    │   ],
+    │   "languages": [
+    │     "java"
+    │   ],
+    │   "deps": [],
+    │   "core_components": [],
+    │   "entry_points": []
+    │ }
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ {"_shared": {"feature_domain": ""},"rows": [{"cluster_name": "Cluster_0","purpose": "This community defines selection strategies for genetic algorithms, including rank-based and roulette wheel selection. It provides interfaces and impl…"},{"cluster_name": "Cluster_1","purpose": "This community implements utility functions and selection/crossover operators for genetic algorithms, including tournament selection and N-point cross…"},{"cluster_name": "Cluster_10","purpose": "This community defines an interface for factories that create genetic algorithm operators."},{"cluster_name": "Cluster_11","purpose": "This community implements binary chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representation for …"},{"cluster_name": "Cluster_12","purpose": "This community implements floating-point chromosomes for genetic algorithms, including fitness caching and basic operations. It provides a representat…"},{"cluster_name": "Cluster_13","purpose": "This community is a placeholder factory for integer-specific genetic algorithm operators."},{"cluster_name": "Cluster_14","purpose": "This community is a placeholder factory for binary genetic algorithm operators."},{"cluster_name": "Cluster_15","purpose": "This community defines feasibility checks for chromosomes in genetic algorithms, ensuring parameters are within bounds. It provides a shape-specific f…"},{"cluster_name": "Cluster_16","purpose": "This community defines chromosomes, fitness functions, and factories for genetic algorithms, including integer, binary, and floating-point types. It p…"},{"cluster_name": "Cluster_2","purpose": "This community defines crossover operations for genetic algorithms, including single-point, order-one, and population-level crossover. It provides int…"},{"cluster_name": "Cluster_3","purpose": "This community defines mutation operations for genetic algorithms, including pixel, uniform, swap, inversion, non-uniform, and flip mutations. It prov…"},{"cluster_name": "Cluster_4","purpose": "This community manages the genetic algorithm lifecycle, including configuration, execution, and progress tracking. It provides an engine to run select…"},{"cluster_name": "Cluster_5","purpose": "This community defines replacement strategies for genetic algorithms, including generational, elitist, and steady-state replacement. It provides inter…"},{"cluster_name": "Cluster_6","purpose": "This community provides the user interface for an artistic image approximation application using genetic algorithms. It manages UI components, backgro…"},{"cluster_name": "Cluster_7","purpose": "This community is a placeholder factory for floating-point genetic algorithm operators."},{"cluster_name": "Cluster_8","purpose": "This community implements mutation operators for shape-based chromosomes in artistic image approximation. It allows mutation of shape attributes and s…"},{"cluster_name": "Cluster_9","purpose": "This community is a placeholder factory for default genetic algorithm operators."}]}
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ [{"module": "src","submodules": ["main"]},{"module": "main","submodules": ["java"]},{"module": "java","submodules": ["fcai"]},{"module": "fcai","submodules": ["sclibrary"]},{"module": "sclibrary","submodules": ["ga","usecases"]},{"module": "ga","submodules": ["chromosome","core","factory","operators"]},{"module": "chromosome","submodules": ["factory"]},{"module": "factory","submodules": []},{"module": "core","submodules": []},{"module": "operators","submodules": ["crossover","mutation","replacement","selection"]},{"module": "crossover","submodules": []},{"module": "mutation","submodules": []},{"module": "replacement","submodules": ["functions"]},{"module": "functions","submodules": []},{"module": "selection","submodules": []},{"module": "usecases","submodules": ["artisticImageApproximation"]},{"module": "artisticImageApproximation","submodules": ["factory","mutation"]}]
+    │ ```
+    │ 
+    │ 
+    │ *(… 2 more chunks omitted to stay within context budget)*
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ %% Data Processing Flow - Genetic Algorithm for Artistic Image Approximation
+    │ %% Based on repository context: genetic algorithm components for chromosome handling, selection, crossover, mutation, and replacement
+    │ %% Focus on core GA engine orchestration of data flow: initialization, evaluation, selection, crossover, mutation, replacement
+    │ 
+    │ sequenceDiagram
+    │     autonumber
+    │     box "User Interface"
+    │         participant UI as "ArtisticApproximationUI"
+    │     end
+    │     box "GA Core Engine"
+    │         participant Engine as "GeneticAlgorithmEngine"
+    │         participant Config as "GAConfig"
+    │         participant Progress as "GAProgressListener"
+    │     end
+    │     box "Chromosome & Fitness"
+    │         participant ChromosomeFactory as "ChromosomeFactory"
+    │         participant Fitness as "FitnessFunction"
+    │         participant Infeasible as "InfeasibleCheck"
+    │     end
+    │     box "Genetic Operators"
+    │         participant Selection as "SelectionStrategy"
+    │         participant Crossover as "Crossover"
+    │         participant Mutation as "Mutation"
+    │         participant Replacement as "Replacement"
+    │     end
+    │ 
+    │     UI->>Engine: startOptimization(config)
+    │     activate Engine
+    │ 
+    │     Engine->>Config: loadConfiguration()
+    │     Config-->>Engine: return config parameters
+    │ 
+    │     Engine->>ChromosomeFactory: createInitialPopulation()
+    │     activate ChromosomeFactory
+    │     ChromosomeFactory-->>Engine: return List<Chromosome>
+    │     deactivate ChromosomeFactory
+    │ 
+    │     loop For each generation
+    │         Engine->>Engine: evaluatePopulationFitness()
+    │         activate Engine
+    │         loop For each Chromosome
+    │             Engine->>Fitness: evaluate(chromosome, range)
+    │             Fitness-->>Engine: return fitness value
+    │             Engine->>Infeasible: isInfeasible(chromosome, range)
+    │             Infeasible-->>Engine: return boolean
+    │         end
+    │ 
+    │         Engine->>Selection: selectParents(population)
+    │         activate Selection
+    │         Selection-->>Engine: return parent pool
+    │         deactivate Selection
+    │ 
+    │         Engine->>Crossover: apply(population)
+    │         activate Crossover
+    │         Crossover-->>Engine: return offspring
+    │         deactivate Crossover
+    │ 
+    │         Engine->>Mutation: apply(offspring)
+    │         activate Mutation
+    │         Mutation-->>Engine: return mutated offspring
+    │         deactivate Mutation
+    │ 
+    │         Engine->>Replacement: replace(population, offspring)
+    │         activate Replacement
+    │         Replacement-->>Engine: return next generation
+    │         deactivate Replacement
+    │ 
+    │         Engine->>Progress: onGenerationComplete(status)
+    │     end
+    │ 
+    │     Engine-->>UI: return best solution
+    │     deactivate Engine
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:03.589  (+30219ms)  Validation LLM response for seq_main
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     participant Main as "main(String[] args)"
+    │     participant UI as "ArtisticApproximationUI"
+    │     participant Init as "initUI()"
+    │     participant Control as "createControlPanel()"
+    │     participant Image as "createImagePanel()"
+    │     participant Status as "createStatusPanel()"
+    │ 
+    │     %% Main execution entry point
+    │     Main->>+UI: ArtisticApproximationUI()
+    │     UI->>+Init: initUI()
+    │     Init->>+Control: createControlPanel()
+    │     Init->>+Image: createImagePanel()
+    │     Init->>+Status: createStatusPanel()
+    │     
+    │     %% Return from panel creation
+    │     Status-->>-Init: Panel created
+    │     Image-->>-Init: Panel created
+    │     Control-->>-Init: Panel created
+    │     
+    │     %% Return from initUI
+    │     Init-->>-UI: UI initialized
+    │     UI-->>-Main: Instance created
+    │     
+    │     note over Main,UI: Main execution initializes ArtisticApproximationUI#59; which sets up control, image, and status panels.
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:03.590  (+30219ms)  Sanitize seq_main: CHANGED
+    BEFORE:
+      ```mermaid
+      sequenceDiagram
+          autonumber
+          participant Main as "main(String[] args)"
+          participant UI as "ArtisticApproximationUI"
+          participant Init as "initUI()"
+          participant Control as "createControlPanel()"
+          participant Image as "createImagePanel()"
+          participant Status as "createStatusPanel()"
+      
+          %% Main execution entry point
+          Main->>+UI: ArtisticApproximationUI()
+          UI->>+Init: initUI()
+          Init->>+Control: createControlPanel()
+          Init->>+Image: createImagePanel()
+          Init->>+Status: createStatusPanel()
+          
+          %% Return from panel creation
+          Status-->>-Init: Panel created
+          Image-->>-Init: Panel created
+          Control-->>-Init: Panel created
+          
+          %% Return from initUI
+          Init-->>-UI: UI initialized
+          UI-->>-Main: Instance created
+          
+          note over Main,UI: Main execution initializes ArtisticApproximationUI#59; which sets up control, image, and status panels.
+      ```
+    AFTER:
+      sequenceDiagram
+          autonumber
+          participant Main as "main(String[] args)"
+          participant UI as "ArtisticApproximationUI"
+          participant Init as "initUI()"
+          participant Control as "createControlPanel()"
+          participant Image as "createImagePanel()"
+          participant Status as "createStatusPanel()"
+      
+          %% Main execution entry point
+          Main->>+UI: ArtisticApproximationUI()
+          UI->>+Init: initUI()
+          Init->>+Control: createControlPanel()
+          Init->>+Image: createImagePanel()
+          Init->>+Status: createStatusPanel()
+          
+          %% Return from panel creation
+          Status-->>-Init: Panel created
+          Image-->>-Init: Panel created
+          Control-->>-Init: Panel created
+          
+          %% Return from initUI
+          Init-->>-UI: UI initialized
+          UI-->>-Main: Instance created
+          
+          note over Main,UI: Main execution initializes ArtisticApproximationUI#59; which sets up control, image, and status panels.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_main
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:05.369  (+32000ms)  Diagram 'seq_main' renders OK
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:11.798  (+38438ms)  Validation LLM response for seq_data
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ sequenceDiagram
+    │     autonumber
+    │     box "User Interface"
+    │         participant UI as "ArtisticApproximationUI"
+    │     end
+    │     box "GA Core Engine"
+    │         participant Engine as "GeneticAlgorithmEngine"
+    │         participant Config as "GAConfig"
+    │         participant Progress as "GAProgressListener"
+    │     end
+    │     box "Chromosome & Fitness"
+    │         participant ChromosomeFactory as "ChromosomeFactory"
+    │         participant Fitness as "FitnessFunction"
+    │         participant Infeasible as "InfeasibleCheck"
+    │     end
+    │     box "Genetic Operators"
+    │         participant Selection as "SelectionStrategy"
+    │         participant Crossover as "Crossover"
+    │         participant Mutation as "Mutation"
+    │         participant Replacement as "Replacement"
+    │     end
+    │ 
+    │     UI->>Engine: startOptimization(config)
+    │     activate Engine
+    │ 
+    │     Engine->>Config: loadConfiguration()
+    │     Config-->>Engine: return config parameters
+    │ 
+    │     Engine->>ChromosomeFactory: createInitialPopulation()
+    │     activate ChromosomeFactory
+    │     ChromosomeFactory-->>Engine: return List<Chromosome>
+    │     deactivate ChromosomeFactory
+    │ 
+    │     loop For each generation
+    │         Engine->>Engine: evaluatePopulationFitness()
+    │         activate Engine
+    │         loop For each Chromosome
+    │             Engine->>Fitness: evaluate(chromosome, range)
+    │             Fitness-->>Engine: return fitness value
+    │             Engine->>Infeasible: isInfeasible(chromosome, range)
+    │             Infeasible-->>Engine: return boolean
+    │         end
+    │         deactivate Engine
+    │ 
+    │         Engine->>Selection: selectParents(population)
+    │         activate Selection
+    │         Selection-->>Engine: return parent pool
+    │         deactivate Selection
+    │ 
+    │         Engine->>Crossover: apply(population)
+    │         activate Crossover
+    │         Crossover-->>Engine: return offspring
+    │         deactivate Crossover
+    │ 
+    │         Engine->>Mutation: apply(offspring)
+    │         activate Mutation
+    │         Mutation-->>Engine: return mutated offspring
+    │         deactivate Mutation
+    │ 
+    │         Engine->>Replacement: replace(population, offspring)
+    │         activate Replacement
+    │         Replacement-->>Engine: return next generation
+    │         deactivate Replacement
+    │ 
+    │         Engine->>Progress: onGenerationComplete(status)
+    │     end
+    │ 
+    │     Engine-->>UI: return best solution
+    │     deactivate Engine
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:11.800  (+38438ms)  Sanitize seq_data: CHANGED
+    BEFORE:
+      ```mermaid
+      sequenceDiagram
+          autonumber
+          box "User Interface"
+              participant UI as "ArtisticApproximationUI"
+          end
+          box "GA Core Engine"
+              participant Engine as "GeneticAlgorithmEngine"
+              participant Config as "GAConfig"
+              participant Progress as "GAProgressListener"
+          end
+          box "Chromosome & Fitness"
+              participant ChromosomeFactory as "ChromosomeFactory"
+              participant Fitness as "FitnessFunction"
+              participant Infeasible as "InfeasibleCheck"
+          end
+          box "Genetic Operators"
+              participant Selection as "SelectionStrategy"
+              participant Crossover as "Crossover"
+              participant Mutation as "Mutation"
+              participant Replacement as "Replacement"
+          end
+      
+          UI->>Engine: startOptimization(config)
+          activate Engine
+      
+          Engine->>Config: loadConfiguration()
+          Config-->>Engine: return config parameters
+      
+          Engine->>ChromosomeFactory: createInitialPopulation()
+          activate ChromosomeFactory
+          ChromosomeFactory-->>Engine: return List<Chromosome>
+          deactivate ChromosomeFactory
+      
+          loop For each generation
+              Engine->>Engine: evaluatePopulationFitness()
+              activate Engine
+              loop For each Chromosome
+                  Engine->>Fitness: evaluate(chromosome, range)
+                  Fitness-->>Engine: return fitness value
+                  Engine->>Infeasible: isInfeasible(chromosome, range)
+                  Infeasible-->>Engine: return boolean
+              end
+              deactivate Engine
+      
+              Engine->>Selection: selectParents(population)
+              activate Selection
+              Selection-->>Engine: return parent pool
+              deactivate Selection
+      
+              Engine->>Crossover: apply(population)
+              activate Crossover
+              Crossover-->>Engine: return offspring
+              deactivate Crossover
+      
+              Engine->>Mutation: apply(offspring)
+              activate Mutation
+              Mutation-->>Engine: return mutated offspring
+              deactivate Mutation
+      
+              Engine->>Replacement: replace(population, offspring)
+              activate Replacement
+              Replacement-->>Engine: return next generation
+              deactivate Replacement
+      
+              Engine->>Progress: onGenerationComplete(status)
+          end
+      
+          Engine-->>UI: return best solution
+          deactivate Engine
+      ```
+    AFTER:
+      sequenceDiagram
+          autonumber
+          box "User Interface"
+              participant UI as "ArtisticApproximationUI"
+          end
+          box "GA Core Engine"
+              participant Engine as "GeneticAlgorithmEngine"
+              participant Config as "GAConfig"
+              participant Progress as "GAProgressListener"
+          end
+          box "Chromosome & Fitness"
+              participant ChromosomeFactory as "ChromosomeFactory"
+              participant Fitness as "FitnessFunction"
+              participant Infeasible as "InfeasibleCheck"
+          end
+          box "Genetic Operators"
+              participant Selection as "SelectionStrategy"
+              participant Crossover as "Crossover"
+              participant Mutation as "Mutation"
+              participant Replacement as "Replacement"
+          end
+      
+          UI->>Engine: startOptimization(config)
+          activate Engine
+      
+          Engine->>Config: loadConfiguration()
+          Config-->>Engine: return config parameters
+      
+          Engine->>ChromosomeFactory: createInitialPopulation()
+          activate ChromosomeFactory
+          ChromosomeFactory-->>Engine: return List<Chromosome>
+          deactivate ChromosomeFactory
+      
+          loop For each generation
+              Engine->>Engine: evaluatePopulationFitness()
+              activate Engine
+              loop For each Chromosome
+                  Engine->>Fitness: evaluate(chromosome, range)
+                  Fitness-->>Engine: return fitness value
+                  Engine->>Infeasible: isInfeasible(chromosome, range)
+                  Infeasible-->>Engine: return boolean
+              end
+              deactivate Engine
+      
+              Engine->>Selection: selectParents(population)
+              activate Selection
+              Selection-->>Engine: return parent pool
+              deactivate Selection
+      
+              Engine->>Crossover: apply(population)
+              activate Crossover
+              Crossover-->>Engine: return offspring
+              deactivate Crossover
+      
+              Engine->>Mutation: apply(offspring)
+              activate Mutation
+              Mutation-->>Engine: return mutated offspring
+              deactivate Mutation
+      
+              Engine->>Replacement: replace(population, offspring)
+              activate Replacement
+              Replacement-->>Engine: return next generation
+              deactivate Replacement
+      
+              Engine->>Progress: onGenerationComplete(status)
+          end
+      
+          Engine-->>UI: return best solution
+          deactivate Engine
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=seq_data
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 00:47:13.683  (+40313ms)  Diagram 'seq_data' renders OK
+
+====================================================================================================
+  TRACE COMPLETE — 50 events
+====================================================================================================

@@ -1,0 +1,10 @@
+{
+  "timestamp": "20260305_002442",
+  "status": "failed",
+  "error": "No diagrams configured",
+  "metadata": {
+    "error": "No diagrams configured",
+    "attempts": 3
+  },
+  "diagrams": {}
+}

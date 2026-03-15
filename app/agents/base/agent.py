@@ -101,10 +101,15 @@ class BaseAgent(ABC, Generic[S]):
         ...
 
     async def execute(self, **kwargs) -> AgentResult:
-        """Run the compiled graph with retry logic."""
+        """Run the compiled graph with retry logic.
+
+        Accepts either an ``initial_state`` keyword (pre-built by a
+        public helper such as ``generate`` / ``update``) **or** arbitrary
+        kwargs forwarded to ``create_initial_state``.
+        """
         for attempt in range(self.max_retries):
             try:
-                initial_state = self.create_initial_state(**kwargs)
+                initial_state = kwargs.pop("initial_state", None) or self.create_initial_state(**kwargs)
                 processed_state = await self._pre_process(initial_state)
                 final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=self._get_run_config())
 

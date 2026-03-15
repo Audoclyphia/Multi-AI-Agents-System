@@ -1,0 +1,25 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_nn",
+  "variation": "class_focused",
+  "timestamp": "20260311_160912",
+  "elapsed_s": 281.8,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "class_core",
+      "class_entry"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "class_core": 3708,
+    "class_entry": 2435
+  },
+  "syntax_warnings": [
+    "class_core: Error: Parse error on line 131:",
+    "class_entry: Error: Parse error on line 114:"
+  ]
+}

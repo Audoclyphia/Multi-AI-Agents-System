@@ -1,0 +1,626 @@
+"""Prompts for the UML Diagram Agent generation workflow.
+
+Organised into sections:
+
+1.  System prompt builder — diagram-type aware, injects only the
+    relevant Mermaid syntax reference and generation guidance.
+2.  Gap-fill retrieval prompt — instructs the LLM to fill context
+    gaps via targeted KG tool calls (mirrors README agent pattern).
+3.  Context verification prompt — checks whether collected context
+    is sufficient for the planned diagram.
+4.  Generation prompt — single-pass diagram generation from context.
+5.  Validation prompt — reviewer that sees both the draft Mermaid
+    and the source context to catch errors.
+"""
+
+from __future__ import annotations
+
+import json as _json
+from typing import Any, Dict, List, Optional
+
+from ..state import DiagramSpec, DiagramType, DiagramsConfig
+from .mermaid import MERMAID_SYNTAX
+
+
+# ============================================================================
+# 1.  System Prompt Builder
+# ============================================================================
+
+def build_system_prompt(
+    spec: DiagramSpec,
+    generation_guidance: str = "",
+) -> str:
+    """Build the system prompt for a single diagram generation task.
+
+    Composes three layers:
+    1. Shared preamble  — persona, grounding rules, output contract.
+    2. Mermaid syntax   — only the syntax for the requested diagram type.
+    3. Generation guide — what to extract from context for this type.
+
+    Parameters
+    ----------
+    spec:
+        The diagram specification (type, scope, style, etc.).
+    generation_guidance:
+        Type-specific guidance text from the diagram strategy.
+        When empty, no guidance block is included.
+    """
+    diagram_type: str = spec["type"]
+    if isinstance(diagram_type, DiagramType):
+        diagram_type = diagram_type.value
+
+    # --- Base instructions (persona + rules + output contract) ---
+    base_instructions = (
+        "You are the **UML Diagram Agent**, part of an automated documentation "
+        "generation system.\n\n"
+        "Your job is to produce a single, syntactically valid **Mermaid.js** "
+        "diagram based on the repository context you are given.  You do NOT "
+        "have internet access — every claim in the diagram must be grounded "
+        "in the provided context.\n\n"
+        "## Core Rules\n"
+        "1. Output **only** a fenced Mermaid code block — no prose, no "
+        "explanations, no markdown outside the fence.\n"
+        "2. The code block must start with ` ```mermaid` and end with ` ``` `.\n"
+        "3. Every element (class, participant, service, relationship) must "
+        "correspond to something present in the context.  Never invent "
+        "components.\n"
+        "4. Prefer clarity over completeness — a readable diagram with fewer "
+        "elements beats a cluttered one.\n"
+        "5. Use comments (`%% ...`) inside the Mermaid block to explain "
+        "non-obvious grouping decisions.\n"
+        "6. Namespace names must be simple identifiers (letters/digits/underscores) "
+        "without dots or hyphens — replace punctuation with underscores.\n"
+        "7. When in doubt, omit — a missing element is always better than an "
+        "invented one.\n"
+    )
+
+    # --- Type-specific syntax reference ---
+    syntax_ref = MERMAID_SYNTAX.get(diagram_type, "")
+    if syntax_ref:
+        syntax_block = f"\n{syntax_ref}\n"
+    else:
+        syntax_block = (
+            "\n(No type-specific syntax reference available. "
+            "Use standard Mermaid.js syntax.)\n"
+        )
+
+    # --- Type-specific generation guidance (passed in by caller) ---
+    if generation_guidance:
+        guidance_block = f"\n{generation_guidance}\n"
+    else:
+        guidance_block = ""
+
+    # --- Spec hints (from DiagramSpec fields) ---
+    hints_parts: List[str] = []
+    if spec.get("scope"):
+        hints_parts.append(f"- **Scope**: {spec['scope']}")
+    if spec.get("style"):
+        hints_parts.append(f"- **Style hint**: {spec['style']}")
+    if spec.get("include_legend"):
+        hints_parts.append("- Include a legend / key if the diagram has > 3 relationship types.")
+    hints_block = ""
+    if hints_parts:
+        hints_block = "\n## Additional Hints\n" + "\n".join(hints_parts) + "\n"
+
+    return base_instructions + syntax_block + guidance_block + hints_block
+
+
+# ============================================================================
+# 2.  Gap-Fill Retrieval Prompt
+# ============================================================================
+
+GAP_FILL_SYSTEM_PROMPT = """\
+You are a **targeted retrieval assistant** for a UML diagram generation system.
+
+Bulk context has already been collected from the knowledge graph (repository \
+overview, cluster summaries, class/interface listings, module hierarchy, and \
+file summaries).  Your ONLY job is to identify **critical gaps** for the \
+requested diagram and issue a small number of targeted tool calls to fill them.
+
+## Rules
+
+1. Review the context summary and the diagram specification carefully.
+2. If the context is already sufficient, respond with "CONTEXT_COMPLETE" \
+   and make NO tool calls.
+3. If gaps exist, make **at most 3 tool calls** targeting the highest-value \
+   missing information for THIS diagram type.
+4. Prefer `get_node_code_snippets` when class attribute declarations or \
+   function signatures are missing — pass the exact node names and keep \
+   `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for \
+   structural lookups.  Use `semantic_search` only for conceptual matches.
+5. Do NOT call `get_repository_overview` or `get_cluster_summaries` — \
+   those were already executed.
+6. Do NOT request `text_embedding` or `centroid` properties.
+7. Keep LIMIT ≤ 20 on Cypher queries.
+8. After your tool calls are answered, respond with a brief text summary \
+   and stop — do NOT issue further calls.
+"""
+
+
+def build_gap_fill_user_prompt(
+    repo_id: str,
+    spec: DiagramSpec,
+    context_digest: str,
+    schema_info: Optional[str] = None,
+) -> str:
+    """Build the user message for the gap-fill LLM call."""
+    diagram_type = spec["type"]
+    if isinstance(diagram_type, DiagramType):
+        diagram_type = diagram_type.value
+
+    title = spec.get("title", diagram_type)
+    scope = spec.get("scope", "whole repository")
+    description = spec.get("description", "")
+
+    schema_block = ""
+    if schema_info:
+        schema_block = (
+            f"\n\n**KG Schema (abridged):**\n```json\n{schema_info}\n```\n"
+        )
+
+    return (
+        f"## Repository\n`{repo_id}`\n\n"
+        f"## Diagram to Generate\n"
+        f"- Type: **{diagram_type}**\n"
+        f"- Title: {title}\n"
+        f"- Scope: {scope}\n"
+        f"- Description: {description}\n\n"
+        f"## Context Already Collected\n{context_digest}\n"
+        f"{schema_block}\n"
+        f"Review the context above.  If anything critical is missing to "
+        f"generate this {diagram_type} diagram, make up to 3 targeted tool "
+        f'calls now.  Otherwise respond with "CONTEXT_COMPLETE".'
+    )
+
+
+# ============================================================================
+# 3.  Context Verification Prompt
+# ============================================================================
+
+CONTEXT_VERIFICATION_PROMPT = """
+You are a **Context Completeness Reviewer** for UML diagram generation.
+
+Below is the context gathered from the knowledge graph for generating a
+{diagram_type} diagram titled "{title}" with scope: {scope}.
+
+## Retrieved Context Summary
+{context_summary}
+
+## Instructions
+
+Determine whether the context is sufficient to produce a meaningful
+{diagram_type} diagram.  Specifically check:
+1. Are the key entities (classes / participants / services) identifiable?
+2. Are the relationships between them clear?
+3. Is there enough detail for the requested scope?
+
+Respond in this exact JSON format:
+```json
+{{{{
+  "sufficient": true/false,
+  "missing": "description of what is missing (empty string if sufficient)",
+  "remediation_queries": [
+    "Natural-language description of each follow-up query"
+  ]
+}}}}
+```
+
+Be conservative: if a reasonable diagram can be drawn with existing context,
+mark it as sufficient.
+"""
+
+
+# ============================================================================
+# 4.  Generation Prompt  (user message — carries the actual context)
+# ============================================================================
+
+_MAX_CONTEXT_BLOCK_CHARS = 40_000  # budget for the raw KG context block in the generation prompt
+_MAX_VALIDATION_CONTEXT_CHARS = 12_000  # tighter budget for the validation prompt — avoids overwhelming the reviewer LLM
+
+
+def _build_type_constraints(diagram_type: str) -> str:
+    if diagram_type == "class":
+        return (
+            "- Use at most 20 classes/interfaces; use ≤ 5 namespaces of ≤ 5 classes each.\n"
+            "- DEFAULT direction is `direction TB` (top-to-bottom) — siblings fan out "
+            "horizontally in a row, preventing a tall vertical stack.  Only use "
+            "`direction LR` for very deep, narrow chains (5+ levels, ≤ 2 siblings).\n"
+            "- Include class methods/attributes only when they appear in retrieved context.\n"
+            "- NEVER nest namespaces; keep all namespace blocks at the top level.\n"
+            "- Prefer relationships with clear evidence over speculative links.\n"
+            "- DO NOT use `~~~` (invisible links) in class diagrams — they are NOT supported and will cause render errors."
+        )
+    if diagram_type == "sequence":
+        return (
+            "- Use at most 30 messages for default scope.\n"
+            "- Keep flow at service/function boundary unless scope explicitly requests internal method-level trace.\n"
+            "- Avoid speculative loops/branches not supported by retrieved call/context data."
+        )
+    if diagram_type == "architecture":
+        return (
+            "- **CRITICAL**: If the repository has a single entry point (e.g., LmsApplication.java) "
+            "and MVC package structure (controller/, service/, repository/), it is a MONOLITHIC app. "
+            "Show LOGICAL LAYERS (one component per layer), NOT individual service classes.\n"
+            "- **CRITICAL**: For monoliths, the Business Logic tier must have EXACTLY ONE component "
+            "called \"Service Layer\" - NOT separate boxes for AuthService, CourseService, UserService, etc.\n"
+            "- **CRITICAL**: If you create 6+ service boxes (auth_service, course_service, user_service, etc.), "
+            "you are WRONG. Collapse them into ONE \"Service Layer\" component.\n"
+            "- For monoliths: Use ≤ 6 components total (Client → Controllers → Services → Repositories → Database).\n"
+            "- For microservices: Use at most 12 containers/services; group cohesive classes into a single named container.\n"
+            "- PREFER `architecture-beta` over C4 for any system with ≥ 3 peer subsystems.\n"
+            "- Organise ALL elements into 3–4 horizontal tiers: User → Entry point → "
+            "Business logic → Data.  Peer services in the same tier MUST appear "
+            "side-by-side, not stacked vertically.\n"
+            "- For `architecture-beta`: assign each service to a tier group using `in {group_id}`; use "
+            "`B`/`T` sides for inter-tier connections and `R`/`L` for lateral peers.\n"
+            "- For C4Container: wrap peer containers in ONE inner `System_Boundary` "
+            "to force a horizontal row; NEVER place 4+ sibling boundaries at the same level.\n"
+            "- NEVER use plain `Rel()` — ALWAYS use `Rel_D`, `Rel_R`, `Rel_L`, or `Rel_U`.\n"
+            "- Model only high-level boundaries and data flows evidenced in context.\n"
+            "- Avoid adding abstract infrastructure not present in retrieved context."
+        )
+    return "- Keep diagram concise and evidence-grounded."
+
+
+def _build_context_data_block(
+    context_data: List[Dict[str, Any]],
+    max_chars: Optional[int] = None,
+) -> str:
+    """Render retrieved context chunks as a markdown block.
+
+    Mirrors the README agent's approach: each chunk capped at 5 000 chars,
+    total block capped at *max_chars* (defaults to ``_MAX_CONTEXT_BLOCK_CHARS``).
+    """
+    if max_chars is None:
+        max_chars = _MAX_CONTEXT_BLOCK_CHARS
+    if not context_data:
+        return "(No additional context data available.)"
+
+    parts: List[str] = []
+    total = 0
+    for i, chunk in enumerate(context_data, 1):
+        source = chunk.get("source", "unknown")
+        query = chunk.get("query", "")
+        data = chunk.get("data", "")
+
+        if isinstance(data, (dict, list)):
+            data_str = _json.dumps(data, indent=2, default=str)
+        else:
+            data_str = str(data)
+
+        if len(data_str) > 15_000:
+            data_str = data_str[:15_000] + "\n... (truncated)"
+
+        block = (
+            f"### Context #{i} [{source}]\n"
+            f"Query: `{query[:200]}`\n"
+            f"```json\n{data_str}\n```"
+        )
+
+        if total + len(block) > max_chars:
+            parts.append(
+                f"\n*(… {len(context_data) - i + 1} more chunks omitted "
+                f"to stay within context budget)*"
+            )
+            break
+        parts.append(block)
+        total += len(block)
+
+    return "\n\n".join(parts)
+
+
+def build_generation_prompt(
+    spec: DiagramSpec,
+    repository_context: Dict[str, Any],
+    context_data: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build the user-message prompt for single-pass diagram generation.
+
+    Assembles:
+    - The diagram spec (type, title, scope, description).
+    - A structured context block from ``repository_context``.
+    - Raw context chunks from KG retrieval.
+
+    The system prompt (``build_system_prompt``) supplies persona, syntax,
+    and generation guidance — this function supplies the *data*.
+    """
+    diagram_type = spec["type"]
+    if isinstance(diagram_type, DiagramType):
+        diagram_type = diagram_type.value
+
+    title = spec.get("title", diagram_type)
+    scope = spec.get("scope", "whole repository")
+    description = spec.get("description", "")
+    style = spec.get("style", "")
+
+    # ---- Spec block ----
+    spec_block = (
+        "## Diagram Specification\n"
+        f"- **Type**: {diagram_type}\n"
+        f"- **Title**: {title}\n"
+        f"- **Scope**: {scope}\n"
+    )
+    if description:
+        spec_block += f"- **Description**: {description}\n"
+    if style:
+        spec_block += f"- **Style**: {style}\n"
+
+    # ---- Structured context block ----
+    ctx_parts: List[str] = ["## Repository Context\n"]
+
+    name = repository_context.get("name", "unknown")
+    desc = repository_context.get("description", "")
+    ctx_parts.append(f"**Repository**: {name}")
+    if desc:
+        ctx_parts.append(f"**Description**: {desc}")
+
+    tech = repository_context.get("tech_stack", [])
+    if tech:
+        ctx_parts.append(f"**Tech stack**: {', '.join(tech)}")
+
+    langs = repository_context.get("main_languages", [])
+    if langs:
+        ctx_parts.append(f"**Languages**: {', '.join(langs)}")
+
+    components = repository_context.get("core_components", [])
+    if components:
+        comp_lines = []
+        for c in components[:30]:
+            if isinstance(c, dict):
+                cname = c.get("name", "?")
+                ctype = c.get("type", "")
+                cpurpose = c.get("summary_purpose", c.get("purpose", ""))
+                comp_lines.append(f"- `{cname}` ({ctype}): {cpurpose}")
+            else:
+                comp_lines.append(f"- {c}")
+        ctx_parts.append("**Core components**:\n" + "\n".join(comp_lines))
+
+    entry = repository_context.get("entry_points", [])
+    if entry:
+        ctx_parts.append(
+            "**Entry points**: " + ", ".join(f"`{e}`" for e in entry[:10])
+        )
+
+    deps = repository_context.get("dependencies", [])
+    if deps:
+        ctx_parts.append(
+            "**Dependencies**: " + ", ".join(deps[:20])
+        )
+
+    dir_tree = repository_context.get("directory_structure", "")
+    if dir_tree:
+        ctx_parts.append(f"**Directory structure**:\n```\n{dir_tree}\n```")
+
+    context_block = "\n\n".join(ctx_parts)
+
+    # ---- Raw KG context data ----
+    raw_block = ""
+    if context_data:
+        raw_block = (
+            "\n\n---\n\n## Retrieved Context from Knowledge Graph\n\n"
+            "Use this context to ensure every element in the diagram is grounded "
+            "in real code.  Do NOT invent components.\n\n"
+            + _build_context_data_block(context_data)
+        )
+
+    constraints_block = (
+        "\n\n## Hard Constraints\n"
+        "- Only include elements that are directly grounded in the retrieved context above.\n"
+        "- If evidence is ambiguous, prefer omission over guessing.\n"
+        f"{_build_type_constraints(diagram_type)}\n"
+    )
+
+    return (
+        f"{spec_block}\n"
+        f"{context_block}"
+        f"{raw_block}\n\n"
+        f"{constraints_block}\n"
+        "---\n\n"
+        f"Generate the **{diagram_type}** diagram now.  Output only the "
+        "fenced Mermaid code block.\n"
+    )
+
+
+
+def build_update_generation_prompt(
+    spec: DiagramSpec,
+    repository_context: Dict[str, Any],
+    context_data: List[Dict[str, Any]],
+    existing_content: str,
+) -> str:
+    """Build a generation prompt that asks the LLM to *update* an existing diagram.
+
+    Re-uses ``build_generation_prompt`` for the base content, then appends
+    the existing diagram + update instructions.
+    """
+    base_prompt = build_generation_prompt(
+        spec=spec,
+        repository_context=repository_context,
+        context_data=context_data,
+    )
+
+    diagram_type = spec["type"]
+    if isinstance(diagram_type, DiagramType):
+        dtype_value = diagram_type.value
+    else:
+        dtype_value = diagram_type
+
+    update_section = (
+        "\n\n---\n\n"
+        "## Existing Diagram (to be updated)\n\n"
+        f"```mermaid\n{existing_content}\n```\n\n"
+        "## Update Instructions\n\n"
+        "The repository has changed since this diagram was generated.  "
+        "Your task is to **update** the diagram — NOT regenerate from scratch.\n\n"
+        "Rules:\n"
+        "1. Preserve elements that are still accurate.\n"
+        "2. Add new components/relationships found in the updated context.\n"
+        "3. Remove elements that no longer exist in the codebase.\n"
+        "4. Update names, relationships, or cardinalities that have changed.\n"
+        "5. Output only the final fenced Mermaid code block.\n\n"
+        f"Generate the **updated {dtype_value}** diagram now.\n"
+    )
+
+    return base_prompt + update_section
+
+
+# ============================================================================
+# 5.  Validation Prompt
+# ============================================================================
+
+def build_validation_prompt(
+    spec: DiagramSpec,
+    diagram_content: str,
+    context_data: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build a prompt that validates generated Mermaid against the context.
+
+    The LLM receives both the draft diagram and the source context.
+    It should return ONLY the corrected Mermaid code block.
+    """
+    diagram_type = spec["type"]
+    if isinstance(diagram_type, DiagramType):
+        diagram_type = diagram_type.value
+
+    syntax_ref = MERMAID_SYNTAX.get(diagram_type, "")
+
+    context_section = ""
+    if context_data:
+        context_section = (
+            "\n\n## Source Context\n\n"
+            "Verify every element in the diagram against this context.  "
+            "If the diagram contains something not supported by the context, "
+            "remove it.  If something important is missing, add it.\n\n"
+            + _build_context_data_block(context_data, max_chars=_MAX_VALIDATION_CONTEXT_CHARS)
+        )
+
+    return (
+        "You are a UML diagram reviewer.  You will receive a Mermaid.js "
+        f"{diagram_type} diagram draft.\n\n"
+        "Your ONLY job is to return a corrected and improved version of "
+        "the diagram.  Output ONLY the fenced Mermaid code block — no "
+        "prose, no explanations.\n\n"
+        "While reviewing, silently check:\n"
+        "- **Syntax**: valid Mermaid that renders without errors.\n"
+        "- **Accuracy**: every element corresponds to real code in the context.\n"
+        "- **Completeness**: important entities/flows are not missing.\n"
+        "- **Clarity**: readable layout, no clutter, meaningful labels.\n"
+        "- **Relationships**: correct arrow types and cardinalities.\n"
+        "- **Layout**: diagram is multi-layered (grid-like), not a single tall "
+        "vertical column or a single wide horizontal strip.\n\n"
+        "### Common syntax errors to fix:\n"
+        "- `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` "
+        "body, NEVER standalone inside a `namespace { }` block.\n"
+        "- Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all "
+        "`namespace { }` blocks.\n"
+        "- `ClassName : +method()` standalone form does NOT work inside "
+        "`namespace` — use `class Name { +method() }` instead.\n"
+        "- Do NOT nest namespaces: Mermaid supports only ONE level. "
+        "NEVER `namespace A { namespace B { ... } }`. "
+        "If found, flatten to top-level namespaces (drop the outer wrapper).\n"
+        "- Class names in relationship lines are ALWAYS plain/unqualified. "
+        "NEVER `ns::ClassName` \u2014 always just `ClassName`.\n"
+        "- One relationship per line \u2014 never mix two arrow operators. "
+        "WRONG: `A --> B : \"1\" *-- \"0..*\" label`. "
+        "RIGHT: `A \"1\" *-- \"0..*\" B : label`.\n"
+        "- Do NOT place a bare `;` inside message or note label text — "
+        "Mermaid treats `;` as a line separator. Write `#59;` instead.\n"
+        "- Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or "
+        "`LAYOUT_LEFT_RIGHT()` — these cause parse errors.\n"
+        "- Do NOT nest `Container_Boundary` inside `System_Boundary`.\n\n"
+        "### Layout errors to fix:\n"
+        "**Class diagrams:**\n"
+        "- If `direction LR` is used AND there are ≥ 3 peer sibling classes at any "
+        "level (e.g. multiple implementations of one interface), change to "
+        "`direction TB` — `direction LR` stacks siblings into a tall column.\n"
+        "- If `~~~` (invisible links) are used anywhere, REMOVE them immediately — "
+        "they are NOT supported in Mermaid class diagrams and will crash the renderer.\n"
+        "- If there are > 5 namespaces: merge the smallest ones into related "
+        "neighbours until ≤ 5 remain.\n"
+        "**Architecture diagrams (C4Container):**\n"
+        "- If there are 4+ sibling `System_Boundary` blocks at the same nesting "
+        "level: wrap peer sections inside ONE inner `System_Boundary` group to "
+        "force a horizontal row.  E.g. merge all peer service boundaries into "
+        "`System_Boundary(services, \"Services\") { ... }` nested inside the "
+        "outer system boundary.\n"
+        "- If plain `Rel(...)` calls are present: replace ALL of them with the "
+        "appropriate directional variant (`Rel_D`, `Rel_R`, `Rel_L`, `Rel_U`).\n"
+        "- If the diagram has > 12 containers: merge the most closely related "
+        "ones (e.g. Activations + Loss + Optimizers → \"ML Components\").\n"
+        "**Architecture diagrams (`architecture-beta`):**\n"
+        "- **CRITICAL**: If the diagram shows 6+ separate service boxes (AuthService, CourseService, etc.) "
+        "for a Spring Boot/Django/Rails app with MVC structure, it is COMPLETELY WRONG. "
+        "Collapse ALL service classes into ONE \"Service Layer\" component. "
+        "The Business Logic tier should have EXACTLY ONE service box, not 8 separate ones.\n"
+        "- If connections lack explicit side specs, add them: "
+        "`svc1:R --> L:svc2` not `svc1 --> svc2`.\n"
+        "- If services are not grouped in tier-named groups, assign them using `in {group_id}` "
+        "for user/app/data tiers.\n\n"
+        f"{syntax_ref}\n"
+        f"{context_section}\n\n"
+        "---\n\n"
+        "## Current Diagram Draft\n\n"
+        f"```mermaid\n{diagram_content}\n```\n\n"
+        "---\n\n"
+        "Return the corrected Mermaid code block now.\n"
+    )
+
+
+# ============================================================================
+# 6.  Render-Fix Prompt  (mmdc hard-failure → LLM must repair syntax)
+# ============================================================================
+
+def build_render_fix_prompt(
+    broken_diagram: str,
+    mmdc_error: str,
+    diagram_type: str,
+) -> str:
+    """Build a LOUD prompt demanding the LLM fix a diagram that mmdc refused to render.
+
+    Parameters
+    ----------
+    broken_diagram:
+        The Mermaid source that failed rendering (raw, no fences needed).
+    mmdc_error:
+        The exact stderr/stdout output from mmdc.
+    diagram_type:
+        One of ``"class"``, ``"sequence"``, ``"architecture"`` — used to
+        inject the relevant syntax reference.
+    """
+    syntax_ref = MERMAID_SYNTAX.get(diagram_type, "")
+    return (
+        "╔══════════════════════════════════════════════════════════════════╗\n"
+        "║        !!!   CRITICAL RENDER FAILURE  !!!                      ║\n"
+        "║  THE MERMAID DIAGRAM YOU PRODUCED IS COMPLETELY BROKEN.        ║\n"
+        "║  mmdc REFUSED TO RENDER IT — IT IS NOT VALID MERMAID CODE.     ║\n"
+        "║  YOU FAILED MISERABLY. NOW FIX YOUR MISTAKE.                   ║\n"
+        "╚══════════════════════════════════════════════════════════════════╝\n\n"
+        "You are a Mermaid.js expert. Your ONLY job right now is to fix the "
+        "broken diagram below so that it renders without errors in the "
+        "Mermaid CLI (mmdc).\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "BROKEN DIAGRAM (DO NOT COPY THIS AS-IS)\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"```mermaid\n{broken_diagram}\n```\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "EXACT ERROR OUTPUT FROM mmdc\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"```\n{mmdc_error}\n```\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "MANDATORY RULES — VIOLATING ANY OF THESE MEANS YOU FAILED AGAIN\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        "1. Fix the diagram so it renders — this may require structural changes\n"
+        "   (e.g. changing `C4Context` → `C4Container` if Container elements\n"
+        "   are present, or flattening nested boundaries).  Do not be afraid\n"
+        "   to change the diagram type declaration when that is the root cause.\n"
+        "2. The fixed diagram MUST render in mmdc with exit code 0.\n"
+        "3. Output ONLY the fenced ```mermaid ... ``` block — NO prose, "
+        "NO apologies, NO explanations, NO commentary.\n"
+        "4. If a semicolon appears in message text, replace it with `#59;`.\n"
+        "5. Do NOT use `::` qualified names in edges.\n"
+        "6. Do NOT nest namespaces.\n"
+        "7. For C4 diagrams: `Container`, `Container_Boundary`, `ContainerDb`\n"
+        "   require `C4Container` as the diagram type — NOT `C4Context`.\n\n"
+        f"{syntax_ref}\n\n"
+        "NOW PRODUCE THE FIXED DIAGRAM AND NOTHING ELSE:\n"
+    )

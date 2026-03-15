@@ -37,3 +37,7 @@ transformers>=4.40
 
 # ---- HTTP ----
 requests
+
+langchain_neo4j
+toon-python
+pytoon-encoder

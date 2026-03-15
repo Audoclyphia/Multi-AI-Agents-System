@@ -1,0 +1,24 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_genetic_algorithm",
+  "variation": "full_3types",
+  "timestamp": "20260311_215625",
+  "elapsed_s": 1078.51,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "class",
+      "sequence",
+      "architecture"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "class": 6442,
+    "sequence": 3730,
+    "architecture": 935
+  },
+  "syntax_warnings": []
+}

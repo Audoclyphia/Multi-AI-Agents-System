@@ -801,8 +801,9 @@ def _build_context_block(context: Dict[str, Any]) -> str:
 
 
 # Maximum total characters for context chunks in the generation prompt.
-# Keeping this modest prevents context-window overflow on smaller models.
-_MAX_CONTEXT_BLOCK_CHARS = 12_000
+# Large limit ensures the LLM receives complete KG context (cluster purposes,
+# feature domains, etc.) needed to generate accurate documentation.
+_MAX_CONTEXT_BLOCK_CHARS = 80_000
 
 
 def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
@@ -832,8 +833,8 @@ def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
             data_str = str(data)
 
         # Truncate very large context chunks (per-chunk cap)
-        if len(data_str) > 2000:
-            data_str = data_str[:2000] + "\n... (truncated)"
+        if len(data_str) > 15_000:
+            data_str = data_str[:15_000] + "\n... (truncated)"
 
         sections_str = ", ".join(sections) if sections else "general"
         block = (

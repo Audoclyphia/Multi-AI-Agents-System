@@ -1,0 +1,95 @@
+{
+  "timestamp": "20260303_205437",
+  "repository": "repo://AbanobEssam19/test",
+  "llm_backend": "openrouter",
+  "diagram_types": [
+    "class",
+    "sequence",
+    "architecture"
+  ],
+  "metrics": {
+    "syntax_validity_class": {
+      "score": 1,
+      "type": "binary"
+    },
+    "grounding_class": {
+      "score": 1,
+      "type": "binary"
+    },
+    "completeness_class": {
+      "score": 1,
+      "type": "binary"
+    },
+    "syntax_validity_sequence": {
+      "score": 1,
+      "type": "binary"
+    },
+    "grounding_sequence": {
+      "score": 1,
+      "type": "binary"
+    },
+    "completeness_sequence": {
+      "score": 1,
+      "type": "binary"
+    },
+    "syntax_validity_architecture": {
+      "score": 1,
+      "type": "binary"
+    },
+    "grounding_architecture": {
+      "score": 1,
+      "type": "binary"
+    },
+    "completeness_architecture": {
+      "score": 1,
+      "type": "binary"
+    },
+    "readability_class": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - The diagram has clear class names and relationships, but lacks proper syntax for a Mermaid class diagram (e.g., missing \"classDiagram\" declaration, incorrect use of brackets and colons). Labels ar"
+    },
+    "accuracy_class": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - The class diagram lacks key components such as activation functions, loss functions, and proper layer connectivity, and it omits critical design patterns like backpropagation flow and weight updat"
+    },
+    "readability_sequence": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - The diagram has clear labels and basic structure, but lacks consistent layout alignment, proper grouping, and visual hierarchy, making it moderately difficult to follow."
+    },
+    "accuracy_sequence": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - The diagram shows basic neural network training steps but lacks key Java-specific details like class names, method signatures, or proper object lifecycle management, reducing its technical accurac"
+    },
+    "readability_architecture": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - Labels are clear but layout is cluttered with overlapping lines and poor grouping, reducing readability."
+    },
+    "accuracy_architecture": {
+      "score": 5.0,
+      "type": "numeric",
+      "reason": "5 - The diagram lacks key components such as data flow, layer connectivity, and specific neural network operations, making it difficult to assess the actual architecture of a Java NN library. Importan"
+    },
+    "rubric_class": {
+      "score": 5,
+      "type": "rubric_5"
+    },
+    "rubric_sequence": {
+      "score": -1,
+      "type": "rubric_5"
+    },
+    "rubric_architecture": {
+      "score": 5,
+      "type": "rubric_5"
+    }
+  },
+  "summary": {
+    "binary_pass_rate": "9/9",
+    "numeric_average": 5.0,
+    "rubric_average": 5.0
+  }
+}

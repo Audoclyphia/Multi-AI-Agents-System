@@ -201,7 +201,7 @@ def context_chunks_to_repository_context(
     ctx["main_languages"] = list(dict.fromkeys(all_langs))
     ctx["dependencies"] = list(dict.fromkeys(all_deps))
     ctx["tech_stack"] = list(dict.fromkeys(all_deps))  # alias
-    ctx["key_features"] = list(dict.fromkeys(all_features))[:20]
+    ctx["key_features"] = list(dict.fromkeys(all_features))[:100]
     ctx["core_components"] = core_components[:10]
     ctx["directory_structure"] = build_directory_tree(ctx["files"])
 
@@ -246,49 +246,9 @@ def context_chunks_to_repository_context(
 # Context digest (compact summary for LLM gap-fill)                       #
 # ---------------------------------------------------------------------- #
 
-def build_context_digest(
-    context_chunks: List[ContextChunk], max_chars: int = 3000
-) -> str:
-    """Build a compact text digest of collected context for the gap-fill LLM.
-
-    Instead of dumping raw JSON, produces a short summary per chunk
-    so the LLM can quickly identify what's covered vs. missing.
-    """
-    lines: List[str] = []
-    used = 0
-    for i, e in enumerate(context_chunks, 1):
-        source = e.get("source", "?")
-        query = e.get("query", "?")[:120]
-        data_str = str(e.get("data", ""))
-
-        # Try to extract a useful preview
-        try:
-            data = json.loads(data_str) if isinstance(data_str, str) else data_str
-        except (json.JSONDecodeError, TypeError):
-            data = data_str
-
-        if isinstance(data, list):
-            preview = f"{len(data)} records"
-            if data and isinstance(data[0], dict):
-                keys = list(data[0].keys())[:4]
-                preview += f" (keys: {', '.join(keys)})"
-        elif isinstance(data, dict):
-            if "error" in data:
-                preview = f"ERROR: {data['error'][:80]}"
-            else:
-                keys = list(data.keys())[:5]
-                preview = f"dict with keys: {', '.join(keys)}"
-        else:
-            preview = str(data)[:150]
-
-        line = f"  {i}. [{source}] {query} → {preview}"
-        if used + len(line) > max_chars:
-            lines.append(f"  ... ({len(context_chunks) - i + 1} more chunks)")
-            break
-        lines.append(line)
-        used += len(line)
-
-    return "\n".join(lines) if lines else "(no context yet)"
+# Canonical implementation lives in tool_utils; re-export for
+# backward-compatible imports.
+from ..tool_utils import build_context_digest  # noqa: F401
 
 
 # ---------------------------------------------------------------------- #

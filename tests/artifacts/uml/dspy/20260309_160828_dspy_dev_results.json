@@ -1,0 +1,82 @@
+[
+  {
+    "project_id": "Test_nn",
+    "diagram_type": "architecture",
+    "label_quality": "weak",
+    "score": 0.79,
+    "gold_comparison_score": 0.2536,
+    "entity_recall": 0.0625,
+    "entity_precision": 0.1429,
+    "missed_entities": [
+      "activations",
+      "config",
+      "data_loader",
+      "exceptions",
+      "full_3types",
+      "initialization",
+      "layers",
+      "loss",
+      "main_app",
+      "neural_network",
+      "nn_library",
+      "optimizers",
+      "tensor",
+      "usecases",
+      "user"
+    ],
+    "invented_entities": [
+      "dataloading",
+      "egypthousingapp",
+      "nn_config",
+      "nn_core",
+      "nn_layers",
+      "nn_training"
+    ],
+    "reasoning_preview": "I need to create an architecture diagram for the whole repository. The context provides:\n1. Repository structure with two main modules: `nn` (neural network library) and `usecases` (Egypt housing price prediction application).\n2. Cluster summaries that group functionality into logical communities.\n3. Module hierarchy showing package structure.\n4. File summaries describing component purposes.\n\nGiven the constraints (max 15 containers, module/subsystem level), I'll create high-level containers rep",
+    "output_preview": "```mermaid\nflowchart TD\n    subgraph \"Neural Network Library (nn)\"\n        subgraph NN_Core[\"Core Components\"]\n            NeuralNetwork[\"NeuralNetwork<br/>Manages network lifecycle\"]\n            Tensor[\"Tensor<br/>Linear algebra operations\"]\n        end\n        \n        subgraph NN_Layers[\"Layers & Activations\"]\n            Layer[\"Layer interface\"]\n            DenseLayer[\"DenseLayer\"]\n            InputLayer[\"InputLayer\"]\n            ActivationFunction[\"ActivationFunction interface\"]\n            ReLU[\"ReLU\"]\n            Linear[\"Linear\"]\n            Tanh[\"Tanh\"]\n            Sigmoid[\"Sigmoid\"]\n        end\n        \n        subgraph NN_Training[\"Training Components\"]\n            LossFunction[\"LossFunction interface\"]\n            MeanSquaredError[\"MeanSquaredError\"]\n            CrossEntropy[\"CrossEntropy\"]\n            Optimizer[\"Optimizer interface\"]\n            GradientDescent[\"GradientDescent\"]\n        end\n        \n        subgraph NN_Config[\"Configuration\"]\n            NetworkConfig[\"Net",
+    "llm_judge_score": 0.79
+  },
+  {
+    "project_id": "Test_nn",
+    "diagram_type": "class",
+    "label_quality": "weak",
+    "score": 0.85,
+    "gold_comparison_score": 0.867,
+    "entity_recall": 0.7812,
+    "entity_precision": 1.0,
+    "missed_entities": [
+      "columntype",
+      "dimensionmismatchexception",
+      "full_3types",
+      "invalidconfigurationexception",
+      "linear",
+      "preprocessingstate",
+      "split"
+    ],
+    "invented_entities": [],
+    "reasoning_preview": "Given the request for a class diagram with scope \"whole repository\", I need to create a comprehensive but manageable diagram grounded in the provided context. The repository has 32 files, but I must limit to at most 25 classes/interfaces. I'll focus on the core neural network components and key use-case classes, as they represent the main architecture.\n\nFrom Context #4 (type_specific:classes_and_interfaces), I have a list of classes/interfaces with their hierarchies. I'll select the most central",
+    "output_preview": "```mermaid\nclassDiagram\n    %% Core Neural Network Components\n    namespace nn {\n        namespace activations {\n            class ActivationFunction {\n                <<interface>>\n                +forward(double x) double\n                +derivative(double x) double\n            }\n            class ReLU {\n                +forward(double x) double\n                +derivative(double x) double\n            }\n            class Tanh {\n                +forward(double x) double\n                +derivative(double x) double\n            }\n            class Sigmoid {\n                +forward(double x) double\n                +derivative(double x) double\n            }\n            ReLU ..|> ActivationFunction\n            Tanh ..|> ActivationFunction\n            Sigmoid ..|> ActivationFunction\n        }\n\n        namespace layers {\n            class Layer {\n                <<interface>>\n            }\n            class DenseLayer {\n                +DenseLayer(int neurons, ActivationFunction activation)",
+    "llm_judge_score": 0.85
+  },
+  {
+    "project_id": "Test_nn",
+    "diagram_type": "sequence",
+    "label_quality": "weak",
+    "score": 0.64,
+    "gold_comparison_score": 0.6857,
+    "entity_recall": 0.6667,
+    "entity_precision": 0.5714,
+    "missed_entities": [
+      "full_3types",
+      "user"
+    ],
+    "invented_entities": [
+      "denselayer",
+      "lossfunction",
+      "optimizer"
+    ],
+    "reasoning_preview": "Given the request for a sequence diagram with \"whole repository\" scope, I need to identify a coherent flow that spans the repository's main components. The repository is a neural network library with a use case for Egypt housing price prediction. The entry point is `Main.main()` in the use case. From the call chain data, I can trace the high-level sequence starting from `main`. The call chain shows `main` calls `runPredictionMenu`, which then calls `buildFeatureVector`, `denormalizePrice`, etc. ",
+    "output_preview": "```mermaid\nsequenceDiagram\n    participant Main as Main (EgyptHousingPricesPrediction)\n    participant DataLoader as DataLoader\n    participant Preprocessor as Preprocessor\n    participant NeuralNetwork as NeuralNetwork\n    participant DenseLayer as DenseLayer\n    participant LossFunction as LossFunction\n    participant Optimizer as Optimizer\n\n    Note over Main: Start: Load and preprocess data\n    Main->>DataLoader: load CSV data\n    DataLoader-->>Main: RawDataset\n    Main->>Preprocessor: preprocess(RawDataset)\n    Preprocessor-->>Main: ProcessedDataset (features, labels)\n\n    Note over Main: Train neural network\n    Main->>NeuralNetwork: compile()\n    NeuralNetwork->>DenseLayer: build() and initialize()\n    NeuralNetwork-->>Main: compiled network\n    Main->>NeuralNetwork: train(features, labels)\n    loop For each epoch\n        NeuralNetwork->>DenseLayer: forward pass\n        DenseLayer-->>NeuralNetwork: activations\n        NeuralNetwork->>LossFunction: compute loss\n        LossFuncti",
+    "llm_judge_score": 0.64
+  }
+]

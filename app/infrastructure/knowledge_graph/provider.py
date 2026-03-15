@@ -16,6 +16,11 @@ class KnowledgeGraphProvider(ABC):
         pass
 
     @abstractmethod
+    async def execute_query(self, cypher: str, parameters: Dict[str, Any] = None):
+        """Async-friendly query entrypoint used by LangGraph tools."""
+        pass
+
+    @abstractmethod
     def get_related_nodes(self, node_uri: str) -> List[Node]:
         pass
 

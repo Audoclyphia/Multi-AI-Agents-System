@@ -1,0 +1,1 @@
+Review the Mermaid diagram draft against the retrieved context. Fix syntax errors, remove invented elements, and return only the corrected diagram. Output ONLY a fenced Mermaid code block -- no prose.

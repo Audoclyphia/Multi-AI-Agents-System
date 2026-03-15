@@ -1,0 +1,24 @@
+{
+  "repo_id": "repo://AbanobEssam19/Test_LMS",
+  "variation": "sequence_flows",
+  "timestamp": "20260311_155805",
+  "elapsed_s": 208.49,
+  "status": "success",
+  "error": null,
+  "metadata": {
+    "retrieval_rounds": 1,
+    "context_chunks": 3,
+    "diagrams_generated": [
+      "seq_main",
+      "seq_data"
+    ],
+    "update_mode": false
+  },
+  "diagrams": {
+    "seq_main": 3434,
+    "seq_data": 1764
+  },
+  "syntax_warnings": [
+    "seq_data: Error: Parse error on line 15:"
+  ]
+}

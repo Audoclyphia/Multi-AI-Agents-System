@@ -1,0 +1,851 @@
+====================================================================================================
+  UML DIAGRAM AGENT — FULL PIPELINE TRACE
+====================================================================================================
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SHARED_RETRIEVAL]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:41.818  (+0ms)  Starting shared bulk retrieval
+    {
+      "repo_id": "repo://AbanobEssam19/test",
+      "tools_available": [
+        "cypher_query",
+        "semantic_search",
+        "get_cluster_summaries",
+        "explore_node_neighbourhood",
+        "get_repository_overview",
+        "get_file_details",
+        "get_class_relationships",
+        "get_call_chain",
+        "get_architecture_components",
+        "get_node_code_snippets"
+      ]
+    }
+
+  ⏱ 01:18:41.818  (+0ms)  TOOL → get_repository_overview
+    → get_repository_overview
+      {
+        "repo_id": "repo://AbanobEssam19/test"
+      }
+
+  ⏱ 01:18:42.056  (+250ms)  TOOL ← get_repository_overview
+    ← get_repository_overview  (44 chars)
+      {"note": "No repository found for this ID."}
+
+  ⏱ 01:18:42.056  (+250ms)  TOOL → get_cluster_summaries
+    → get_cluster_summaries
+      {
+        "repo_id": "repo://AbanobEssam19/test"
+      }
+
+  ⏱ 01:18:42.293  (+484ms)  TOOL ← get_cluster_summaries
+    ← get_cluster_summaries  (2 chars)
+      []
+
+  ⏱ 01:18:42.293  (+484ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})\n    WHERE r.uri = $repo_id OR r.name = $repo_id\n    OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})\n    RETURN",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/test\"}",
+        "_label": "module_hierarchy"
+      }
+
+  ⏱ 01:18:42.422  (+609ms)  TOOL ← cypher_query:module_hierarchy
+    ← cypher_query:module_hierarchy  (2 chars)
+      []
+
+  ⏱ 01:18:42.422  (+609ms)  Shared retrieval complete: 3 chunks
+    {
+      "chunk_count": 3,
+      "chunk_sources": [
+        "get_repository_overview",
+        "get_cluster_summaries",
+        "relational"
+      ]
+    }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[TYPE_RETRIEVAL]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:42.428  (+609ms)  TOOL → get_architecture_components
+    → get_architecture_components
+      {
+        "repo_id": "repo://AbanobEssam19/test",
+        "limit": 30,
+        "_label": "architecture_components"
+      }
+
+  ⏱ 01:18:42.546  (+734ms)  TOOL ← get_architecture_components:architecture_components
+    ← get_architecture_components:architecture_components  (2 chars)
+      []
+
+  ⏱ 01:18:42.546  (+734ms)  TOOL → cypher_query
+    → cypher_query
+      {
+        "query": "\n    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..2]->(f:KGNode {kind:'FILE'})\n    WHERE (r.uri = $repo_id OR r.name = $repo_id)\n    RETURN f.file_path      AS file_path,\n           f.language       AS language,\n           f.summary_purpose AS purpose,\n           f.summary_feature_domain AS feature_domain\n    LIMIT 60\n    ",
+        "params": "{\"repo_id\": \"repo://AbanobEssam19/test\"}",
+        "_label": "file_summaries"
+      }
+
+  ⏱ 01:18:42.691  (+875ms)  TOOL ← cypher_query:file_summaries
+    ← cypher_query:file_summaries  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GAP_FILL]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:42.715  (+906ms)  Gap-fill LLM prompt
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a **targeted retrieval assistant** for a UML diagram generation system.
+    │ 
+    │ Bulk context has already been collected from the knowledge graph (repository overview, cluster summaries, class/interface listings, module hierarchy, and file summaries).  Your ONLY job is to identify **critical gaps** for the requested diagram and issue a small number of targeted tool calls to fill them.
+    │ 
+    │ ## Rules
+    │ 
+    │ 1. Review the context summary and the diagram specification carefully.
+    │ 2. If the context is already sufficient, respond with "CONTEXT_COMPLETE"    and make NO tool calls.
+    │ 3. If gaps exist, make **at most 3 tool calls** targeting the highest-value    missing information for THIS diagram type.
+    │ 4. Prefer `get_node_code_snippets` when class attribute declarations or    function signatures are missing — pass the exact node names and keep    `snippet_chars` ≤ 800.  Use `cypher_query` or `get_file_details` for    structural lookups.  Use `semantic_search` only for conceptual matches.
+    │ 5. Do NOT call `get_repository_overview` or `get_cluster_summaries` —    those were already executed.
+    │ 6. Do NOT request `text_embedding` or `centroid` properties.
+    │ 7. Keep LIMIT ≤ 20 on Cypher queries.
+    │ 8. After your tool calls are answered, respond with a brief text summary    and stop — do NOT issue further calls.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Repository
+    │ `repo://AbanobEssam19/test`
+    │ 
+    │ ## Diagram to Generate
+    │ - Type: **architecture**
+    │ - Title: Architecture Diagram
+    │ - Scope: whole repository
+    │ - Description: architecture diagram
+    │ 
+    │ ## Context Already Collected
+    │   1. [get_repository_overview] get_repository_overview(repo_id) → dict with keys: note
+    │   2. [get_cluster_summaries] get_cluster_summaries(repo_id) → 0 records
+    │   3. [relational] batch:module_hierarchy → 0 records
+    │ 
+    │ 
+    │ **KG Schema (abridged):**
+    │ ```json
+    │ {
+    │   "node_kinds": [
+    │     "REPOSITORY",
+    │     "MODULE",
+    │     "FILE",
+    │     "CLASS",
+    │     "INTERFACE",
+    │     "FUNCTION",
+    │     "CLUSTER"
+    │   ],
+    │   "relationship_types": [
+    │     "CONTAINS",
+    │     "INHERITS",
+    │     "USES",
+    │     "IMPLEMENTS",
+    │     "DEPENDS_ON"
+    │   ],
+    │   "properties_by_kind": {
+    │     "REPOSITORY": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "MODULE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FILE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLASS": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "INTERFACE": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "FUNCTION": [
+    │       "name",
+    │       "uri",
+    │       "file_path",
+    │       "language",
+    │       "code_snippet",
+    │       "code_hash",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "text_embedding",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ],
+    │     "CLUSTER": [
+    │       "name",
+    │       "uri",
+    │       "centroid",
+    │       "summary_purpose",
+    │       "summary_feature_domain",
+    │       "metadata_json",
+    │       "created_at",
+    │       "updated_at"
+    │     ]
+    │   },
+    │   "has_vector_index": true
+    │ }
+    │ ```
+    │ 
+    │ Review the context above.  If anything critical is missing to generate this architecture diagram, make up to 3 targeted tool calls now.  Otherwise respond with "CONTEXT_COMPLETE".
+    └───────────────────────────────────────────────────
+
+  ⏱ 01:18:44.726  (+2921ms)  Gap-fill LLM response (round 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ 
+    │
+    │ 🔧 Tool Calls: 1
+    │   → get_architecture_components({"repo_id": "repo://AbanobEssam19/test", "limit": 30})
+    └───────────────────────────────────────────────────
+
+  ⏱ 01:18:44.726  (+2921ms)  TOOL → get_architecture_components
+    → get_architecture_components
+      {
+        "repo_id": "repo://AbanobEssam19/test",
+        "limit": 30
+      }
+
+  ⏱ 01:18:44.846  (+3031ms)  TOOL ← get_architecture_components
+    ← get_architecture_components  (2 chars)
+      []
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[CONTEXT_CHECK]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:44.846  (+3031ms)  Context INSUFFICIENT for architecture
+    ❌ INSUFFICIENT
+    Reason: No module, component, or file-structure data found in the retrieved context. The knowledge graph may lack MODULE / FILE nodes for this repository.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[GENERATION]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:44.847  (+3031ms)  Generation LLM prompt for architecture
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are the **UML Diagram Agent**, part of an automated documentation generation system.
+    │ 
+    │ Your job is to produce a single, syntactically valid **Mermaid.js** diagram based on the repository context you are given.  You do NOT have internet access — every claim in the diagram must be grounded in the provided context.
+    │ 
+    │ ## Core Rules
+    │ 1. Output **only** a fenced Mermaid code block — no prose, no explanations, no markdown outside the fence.
+    │ 2. The code block must start with ` ```mermaid` and end with ` ``` `.
+    │ 3. Every element (class, participant, service, relationship) must correspond to something present in the context.  Never invent components.
+    │ 4. Prefer clarity over completeness — a readable diagram with fewer elements beats a cluttered one.
+    │ 5. Use comments (`%% ...`) inside the Mermaid block to explain non-obvious grouping decisions.
+    │ 6. Namespace names must be simple identifiers (letters/digits/underscores) without dots or hyphens — replace punctuation with underscores.
+    │ 7. When in doubt, omit — a missing element is always better than an invented one.
+    │ 
+    │ ## Mermaid Syntax Reference -- Architecture Diagrams
+    │ 
+    │ You may use **either** the C4 model syntax or the `architecture-beta` syntax,
+    │ whichever best fits the requested scope.
+    │ 
+    │ ### Option A: C4 Diagrams — CRITICAL element-to-diagram-type mapping
+    │ 
+    │ Each C4 diagram type only supports a specific set of elements.  Mixing
+    │ elements from the wrong level causes a hard mmdc crash.  Follow this table
+    │ exactly:
+    │ 
+    │ | Diagram type | Allowed boundary | Allowed elements |
+    │ |---|---|---|
+    │ | `C4Context` | `System_Boundary` ONLY | `Person`, `System`, `System_Ext` |
+    │ | `C4Container` | `System_Boundary`, `Container_Boundary` | `Person`, `System_Ext`, `Container`, `ContainerDb`, `ContainerQueue` |
+    │ | `C4Component` | `Container_Boundary` | `Person`, `System_Ext`, `Container`, `Component` |
+    │ 
+    │ **Rule: if you need `Container`, `ContainerDb`, `Container_Boundary`, or
+    │ `Component` elements, you MUST use `C4Container` (or `C4Component`) as the
+    │ diagram type — NEVER `C4Context`.**
+    │ 
+    │ **`C4Context` example (system-level overview — NO containers):**
+    │ ```
+    │ C4Context
+    │     title System Overview
+    │     Person(user, "User", "Description")
+    │     System(sysA, "System A", "Description")
+    │     System_Ext(extB, "External B", "Description")
+    │     System_Boundary(boundary1, "Boundary") {
+    │         System(internal, "Internal", "Description")
+    │     }
+    │     Rel(user, sysA, "Uses")
+    │ ```
+    │ 
+    │ **`C4Container` example (container-level — USE THIS for showing subsystems):**
+    │ ```
+    │ C4Container
+    │     title Container View
+    │     Person(user, "User", "Description")
+    │     System_Boundary(sys, "My System") {
+    │         Container(web, "Web App", "Java", "Handles requests")
+    │         ContainerDb(db, "Database", "PostgreSQL", "Stores data")
+    │     }
+    │     System_Ext(ext, "External", "Third-party service")
+    │     Rel(user, web, "Uses", "HTTPS")
+    │     Rel(web, db, "Reads/Writes", "JDBC")
+    │ ```
+    │ 
+    │ **Relationships:**
+    │ `Rel(from, to, "Label", "Technology/Protocol")`
+    │ Directional: `Rel_R`, `Rel_L`, `Rel_U`, `Rel_D`
+    │ 
+    │ **Boundary nesting:** Mermaid C4 supports only ONE level. Do NOT nest
+    │ `Container_Boundary` inside `System_Boundary` (or vice-versa).
+    │ 
+    │ **Layout directives are NOT supported in Mermaid C4:**
+    │ Do NOT use `LAYOUT_TOP_DOWN()`, `LAYOUT_LEFT_RIGHT()`, or
+    │ `LAYOUT_WITH_LEGEND()` — these are PlantUML-only and will crash the renderer.
+    │ 
+    │ ---
+    │ 
+    │ ### Option B: Architecture Beta (`architecture-beta`)
+    │ 
+    │ **Declaration:** `architecture-beta`
+    │ 
+    │ **Elements:**
+    │ - `service <id>(<icon>)["Label"]`  -- icons: `database`, `disk`, `cloud`, `server`, `internet`
+    │ - `group <id>(<icon>)["Label"]`
+    │ - `junction <id>`
+    │ 
+    │ **Nesting:**
+    │ - `service svc1 in grp1`
+    │ - `group sub_grp in parent_grp`
+    │ 
+    │ **Connections:**
+    │ `element1:SIDE <arrow> SIDE:element2`
+    │ - Sides: `L` (left), `R` (right), `T` (top), `B` (bottom)
+    │ - Arrows: `--` (line), `-->` (arrow), `<--` (reverse), `<-->` (bidirectional)
+    │ 
+    │ Example: `webapp:R --> L:api ["HTTP/JSON"]`
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ ## Generation Guidance — Architecture Diagram
+    │ 
+    │ Extract the following from the repository context:
+    │ - **High-level components**: services, databases, message queues, external systems, user-facing apps.
+    │ - **Technology stack**: languages, frameworks, protocols.
+    │ - **Boundaries**: logical groupings (e.g. frontend / backend / data layer).
+    │ - **Data flows**: which component talks to which and via what protocol.
+    │ 
+    │ ### Choosing the right diagram type — READ THIS CAREFULLY
+    │ 
+    │ **Most repositories need `C4Container`, NOT `C4Context`.**
+    │ 
+    │ - Use `C4Context` ONLY when the diagram shows the system as a single black
+    │   box among external actors/systems, with NO internal containers visible.
+    │   `C4Context` only supports `Person`, `System`, `System_Ext`, and
+    │   `System_Boundary`.  It does NOT support `Container`, `ContainerDb`,
+    │   or `Container_Boundary` — using them in `C4Context` crashes the renderer.
+    │ - Use `C4Container` when showing the internal subsystems (modules, layers,
+    │   services) of the repository grouped inside a `System_Boundary`.  This is
+    │   the correct choice for almost every repository-level architecture diagram.
+    │ - Use `architecture-beta` for infrastructure / service-mesh views.
+    │ 
+    │ **Decision rule**: if your diagram will contain `Container`, `ContainerDb`,
+    │ `Container_Boundary`, or `Component` elements, declare `C4Container`.
+    │ 
+    │ ### Grouping level
+    │ 
+    │ Operate at **module / subsystem level**, NOT at individual-class level:
+    │ - One `Container` (or `service`) should represent a cohesive group of classes with a shared responsibility (e.g. 'Neural Network Core', 'Data Pipeline').
+    │ - Never create one container per class — that belongs in a class diagram.
+    │ - Target ≤ 15 containers total; merge closely related classes into a single named group.
+    │ - Name containers after the subsystem (e.g. `Optimizer`, `LossFunction`), not after individual class names.
+    │ 
+    │ ### CRITICAL syntax rules
+    │ 
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these are PlantUML-only and will cause parse errors in Mermaid.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.  Mermaid C4 supports only one level of boundary nesting.
+    │ - When using `architecture-beta`, icons must be one of: `database`, `disk`, `cloud`, `server`, `internet`.
+    │ 
+    │ Presentation rules:
+    │ - Keep the diagram at ≤ 20 elements; merge minor services into groups.
+    │ - Label every relationship with the protocol or data flowing through it.
+    │ - Use `System_Ext` / external groups for third-party dependencies.
+    │ - If the repository has a microservices layout, show each service as a container inside a system boundary.
+    │ 
+    │ 
+    │ ## Additional Hints
+    │ - **Scope**: whole repository
+    │ - Include a legend / key if the diagram has > 3 relationship types.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ ## Diagram Specification
+    │ - **Type**: architecture
+    │ - **Title**: Architecture Diagram
+    │ - **Scope**: whole repository
+    │ - **Description**: architecture diagram
+    │ 
+    │ ## Repository Context
+    │ 
+    │ 
+    │ **Repository**: repo://AbanobEssam19/test
+    │ 
+    │ ---
+    │ 
+    │ ## Retrieved Context from Knowledge Graph
+    │ 
+    │ Use this context to ensure every element in the diagram is grounded in real code.  Do NOT invent components.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {"note": "No repository found for this ID."}
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ []
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ []
+    │ ```
+    │ 
+    │ 
+    │ 
+    │ ## Hard Constraints
+    │ - Only include elements that are directly grounded in the retrieved context above.
+    │ - If evidence is ambiguous, prefer omission over guessing.
+    │ - Use at most 15 containers/services; group cohesive classes into a single named container.
+    │ - Operate at module/subsystem level — never create one container per class.
+    │ - Model only high-level boundaries and data flows evidenced in context.
+    │ - Avoid adding abstract infrastructure not present in retrieved context.
+    │ 
+    │ ---
+    │ 
+    │ Generate the **architecture** diagram now.  Output only the fenced Mermaid code block.
+    │ 
+    └───────────────────────────────────────────────────
+
+  ⏱ 01:18:48.136  (+6328ms)  Generation LLM response for architecture
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% No repository context available — cannot generate architecture diagram
+    │ %% Omitting diagram due to lack of grounded information
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[VALIDATION]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:48.137  (+6328ms)  Validation LLM prompt for architecture
+
+    ┌─ SYSTEM ─────────────────────────────
+    │ You are a UML diagram reviewer.  You will receive a Mermaid.js architecture diagram draft.
+    │ 
+    │ Your ONLY job is to return a corrected and improved version of the diagram.  Output ONLY the fenced Mermaid code block — no prose, no explanations.
+    │ 
+    │ While reviewing, silently check:
+    │ - **Syntax**: valid Mermaid that renders without errors.
+    │ - **Accuracy**: every element corresponds to real code in the context.
+    │ - **Completeness**: important entities/flows are not missing.
+    │ - **Clarity**: readable layout, no clutter, meaningful labels.
+    │ - **Relationships**: correct arrow types and cardinalities.
+    │ 
+    │ ### Common syntax errors to fix:
+    │ - `<<Interface>>` or `<<Abstract>>` MUST be inside a `class Name { }` body, NEVER standalone inside a `namespace { }` block.
+    │ - Relationships (`<|--`, `-->`, `..>`) MUST be placed OUTSIDE all `namespace { }` blocks.
+    │ - `ClassName : +method()` standalone form does NOT work inside `namespace` — use `class Name { +method() }` instead.
+    │ - Do NOT nest namespaces: Mermaid supports only ONE level. NEVER `namespace A { namespace B { ... } }`.
+    │ - Class names in relationship lines are ALWAYS plain/unqualified. NEVER `ns::ClassName` — always just `ClassName`.
+    │ - One relationship per line — never mix two arrow operators. WRONG: `A --> B : "1" *-- "0..*" label`. RIGHT: `A "1" *-- "0..*" B : label`.
+    │ - Do NOT place a bare `;` inside message or note label text — Mermaid treats `;` as a line separator. Write `#59;` instead.
+    │ - Do NOT use `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, or `LAYOUT_LEFT_RIGHT()` — these cause parse errors.
+    │ - Do NOT nest `Container_Boundary` inside `System_Boundary`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Architecture Diagrams
+    │ 
+    │ You may use **either** the C4 model syntax or the `architecture-beta` syntax,
+    │ whichever best fits the requested scope.
+    │ 
+    │ ### Option A: C4 Diagrams — CRITICAL element-to-diagram-type mapping
+    │ 
+    │ Each C4 diagram type only supports a specific set of elements.  Mixing
+    │ elements from the wrong level causes a hard mmdc crash.  Follow this table
+    │ exactly:
+    │ 
+    │ | Diagram type | Allowed boundary | Allowed elements |
+    │ |---|---|---|
+    │ | `C4Context` | `System_Boundary` ONLY | `Person`, `System`, `System_Ext` |
+    │ | `C4Container` | `System_Boundary`, `Container_Boundary` | `Person`, `System_Ext`, `Container`, `ContainerDb`, `ContainerQueue` |
+    │ | `C4Component` | `Container_Boundary` | `Person`, `System_Ext`, `Container`, `Component` |
+    │ 
+    │ **Rule: if you need `Container`, `ContainerDb`, `Container_Boundary`, or
+    │ `Component` elements, you MUST use `C4Container` (or `C4Component`) as the
+    │ diagram type — NEVER `C4Context`.**
+    │ 
+    │ **`C4Context` example (system-level overview — NO containers):**
+    │ ```
+    │ C4Context
+    │     title System Overview
+    │     Person(user, "User", "Description")
+    │     System(sysA, "System A", "Description")
+    │     System_Ext(extB, "External B", "Description")
+    │     System_Boundary(boundary1, "Boundary") {
+    │         System(internal, "Internal", "Description")
+    │     }
+    │     Rel(user, sysA, "Uses")
+    │ ```
+    │ 
+    │ **`C4Container` example (container-level — USE THIS for showing subsystems):**
+    │ ```
+    │ C4Container
+    │     title Container View
+    │     Person(user, "User", "Description")
+    │     System_Boundary(sys, "My System") {
+    │         Container(web, "Web App", "Java", "Handles requests")
+    │         ContainerDb(db, "Database", "PostgreSQL", "Stores data")
+    │     }
+    │     System_Ext(ext, "External", "Third-party service")
+    │     Rel(user, web, "Uses", "HTTPS")
+    │     Rel(web, db, "Reads/Writes", "JDBC")
+    │ ```
+    │ 
+    │ **Relationships:**
+    │ `Rel(from, to, "Label", "Technology/Protocol")`
+    │ Directional: `Rel_R`, `Rel_L`, `Rel_U`, `Rel_D`
+    │ 
+    │ **Boundary nesting:** Mermaid C4 supports only ONE level. Do NOT nest
+    │ `Container_Boundary` inside `System_Boundary` (or vice-versa).
+    │ 
+    │ **Layout directives are NOT supported in Mermaid C4:**
+    │ Do NOT use `LAYOUT_TOP_DOWN()`, `LAYOUT_LEFT_RIGHT()`, or
+    │ `LAYOUT_WITH_LEGEND()` — these are PlantUML-only and will crash the renderer.
+    │ 
+    │ ---
+    │ 
+    │ ### Option B: Architecture Beta (`architecture-beta`)
+    │ 
+    │ **Declaration:** `architecture-beta`
+    │ 
+    │ **Elements:**
+    │ - `service <id>(<icon>)["Label"]`  -- icons: `database`, `disk`, `cloud`, `server`, `internet`
+    │ - `group <id>(<icon>)["Label"]`
+    │ - `junction <id>`
+    │ 
+    │ **Nesting:**
+    │ - `service svc1 in grp1`
+    │ - `group sub_grp in parent_grp`
+    │ 
+    │ **Connections:**
+    │ `element1:SIDE <arrow> SIDE:element2`
+    │ - Sides: `L` (left), `R` (right), `T` (top), `B` (bottom)
+    │ - Arrows: `--` (line), `-->` (arrow), `<--` (reverse), `<-->` (bidirectional)
+    │ 
+    │ Example: `webapp:R --> L:api ["HTTP/JSON"]`
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ 
+    │ ## Source Context
+    │ 
+    │ Verify every element in the diagram against this context.  If the diagram contains something not supported by the context, remove it.  If something important is missing, add it.
+    │ 
+    │ ### Context #1 [get_repository_overview]
+    │ Query: `get_repository_overview(repo_id)`
+    │ ```json
+    │ {"note": "No repository found for this ID."}
+    │ ```
+    │ 
+    │ ### Context #2 [get_cluster_summaries]
+    │ Query: `get_cluster_summaries(repo_id)`
+    │ ```json
+    │ []
+    │ ```
+    │ 
+    │ ### Context #3 [relational]
+    │ Query: `batch:module_hierarchy`
+    │ ```json
+    │ []
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ ## Current Diagram Draft
+    │ 
+    │ ```mermaid
+    │ ```mermaid
+    │ %% No repository context available — cannot generate architecture diagram
+    │ %% Omitting diagram due to lack of grounded information
+    │ ```
+    │ ```
+    │ 
+    │ ---
+    │ 
+    │ Return the corrected Mermaid code block now.
+    │ 
+    └───────────────────────────────────────────────────
+
+    ┌─ USER ─────────────────────────────
+    │ Review and correct the diagram.
+    └───────────────────────────────────────────────────
+
+  ⏱ 01:18:50.061  (+8250ms)  Validation LLM response for architecture
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ %% No repository context available — cannot generate architecture diagram
+    │ %% Omitting diagram due to lack of grounded information
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[SANITIZATION]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:50.063  (+8250ms)  Sanitize architecture: CHANGED
+    BEFORE:
+      ```mermaid
+      %% No repository context available — cannot generate architecture diagram
+      %% Omitting diagram due to lack of grounded information
+      ```
+    AFTER:
+      %% No repository context available — cannot generate architecture diagram
+      %% Omitting diagram due to lack of grounded information
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:51.678  (+9875ms)  mmdc FAILED for 'architecture' (attempt 1): UnknownDiagramError: No diagram type detected matching given configuration for text: 
+detectType (<anonymous>:20437:15)
+    at $eval ($eval at renderMermaid (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/src/index.js:266:33), <anonymous>:48:45)
+    at #evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:388:19)
+    at async ExecutionContext.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:275:16)
+    at async IsolatedWorld.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.
+    {
+      "mmdc_error": "UnknownDiagramError: No diagram type detected matching given configuration for text: \ndetectType (<anonymous>:20437:15)\n    at $eval ($eval at renderMermaid (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/src/index.js:266:33), <anonymous>:48:45)\n    at #evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:388:19)\n    at async ExecutionContext.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:275:16)\n    at async IsolatedWorld.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.",
+      "attempt": 1
+    }
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_FIX]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:51.684  (+9875ms)  Render-fix LLM prompt for architecture (attempt 1)
+
+    ┌─ USER ─────────────────────────────
+    │ ╔══════════════════════════════════════════════════════════════════╗
+    │ ║        !!!   CRITICAL RENDER FAILURE  !!!                      ║
+    │ ║  THE MERMAID DIAGRAM YOU PRODUCED IS COMPLETELY BROKEN.        ║
+    │ ║  mmdc REFUSED TO RENDER IT — IT IS NOT VALID MERMAID CODE.     ║
+    │ ║  YOU FAILED MISERABLY. NOW FIX YOUR MISTAKE.                   ║
+    │ ╚══════════════════════════════════════════════════════════════════╝
+    │ 
+    │ You are a Mermaid.js expert. Your ONLY job right now is to fix the broken diagram below so that it renders without errors in the Mermaid CLI (mmdc).
+    │ 
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ BROKEN DIAGRAM (DO NOT COPY THIS AS-IS)
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ 
+    │ ```mermaid
+    │ %% No repository context available — cannot generate architecture diagram
+    │ %% Omitting diagram due to lack of grounded information
+    │ ```
+    │ 
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ EXACT ERROR OUTPUT FROM mmdc
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ 
+    │ ```
+    │ UnknownDiagramError: No diagram type detected matching given configuration for text: 
+    │ detectType (<anonymous>:20437:15)
+    │     at $eval ($eval at renderMermaid (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/src/index.js:266:33), <anonymous>:48:45)
+    │     at #evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:388:19)
+    │     at async ExecutionContext.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.15.0/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/ExecutionContext.js:275:16)
+    │     at async IsolatedWorld.evaluate (file:///C:/Users/Daniel%20Sameh/AppData/Roaming/nvm/v22.
+    │ ```
+    │ 
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ MANDATORY RULES — VIOLATING ANY OF THESE MEANS YOU FAILED AGAIN
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │ 
+    │ 1. Fix the diagram so it renders — this may require structural changes
+    │    (e.g. changing `C4Context` → `C4Container` if Container elements
+    │    are present, or flattening nested boundaries).  Do not be afraid
+    │    to change the diagram type declaration when that is the root cause.
+    │ 2. The fixed diagram MUST render in mmdc with exit code 0.
+    │ 3. Output ONLY the fenced ```mermaid ... ``` block — NO prose, NO apologies, NO explanations, NO commentary.
+    │ 4. If a semicolon appears in message text, replace it with `#59;`.
+    │ 5. Do NOT use `::` qualified names in edges.
+    │ 6. Do NOT nest namespaces.
+    │ 7. For C4 diagrams: `Container`, `Container_Boundary`, `ContainerDb`
+    │    require `C4Container` as the diagram type — NOT `C4Context`.
+    │ 
+    │ ## Mermaid Syntax Reference -- Architecture Diagrams
+    │ 
+    │ You may use **either** the C4 model syntax or the `architecture-beta` syntax,
+    │ whichever best fits the requested scope.
+    │ 
+    │ ### Option A: C4 Diagrams — CRITICAL element-to-diagram-type mapping
+    │ 
+    │ Each C4 diagram type only supports a specific set of elements.  Mixing
+    │ elements from the wrong level causes a hard mmdc crash.  Follow this table
+    │ exactly:
+    │ 
+    │ | Diagram type | Allowed boundary | Allowed elements |
+    │ |---|---|---|
+    │ | `C4Context` | `System_Boundary` ONLY | `Person`, `System`, `System_Ext` |
+    │ | `C4Container` | `System_Boundary`, `Container_Boundary` | `Person`, `System_Ext`, `Container`, `ContainerDb`, `ContainerQueue` |
+    │ | `C4Component` | `Container_Boundary` | `Person`, `System_Ext`, `Container`, `Component` |
+    │ 
+    │ **Rule: if you need `Container`, `ContainerDb`, `Container_Boundary`, or
+    │ `Component` elements, you MUST use `C4Container` (or `C4Component`) as the
+    │ diagram type — NEVER `C4Context`.**
+    │ 
+    │ **`C4Context` example (system-level overview — NO containers):**
+    │ ```
+    │ C4Context
+    │     title System Overview
+    │     Person(user, "User", "Description")
+    │     System(sysA, "System A", "Description")
+    │     System_Ext(extB, "External B", "Description")
+    │     System_Boundary(boundary1, "Boundary") {
+    │         System(internal, "Internal", "Description")
+    │     }
+    │     Rel(user, sysA, "Uses")
+    │ ```
+    │ 
+    │ **`C4Container` example (container-level — USE THIS for showing subsystems):**
+    │ ```
+    │ C4Container
+    │     title Container View
+    │     Person(user, "User", "Description")
+    │     System_Boundary(sys, "My System") {
+    │         Container(web, "Web App", "Java", "Handles requests")
+    │         ContainerDb(db, "Database", "PostgreSQL", "Stores data")
+    │     }
+    │     System_Ext(ext, "External", "Third-party service")
+    │     Rel(user, web, "Uses", "HTTPS")
+    │     Rel(web, db, "Reads/Writes", "JDBC")
+    │ ```
+    │ 
+    │ **Relationships:**
+    │ `Rel(from, to, "Label", "Technology/Protocol")`
+    │ Directional: `Rel_R`, `Rel_L`, `Rel_U`, `Rel_D`
+    │ 
+    │ **Boundary nesting:** Mermaid C4 supports only ONE level. Do NOT nest
+    │ `Container_Boundary` inside `System_Boundary` (or vice-versa).
+    │ 
+    │ **Layout directives are NOT supported in Mermaid C4:**
+    │ Do NOT use `LAYOUT_TOP_DOWN()`, `LAYOUT_LEFT_RIGHT()`, or
+    │ `LAYOUT_WITH_LEGEND()` — these are PlantUML-only and will crash the renderer.
+    │ 
+    │ ---
+    │ 
+    │ ### Option B: Architecture Beta (`architecture-beta`)
+    │ 
+    │ **Declaration:** `architecture-beta`
+    │ 
+    │ **Elements:**
+    │ - `service <id>(<icon>)["Label"]`  -- icons: `database`, `disk`, `cloud`, `server`, `internet`
+    │ - `group <id>(<icon>)["Label"]`
+    │ - `junction <id>`
+    │ 
+    │ **Nesting:**
+    │ - `service svc1 in grp1`
+    │ - `group sub_grp in parent_grp`
+    │ 
+    │ **Connections:**
+    │ `element1:SIDE <arrow> SIDE:element2`
+    │ - Sides: `L` (left), `R` (right), `T` (top), `B` (bottom)
+    │ - Arrows: `--` (line), `-->` (arrow), `<--` (reverse), `<-->` (bidirectional)
+    │ 
+    │ Example: `webapp:R --> L:api ["HTTP/JSON"]`
+    │ 
+    │ **Comments:** `%% comment text`
+    │ 
+    │ 
+    │ NOW PRODUCE THE FIXED DIAGRAM AND NOTHING ELSE:
+    │ 
+    └───────────────────────────────────────────────────
+
+  ⏱ 01:18:53.274  (+11468ms)  Render-fix LLM response for architecture (attempt 1)
+
+    ┌─ LLM RESPONSE ─────────────────────────────
+    │ ```mermaid
+    │ C4Context
+    │     title System Overview
+    │     Person(user, "User", "A user of the system")
+    │     System(backend, "Backend Service", "Handles business logic")
+    │     System_Ext(external, "External API", "Third-party service")
+    │     
+    │     Rel(user, backend, "Uses", "HTTPS")
+    │     Rel(backend, external, "Fetches data", "HTTPS")
+    │ ```
+    └───────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+[RENDER_CHECK]  diagram=architecture
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏱ 01:18:54.964  (+13156ms)  Diagram 'architecture' renders OK after 1 fix attempt(s)
+
+====================================================================================================
+  TRACE COMPLETE — 26 events
+====================================================================================================
