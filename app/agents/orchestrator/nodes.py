@@ -1,195 +1,244 @@
-﻿"""
+"""
 Orchestrator workflow nodes.
 
-Pure async functions that operate on ``OrchestratorState``.
+Graph: route -> execute -> assemble -> END
+
+- route_node    — deterministic: decides which agents to run.
+- execute_node  — fans out to all planned agents concurrently.
+- assemble_node — collects results into the final output dict.
+
+The two private helpers (_run_doc_synthesizer, _run_changelog) are the
+only places that know each sub-agent's specific invocation API.  Adding
+or changing a sub-agent means editing only the corresponding helper.
 """
 
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import (
-    AIMessage,
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
-)
-
+from langchain_core.runnables.config import RunnableConfig
 from .state import OrchestratorState
 
 logger = logging.getLogger(__name__)
 
-# -----------------------------------------------------------------------
-# System prompt
-# -----------------------------------------------------------------------
 
-ORCHESTRATOR_SYSTEM_PROMPT = """You are the Documentation Orchestrator Agent.
+# ---------------------------------------------------------------------------
+# route_node
+# ---------------------------------------------------------------------------
 
-## Your Role
-- You DECIDE which agent tool to call.
-- You DO NOT generate documentation yourself.
-- Each agent will query the knowledge graph for the context it needs.
+async def route_node(state: OrchestratorState) -> Dict[str, Any]:
+    """Decide which agents to run based on task type and available data.
 
-## Available Tools
-{tool_descriptions}
+    Rules:
+    - Always run ``doc_synthesizer`` (both initialize and update tasks).
+    - Run ``changelog`` only on ``update`` tasks that carry commit data.
+    """
+    task_type = state.get("task_type", "initialize")
+    task_data = state.get("task_data") or {}
 
-## Task
-Repository: {repository_id}
-Task: {task_description}
+    agents_to_run: List[str] = ["doc_synthesizer"]
 
-## Instructions
-1. Analyse what documentation is needed.
-2. Call the appropriate agent tool (doc_synthesizer, changelog_composer).
-3. Review results and decide if more tools are needed.
-4. Call 'finish' when all documentation is complete.
+    if task_type == "update" and task_data.get("commits"):
+        agents_to_run.append("changelog")
 
-Choose wisely which agent to call first based on the task."""
+    logger.info(
+        "Orchestrator: task_type=%s → agents_to_run=%s",
+        task_type, agents_to_run,
+    )
+    return {"agents_to_run": agents_to_run}
 
 
-# -----------------------------------------------------------------------
-# Node functions
-# -----------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# execute_node  (fan-out)
+# ---------------------------------------------------------------------------
 
-async def orchestrator_node(
+async def execute_node(
     state: OrchestratorState,
-    config: Dict[str, Any],
+    config: RunnableConfig,
 ) -> Dict[str, Any]:
-    """LLM decides which tool to call next."""
-    llm_with_tools: BaseChatModel = config["configurable"]["llm_with_tools"]
-    tools = config["configurable"]["tools"]
+    """Fan-out: run all planned agents concurrently and collect results."""
+    agents_to_run = state.get("agents_to_run") or []
+    doc_synthesizer = config["configurable"].get("doc_synthesizer")
+    changelog_agent = config["configurable"].get("changelog_agent")
 
-    iteration = state.get("iteration_count", 0) + 1
-    logger.info("orchestrator_node: iteration %d", iteration)
+    # Build (name, coroutine) pairs for agents that are both planned AND wired
+    tasks: Dict[str, Any] = {}
+    if "doc_synthesizer" in agents_to_run and doc_synthesizer:
+        tasks["doc_synthesizer"] = _run_doc_synthesizer(doc_synthesizer, state)
+    elif "doc_synthesizer" in agents_to_run:
+        logger.warning("Orchestrator: doc_synthesizer planned but not registered")
 
-    messages = list(state.get("messages") or [])
+    if "changelog" in agents_to_run and changelog_agent:
+        tasks["changelog"] = _run_changelog(changelog_agent, state)
+    elif "changelog" in agents_to_run:
+        logger.warning("Orchestrator: changelog planned but not registered")
 
-    # First iteration -> inject system + human kick-off
-    if not messages:
-        tool_descriptions = "\n".join(
-            f"- {t.name}: {t.description}" for t in tools
+    if not tasks:
+        return {"agent_results": {}, "error": "No agents registered to run"}
+
+    logger.info("Orchestrator: running %d agents in parallel: %s", len(tasks), list(tasks))
+
+    raw_results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+
+    agent_results: Dict[str, Any] = {}
+    for name, raw in zip(tasks.keys(), raw_results):
+        if isinstance(raw, BaseException):
+            logger.error("Orchestrator: agent '%s' raised: %s", name, raw, exc_info=raw)
+            agent_results[name] = {"status": "failed", "error": str(raw), "content": ""}
+        else:
+            agent_results[name] = raw
+
+    return {"agent_results": agent_results}
+
+
+# ---------------------------------------------------------------------------
+# assemble_node
+# ---------------------------------------------------------------------------
+
+async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
+    """Build the final output dict from all agent results."""
+    logger.info("Orchestrator: assembling final output")
+    results = state.get("agent_results") or {}
+
+    final: Dict[str, Any] = {
+        "task_id": state.get("task_id"),
+        "repository_id": state.get("repository_id"),
+        "task_type": state.get("task_type"),
+        "agents_ran": list(results.keys()),
+        "agents_succeeded": [
+            n for n, r in results.items()
+            if r.get("status") in ("success", "skipped", "complete")
+        ],
+        "agents_failed": [
+            n for n, r in results.items()
+            if r.get("status") == "failed"
+        ],
+        # Primary doc output (README, diagrams, API docs, comments)
+        "documentation": results.get("doc_synthesizer", {}).get("content", ""),
+        # Changelog text (key depends on agent output schema)
+        "changelog": results.get("changelog", {}).get("changelog_content", ""),
+        # Pass through full per-agent dicts for callers that need details
+        "agent_results": results,
+    }
+
+    return {"final_output": final}
+
+
+# ---------------------------------------------------------------------------
+# Private helpers — one per sub-agent
+# ---------------------------------------------------------------------------
+
+async def _run_doc_synthesizer(agent: Any, state: OrchestratorState) -> Dict[str, Any]:
+    """Invoke the DocSynthesizer for either initialize or update mode."""
+    task_type = state.get("task_type", "initialize")
+    repo_id = state["repository_id"]
+    task_id = state["task_id"]
+    task_data = state.get("task_data") or {}
+
+    # Extract repo context so DocSynthesizer can plan diagrams without LLM
+    repository_context: Optional[Dict[str, Any]] = (
+        task_data.get("repository_context")
+        or _proto_repo_to_context(task_data.get("repository"))
+    )
+
+    try:
+        if task_type == "update":
+            existing_docs = _extract_existing_docs(task_data)
+            file_changes = task_data.get("changed_files") or []
+            content = await agent.update(
+                repo_id,
+                task_id,
+                existing_docs=existing_docs,
+                file_changes=file_changes,
+                repository_context=repository_context,
+            )
+        else:
+            content = await agent.generate(
+                repo_id,
+                task_id,
+                repository_context=repository_context,
+            )
+
+        logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
+        return {"status": "success", "content": content or ""}
+
+    except Exception as exc:
+        logger.error("Orchestrator: doc_synthesizer failed: %s", exc, exc_info=True)
+        return {"status": "failed", "content": "", "error": str(exc)}
+
+
+async def _run_changelog(agent: Any, state: OrchestratorState) -> Dict[str, Any]:
+    """Invoke the ChangelogComposer for an update task."""
+    task_data = state.get("task_data") or {}
+
+    try:
+        result = await agent.execute(
+            task_data=task_data,
+            repository_id=state["repository_id"],
+            task_id=state["task_id"],
         )
-        system = ORCHESTRATOR_SYSTEM_PROMPT.format(
-            tool_descriptions=tool_descriptions,
-            repository_id=state.get("repository_id", "unknown"),
-            task_description=state.get("task_description", "Generate documentation"),
-        )
-        messages = [
-            SystemMessage(content=system),
-            HumanMessage(content="Analyse the task and call the appropriate agent tool."),
-        ]
 
-    response: AIMessage = await llm_with_tools.ainvoke(messages)
-    new_messages = messages + [response]
+        # result is an AgentOutput TypedDict from the changelog agent
+        if isinstance(result, dict):
+            status = result.get("status", "success")
+            changelog_text = result.get("changelog_content", "")
+            logger.info("Orchestrator: changelog finished with status=%s", status)
+            return {
+                "status": status,
+                "content": changelog_text,
+                "changelog_content": changelog_text,
+                "entries_added": result.get("entries_added", 0),
+                "entries_skipped": result.get("entries_skipped", 0),
+            }
 
-    if response.tool_calls:
-        tc = response.tool_calls[0]
-        return {
-            "messages": new_messages,
-            "selected_agent": tc["name"],
-            "current_agent_call": {
-                "id": tc.get("id", f"call_{iteration}"),
-                "name": tc["name"],
-                "arguments": tc["args"],
-                "status": "pending",
-            },
-            "next_action": "call_agent",
-            "iteration_count": iteration,
-        }
+        return {"status": "success", "content": str(result), "changelog_content": str(result)}
 
-    # No tool call -> finish
+    except Exception as exc:
+        logger.error("Orchestrator: changelog failed: %s", exc, exc_info=True)
+        return {"status": "failed", "content": "", "updated_changelog": "", "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# Extraction helpers
+# ---------------------------------------------------------------------------
+
+def _extract_existing_docs(task_data: Dict[str, Any]) -> Dict[str, str]:
+    """Pull the current doc content from the task payload for update mode.
+
+    Proto message ``UpdateTask`` contains ``current_readme_files`` — a list
+    of ``{file_path: str, content: str}`` dicts.  We join them into a single
+    string under the ``"readme"`` key.
+    """
+    existing: Dict[str, str] = {}
+
+    readme_files = task_data.get("current_readme_files") or []
+    if readme_files:
+        parts = [f.get("content", "") for f in readme_files if f.get("content")]
+        if parts:
+            existing["readme"] = "\n\n".join(parts)
+
+    return existing
+
+
+def _proto_repo_to_context(repo: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Convert a proto ``Repository`` dict to a ``RepositoryContext``-shaped dict.
+
+    The DocSynthesizer accepts ``repository_context`` for diagram planning.
+    If no repository dict is in the task payload this returns None and
+    the DocSynthesizer's LLM fallback handles it.
+    """
+    if not repo:
+        return None
     return {
-        "messages": new_messages,
-        "next_action": "finish",
-        "iteration_count": iteration,
+        "name": repo.get("name", ""),
+        "full_name": repo.get("full_name", repo.get("name", "")),
+        "description": repo.get("description", ""),
+        "language": repo.get("language", ""),
+        "tech_stack": repo.get("tech_stack") or [],
+        "has_api": repo.get("has_api", True),
+        "has_cli": repo.get("has_cli", False),
+        "has_tests": repo.get("has_tests", False),
+        "project_types": repo.get("project_types") or [],
     }
-
-
-async def _execute_tool(tool_fn, args: Dict[str, Any]) -> Dict[str, Any]:
-    """Execute tool and normalize result."""
-    result = await tool_fn.ainvoke(args)
-    return result if isinstance(result, dict) else {"status": "success", "content": result}
-
-
-async def execute_agent_tool_node(
-    state: OrchestratorState,
-    config: Dict[str, Any],
-) -> Dict[str, Any]:
-    """Execute the tool selected by the orchestrator LLM."""
-    current_call = state.get("current_agent_call")
-    if not current_call:
-        return {"error": "No agent tool selected", "next_action": "error"}
-
-    tool_name = current_call["name"]
-    tool_id = current_call["id"]
-    logger.info("execute_agent_tool_node: running '%s'", tool_name)
-
-    tool_map = {t.name: t for t in config["configurable"]["tools"]}
-    tool_fn = tool_map.get(tool_name)
-    
-    if tool_fn is None:
-        result = {"status": "failed", "error": f"Tool '{tool_name}' not found"}
-    else:
-        try:
-            args = {**current_call["arguments"], "repository_id": state.get("repository_id"), "task_id": state.get("task_id")}
-            result = await _execute_tool(tool_fn, args)
-        except Exception as exc:
-            logger.error("Tool execution failed: %s", exc)
-            result = {"status": "failed", "error": str(exc)}
-
-    agent_calls = list(state.get("agent_calls") or [])
-    agent_calls.append({"id": tool_id, "name": tool_name, "result": result})
-
-    agent_results = dict(state.get("agent_results") or {})
-    agent_results[tool_name] = result
-
-    next_action = "finish" if tool_name == "finish" else "call_agent"
-    response = {
-        "messages": [ToolMessage(content=json.dumps(result, default=str), tool_call_id=tool_id)],
-        "agent_calls": agent_calls,
-        "agent_results": agent_results,
-        "current_agent_call": None,
-        "next_action": next_action,
-    }
-    
-    if tool_name == "finish":
-        response["final_output"] = result.get("final_output", "")
-    
-    return response
-
-
-def _extract_final_output(agent_results: Dict[str, Any]) -> str:
-    """Extract final output from agent results."""
-    if "finish" in agent_results:
-        return agent_results["finish"].get("final_output", "")
-    
-    outputs = [r.get("content", "") for name, r in agent_results.items() if name != "finish" and r.get("status") == "success"]
-    return "\n\n---\n\n".join(outputs)
-
-
-async def aggregate_results_node(
-    state: OrchestratorState,
-    config: Dict[str, Any],
-) -> Dict[str, Any]:
-    """Aggregate final results from all agent calls."""
-    logger.info("aggregate_results_node: finalising")
-    return {"final_output": _extract_final_output(state.get("agent_results") or {}), "next_action": "complete"}
-
-
-# -----------------------------------------------------------------------
-# Routing function
-# -----------------------------------------------------------------------
-
-def should_continue(state: OrchestratorState) -> str:
-    """Conditional edge: route to next node."""
-    if state.get("iteration_count", 0) >= state.get("max_iterations", 10):
-        return "aggregate"
-    if state.get("error") or state.get("next_action") == "error":
-        return "aggregate"
-    if state.get("next_action") == "call_agent" and state.get("selected_agent"):
-        return "execute_tool"
-    if state.get("next_action") == "finish":
-        return "aggregate"
-    return "orchestrator"
