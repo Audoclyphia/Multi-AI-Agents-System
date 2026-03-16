@@ -416,5 +416,8 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     meta["agents_succeeded"] = [n for n, r in results.items() if r.get("status") == "success"]
     meta["agents_failed"] = [n for n, r in results.items() if r.get("status") == "failed"]
     meta["diagram_specs_count"] = len(state.get("diagram_specs") or [])
+    meta["documentation_sections"] = sections
+    meta["generated_diagrams"] = state.get("generated_diagrams") or {}
+    meta["sub_agent_results"] = results
 
     return {"final_documentation": final, "metadata": meta}

@@ -55,6 +55,72 @@ def _save_artifact(name: str, content: Any, repo_subdir: str = None) -> None:
     else:
         path.write_text(str(content), encoding="utf-8")
 
+import urllib.request
+import zlib
+import base64
+
+def _render_and_save_diagram(name: str, mermaid_text: str, repo_subdir: str) -> None:
+    _save_artifact(f"{name}.mmd", mermaid_text, repo_subdir=repo_subdir)
+    try:
+        compressed = zlib.compress(mermaid_text.encode('utf-8'), 9)
+        encoded = base64.urlsafe_b64encode(compressed).decode('utf-8')
+        url = f"https://kroki.io/mermaid/svg/{encoded}"
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req) as response:
+            svg_content = response.read().decode('utf-8')
+            _save_artifact(f"{name}.svg", svg_content, repo_subdir=repo_subdir)
+    except Exception as e:
+        print(f"Failed to render diagram {name} via Kroki: {e}")
+
+def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -> None:
+    metadata = result.get("agent_results", {}).get("doc_synthesizer", {}).get("metadata", {})
+    docs = metadata.get("documentation_sections", {})
+    
+    # Save README
+    readme_content = docs.get("readme")
+    if readme_content:
+        _save_artifact("README.md", readme_content, repo_subdir=safe_name)
+    
+    # Save API Docs
+    api_content = docs.get("api")
+    if api_content:
+        _save_artifact("api_documentation.yaml", api_content, repo_subdir=safe_name)
+    
+    # Save CHANGELOG
+    changelog_content = result.get("changelog")
+    if changelog_content:
+        _save_artifact("CHANGELOG.md", changelog_content, repo_subdir=safe_name)
+        
+    # Process Diagrams
+    diagrams_json = docs.get("diagrams")
+    if diagrams_json:
+        try:
+            diagrams_dict = json.loads(diagrams_json) if isinstance(diagrams_json, str) else diagrams_json
+            if isinstance(diagrams_dict, dict):
+                for key, mmd_text in diagrams_dict.items():
+                    _render_and_save_diagram(f"diagram_{key}", mmd_text, safe_name)
+        except Exception as e:
+            print(f"Failed to process diagrams: {e}")
+            
+    # Process Comment files
+    sub_results = metadata.get("sub_agent_results", {})
+    comments_res = sub_results.get("comments", {})
+    
+    # Extract file results directly from comment state
+    file_results = comments_res.get("file_results", [])
+    if isinstance(file_results, list):
+        for f_res in file_results:
+            if isinstance(f_res, dict):
+                f_path = f_res.get("file_path", "unknown_file").replace("/", "_")
+                updated_code = f_res.get("updated_content")
+                if updated_code:
+                    _save_artifact(f"commented_{f_path}", updated_code, repo_subdir=safe_name)
+            
+    # Any other MD files from sections not handled explicitly
+    for sec_key, sec_content in docs.items():
+        if sec_key not in ("readme", "api", "diagrams", "comments") and isinstance(sec_content, str):
+            _save_artifact(f"{sec_key}.md", sec_content, repo_subdir=safe_name)
+
 
 # ---------------------------------------------------------------------------
 # Integration — initialize task
@@ -175,6 +241,7 @@ class TestIntegrationErrors:
 
         bad_doc = MagicMock()
         bad_doc.generate = _crash
+        bad_doc.execute = _crash
 
         orch = OrchestratorAgent(llm=mock_llm, doc_synthesizer=bad_doc)
         result = await orch.run(
@@ -333,6 +400,9 @@ class TestSmokeOrchestrator:
             })
             _save_artifact("orch_init.md", result["documentation"], repo_subdir=safe_name)
             _save_artifact("orch_init_full_result.json", result, repo_subdir=safe_name)
+            
+            _extract_and_save_individual_files(result, safe_name)
+            
             print(
                 f"\n[smoke] orch initialize {repo_uri}: "
                 f"{len(result['documentation'])} chars in {elapsed:.1f}s"
@@ -373,6 +443,9 @@ class TestSmokeOrchestrator:
         _save_artifact("orch_update_docs.md", result["documentation"], repo_subdir=safe_name)
         _save_artifact("orch_update_changelog.md", result["changelog"], repo_subdir=safe_name)
         _save_artifact("orch_update_full_result.json", result, repo_subdir=safe_name)
+        
+        _extract_and_save_individual_files(result, f"{safe_name}_update")
+        
         print(
             f"\n[smoke] orch update {repo_uri}: "
             f"doc={len(result['documentation'])} chars "

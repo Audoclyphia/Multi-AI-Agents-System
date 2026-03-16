@@ -376,7 +376,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             f"Added {result.get('total_comments', 0)} comments "
             f"across {result.get('files_processed', 0)} files."
         )
-        return {"content": summary, "patches": result.get("all_patches", [])}
+        return {
+            "content": summary, 
+            "patches": result.get("all_patches", []),
+            "file_results": result.get("file_results", [])
+        }
 
     async def _invoke_generic(
         self, name: str, agent: Any, state: DocSynthesizerState

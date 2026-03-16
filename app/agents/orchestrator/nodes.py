@@ -147,26 +147,31 @@ async def _run_doc_synthesizer(agent: Any, state: OrchestratorState) -> Dict[str
         if task_type == "update":
             existing_docs = _extract_existing_docs(task_data)
             file_changes = task_data.get("changed_files") or []
-            content = await agent.update(
-                repo_id,
-                task_id,
+            agent_result = await agent.execute(
+                repository_id=repo_id,
+                task_id=task_id,
+                task_type="update",
                 existing_docs=existing_docs,
                 file_changes=file_changes,
                 repository_context=repository_context,
             )
         else:
-            content = await agent.generate(
-                repo_id,
-                task_id,
+            agent_result = await agent.execute(
+                repository_id=repo_id,
+                task_id=task_id,
+                task_type="initialize",
                 repository_context=repository_context,
             )
 
+        content = agent_result.content
+        metadata = agent_result.metadata
+        
         logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
-        return {"status": "success", "content": content or ""}
+        return {"status": "success", "content": content or "", "metadata": metadata}
 
     except Exception as exc:
         logger.error("Orchestrator: doc_synthesizer failed: %s", exc, exc_info=True)
-        return {"status": "failed", "content": "", "error": str(exc)}
+        return {"status": "failed", "content": "", "metadata": {}, "error": str(exc)}
 
 
 async def _run_changelog(agent: Any, state: OrchestratorState) -> Dict[str, Any]:

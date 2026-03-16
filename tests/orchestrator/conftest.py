@@ -45,9 +45,27 @@ def make_mock_doc_synthesizer(
             await asyncio.sleep(delay)
         return content + "\n\n*Updated.*"
 
+    async def _execute(**kwargs):
+        if delay:
+            await asyncio.sleep(delay)
+        
+        task_type = kwargs.get("task_type", "initialize")
+        res_content = content
+        if task_type == "update":
+            res_content = content + "\n\n*Updated.*"
+            
+        from app.agents.base.agent import AgentResult
+        return AgentResult(
+            content=res_content,
+            metadata={"documentation_sections": {"readme": res_content}},
+            status="success",
+            intermediate_steps=[]
+        )
+
     agent = MagicMock()
     agent.generate = _generate
     agent.update = _update
+    agent.execute = _execute
     return agent
 
 

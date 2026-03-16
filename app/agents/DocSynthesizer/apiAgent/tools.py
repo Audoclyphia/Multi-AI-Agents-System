@@ -182,7 +182,7 @@ class KnowledgeGraphTool:
         
     def get_endpoints_data(
         self, 
-        limit: int = 5
+        limit: int = 25
     ) -> List[EndpointData]:
         """
         Query KG for endpoint info.

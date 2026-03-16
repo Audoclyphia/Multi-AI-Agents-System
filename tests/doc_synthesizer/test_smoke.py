@@ -58,17 +58,11 @@ def _build_kg(repo_uri: str) -> Any:
     database = os.getenv("NEO4J_DATABASE", "neo4j")
 
     try:
-        from app.infrastructure.knowledge_graph.neo4j_kg import Neo4jKG
+        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 
         # Neo4jKG expects the repo_id without the "repo://" prefix
         repo_id = repo_uri.removeprefix("repo://")
-        return Neo4jKG(
-            repo_id=repo_id,
-            uri=neo4j_uri,
-            username=username,
-            password=password,
-            database=database,
-        )
+        return Neo4jKG(repo_id=repo_id)
     except Exception as exc:
         pytest.skip(f"Could not build KG for {repo_uri}: {exc}")
 
@@ -83,6 +77,61 @@ def _save_artifact(name: str, content: Any) -> None:
         )
     else:
         path.write_text(str(content), encoding="utf-8")
+
+
+import urllib.request
+import zlib
+import base64
+
+def _render_and_save_diagram(name: str, mermaid_text: str) -> None:
+    _save_artifact(f"{name}.mmd", mermaid_text)
+    try:
+        compressed = zlib.compress(mermaid_text.encode('utf-8'), 9)
+        encoded = base64.urlsafe_b64encode(compressed).decode('utf-8')
+        url = f"https://kroki.io/mermaid/svg/{encoded}"
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req) as response:
+            svg_content = response.read().decode('utf-8')
+            _save_artifact(f"{name}.svg", svg_content)
+    except Exception as e:
+        print(f"Failed to render diagram {name} via Kroki: {e}")
+
+def _extract_and_save_individual_files(result_metadata: Dict[str, Any], safe_name: str) -> None:
+    docs = result_metadata.get("documentation_sections", {})
+    
+    readme_content = docs.get("readme")
+    if readme_content:
+        _save_artifact(f"{safe_name}_README.md", readme_content)
+    
+    api_content = docs.get("api")
+    if api_content:
+        _save_artifact(f"{safe_name}_api_documentation.yaml", api_content)
+        
+    diagrams_json = docs.get("diagrams")
+    if diagrams_json:
+        try:
+            diagrams_dict = json.loads(diagrams_json) if isinstance(diagrams_json, str) else diagrams_json
+            if isinstance(diagrams_dict, dict):
+                for key, mmd_text in diagrams_dict.items():
+                    _render_and_save_diagram(f"{safe_name}_diagram_{key}", mmd_text)
+        except Exception as e:
+            print(f"Failed to process diagrams: {e}")
+            
+    sub_results = result_metadata.get("sub_agent_results", {})
+    comments_res = sub_results.get("comments", {})
+    
+    file_results = comments_res.get("file_results", [])
+    if isinstance(file_results, list):
+        for f_res in file_results:
+            if isinstance(f_res, dict):
+                f_path = f_res.get("file_path", "unknown_file").replace("/", "_")
+                updated_code = f_res.get("updated_content")
+                if updated_code:
+                    _save_artifact(f"{safe_name}_commented_{f_path}", updated_code)
+            
+    for sec_key, sec_content in docs.items():
+        if sec_key not in ("readme", "api", "diagrams", "comments") and isinstance(sec_content, str):
+            _save_artifact(f"{safe_name}_{sec_key}.md", sec_content)
 
 
 def _run_config(repo_uri: str, test_name: str) -> Dict[str, Any]:
@@ -117,11 +166,13 @@ class TestSmokeGenerate:
             task_id = f"smoke-init-{safe_name}"
 
             t0 = time.perf_counter()
-            docs = await doc_agent.generate(
+            agent_result = await doc_agent.execute(
                 repository_id=repo_uri,
                 task_id=task_id,
+                task_type="initialize",
                 config=_run_config(repo_uri, "generate"),
             )
+            docs = agent_result.content
             elapsed = time.perf_counter() - t0
 
             assert docs, f"generate() returned empty docs for {repo_uri}"
@@ -135,6 +186,7 @@ class TestSmokeGenerate:
                 "elapsed_s": round(elapsed, 2),
             })
             _save_artifact(f"{safe_name}_generate.md", docs)
+            _extract_and_save_individual_files(agent_result.metadata, f"{safe_name}_generate")
             print(f"\n[smoke] {repo_uri}: {len(docs)} chars in {elapsed:.1f}s")
 
         _save_artifact("smoke_generate_timings", results)
@@ -164,11 +216,15 @@ class TestSmokeParallelism:
             doc_agent = _build_doc_synthesizer(smoke_llm, sub_agents)
             safe_name = repo_uri.replace("repo://", "").replace("/", "__")
             t0 = time.perf_counter()
-            docs = await doc_agent.generate(
+            agent_result = await doc_agent.execute(
                 repository_id=repo_uri,
                 task_id=f"smoke-parallel-{safe_name}",
+                task_type="initialize",
                 config=_run_config(repo_uri, "parallel"),
             )
+            docs = agent_result.content
+            
+            _extract_and_save_individual_files(agent_result.metadata, f"{safe_name}_parallel")
             return repo_uri, len(docs), time.perf_counter() - t0
 
         t0 = time.perf_counter()
@@ -226,13 +282,15 @@ class TestSmokeUpdate:
         ]
 
         t0 = time.perf_counter()
-        docs = await doc_agent.update(
+        agent_result = await doc_agent.execute(
             repository_id=repo_uri,
             task_id=task_id,
+            task_type="update",
             existing_docs=existing_docs,
             file_changes=file_changes,
             config=_run_config(repo_uri, "update"),
         )
+        docs = agent_result.content
         elapsed = time.perf_counter() - t0
 
         assert docs, f"update() returned empty docs for {repo_uri}"
@@ -241,4 +299,5 @@ class TestSmokeUpdate:
         )
 
         _save_artifact(f"{safe_name}_update.md", docs)
+        _extract_and_save_individual_files(agent_result.metadata, f"{safe_name}_update")
         print(f"\n[smoke] update {repo_uri}: {len(docs)} chars in {elapsed:.1f}s")
