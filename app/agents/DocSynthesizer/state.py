@@ -14,6 +14,20 @@ from ...domain.enums.agent_type import AgentType
 
 
 # -----------------------------------------------------------------------
+# State reducers for parallel fan-out execution
+# -----------------------------------------------------------------------
+
+def _merge_dicts(a: Dict, b: Dict) -> Dict:
+    """Merge two dicts — later lane updates win on key collision."""
+    return {**a, **b}
+
+
+def _append_list(a: List, b: List) -> List:
+    """Append two lists — used to accumulate completed agent names."""
+    return list(a) + list(b)
+
+
+# -----------------------------------------------------------------------
 # Shared KG retrieval types  (used by README agent, UML agent, etc.)
 # -----------------------------------------------------------------------
 
@@ -142,6 +156,26 @@ class DiagramPlaceholder(TypedDict):
 
 
 # -----------------------------------------------------------------------
+# Per-agent lane state  (sent via Send for parallel fan-out)
+# -----------------------------------------------------------------------
+
+class AgentLaneState(TypedDict, total=False):
+    """Isolated state slice sent to one agent lane via Send.
+
+    Carries only the fields each invoker reads from the main state.
+    Results are merged back into DocSynthesizerState via reducers.
+    """
+    agent_name: str
+    repository_id: str
+    task_id: str
+    task_type: str
+    agent_configs: Dict[str, Any]
+    existing_docs: Dict[str, str]
+    file_changes: List[Dict[str, Any]]
+    diagram_specs: List[DiagramSpec]
+
+
+# -----------------------------------------------------------------------
 # Main state
 # -----------------------------------------------------------------------
 
@@ -169,8 +203,8 @@ class DocSynthesizerState(TypedDict, total=False):
 
     # Sub-agent coordination  (parallel)
     planned_agents: List[str]              # agents selected during planning
-    completed_agents: List[str]            # agents that have finished
-    sub_agent_results: Dict[str, Any]      # agent_name -> result dict
+    completed_agents: Annotated[List[str], _append_list]           # agents that have finished
+    sub_agent_results: Annotated[Dict[str, Any], _merge_dicts]     # agent_name -> result dict
 
     # Per-agent overrides  (caller-supplied)
     agent_configs: Dict[str, Any]          # agent_name -> kwargs forwarded to that agent
@@ -182,10 +216,10 @@ class DocSynthesizerState(TypedDict, total=False):
 
     # Diagram <-> README binding  (derived from diagram_specs at plan time)
     diagram_placeholders: List[DiagramPlaceholder]
-    generated_diagrams: Dict[str, str]     # key -> actual file path
+    generated_diagrams: Annotated[Dict[str, str], _merge_dicts]    # key -> actual file path
 
     # Output assembly
-    documentation_sections: Dict[str, str]  # agent_name -> raw output
+    documentation_sections: Annotated[Dict[str, str], _merge_dicts]  # agent_name -> raw output
     final_documentation: Optional[str]
 
     # Processing bookkeeping

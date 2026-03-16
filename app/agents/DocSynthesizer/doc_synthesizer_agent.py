@@ -4,17 +4,18 @@ in parallel.
 
 Workflow (StateGraph):
 
-    analyse -> plan -> execute_all_parallel -> bind_diagrams -> assemble -> END
+    analyse -> plan -> fan_out_agents -> agent_lane (×N) -> bind_diagrams -> assemble -> END
 
 Future QAVerifier slot (not yet implemented):
 
     ... -> bind_diagrams -> qa_verify -> assemble (if approved)
-                                     -> execute_all_parallel (re-run agents with feedback)
+                                     -> agent_lane (re-run agents with feedback)
 
 Key design decisions
 --------------------
-- Parallel execution — all planned sub-agents run concurrently via
-  ``asyncio.gather``.
+- Parallel execution — all planned sub-agents run concurrently via LangGraph
+  ``Send``.  Each ``agent_lane`` node handles one sub-agent and merges its
+  output back into the main state through annotated reducers.
 - Repo-type filtering — the API agent is skipped when ``repository_context``
   signals ``has_api=False`` (e.g. a frontend repo); extra rules can be added
   to ``_should_run_agent``.
@@ -33,81 +34,22 @@ Key design decisions
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-import re
 from typing import Any, Dict, List, Optional
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, StateGraph
 
 from .state import DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 from ...domain.enums.agent_type import AgentType
 from ..base.agent import BaseAgent, AgentResult
+from .nodes import (
+    analyse_node, plan_node, fan_out_agents, agent_lane_node,
+    bind_diagrams_node, assemble_node, _slugify,
+)
 
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def _slugify(text: str) -> str:
-    """Convert a human label into a filesystem-safe slug.
-
-    >>> _slugify("Auth Flow")
-    'auth_flow'
-    """
-    slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
-    return slug or "diagram"
-
-
-def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:
-    """Derive concrete ``DiagramPlaceholder`` entries from a list of specs.
-
-    Each spec gets a unique slug key, a markdown image reference, and an
-    expected file path.  Duplicate keys receive a numeric suffix.
-    """
-    seen: Dict[str, int] = {}
-    placeholders: List[DiagramPlaceholder] = []
-
-    for spec in specs:
-        base_key = f"{spec.get('diagram_type', 'diagram')}_{_slugify(spec.get('label', ''))}"
-        count = seen.get(base_key, 0)
-        key = base_key if count == 0 else f"{base_key}_{count + 1}"
-        seen[base_key] = count + 1
-
-        path = f"{docs_dir}/{key}.png"
-        label = spec.get("label", key)
-        placeholders.append({"key": key, "markdown": f"![{label}]({path})", "path": path})
-
-    return placeholders
-
-
-_ANALYSE_DIAGRAMS_PROMPT = """\
-You are a documentation planning assistant.
-
-Given the repository information below, decide which UML / architectural
-diagrams would be most valuable for the documentation.
-
-Repository:
-- Name: {repo_name}
-- Language: {language}
-- Description: {description}
-- Tech stack: {tech_stack}
-
-Return **only** a JSON array of diagram specs.  Each element has:
-  {{ "diagram_type": "<type>", "label": "<short title>", "description": "<one-line hint>" }}
-
-Allowed diagram_type values: architecture, sequence, class, er, flowchart, component.
-
-You may return multiple diagrams of the same type if distinct flows
-or modules warrant separate diagrams.
-
-Respond with the raw JSON array only — no markdown fences, no commentary.
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -220,191 +162,43 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     # Graph construction
     # ------------------------------------------------------------------
 
+    def _get_run_config(self) -> dict:
+        """Pass the minimal set of objects each node needs via LangGraph's configurable dict.
+
+        Nodes extract only what they use:
+          - analyse_node   → llm
+          - plan_node      → sub_agents, canonical_order
+          - agent_lane_node → sub_agents, run_single_agent
+          - assemble_node  → canonical_order
+        """
+        return {
+            "configurable": {
+                "llm": self.llm,
+                "sub_agents": self.sub_agents,
+                "canonical_order": self._CANONICAL_ORDER,
+                "run_single_agent": self._run_single_agent,
+            }
+        }
+
     def _build_workflow(self) -> StateGraph:
         wf = StateGraph(DocSynthesizerState)
 
-        wf.add_node("analyse", self._analyse_node)
-        wf.add_node("plan", self._plan_node)
-        wf.add_node("execute_all_parallel", self._execute_all_parallel_node)
-        wf.add_node("bind_diagrams", self._bind_diagrams_node)
-        wf.add_node("assemble", self._assemble_node)
+        wf.add_node("analyse", analyse_node)
+        wf.add_node("plan", plan_node)
+        wf.add_node("agent_lane", agent_lane_node)
+        wf.add_node("bind_diagrams", bind_diagrams_node)
+        wf.add_node("assemble", assemble_node)
 
         wf.set_entry_point("analyse")
         wf.add_edge("analyse", "plan")
-        wf.add_edge("plan", "execute_all_parallel")
-        wf.add_edge("execute_all_parallel", "bind_diagrams")
+        wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])
+        wf.add_edge("agent_lane", "bind_diagrams")
         wf.add_edge("bind_diagrams", "assemble")
         wf.add_edge("assemble", END)
 
         return wf
 
-    # ------------------------------------------------------------------
-    # Nodes
-    # ------------------------------------------------------------------
-
-    async def _analyse_node(self, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Analyse repo and decide which diagrams are needed.
-
-        If the caller already supplied ``diagram_specs`` they are kept
-        as-is.  Otherwise the LLM decides.
-        """
-        logger.info("DocSynthesizer: analysing requirements")
-
-        existing_specs = state.get("diagram_specs") or []
-        if existing_specs:
-            logger.info("DocSynthesizer: using %d user-supplied diagram specs", len(existing_specs))
-            return {"intermediate_results": [{"step": "requirements_analysis", "source": "user_config"}]}
-
-        repo_ctx = state.get("repository_context", {})
-        prompt = _ANALYSE_DIAGRAMS_PROMPT.format(
-            repo_name=repo_ctx.get("full_name", repo_ctx.get("name", "unknown")),
-            language=repo_ctx.get("language", "unknown"),
-            description=repo_ctx.get("description", "N/A"),
-            tech_stack=", ".join(repo_ctx.get("tech_stack", [])) or "N/A",
-        )
-        messages = [
-            SystemMessage(content="You are a documentation planning assistant."),
-            HumanMessage(content=prompt),
-        ]
-        response = await self.llm.ainvoke(messages)
-
-        # Parse LLM JSON response
-        specs: List[DiagramSpec] = []
-        try:
-            raw = response.content.strip()
-            # Strip optional markdown fences
-            if raw.startswith("```"):
-                raw = re.sub(r"^```\w*\n?", "", raw)
-                raw = re.sub(r"\n?```$", "", raw)
-            parsed = json.loads(raw)
-            if isinstance(parsed, list):
-                specs = [
-                    DiagramSpec(
-                        diagram_type=item.get("diagram_type", "architecture"),
-                        label=item.get("label", "Diagram"),
-                        description=item.get("description", ""),
-                    )
-                    for item in parsed
-                    if isinstance(item, dict)
-                ]
-        except (json.JSONDecodeError, TypeError) as exc:
-            logger.warning("DocSynthesizer: failed to parse diagram specs from LLM: %s", exc)
-
-        logger.info("DocSynthesizer: LLM suggested %d diagram specs", len(specs))
-        return {
-            "messages": messages + [response],
-            "diagram_specs": specs,
-            "intermediate_results": [
-                {
-                    "step": "requirements_analysis",
-                    "source": "llm",
-                    "diagram_count": len(specs),
-                }
-            ],
-        }
-
-    async def _plan_node(self, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Select which sub-agents will run and build diagram placeholders.
-
-        Agents are filtered based on repo context (e.g. no API agent for
-        frontend repos).  Extend ``_should_run_agent`` to add new rules.
-        """
-        repo_ctx = state.get("repository_context", {})
-
-        # Pick agents in canonical order, skip unregistered or filtered-out ones
-        planned: List[str] = []
-        for name in self._CANONICAL_ORDER:
-            if name not in self.sub_agents:
-                continue
-            if not self._should_run_agent(name, repo_ctx):
-                continue
-            planned.append(name)
-
-        # Append any extra registered agents not in the canonical list
-        for name in self.sub_agents:
-            if name not in planned and self._should_run_agent(name, repo_ctx):
-                planned.append(name)
-
-        # Build diagram placeholders and inject into readme config
-        specs = state.get("diagram_specs") or []
-        placeholders: List[DiagramPlaceholder] = []
-        agent_configs = dict(state.get("agent_configs") or {})
-
-        if specs and "readme" in planned and "diagrams" in planned:
-            placeholders = build_placeholders(specs)
-            # README reads diagram_placeholders from its config so it can
-            # embed the correct image references while generating in parallel.
-            readme_cfg = dict(agent_configs.get("readme") or {})
-            readme_cfg["diagram_placeholders"] = placeholders
-            agent_configs["readme"] = readme_cfg
-
-        logger.info(
-            "DocSynthesizer: planned=%s | diagram_placeholders=%d | task_type=%s",
-            planned, len(placeholders), state.get("task_type", "initialize"),
-        )
-        return {
-            "planned_agents": planned,
-            "completed_agents": [],
-            "diagram_placeholders": placeholders,
-            "agent_configs": agent_configs,
-        }
-
-    def _should_run_agent(self, name: str, repo_ctx: Dict[str, Any]) -> bool:
-        """Return True if ``name`` should run given the repository context.
-
-        Add new rules here when new agents or repo types are introduced.
-        """
-        if name == "api":
-            # Skip API docs for repos that don't expose an API (e.g. frontend,
-            # CLI-only, plain library).  Default to True when unknown.
-            return repo_ctx.get("has_api", True)
-        return True
-
-    # ---- Parallel execution ----
-
-    async def _execute_all_parallel_node(self, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Fan-out: launch every planned sub-agent concurrently."""
-        planned = list(state.get("planned_agents") or [])
-        if not planned:
-            return {"error": "No agents planned"}
-
-        logger.info("DocSynthesizer: launching %d agents in parallel: %s", len(planned), planned)
-
-        agent_names: List[str] = []
-        coros = []
-        for name in planned:
-            agent = self.sub_agents.get(name)
-            if agent is None:
-                logger.warning("DocSynthesizer: agent '%s' not registered, skipping", name)
-                continue
-            agent_names.append(name)
-            coros.append(self._run_single_agent(name, agent, state))
-
-        raw_results = await asyncio.gather(*coros, return_exceptions=True)
-
-        sub_agent_results: Dict[str, Any] = {}
-        documentation_sections: Dict[str, str] = {}
-        generated_diagrams: Dict[str, str] = {}
-        completed: List[str] = []
-
-        for name, raw in zip(agent_names, raw_results):
-            if isinstance(raw, BaseException):
-                logger.error("Sub-agent '%s' raised: %s", name, raw, exc_info=raw)
-                sub_agent_results[name] = {"status": "failed", "error": str(raw)}
-            else:
-                sub_agent_results[name] = {"status": "success", **raw}
-                if raw.get("content"):
-                    documentation_sections[name] = raw["content"]
-                if raw.get("diagrams"):
-                    generated_diagrams.update(raw["diagrams"])
-            completed.append(name)
-
-        return {
-            "completed_agents": completed,
-            "sub_agent_results": sub_agent_results,
-            "documentation_sections": documentation_sections,
-            "generated_diagrams": generated_diagrams,
-        }
+    # ---- Parallel execution (helper for nodes) ----
 
     async def _run_single_agent(
         self,
@@ -425,6 +219,48 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     #   2. Building the agent-specific kwargs from state.
     #   3. Normalizing the return value to {"content": str, ...}.
 
+    def _translate_specs_to_uml_config(
+        self, specs: List[DiagramSpec]
+    ) -> Dict[str, Any]:
+        """Convert DocSynthesizer DiagramSpec list to UMLDiagramAgent DiagramsConfig.
+
+        DocSynthesizer DiagramSpec uses ``diagram_type / label / description``.
+        UMLDiagramAgent DiagramsConfig is ``{"diagrams": {key: spec}}`` where
+        each spec uses ``type / title / description / scope / ...``.
+
+        Key generation mirrors ``build_placeholders`` so diagram binding works:
+        the same slug that appears in the README placeholder resolves to the
+        same key in the generated ``diagram_files`` mapping.
+        """
+        diagrams: Dict[str, Any] = {}
+        seen: Dict[str, int] = {}
+
+        for spec in specs:
+            dtype = (spec.get("diagram_type") or "architecture").lower()
+            label = spec.get("label") or "Diagram"
+            description = spec.get("description") or ""
+
+            # Match build_placeholders key logic exactly
+            base_key = f"{dtype}_{_slugify(label)}"
+            count = seen.get(base_key, 0)
+            key = base_key if count == 0 else f"{base_key}_{count + 1}"
+            seen[base_key] = count + 1
+
+            # For sequence diagrams the description IS the scope (the domain/flow).
+            # For class/arch, use it as scope too; fall back to "whole repository".
+            scope = description if description else "whole repository"
+
+            diagrams[key] = {
+                "type": dtype,        # DiagramType(str, Enum) accepts plain strings
+                "title": label,
+                "description": description,
+                "scope": scope,
+                "include_in_readme": dtype == "architecture",
+                "include_legend": True,
+            }
+
+        return {"diagrams": diagrams}
+
     async def _invoke_readme(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the README agent."""
         repo_id = state["repository_id"]
@@ -443,11 +279,23 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return {"content": content}
 
     async def _invoke_diagrams(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Invoke the UML Diagrams agent."""
+        """Invoke the UML Diagrams agent.
+
+        Config resolution order (first wins):
+        1. Caller-supplied ``agent_configs["diagrams"]`` explicit override.
+        2. Translated from ``diagram_specs`` decided by ``_analyse_node``.
+        3. None — the UML agent uses its own built-in default.
+        """
         repo_id = state["repository_id"]
         task_id = state["task_id"]
-        config = (state.get("agent_configs") or {}).get("diagrams")
         task_type = state.get("task_type", "initialize")
+
+        caller_config = (state.get("agent_configs") or {}).get("diagrams")
+        if caller_config:
+            config = caller_config
+        else:
+            specs = state.get("diagram_specs") or []
+            config = self._translate_specs_to_uml_config(specs) if specs else None
 
         if task_type == "update":
             raw_existing = (state.get("existing_docs") or {}).get("diagrams") or {}
@@ -543,60 +391,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         )
         return {"content": content if isinstance(content, str) else str(content)}
 
-    # ---- Diagram binding ----
 
-    async def _bind_diagrams_node(self, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Patch README placeholder paths with the actual generated diagram paths."""
-        sections = dict(state.get("documentation_sections") or {})
-        readme = sections.get("readme", "")
-        generated = state.get("generated_diagrams") or {}
-        placeholders = state.get("diagram_placeholders") or []
-
-        if not readme or not generated or not placeholders:
-            return {}
-
-        logger.info("DocSynthesizer: binding %d diagram paths into README", len(generated))
-        original_readme = readme
-        for ph in placeholders:
-            actual_path = generated.get(ph["key"])
-            if actual_path and actual_path != ph["path"]:
-                readme = readme.replace(ph["path"], actual_path)
-
-        if readme == original_readme:
-            return {}  # Nothing changed — no state update needed
-
-        sections["readme"] = readme
-        return {"documentation_sections": sections}
-
-    # ---- Assembly ----
-
-    async def _assemble_node(self, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Combine all sub-agent outputs into the final documentation bundle."""
-        logger.info("DocSynthesizer: assembling final documentation")
-        sections = state.get("documentation_sections") or {}
-        results = state.get("sub_agent_results") or {}
-
-        ordered_keys = [k for k in self._CANONICAL_ORDER if k in sections]
-        for k in sections:
-            if k not in ordered_keys:
-                ordered_keys.append(k)
-
-        valid_sections = []
-        for k in ordered_keys:
-            val = sections.get(k)
-            if val and isinstance(val, str):
-                trimmed = val.strip()
-                if trimmed and trimmed not in ("{}", "[]", "null", "None"):
-                    valid_sections.append(trimmed)
-
-        final = "\n\n".join(valid_sections)
-
-        meta = dict(state.get("metadata") or {})
-        meta["agents_succeeded"] = [n for n, r in results.items() if r.get("status") == "success"]
-        meta["agents_failed"] = [n for n, r in results.items() if r.get("status") == "failed"]
-        meta["diagram_specs_count"] = len(state.get("diagram_specs") or [])
-
-        return {"final_documentation": final, "metadata": meta}
 
     # ------------------------------------------------------------------
     # Public API

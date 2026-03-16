@@ -1,6 +1,7 @@
 """DocSynthesizer - sub-orchestrator for documentation generation."""
 
-from .doc_synthesizer_agent import DocSynthesizerAgent, build_placeholders
+from .doc_synthesizer_agent import DocSynthesizerAgent
+from .nodes import build_placeholders
 from .state import (
     ContextChunk,
     DiagramPlaceholder,
