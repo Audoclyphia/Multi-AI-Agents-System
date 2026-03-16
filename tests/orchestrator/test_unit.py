@@ -1,0 +1,431 @@
+"""Unit tests for Orchestrator nodes and helpers.
+
+All tests use mocks — no LLM calls, no network, no KG.
+Each class tests one node or helper function in isolation.
+"""
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any, Dict
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from tests.orchestrator.conftest import (
+    _base_state,
+    make_mock_doc_synthesizer,
+    make_mock_changelog_agent,
+)
+
+
+# ---------------------------------------------------------------------------
+# route_node
+# ---------------------------------------------------------------------------
+
+class TestRouteNode:
+    """route_node sets agents_to_run based on task type and commit data."""
+
+    async def test_initialize_runs_only_doc_synthesizer(self):
+        from app.agents.orchestrator.nodes import route_node
+        state = _base_state("initialize")
+        result = await route_node(state)
+        assert result["agents_to_run"] == ["doc_synthesizer"]
+
+    async def test_update_without_commits_runs_only_doc_synthesizer(self):
+        from app.agents.orchestrator.nodes import route_node
+        state = _base_state("update")
+        state["task_data"] = {"changed_files": [{"path": "src/x.py"}]}
+        result = await route_node(state)
+        assert result["agents_to_run"] == ["doc_synthesizer"]
+
+    async def test_update_with_commits_runs_both_agents(self):
+        from app.agents.orchestrator.nodes import route_node
+        state = _base_state("update")
+        state["task_data"] = {
+            "commits": [{"sha": "abc", "message": "fix: something"}],
+        }
+        result = await route_node(state)
+        assert "doc_synthesizer" in result["agents_to_run"]
+        assert "changelog" in result["agents_to_run"]
+
+    async def test_update_with_empty_commits_list_no_changelog(self):
+        from app.agents.orchestrator.nodes import route_node
+        state = _base_state("update")
+        state["task_data"] = {"commits": []}  # empty list, falsy
+        result = await route_node(state)
+        assert "changelog" not in result["agents_to_run"]
+
+    async def test_missing_task_type_defaults_to_initialize(self):
+        from app.agents.orchestrator.nodes import route_node
+        state = _base_state()
+        del state["task_type"]
+        result = await route_node(state)
+        assert result["agents_to_run"] == ["doc_synthesizer"]
+
+
+# ---------------------------------------------------------------------------
+# execute_node
+# ---------------------------------------------------------------------------
+
+class TestExecuteNode:
+    """execute_node calls sub-agents and collects results."""
+
+    def _make_config(self, doc_synthesizer=None, changelog_agent=None) -> Dict:
+        return {
+            "configurable": {
+                "doc_synthesizer": doc_synthesizer,
+                "changelog_agent": changelog_agent,
+            }
+        }
+
+    async def test_doc_synthesizer_called_on_initialize(self):
+        from app.agents.orchestrator.nodes import execute_node
+        doc = make_mock_doc_synthesizer()
+        state = _base_state("initialize")
+        state["agents_to_run"] = ["doc_synthesizer"]
+
+        result = await execute_node(state, self._make_config(doc_synthesizer=doc))
+
+        assert "doc_synthesizer" in result["agent_results"]
+        r = result["agent_results"]["doc_synthesizer"]
+        assert r["status"] == "success"
+        assert len(r["content"]) > 0
+
+    async def test_both_agents_called_for_update_with_commits(self):
+        from app.agents.orchestrator.nodes import execute_node
+        doc = make_mock_doc_synthesizer()
+        changelog = make_mock_changelog_agent()
+        state = _base_state("update")
+        state["agents_to_run"] = ["doc_synthesizer", "changelog"]
+        state["task_data"] = {
+            "commits": [{"sha": "abc", "message": "feat: new stuff"}],
+        }
+
+        result = await execute_node(
+            state,
+            self._make_config(doc_synthesizer=doc, changelog_agent=changelog),
+        )
+
+        assert "doc_synthesizer" in result["agent_results"]
+        assert "changelog" in result["agent_results"]
+
+    async def test_unregistered_agent_returns_error(self):
+        from app.agents.orchestrator.nodes import execute_node
+        state = _base_state("initialize")
+        state["agents_to_run"] = ["doc_synthesizer"]
+
+        # Pass no sub-agents at all
+        result = await execute_node(state, self._make_config())
+        assert result["agent_results"] == {} or result.get("error")
+
+    async def test_agent_exception_captured_as_failed_status(self):
+        from app.agents.orchestrator.nodes import execute_node
+
+        async def _bad_generate(repository_id, task_id, **kwargs):
+            raise RuntimeError("Simulated agent crash")
+
+        doc = MagicMock()
+        doc.generate = _bad_generate
+        state = _base_state("initialize")
+        state["agents_to_run"] = ["doc_synthesizer"]
+
+        result = await execute_node(state, self._make_config(doc_synthesizer=doc))
+
+        r = result["agent_results"]["doc_synthesizer"]
+        assert r["status"] == "failed"
+        assert "Simulated agent crash" in r["error"]
+
+    async def test_update_task_calls_agent_update(self):
+        from app.agents.orchestrator.nodes import execute_node
+
+        update_called = []
+
+        async def _update(repository_id, task_id, existing_docs=None, file_changes=None,
+                          repository_context=None, config=None):
+            update_called.append(True)
+            return "Updated docs"
+
+        doc = MagicMock()
+        doc.update = _update
+        state = _base_state("update")
+        state["agents_to_run"] = ["doc_synthesizer"]
+        state["task_data"] = {}
+
+        await execute_node(state, self._make_config(doc_synthesizer=doc))
+        assert update_called, "update() was not called for an 'update' task"
+
+
+# ---------------------------------------------------------------------------
+# assemble_node
+# ---------------------------------------------------------------------------
+
+class TestAssembleNode:
+    """assemble_node merges agent_results into final_output."""
+
+    async def test_final_output_has_required_keys(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("initialize")
+        state["agent_results"] = {
+            "doc_synthesizer": {"status": "success", "content": "# README"}
+        }
+        result = await assemble_node(state)
+        fo = result["final_output"]
+        for key in ("task_id", "repository_id", "task_type", "agents_ran",
+                    "agents_succeeded", "agents_failed", "documentation", "changelog"):
+            assert key in fo, f"Key '{key}' missing from final_output"
+
+    async def test_succeeded_and_failed_lists_are_accurate(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("update")
+        state["agent_results"] = {
+            "doc_synthesizer": {"status": "success", "content": "docs"},
+            "changelog": {"status": "failed", "content": "", "error": "boom"},
+        }
+        result = await assemble_node(state)
+        fo = result["final_output"]
+        assert "doc_synthesizer" in fo["agents_succeeded"]
+        assert "changelog" in fo["agents_failed"]
+
+    async def test_documentation_comes_from_doc_synthesizer_content(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("initialize")
+        state["agent_results"] = {
+            "doc_synthesizer": {"status": "success", "content": "# My Docs"}
+        }
+        result = await assemble_node(state)
+        assert result["final_output"]["documentation"] == "# My Docs"
+
+    async def test_changelog_comes_from_changelog_content_key(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("update")
+        state["agent_results"] = {
+            "doc_synthesizer": {"status": "success", "content": "docs"},
+            "changelog": {
+                "status": "success",
+                "changelog_content": "## v1.1\n\n- change",
+            },
+        }
+        result = await assemble_node(state)
+        assert "v1.1" in result["final_output"]["changelog"]
+
+    async def test_skipped_status_counts_as_succeeded(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("initialize")
+        state["agent_results"] = {
+            "doc_synthesizer": {"status": "skipped", "content": ""},
+        }
+        result = await assemble_node(state)
+        assert "doc_synthesizer" in result["final_output"]["agents_succeeded"]
+
+    async def test_empty_agent_results(self):
+        from app.agents.orchestrator.nodes import assemble_node
+        state = _base_state("initialize")
+        state["agent_results"] = {}
+        result = await assemble_node(state)
+        fo = result["final_output"]
+        assert fo["agents_ran"] == []
+        assert fo["agents_succeeded"] == []
+        assert fo["documentation"] == ""
+
+
+# ---------------------------------------------------------------------------
+# _extract_existing_docs helper
+# ---------------------------------------------------------------------------
+
+class TestExtractExistingDocs:
+    """_extract_existing_docs pulls readme content from task_data."""
+
+    def test_extracts_readme_from_current_readme_files(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+        task_data = {
+            "current_readme_files": [
+                {"file_path": "README.md", "content": "# Hello"},
+            ]
+        }
+        result = _extract_existing_docs(task_data)
+        assert "readme" in result
+        assert "# Hello" in result["readme"]
+
+    def test_joins_multiple_readme_files(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+        task_data = {
+            "current_readme_files": [
+                {"file_path": "README.md", "content": "Part 1"},
+                {"file_path": "docs/README.md", "content": "Part 2"},
+            ]
+        }
+        result = _extract_existing_docs(task_data)
+        assert "Part 1" in result["readme"]
+        assert "Part 2" in result["readme"]
+
+    def test_empty_task_data_returns_empty_dict(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+        assert _extract_existing_docs({}) == {}
+
+    def test_files_without_content_are_skipped(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+        task_data = {
+            "current_readme_files": [
+                {"file_path": "README.md", "content": ""},  # empty
+                {"file_path": "docs/intro.md", "content": "Real content"},
+            ]
+        }
+        result = _extract_existing_docs(task_data)
+        assert result.get("readme") == "Real content"
+
+
+# ---------------------------------------------------------------------------
+# _proto_repo_to_context helper
+# ---------------------------------------------------------------------------
+
+class TestProtoRepoToContext:
+    """_proto_repo_to_context normalises the proto Repository dict."""
+
+    def test_none_input_returns_none(self):
+        from app.agents.orchestrator.nodes import _proto_repo_to_context
+        assert _proto_repo_to_context(None) is None
+
+    def test_basic_fields_mapped_correctly(self):
+        from app.agents.orchestrator.nodes import _proto_repo_to_context
+        repo = {
+            "name": "my-repo",
+            "description": "A test repo",
+            "language": "Python",
+            "tech_stack": ["FastAPI", "SQLAlchemy"],
+            "has_api": True,
+            "has_cli": False,
+            "has_tests": True,
+        }
+        ctx = _proto_repo_to_context(repo)
+        assert ctx["name"] == "my-repo"
+        assert ctx["language"] == "Python"
+        assert ctx["has_api"] is True
+        assert "FastAPI" in ctx["tech_stack"]
+
+    def test_missing_fields_default_correctly(self):
+        from app.agents.orchestrator.nodes import _proto_repo_to_context
+        ctx = _proto_repo_to_context({"name": "minimal"})
+        assert ctx["language"] == ""
+        assert ctx["tech_stack"] == []
+        assert ctx["has_api"] is True  # default is True
+
+    def test_full_name_falls_back_to_name(self):
+        from app.agents.orchestrator.nodes import _proto_repo_to_context
+        ctx = _proto_repo_to_context({"name": "my-repo"})
+        assert ctx["full_name"] == "my-repo"
+
+
+# ---------------------------------------------------------------------------
+# _run_doc_synthesizer helper
+# ---------------------------------------------------------------------------
+
+class TestRunDocSynthesizer:
+    """_run_doc_synthesizer dispatches to generate or update correctly."""
+
+    async def test_initialize_calls_generate(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+        generate_called = []
+
+        async def _gen(repository_id, task_id, repository_context=None, config=None):
+            generate_called.append(True)
+            return "# Generated"
+
+        agent = MagicMock()
+        agent.generate = _gen
+        state = _base_state("initialize")
+        result = await _run_doc_synthesizer(agent, state)
+
+        assert generate_called
+        assert result["status"] == "success"
+        assert result["content"] == "# Generated"
+
+    async def test_update_calls_update(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+        update_called = []
+
+        async def _upd(repository_id, task_id, existing_docs=None, file_changes=None,
+                       repository_context=None, config=None):
+            update_called.append(True)
+            return "# Updated"
+
+        agent = MagicMock()
+        agent.update = _upd
+        state = _base_state("update")
+        state["task_data"] = {}
+        result = await _run_doc_synthesizer(agent, state)
+
+        assert update_called
+        assert result["status"] == "success"
+        assert result["content"] == "# Updated"
+
+    async def test_exception_returns_failed_status(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+
+        async def _bad(*args, **kwargs):
+            raise ValueError("Agent error")
+
+        agent = MagicMock()
+        agent.generate = _bad
+        state = _base_state("initialize")
+        result = await _run_doc_synthesizer(agent, state)
+
+        assert result["status"] == "failed"
+        assert "Agent error" in result["error"]
+
+
+# ---------------------------------------------------------------------------
+# _run_changelog helper
+# ---------------------------------------------------------------------------
+
+class TestRunChangelog:
+    """_run_changelog calls execute() and maps the result dict correctly."""
+
+    async def test_success_returns_changelog_content(self):
+        from app.agents.orchestrator.nodes import _run_changelog
+
+        async def _exec(task_data=None, repository_id=None, task_id=None):
+            return {
+                "status": "success",
+                "changelog_content": "## v1.0\n\n- init",
+                "entries_added": 1,
+                "entries_skipped": 0,
+            }
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["task_data"] = {"commits": [{"sha": "abc"}]}
+        result = await _run_changelog(agent, state)
+
+        assert result["status"] == "success"
+        assert "v1.0" in result["changelog_content"]
+        assert result["entries_added"] == 1
+
+    async def test_exception_returns_failed_status(self):
+        from app.agents.orchestrator.nodes import _run_changelog
+
+        async def _bad(**kwargs):
+            raise RuntimeError("DB down")
+
+        agent = MagicMock()
+        agent.execute = _bad
+        state = _base_state("update")
+        result = await _run_changelog(agent, state)
+
+        assert result["status"] == "failed"
+        assert "DB down" in result["error"]
+
+    async def test_non_dict_result_is_stringified(self):
+        from app.agents.orchestrator.nodes import _run_changelog
+
+        async def _exec(**kwargs):
+            return "plain string result"
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        result = await _run_changelog(agent, state)
+
+        assert result["status"] == "success"
+        assert "plain string result" in result["changelog_content"]

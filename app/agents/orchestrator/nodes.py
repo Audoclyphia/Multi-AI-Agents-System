@@ -113,7 +113,7 @@ async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
         ],
         "agents_failed": [
             n for n, r in results.items()
-            if r.get("status") == "failed"
+            if r.get("status") in ("failed", "error")
         ],
         # Primary doc output (README, diagrams, API docs, comments)
         "documentation": results.get("doc_synthesizer", {}).get("content", ""),

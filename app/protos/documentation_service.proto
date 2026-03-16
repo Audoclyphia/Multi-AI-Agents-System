@@ -256,14 +256,48 @@ message GenerationStats {
 message ErrorDetail {
   string code = 1;
   string message = 2;
-  string stack_trace = 3;
+  optional string stack_trace = 3;
   map<string, string> context = 4;
-  google.protobuf.Timestamp occurred_at = 5;
+  optional google.protobuf.Timestamp occurred_at = 5;
+}
+
+
+enum NodeKind {
+  REPOSITORY = 0;
+  FILE = 1;
+  MODULE = 2;
+  CLASS = 3;
+  INTERFACE = 4;
+  FUNCTION = 5;
+  ENDPOINT = 6;
+  CLUSTER = 7;
+}
+
+message SemanticSummary {
+  optional string purpose = 1;
+  optional string feature_domain = 2;
+  optional int32 complexity_score = 3;
+}
+
+message Node {
+  string uri = 1;
+  string repo_id = 2;
+  string name = 3;
+  NodeKind kind = 4;
+  string file_path = 5;
+  optional string language = 6;
+  optional string code_snippet = 7;
+  optional SemanticSummary semantic_summary = 8;
 }
 
 message TaskResult {
   string task_id = 1;
-  string correlation_id = 2;
+  optional string project_id = 2;
+  string repo_id = 3;
+  repeated string added = 4;
+  repeated Node modified = 5;
+  repeated Node deleted = 6;
+
 
   enum TaskStatus {
     SUCCESS = 0;
@@ -272,18 +306,12 @@ message TaskResult {
     CANCELLED = 3;
     TIMEOUT = 4;
   }
-  TaskStatus status = 3;
+  TaskStatus status = 7;
 
   // Success Data
-  repeated DocumentationFile generated_files = 4;
-  GenerationStats stats = 5;
-  string commit_message = 6;
-  string commit_sha = 7;
-  string pull_request_url = 8;
-
-  // Error Data
-  repeated ErrorDetail errors = 9;
-  repeated string warnings = 10;
+  repeated string commit_message = 8;
+  repeated string commit_sha = 9;
+  optional string pull_request_url = 10;
 
   // Timing
   google.protobuf.Timestamp started_at = 11;
@@ -291,10 +319,8 @@ message TaskResult {
 
   // Repository Context
   Repository repository = 13;
-  string installation_id = 14;
 
-  // For retry support - store the original task
-  optional TaskWrapper original_task = 15;
+  repeated ErrorDetail errors = 14;
 }
 
 

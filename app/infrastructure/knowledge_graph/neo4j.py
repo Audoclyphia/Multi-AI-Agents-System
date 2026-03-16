@@ -58,25 +58,23 @@ class Neo4jKG(KnowledgeGraphProvider):
         
     
     def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:
+        repo_prefix = f"repo://{self.repo_id}"
         if node_type:
             if limit:
-                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props LIMIT $limit""" 
+                query = """MATCH (n:KGNode) WHERE n.kind = $node_type AND n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props LIMIT $limit""" 
             else:
-                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props""" 
+                query = """MATCH (n:KGNode) WHERE n.kind = $node_type AND n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props""" 
         else:
             if limit:
-                query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
+                query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props LIMIT $limit"""
             else:
-                query = """Match (n:KGNode) RETURN properties(n) AS props"""
+                query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props"""
 
-        if node_type and limit:
-            params = {"node_type": node_type, "limit": limit}
-        elif node_type:
-            params = {"node_type": node_type}
-        elif limit:
-            params = {"limit": limit}
-        else:
-            params = None
+        params = {"repo_prefix": repo_prefix}
+        if node_type:
+            params["node_type"] = node_type
+        if limit:
+            params["limit"] = limit
 
         rows = self.kg.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]

@@ -101,6 +101,18 @@ class ReadmeConfig(TypedDict):
     sections: List[str]
     project_scope: bool  # True → README covers the full project (all sibling repos)
     mode: str  # "generate" (default) | "update" | "partial"
+    markdown: Optional[List["MarkdownOutputConfig"]]
+
+
+class MarkdownOutputConfig(TypedDict, total=False):
+    """Per-output markdown configuration overrides."""
+    file_path: str
+    title: Optional[str]
+    tone: Optional[Any]
+    sections: Optional[List[str]]
+    include_badges: Optional[Any]
+    include_folder_structure: Optional[bool]
+    image_path: Optional[str]
 
 
 class ReadmeSection(TypedDict):
@@ -169,6 +181,8 @@ class ReadmeAgentState(TypedDict, total=False):
 
     # ---- Output ----------------------------------------------------------
     readme_content: str
+    readme_outputs: List[Dict[str, Any]]
+    markdown_outputs: Optional[List[MarkdownOutputConfig]]
 
     # ---- Update mode (optional) -----------------------------------------
     existing_readme: Optional[str]       # previous README content for updates

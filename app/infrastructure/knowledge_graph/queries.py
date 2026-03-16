@@ -83,6 +83,25 @@ def changed_files_detail() -> str:
     """
 
 
+def changed_files_neighbors() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.uri = $repo_id OR r.name = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
+    WHERE f.file_path IN $file_paths
+    OPTIONAL MATCH (f)-[rel]-(n:KGNode)
+    WHERE n.kind <> 'REPOSITORY'
+    RETURN f.file_path AS file_path,
+           collect(DISTINCT {
+               name: n.name,
+               kind: n.kind,
+               file_path: n.file_path,
+               purpose: n.summary_purpose,
+               rel: type(rel)
+           })[0..20] AS neighbors
+    """
+
+
 # ---------------------------------------------------------------------------
 # UML diagram helpers
 # ---------------------------------------------------------------------------

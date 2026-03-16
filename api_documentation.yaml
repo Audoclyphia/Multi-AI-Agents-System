@@ -1,0 +1,274 @@
+openapi: 3.0.3
+info:
+  title: API Documentation
+  description: Auto-generated API documentation
+  version: 1.0.0
+paths:
+  /course/create:
+    post:
+      summary: Create a new course
+      description: Handles course creation by extracting user info from JWT and setting
+        instructor ID.
+      operationId: addCourse
+      tags:
+      - Course
+      responses:
+        '200':
+          description: Course created successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - description
+              - duration
+              properties:
+                title:
+                  type: string
+                  description: The title of the course
+                description:
+                  type: string
+                  description: The description of the course
+                duration:
+                  type: integer
+                  description: The duration of the course in hours
+                instructorId:
+                  type: integer
+                  description: The ID of the instructor
+            example:
+              title: Introduction to OpenAPI
+              description: Learn how to document APIs with OpenAPI.
+              duration: 5
+  /course/{id}/upload_file:
+    post:
+      summary: Upload file for a course
+      description: Handles file upload for a specific course by an instructor.
+      operationId: uploadFile
+      tags:
+      - Course
+      responses:
+        '200':
+          description: File uploaded successfully.
+        '400':
+          description: Bad request.
+        '401':
+          description: Unauthorized.
+        '500':
+          description: Internal server error.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID of the course to upload the file to.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The file to upload.
+  /course/{id}:
+    get:
+      summary: Retrieve a specific course by ID
+      description: Fetches details of a course using its unique identifier.
+      operationId: getCourseById
+      tags:
+      - Course
+      responses:
+        '200':
+          description: Course details retrieved successfully.
+        '401':
+          description: Unauthorized access.
+        '404':
+          description: Course not found.
+        '500':
+          description: Internal server error.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The ID of the course to retrieve.
+  /course/all:
+    get:
+      summary: Retrieve all courses
+      description: Fetches a list of all available courses.
+      operationId: getAllCourses
+      tags:
+      - Course
+      responses:
+        '200':
+          description: List of courses retrieved successfully
+        '401':
+          description: Unauthorized - User not authenticated
+        '403':
+          description: Forbidden - User lacks necessary role
+  /course/{courseId}/enroll:
+    post:
+      summary: Enroll student in a course
+      description: Allows students to enroll in courses after validating identity
+        via JWT
+      operationId: enrollInCourse
+      tags:
+      - Course
+      responses:
+        '200':
+          description: Enrollment successful
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The ID of the course to enroll in
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /admin/add:
+    post:
+      summary: Add a new admin user
+      description: API endpoint for administrators to add new admin users with encoded
+        passwords.
+      operationId: addAdmin
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Admin user added successfully
+        '400':
+          description: Invalid input
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Admin'
+  /admin/delete/{id}:
+    delete:
+      summary: Deletes an admin user
+      description: Deletes an admin user by their unique identifier.
+      operationId: deleteAdminById
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Admin user deleted successfully.
+        '400':
+          description: Invalid ID supplied.
+        '401':
+          description: Authentication required.
+        '403':
+          description: 'Forbidden: Insufficient permissions.'
+        '404':
+          description: Admin user not found.
+        '500':
+          description: Internal server error.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The ID of the admin user to delete.
+  /admin/get/{id}:
+    get:
+      summary: Retrieves admin details by ID
+      description: Retrieves admin details by ID with authorization check.
+      operationId: getAdminById
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Admin details retrieved successfully
+        '401':
+          description: Unauthorized - Admin role required
+        '404':
+          description: Admin not found
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Admin ID to retrieve
+  /admin:
+    get:
+      summary: Retrieves all admin users
+      description: Fetches a list of all admin users from the system.
+      operationId: getAllAdmin
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: List of admin users
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
+  /admin/user/{id}/role:
+    post:
+      summary: Sets user role
+      description: Sets a user's role with admin authorization
+      operationId: setUserRole
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: User role updated successfully
+        '400':
+          description: Invalid input provided
+        '401':
+          description: Unauthorized access
+        '500':
+          description: Internal server error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: User ID to update role for
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - role
+              properties:
+                role:
+                  type: string
+                  description: The new role to assign to the user
+            example:
+              role: ADMIN

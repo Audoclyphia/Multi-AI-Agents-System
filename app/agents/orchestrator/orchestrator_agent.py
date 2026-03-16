@@ -1,8 +1,19 @@
 """
-Orchestrator Agent  orchestrates documentation sub-agents.
+Orchestrator Agent — top-level workflow coordinator.
 
-Uses a StateGraph with the orchestrator-as-Tools pattern:
-  orchestrator (LLM + bind_tools) <-> execute_tool -> aggregate -> END
+Graph:
+
+    route -> execute -> assemble -> END
+
+- ``route``   — decides which agents to run (no LLM, purely deterministic).
+- ``execute`` — fans out to DocSynthesizer and/or ChangelogComposer in parallel.
+- ``assemble``— collects results into the final output dict.
+
+Why not the old LLM-as-router pattern?
+The decision of "run documentation + changelog" is fully determined by the
+task type and whether commit data is present.  An LLM loop just adds latency
+and token cost without adding value.  New agents can be added in ``nodes.py``
+by editing ``route_node`` and writing a ``_run_<name>`` helper.
 """
 
 from __future__ import annotations
@@ -13,14 +24,8 @@ from typing import Any, Dict, List, Optional
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
-from .state import OrchestratorState, create_initial_orchestrator_state
-from .nodes import (
-    orchestrator_node,
-    execute_agent_tool_node,
-    aggregate_results_node,
-    should_continue,
-)
-from .tools import create_orchestrator_tools
+from .state import OrchestratorState
+from .nodes import route_node, execute_node, assemble_node
 
 logger = logging.getLogger(__name__)
 
@@ -29,54 +34,64 @@ class OrchestratorAgent:
     """
     Top-level orchestrator.
 
-    Builds a LangGraph StateGraph that loops:
-      orchestrator -> execute_tool -> orchestrator -> ... -> aggregate -> END
+    Runs DocSynthesizer and ChangelogComposer in parallel when a task
+    arrives, then aggregates their results.
 
-    The LLM is bound to the orchestrator tools at construction time and the
-    compiled graph is reused across invocations.
+    Parameters
+    ----------
+    llm:
+        Language model.  Not used for routing (routing is deterministic)
+        but kept for forward compatibility (e.g. future summarisation step).
+    doc_synthesizer:
+        Wired ``DocSynthesizerAgent`` instance.
+    changelog_agent:
+        Wired ``ChangelogComposerAgent`` instance.
+    checkpointer:
+        LangGraph checkpointer for state persistence.
+    store:
+        LangGraph BaseStore for long-term memory.
     """
 
     def __init__(
         self,
         llm: BaseChatModel,
         *,
-        doc_synthesizer_agent: Any = None,
+        doc_synthesizer: Any = None,
         changelog_agent: Any = None,
         checkpointer: Any = None,
         store: Any = None,
     ):
         self.llm = llm
-        self.tools = create_orchestrator_tools(
-            doc_synthesizer_agent=doc_synthesizer_agent,
-            changelog_agent=changelog_agent,
-        )
-        self.llm_with_tools = llm.bind_tools(self.tools)
+        self._doc_synthesizer = doc_synthesizer
+        self._changelog_agent = changelog_agent
         self._graph = self._build_graph(checkpointer, store)
+
+    def register_doc_synthesizer(self, agent: Any) -> None:
+        """Attach the DocSynthesizer after construction."""
+        self._doc_synthesizer = agent
+        logger.info("Orchestrator: registered doc_synthesizer")
+
+    def register_changelog_agent(self, agent: Any) -> None:
+        """Attach the ChangelogComposer after construction."""
+        self._changelog_agent = agent
+        logger.info("Orchestrator: registered changelog_agent")
 
     # ------------------------------------------------------------------
     # Graph construction
     # ------------------------------------------------------------------
 
-    def _build_graph(self, checkpointer, store):
+    def _build_graph(self, checkpointer: Any, store: Any):
+        """Build and compile the 3-node deterministic workflow."""
         wf = StateGraph(OrchestratorState)
 
-        wf.add_node("orchestrator", orchestrator_node)
-        wf.add_node("execute_tool", execute_agent_tool_node)
-        wf.add_node("aggregate", aggregate_results_node)
+        wf.add_node("route", route_node)
+        wf.add_node("execute", execute_node)
+        wf.add_node("assemble", assemble_node)
 
-        wf.set_entry_point("orchestrator")
-
-        wf.add_conditional_edges(
-            "orchestrator",
-            should_continue,
-            {
-                "execute_tool": "execute_tool",
-                "aggregate": "aggregate",
-                "orchestrator": "orchestrator",
-            },
-        )
-        wf.add_edge("execute_tool", "orchestrator")
-        wf.add_edge("aggregate", END)
+        wf.set_entry_point("route")
+        wf.add_edge("route", "execute")
+        wf.add_edge("execute", "assemble")
+        wf.add_edge("assemble", END)
 
         return wf.compile(checkpointer=checkpointer, store=store)
 
@@ -88,23 +103,60 @@ class OrchestratorAgent:
         self,
         task_id: str,
         repository_id: str,
-        task_description: str = "Generate documentation",
-        max_iterations: int = 10,
+        task_type: str = "initialize",
+        task_data: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Execute the orchestrator workflow and return the final state."""
-        initial = create_initial_orchestrator_state(
+        """Run the orchestrator and return the aggregated result.
+
+        Parameters
+        ----------
+        task_id:
+            Unique identifier for this task run.
+        repository_id:
+            Repository identifier in the knowledge graph.
+        task_type:
+            ``"initialize"`` for first-time documentation generation,
+            ``"update"`` for incremental updates triggered by a push event.
+        task_data:
+            Proto task payload decoded to a plain dict.  For update tasks
+            this should include ``commits``, ``changed_files``,
+            ``current_readme_files``, and optionally ``repository``.
+
+        Returns
+        -------
+        Dict[str, Any]
+            Final output with keys: ``task_id``, ``repository_id``,
+            ``task_type``, ``agents_ran``, ``agents_succeeded``,
+            ``agents_failed``, ``documentation``, ``changelog``,
+            ``agent_results``.
+        """
+        initial = OrchestratorState(
+            messages=[],
             task_id=task_id,
             repository_id=repository_id,
-            task_description=task_description,
-            max_iterations=max_iterations,
+            task_type=task_type,
+            task_data=task_data or {},
+            agents_to_run=[],
+            agent_results={},
+            final_output=None,
+            error=None,
         )
+
         result = await self._graph.ainvoke(
             initial,
             config={
                 "configurable": {
-                    "llm_with_tools": self.llm_with_tools,
-                    "tools": self.tools,
+                    "doc_synthesizer": self._doc_synthesizer,
+                    "changelog_agent": self._changelog_agent,
                 }
             },
         )
-        return result
+
+        final = result.get("final_output") or {}
+        logger.info(
+            "Orchestrator: done | task_id=%s | succeeded=%s | failed=%s",
+            task_id,
+            final.get("agents_succeeded", []),
+            final.get("agents_failed", []),
+        )
+        return final

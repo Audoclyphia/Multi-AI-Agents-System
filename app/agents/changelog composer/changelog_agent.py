@@ -10,7 +10,7 @@ Workflow:
 7. OUTPUT → Format and generate final changelog
 """
 
-from typing import Optional, Any, Dict
+from typing import Optional, Any, Dict, List
 import time
 from langgraph.graph import StateGraph, END
 from langchain_core.language_models import BaseChatModel
@@ -28,9 +28,11 @@ from .nodes import (
     should_continue_after_evaluate,
 )
 from .tools import create_changelog_agent_tools
+from app.agents.base.agent import BaseAgent
+from app.domain.enums.agent_type import AgentType
 
 
-class ChangelogComposerAgent:
+class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
     """
     Agent for generating changelog entries from GitHub commits.
     
@@ -42,6 +44,8 @@ class ChangelogComposerAgent:
         self,
         llm: BaseChatModel,
         knowledge_graph: Optional[Any] = None,
+        checkpointer: Optional[Any] = None,
+        store: Optional[Any] = None,
     ):
         """
         Initialize the Changelog Composer Agent.
@@ -50,12 +54,21 @@ class ChangelogComposerAgent:
             llm: Language model for categorization and description
             knowledge_graph: Knowledge graph client for file context
         """
-        self.llm = llm
         self.knowledge_graph = knowledge_graph
-        self.tools = create_changelog_agent_tools(knowledge_graph, llm)
-        self.graph = self._build_graph()
-    
-    def _build_graph(self) -> StateGraph:
+        self._tool_registry: Dict[str, Any] = {}
+        super().__init__(agent_type=AgentType.CHANGELOG_GENERATOR, llm=llm, checkpointer=checkpointer, store=store)
+        # Backward-compat for callers that accessed .graph directly.
+        self.graph = self._compiled_graph
+
+    # ------------------------------------------------------------------
+    # BaseAgent abstract method implementations
+    # ------------------------------------------------------------------
+
+    def _initialize_tools(self) -> List[Any]:
+        self._tool_registry = create_changelog_agent_tools(self.knowledge_graph, self.llm)
+        return [tool for tool in self._tool_registry.values() if tool is not None]
+
+    def _build_workflow(self) -> StateGraph:
         """Build the 7-step workflow graph."""
         
         workflow = StateGraph(ChangelogAgentState)
@@ -98,7 +111,62 @@ class ChangelogComposerAgent:
         workflow.add_edge("check_duplicates", "output")
         workflow.add_edge("output", END)
         
-        return workflow.compile()
+        return workflow
+
+    def _get_system_prompt(self) -> str:
+        # Nodes manage their own prompts; no global system prompt required.
+        return ""
+
+    async def _pre_process(self, state: ChangelogAgentState) -> ChangelogAgentState:
+        """Skip base system-prompt injection; ChangelogAgentState has no messages."""
+        return state
+
+    def _get_run_config(self) -> dict:
+        return {
+            "configurable": {
+                "commit_fetcher": self._tool_registry.get("commit_fetcher"),
+                "kg_query": self._tool_registry.get("kg_query"),
+                "evaluator": self._tool_registry.get("evaluator"),
+                "categorizer": self._tool_registry.get("categorizer"),
+                "description_generator": self._tool_registry.get("description_generator"),
+                "duplicate_checker": self._tool_registry.get("duplicate_checker"),
+                "formatter": self._tool_registry.get("formatter"),
+            }
+        }
+
+    def create_initial_state(self, **kwargs) -> ChangelogAgentState:
+        format_style = kwargs.get("format_style", "keepachangelog")
+        try:
+            style = FormatStyle(format_style)
+        except ValueError:
+            style = FormatStyle.KEEPACHANGELOG
+
+        return {
+            "repository_id": kwargs.get("repository_id") or "",
+            "task_id": kwargs.get("task_id") or "",
+            "version": kwargs.get("version"),
+            "format_style": style,
+            "commit": None,
+            "file_changes": [],
+            "commit_fetched": False,
+            "kg_context": {},
+            "kg_query_success": False,
+            "evaluated_commit": None,
+            "categorized_commit": None,
+            "described_commit": None,
+            "existing_changelog": kwargs.get("existing_changelog", ""),
+            "final_commit": None,
+            "changelog_entries": [],
+            "updated_changelog": "",
+            "agent_output": {},
+            "current_step": "fetch_commit",
+            "errors": [],
+            "start_time": time.time(),
+        }
+
+    def _build_graph(self) -> StateGraph:
+        """Backward-compatible wrapper for legacy callers/tests."""
+        return self._build_workflow()
     
     async def execute(
         self,
@@ -123,53 +191,24 @@ class ChangelogComposerAgent:
         Returns:
             AgentOutput with changelog content and status
         """
-        # Parse format style
-        try:
-            style = FormatStyle(format_style)
-        except ValueError:
-            style = FormatStyle.KEEPACHANGELOG
-        
-        # Initialize state
-        initial_state: ChangelogAgentState = {
-            "repository_id": repository_id or "",
-            "task_id": task_id or "",
-            "version": version,
-            "format_style": style,
-            "commit": None,
-            "file_changes": [],
-            "commit_fetched": False,
-            "kg_context": {},
-            "kg_query_success": False,
-            "evaluated_commit": None,
-            "categorized_commit": None,
-            "described_commit": None,
-            "existing_changelog": existing_changelog,
-            "final_commit": None,
-            "changelog_entries": [],
-            "updated_changelog": "",
-            "agent_output": {},
-            "current_step": "fetch_commit",
-            "errors": [],
-            "start_time": time.time(),
-        }
-        
-        # Configure tools for this run
-        run_config = {
-            "configurable": {
-                "commit_fetcher": self.tools.get("commit_fetcher"),
-                "kg_query": self.tools.get("kg_query"),
-                "evaluator": self.tools.get("evaluator"),
-                "categorizer": self.tools.get("categorizer"),
-                "description_generator": self.tools.get("description_generator"),
-                "duplicate_checker": self.tools.get("duplicate_checker"),
-                "formatter": self.tools.get("formatter"),
+        initial_state = self.create_initial_state(
+            repository_id=repository_id,
+            task_id=task_id,
+            version=version,
+            format_style=format_style,
+            existing_changelog=existing_changelog,
+        )
+
+        run_config = self._get_run_config()
+        run_config.setdefault("configurable", {}).update(
+            {
                 "task_data": task_data or {},
                 "existing_changelog": existing_changelog,
             }
-        }
-        
+        )
+
         # Run the workflow
-        final_state = await self.graph.ainvoke(initial_state, config=run_config)
+        final_state = await self._compiled_graph.ainvoke(initial_state, config=run_config)
         
         return final_state.get("agent_output", AgentOutput(
             agent="changelog_composer",

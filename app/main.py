@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from typing import Any, Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,105 @@ if settings.langchain.api_key:
 
 
 # ---------------------------------------------------------------------------
+# Agent stack factory
+# ---------------------------------------------------------------------------
+
+def build_agent_stack(
+    llm: Any,
+    checkpointer: Any,
+    store: Any,
+    knowledge_graph: Optional[Any] = None,
+) -> Any:
+    """Build and wire the full agent stack.
+
+    Returns
+    -------
+    OrchestratorAgent
+        Orchestrator with DocSynthesizer and ChangelogComposer registered.
+
+    Notes
+    -----
+    ``knowledge_graph`` is optional at startup.
+    For production, pass a ``Neo4jKG(repo_id=...)`` instance created per
+    incoming task so agents have full KG access.  Without it they fall back
+    to LLM-only generation.
+    """
+    from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
+    from app.agents.DocSynthesizer.UMLDiagramAgent.uml_agent import UMLDiagramAgent
+    from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
+    from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
+    from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+    from app.agents.orchestrator import OrchestratorAgent
+    from app.domain.enums.agent_type import AgentType
+
+    # Keep changelog import separate to handle optional folder-name spacing
+    import importlib
+    changelog_module = importlib.import_module("app.agents.changelog composer.changelog_agent")
+    ChangelogComposerAgent = changelog_module.ChangelogComposerAgent
+
+    # --- DocSynthesizer sub-agents ---
+    readme_agent = ReadmeAgent(
+        llm=llm,
+        knowledge_graph=knowledge_graph,
+        checkpointer=checkpointer,
+        store=store,
+    )
+    diagrams_agent = UMLDiagramAgent(
+        llm=llm,
+        knowledge_graph=knowledge_graph,
+        checkpointer=checkpointer,
+        store=store,
+    )
+    api_agent = ApiDocumentationAgent(
+        llm=llm,
+        knowledge_graph=knowledge_graph,
+        checkpointer=checkpointer,
+        store=store
+    )
+    comment_agent = CommentAgent(
+        llm=llm,
+        knowledge_graph=knowledge_graph,
+        checkpointer=checkpointer,
+        store=store
+    )
+
+    # --- DocSynthesizer (sub-orchestrator) ---
+    doc_synthesizer = DocSynthesizerAgent(
+        llm=llm,
+        sub_agents={
+            "readme":   readme_agent,
+            "diagrams": diagrams_agent,
+            "api":      api_agent,
+            "comments": comment_agent,
+        },
+        checkpointer=checkpointer,
+        store=store,
+    )
+
+    # --- ChangelogComposer ---
+    changelog_agent = ChangelogComposerAgent(
+        llm=llm,
+        knowledge_graph=knowledge_graph,
+        checkpointer=checkpointer,
+        store=store,
+    )
+
+    # --- Top-level Orchestrator ---
+    orchestrator = OrchestratorAgent(
+        llm=llm,
+        doc_synthesizer=doc_synthesizer,
+        changelog_agent=changelog_agent,
+        checkpointer=checkpointer,
+        store=store,
+    )
+
+    logger.info(
+        "Agent stack ready: orchestrator → [doc_synthesizer, changelog_agent]"
+    )
+    return orchestrator
+
+
+# ---------------------------------------------------------------------------
 # Lifespan  (startup / shutdown)
 # ---------------------------------------------------------------------------
 
@@ -53,18 +153,21 @@ async def lifespan(app: FastAPI):
 
     llm = get_chat_model()
 
-    # 3. Agents  (kept as app.state for later use by routers / services) ----
-    from app.agents.orchestrator import OrchestratorAgent
-
-    orchestrator = OrchestratorAgent(
+    # 3. Agent stack -------------------------------------------------------
+    # knowledge_graph=None at startup — a per-task Neo4jKG(repo_id=...) should
+    # be injected when processing real tasks (see build_agent_stack docstring).
+    orchestrator = build_agent_stack(
         llm=llm,
         checkpointer=checkpointer,
         store=store,
+        knowledge_graph=None,
     )
-    app.state.orchestrator = orchestrator  # type: ignore[attr-defined]
-    app.state.llm = llm  # type: ignore[attr-defined]
-    app.state.checkpointer = checkpointer  # type: ignore[attr-defined]
-    app.state.store = store  # type: ignore[attr-defined]
+
+    # Store on app state for use by routes / workers
+    app.state.orchestrator = orchestrator   # type: ignore[attr-defined]
+    app.state.llm = llm                     # type: ignore[attr-defined]
+    app.state.checkpointer = checkpointer   # type: ignore[attr-defined]
+    app.state.store = store                 # type: ignore[attr-defined]
 
     logger.info("Audoclyphia AI ready")
     yield

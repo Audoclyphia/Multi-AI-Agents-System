@@ -68,7 +68,7 @@ async def fetch_commit_node(
         "commit_fetched": commit is not None,
         "current_step": "query_kg" if commit else "output",
         "start_time": start_time,
-        "errors": [] if commit else ["No commit found in task payload"],
+        "errors": state.get("errors", []),
     }
 
 
@@ -510,7 +510,12 @@ async def output_node(
     processing_time_ms = int((time.time() - start_time) * 1000)
     
     # Determine status
-    status = "success" if not errors or entries_added > 0 else "error"
+    if not state.get("commit_fetched"):
+        status = "skipped"
+    elif errors and entries_added == 0:
+        status = "error"
+    else:
+        status = "success"
     error_message = "; ".join(errors) if errors else None
     
     agent_output = AgentOutput(

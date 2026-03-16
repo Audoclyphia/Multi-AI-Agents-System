@@ -172,6 +172,11 @@ class DocSynthesizerState(TypedDict, total=False):
     completed_agents: List[str]            # agents that have finished
     sub_agent_results: Dict[str, Any]      # agent_name -> result dict
 
+    # Per-agent overrides  (caller-supplied)
+    agent_configs: Dict[str, Any]          # agent_name -> kwargs forwarded to that agent
+    existing_docs: Dict[str, str]          # agent_name -> prior output (update mode)
+    agent_feedback: Dict[str, str]         # agent_name -> QA feedback (regenerate mode)
+
     # Diagram configuration  (user-supplied or LLM-determined)
     diagram_specs: List[DiagramSpec]       # requested diagrams
 

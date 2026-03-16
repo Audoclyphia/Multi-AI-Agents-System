@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from langchain_core.messages import (
     AIMessage,
@@ -58,6 +58,7 @@ from .prompts import (
     build_grounded_validation_prompt,
     build_system_prompt,
     build_update_readme_prompt,
+    build_update_needed_prompt,
 )
 from .state import (
     ALL_AVAILABLE_SECTIONS,
@@ -74,6 +75,20 @@ logger = logging.getLogger(__name__)
 _MAX_GAP_FILL_ROUNDS = 2
 # Maximum retrieve→verify loops (the graph back-edge).
 _MAX_REMEDIATION_ROUNDS = 2
+
+
+def _parse_json_payload(text: str) -> Dict[str, Any]:
+    cleaned = (text or "").strip()
+    if "```" in cleaned:
+        parts = cleaned.split("```")
+        if len(parts) >= 2:
+            cleaned = parts[1]
+        cleaned = cleaned.replace("json", "", 1).strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
 
 # --------------------------------------------------------------------------- #
 # Pre-defined Cypher queries executed in Phase 1 (deterministic).             #
@@ -114,6 +129,10 @@ async def agentic_retrieval_node(
     planned = state.get("planned_sections") or list(ALL_AVAILABLE_SECTIONS)
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
     messages: list = list(state.get("messages", []))
+    readme_config = state.get("config", {})
+    is_delta_update = bool(
+        readme_config.get("mode") == "update" and state.get("changed_files")
+    )
 
     # ------------------------------------------------------------------ #
     # Phase 1: deterministic bulk retrieval (no LLM)                      #
@@ -130,8 +149,8 @@ async def agentic_retrieval_node(
                                "installation", "requirements"],
         ))
 
-    # 1b. Cluster summaries
-    if "get_cluster_summaries" in tool_map:
+    # 1b. Cluster summaries (skip in delta-only update mode)
+    if not is_delta_update and "get_cluster_summaries" in tool_map:
         raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_cluster_summaries",
@@ -140,8 +159,8 @@ async def agentic_retrieval_node(
             relevant_sections=["title_description", "features", "architecture"],
         ))
 
-    # 1c. Batch Cypher queries
-    if "cypher_query" in tool_map:
+    # 1c. Batch Cypher queries (skip in delta-only update mode)
+    if not is_delta_update and "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             params_json = json.dumps({"repo_id": repo_id})
             raw = await invoke_tool(
@@ -165,11 +184,14 @@ async def agentic_retrieval_node(
     # ------------------------------------------------------------------ #
     changed_files = state.get("changed_files")
     if changed_files and "cypher_query" in tool_map:
-        # Fetch details for the specific files that changed
-        file_paths_json = json.dumps(changed_files[:50])
+        file_subset = changed_files[:50]
         raw = await invoke_tool(
-            tool_map, "cypher_query",
-            {"query": kg_queries.changed_files_detail(), "params": json.dumps({"repo_id": repo_id, "file_paths": changed_files[:50]})},
+            tool_map,
+            "cypher_query",
+            {
+                "query": kg_queries.changed_files_detail(),
+                "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
+            },
         )
         context_chunks.append(ContextChunk(
             source="relational",
@@ -177,6 +199,22 @@ async def agentic_retrieval_node(
             data=raw,
             relevant_sections=[],
         ))
+
+        neighbors_raw = await invoke_tool(
+            tool_map,
+            "cypher_query",
+            {
+                "query": kg_queries.changed_files_neighbors(),
+                "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
+            },
+        )
+        context_chunks.append(ContextChunk(
+            source="relational",
+            query="batch:changed_files_neighbors",
+            data=neighbors_raw,
+            relevant_sections=[],
+        ))
+
         logger.info(
             "Changed-files retrieval: %d files queried",
             len(changed_files),
@@ -310,7 +348,16 @@ async def verify_context_node(
         if '"error"' not in data_str[:200]:
             present_sources.add(e.get("source", ""))
 
-    missing = _REQUIRED_CONTEXT_SOURCES - present_sources
+    readme_config = state.get("config", {})
+    is_delta_update = bool(
+        readme_config.get("mode") == "update" and state.get("changed_files")
+    )
+    required_sources = {
+        "get_repository_overview",
+        "relational",
+    } if is_delta_update else _REQUIRED_CONTEXT_SOURCES
+
+    missing = required_sources - present_sources
     sufficient = len(missing) == 0 or rounds >= _MAX_REMEDIATION_ROUNDS
 
     if missing and not sufficient:
@@ -398,123 +445,183 @@ async def generate_sections_node(
     context_chunks = state.get("retrieved_context", [])
     existing_readme = state.get("existing_readme")
     changed_files = state.get("changed_files")
-    is_update = bool(existing_readme and readme_config.get("mode") == "update")
+    markdown_outputs = state.get("markdown_outputs") or []
+    diagram_placeholders = readme_config.get("diagram_placeholders") or []
 
-    if llm is None:
-        parts = [
-            f"## {s.replace('_', ' ').title()}\n\nContent for {s}."
-            for s in planned_sections
-        ]
-        return {
-            "readme_content": "\n\n".join(parts),
-            "current_step": "grounded_validation",
-        }
+    async def _generate_content(
+        local_config: Dict[str, Any],
+        sections: List[str],
+        existing_override: Optional[str],
+        document_title: Optional[str],
+    ) -> str:
+        is_update = bool(existing_override and local_config.get("mode") == "update")
 
-    system_prompt = build_system_prompt(readme_config)
-    if is_update:
-        user_prompt = build_update_readme_prompt(
-            planned_sections, readme_config, context,
-            existing_readme=existing_readme,
-            changed_files=changed_files,
-            context_data=context_chunks,
-        )
-        logger.info(
-            "generate_sections: UPDATE mode (existing=%d chars, "
-            "changed_files=%d)",
-            len(existing_readme),
-            len(changed_files) if changed_files else 0,
-        )
-    else:
-        user_prompt = build_full_readme_prompt(
-            planned_sections, readme_config, context, context_data=context_chunks
-        )
+        if llm is None:
+            parts = [
+                f"## {s.replace('_', ' ').title()}\n\nContent for {s}."
+                for s in sections
+            ]
+            return "\n\n".join(parts)
 
-    try:
-        logger.info(
-            "generate_sections: calling LLM (prompt_len=%d, sections=%s)",
-            len(user_prompt), ", ".join(planned_sections),
-        )
-        response = await llm.ainvoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt),
-        ])
-        readme_content = (response.content or "").strip()
-        logger.info(
-            "generate_sections: attempt-1 returned %d chars, "
-            "preview=%.200s",
-            len(readme_content), readme_content[:200],
-        )
-
-        # Guard against empty / tool-call-only responses from weaker
-        # models: if the LLM produced <50 chars it almost certainly
-        # didn't generate a real README.
-        if len(readme_content) < 50:
-            logger.warning(
-                "LLM returned near-empty README (%d chars) — retrying "
-                "with a shorter prompt (no context block).",
-                len(readme_content),
+        system_prompt = build_system_prompt(local_config)
+        if is_update:
+            user_prompt = build_update_readme_prompt(
+                sections,
+                local_config,
+                context,
+                existing_readme=existing_override,
+                changed_files=changed_files,
+                context_data=context_chunks,
+                document_title=document_title,
+                diagram_placeholders=diagram_placeholders,
             )
-            # Retry without the (potentially huge) context block
+            logger.info(
+                "generate_sections: UPDATE mode (existing=%d chars, "
+                "changed_files=%d)",
+                len(existing_override or ""),
+                len(changed_files) if changed_files else 0,
+            )
+        else:
             user_prompt = build_full_readme_prompt(
-                planned_sections, readme_config, context, context_data=None,
+                sections,
+                local_config,
+                context,
+                context_data=context_chunks,
+                document_title=document_title,
+                diagram_placeholders=diagram_placeholders,
             )
-            response2 = await llm.ainvoke([
+
+        try:
+            logger.info(
+                "generate_sections: calling LLM (prompt_len=%d, sections=%s)",
+                len(user_prompt), ", ".join(sections),
+            )
+            response = await llm.ainvoke([
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=user_prompt),
             ])
-            readme_content = (response2.content or "").strip()
+            readme_content = (response.content or "").strip()
             logger.info(
-                "generate_sections: attempt-2 (no context) returned "
-                "%d chars, preview=%.200s",
+                "generate_sections: attempt-1 returned %d chars, "
+                "preview=%.200s",
                 len(readme_content), readme_content[:200],
             )
 
-        # Last resort: ultra-simple prompt that even the weakest
-        # free-tier model should be able to answer.
-        if len(readme_content) < 50:
-            logger.warning(
-                "Still near-empty after attempt-2 (%d chars) — trying "
-                "last-resort minimal prompt.",
-                len(readme_content),
-            )
-            repo_name = context.get("name", "Unknown")
-            langs = ", ".join(context.get("main_languages", [])) or "Unknown"
-            pm = context.get("package_manager", "unknown")
-            desc = context.get("description") or "A software project"
-            sections_csv = ", ".join(
-                s.replace("_", " ").title() for s in planned_sections
-            )
-            minimal_prompt = (
-                f"Generate a README.md for a project called "
-                f"\"{repo_name}\".\n"
-                f"Description: {desc}\n"
-                f"Languages: {langs}\n"
-                f"Package manager: {pm}\n\n"
-                f"Include these sections: {sections_csv}.\n"
-                f"Output ONLY valid Markdown."
-            )
-            response3 = await llm.ainvoke([
-                HumanMessage(content=minimal_prompt),
-            ])
-            readme_content = (response3.content or "").strip()
-            logger.info(
-                "generate_sections: attempt-3 (minimal) returned "
-                "%d chars, preview=%.200s",
-                len(readme_content), readme_content[:200],
-            )
-    except Exception as e:
-        logger.exception("README generation failed")
-        parts = [
-            f"## {s.replace('_', ' ').title()}\n\nError: {e}"
-            for s in planned_sections
-        ]
-        readme_content = "\n\n".join(parts)
+            if len(readme_content) < 50:
+                logger.warning(
+                    "LLM returned near-empty README (%d chars) — retrying "
+                    "with a shorter prompt (no context block).",
+                    len(readme_content),
+                )
+                user_prompt = build_full_readme_prompt(
+                    sections, local_config, context, context_data=None,
+                    document_title=document_title,
+                    diagram_placeholders=diagram_placeholders,
+                )
+                response2 = await llm.ainvoke([
+                    SystemMessage(content=system_prompt),
+                    HumanMessage(content=user_prompt),
+                ])
+                readme_content = (response2.content or "").strip()
+                logger.info(
+                    "generate_sections: attempt-2 (no context) returned "
+                    "%d chars, preview=%.200s",
+                    len(readme_content), readme_content[:200],
+                )
 
-    logger.info(
-        "generate_sections: final output %d chars", len(readme_content),
+            if len(readme_content) < 50:
+                logger.warning(
+                    "Still near-empty after attempt-2 (%d chars) — trying "
+                    "last-resort minimal prompt.",
+                    len(readme_content),
+                )
+                repo_name = context.get("name", "Unknown")
+                langs = ", ".join(context.get("main_languages", [])) or "Unknown"
+                pm = context.get("package_manager", "unknown")
+                desc = context.get("description") or "A software project"
+                sections_csv = ", ".join(
+                    s.replace("_", " ").title() for s in sections
+                )
+                minimal_prompt = (
+                    f"Generate a README.md for a project called "
+                    f"\"{repo_name}\".\n"
+                    f"Description: {desc}\n"
+                    f"Languages: {langs}\n"
+                    f"Package manager: {pm}\n\n"
+                    f"Include these sections: {sections_csv}.\n"
+                    f"Output ONLY valid Markdown."
+                )
+                response3 = await llm.ainvoke([
+                    HumanMessage(content=minimal_prompt),
+                ])
+                readme_content = (response3.content or "").strip()
+                logger.info(
+                    "generate_sections: attempt-3 (minimal) returned "
+                    "%d chars, preview=%.200s",
+                    len(readme_content), readme_content[:200],
+                )
+        except Exception as e:
+            logger.exception("README generation failed")
+            parts = [
+                f"## {s.replace('_', ' ').title()}\n\nError: {e}"
+                for s in sections
+            ]
+            readme_content = "\n\n".join(parts)
+
+        logger.info(
+            "generate_sections: final output %d chars", len(readme_content),
+        )
+        return readme_content
+
+    if markdown_outputs:
+        outputs = []
+        for idx, output_cfg in enumerate(markdown_outputs):
+            local_config = dict(readme_config)
+            if output_cfg.get("tone") is not None:
+                local_config["tone"] = output_cfg["tone"]
+            if output_cfg.get("include_badges") is not None:
+                local_config["include_badges"] = output_cfg["include_badges"]
+
+            sections = output_cfg.get("sections") or list(planned_sections)
+            include_folder_structure = output_cfg.get("include_folder_structure")
+            if include_folder_structure is False and "project_structure" in sections:
+                sections = [s for s in sections if s != "project_structure"]
+
+            use_existing = None
+            file_path = str(output_cfg.get("file_path", ""))
+            if existing_readme and (idx == 0 or file_path.lower().endswith("readme.md")):
+                use_existing = existing_readme
+
+            content = await _generate_content(
+                local_config,
+                sections,
+                use_existing,
+                output_cfg.get("title"),
+            )
+            outputs.append({
+                "file_path": file_path,
+                "content": content,
+                "title": output_cfg.get("title"),
+                "image_path": output_cfg.get("image_path"),
+            })
+
+        primary_content = outputs[0]["content"] if outputs else ""
+        return {
+            "readme_content": primary_content,
+            "readme_outputs": outputs,
+            "current_step": "grounded_validation",
+        }
+
+    content = await _generate_content(
+        readme_config,
+        list(planned_sections),
+        existing_readme,
+        None,
     )
+
     return {
-        "readme_content": readme_content,
+        "readme_content": content,
+        "readme_outputs": [],
         "current_step": "grounded_validation",
     }
 
@@ -536,6 +643,9 @@ async def grounded_validation_node(
     readme = state.get("readme_content", "")
     readme_config = state["config"]
     context_chunks = state.get("retrieved_context", [])
+    readme_outputs = list(state.get("readme_outputs") or [])
+    existing_readme = state.get("existing_readme")
+    is_update = bool(existing_readme and readme_config.get("mode") == "update")
 
     logger.info(
         "grounded_validation: input readme %d chars", len(readme),
@@ -548,10 +658,13 @@ async def grounded_validation_node(
         )
         return {
             "readme_content": readme,
+            "readme_outputs": readme_outputs,
             "current_step": "complete",
         }
 
     validation_prompt = build_grounded_validation_prompt(readme_config, context_chunks)
+
+    metadata: Dict[str, Any] = {}
 
     try:
         response = await llm.ainvoke([
@@ -578,10 +691,29 @@ async def grounded_validation_node(
         logger.exception("Validation failed — keeping original")
         validated = readme
 
+    if is_update and existing_readme:
+        try:
+            decision_prompt = build_update_needed_prompt(existing_readme, validated)
+            decision_resp = await llm.ainvoke([
+                HumanMessage(content=decision_prompt),
+            ])
+            decision = _parse_json_payload(decision_resp.content)
+            if decision.get("should_update") is False:
+                metadata["update_skipped"] = True
+                metadata["update_skip_reason"] = decision.get("reason")
+                validated = existing_readme
+        except Exception:
+            logger.exception("Update-needed check failed — proceeding with update")
+
     logger.info(
         "grounded_validation: final output %d chars", len(validated),
     )
+    if readme_outputs:
+        readme_outputs[0]["content"] = validated
+
     return {
         "readme_content": validated,
+        "readme_outputs": readme_outputs,
+        "metadata": metadata,
         "current_step": "complete",
     }

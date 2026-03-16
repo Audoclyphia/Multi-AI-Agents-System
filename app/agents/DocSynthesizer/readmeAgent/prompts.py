@@ -859,11 +859,38 @@ def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
 # 6.  Full-README prompt (single-pass generation with context)
 # ============================================================================
 
+def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]]) -> str:
+    """Render a prompt block listing diagrams the LLM must embed.
+
+    Each entry in ``diagram_placeholders`` is a ``DiagramPlaceholder``-like
+    dict with ``key``, ``markdown``, and ``path`` fields.  The LLM is told
+    to embed each image ref at a suitable location in the README
+    (typically the Architecture section).
+    """
+    if not diagram_placeholders:
+        return ""
+    lines = [ph["markdown"] for ph in diagram_placeholders if ph.get("markdown")]
+    if not lines:
+        return ""
+    images_list = "\n".join(f"- {line}" for line in lines)
+    return (
+        "\n\n---\n\n## Diagram Images to Embed\n\n"
+        "The following diagram images will be generated and saved alongside "
+        "the README.  You MUST embed each one at an appropriate location "
+        "(usually inside the Architecture section, or wherever it best "
+        "illustrates the content).  Copy the exact Markdown image reference "
+        "— do not alter the path or alt-text:\n\n"
+        f"{images_list}\n"
+    )
+
+
 def build_full_readme_prompt(
     planned_sections: List[str],
     config: ReadmeConfig,
     context: Dict[str, Any],
     context_data: Optional[List[Dict[str, Any]]] = None,
+    document_title: Optional[str] = None,
+    diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
@@ -901,6 +928,7 @@ def build_full_readme_prompt(
 
     sections_instructions = "\n\n---\n\n".join(section_blocks)
     context_block = _build_context_block(context)
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [])
 
     # ---- Context data block ----
     context_data_block = ""
@@ -912,6 +940,14 @@ def build_full_readme_prompt(
             + _build_context_data_block(context_data)
         )
 
+    title_block = ""
+    if document_title:
+        title_block = (
+            "---\n\n"
+            f"## Document Title Override\n\n"
+            f"Use this exact document title as the H1 heading: {document_title}\n\n"
+        )
+
     return (
         "Generate a complete, professional README.md for this repository.\n"
         "The README must contain EXACTLY the sections listed below, in the "
@@ -921,6 +957,8 @@ def build_full_readme_prompt(
         "Each section should flow naturally into the next so the document "
         "reads as a cohesive whole (not isolated fragments).\n\n"
         f"{context_block}"
+        f"{diagrams_block}"
+        f"{title_block}"
         f"{context_data_block}\n\n"
         "---\n\n"
         "## Sections to Generate (in order)\n\n"
@@ -942,6 +980,8 @@ def build_update_readme_prompt(
     existing_readme: str,
     changed_files: Optional[List[str]] = None,
     context_data: Optional[List[Dict[str, Any]]] = None,
+    document_title: Optional[str] = None,
+    diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -960,6 +1000,7 @@ def build_update_readme_prompt(
     )
 
     context_block = _build_context_block(context)
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [])
 
     # ---- Context data block ----
     context_data_block = ""
@@ -987,6 +1028,13 @@ def build_update_readme_prompt(
         f"`{s}`" for s in planned_sections
     )
 
+    title_block = ""
+    if document_title:
+        title_block = (
+            "\n\n---\n\n## Document Title Override\n\n"
+            f"Use this exact document title as the H1 heading: {document_title}\n"
+        )
+
     return (
         "You are updating an **existing** README.md for this repository.\n\n"
         "## Rules\n"
@@ -998,8 +1046,10 @@ def build_update_readme_prompt(
         "6. Output **only** valid Markdown — no meta-commentary, no wrapping "
         "```markdown fences.\n\n"
         f"{context_block}"
+        f"{diagrams_block}"
         f"{context_data_block}"
         f"{changed_files_block}\n\n"
+        f"{title_block}"
         "---\n\n"
         f"## Expected Sections\n\n{sections_csv}\n\n"
         "---\n\n"
@@ -1008,6 +1058,29 @@ def build_update_readme_prompt(
         "---\n\n"
         f"{verbosity_instruction}\n\n"
         "Return the full updated README now.\n"
+    )
+
+
+def build_update_needed_prompt(
+    existing_readme: str,
+    new_readme: str,
+) -> str:
+    """Prompt to decide if an update is materially necessary."""
+    return (
+        "You are a README update reviewer.\n\n"
+        "Compare the existing README to the proposed update.\n"
+        "Return JSON only in this format:\n"
+        '{"should_update": true|false, "reason": "short explanation"}\n\n'
+        "Decision rules:\n"
+        "- Return true if there are factual changes, new/removed sections, or "
+        "clear improvements in accuracy or completeness.\n"
+        "- Return false if changes are purely cosmetic, rewording, or "
+        "minor formatting tweaks.\n"
+        "- Be conservative: avoid updates unless meaningful.\n\n"
+        "## Existing README\n"
+        f"{existing_readme}\n\n"
+        "## Proposed README\n"
+        f"{new_readme}\n"
     )
 
 

@@ -41,3 +41,4 @@ requests
 langchain_neo4j
 toon-python
 pytoon-encoder
+supabase
