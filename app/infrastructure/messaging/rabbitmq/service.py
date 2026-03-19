@@ -4,8 +4,8 @@ RabbitMQ Messaging Service
 Unified service for handling RabbitMQ communication with protobuf serialization.
 
 Queue Architecture:
-    audoc_indexing    ->  Indexing Pipeline (this service listens here)
-    audoc_generation  <-  Forwards to Multi-Agents service after indexing
+    audoc_generation  ->  Multi-Agent Service (this service listens here)
+    audoc_results     <-  Publishes results to GitHub Integration Service
 """
 
 import pika
@@ -22,11 +22,9 @@ from google.protobuf.message import DecodeError
 
 from ..protobuf.generated import documentation_service_pb2 as pb
 from ..protobuf.mapper import ProtobufMapper
-from ....core.config import get_settings
-from ....schemas.entities.task import DocumentationTask
-from ....schemas.enums.task_type import TaskStatus
-
-from src.schemas.entities.indexing_result import IndexingResult
+from ....config.settings import get_settings
+from ....domain.entities.task import DocumentationTask
+from ....domain.enums.task_type import TaskStatus
 
 
 logger = logging.getLogger(__name__)
@@ -44,13 +42,13 @@ class MessageContext:
 
 class RabbitMQService:
     """
-    Unified RabbitMQ service for the AI documentation generation system.
+    RabbitMQ service for the Multi-Agent documentation generation system.
     
     Responsibilities:
-    - Connect to RabbitMQ with automatic reconnection
-    - Consume tasks from `audoc_generation` queue
-    - Publish results to `audoc_results` queue
-    - Handle dead letters for failed messages
+    - Consume TaskWrapper messages from `audoc_generation` queue (from Indexing Pipeline)
+    - Process documentation generation via agent orchestrator
+    - Publish TaskResult messages to `audoc_results` queue (to GitHub Integration Service)
+    - Handle retries and dead letter scenarios
     - Serialize/deserialize protobuf messages
     """
     
@@ -101,18 +99,18 @@ class RabbitMQService:
         be created by the Node.js backend or Indexing Pipeline.
         """
         try:
-            # Ensure the input queue exists (where we listen for tasks)
+            # Ensure the input queue exists (audoc_generation - from Indexing Pipeline)
             self.channel.queue_declare(
                 queue=self.settings.input_queue,
                 durable=True,
-                passive=False  # Create if doesn't exist, but don't fail if it does
+                passive=False
             )
             logger.info(f"   ✅ Queue ready: {self.settings.input_queue}")
         except Exception as e:
             logger.warning(f"   ⚠️ Input queue issue (may already exist): {e}")
         
         try:
-            # Ensure output queue exists (where we publish to Multi-Agents)
+            # Ensure output queue exists (audoc_results - to GitHub Integration Service)
             self.channel.queue_declare(
                 queue=self.settings.output_queue,
                 durable=True,
@@ -205,68 +203,37 @@ class RabbitMQService:
         status: TaskStatus,
         commit_sha: List[str] = None,
         commit_messages: List[str] = None,
-        indexing_result: IndexingResult = None,
+        generated_files: List[Dict[str, Any]] = None,
         pull_request_url: str = None,
-        errors: List[Dict[str, Any]] = None
+        errors: List[Dict[str, Any]] = None,
+        repo_id: str = None,
+        project_id: str = None
     ) -> bool:
         """
-        Convenience method to publish a task result.
+        Publish task result to audoc_results queue for GitHub Integration Service.
         
-        Builds the protobuf result and publishes it.
+        Args:
+            task: The documentation task
+            status: Task completion status
+            commit_sha: List of commit SHAs
+            commit_messages: List of commit messages
+            generated_files: List of generated documentation files
+            pull_request_url: URL of created PR
+            errors: List of errors encountered
+            repo_id: Repository ID from knowledge graph
+            project_id: Project ID (optional)
         """
         result = self.mapper.create_task_result(
             task=task,
             status=status,
             commit_sha=commit_sha,
             commit_message=commit_messages,
-            indexing_result=indexing_result,
-            pull_request_url=pull_request_url
+            generated_files=generated_files,
+            pull_request_url=pull_request_url,
+            repo_id=repo_id,
+            project_id=project_id
         )
         return self.publish_result(result, correlation_id=task.metadata.correlation_id)
-    
-    def publish_to_generation(self, wrapper: pb.TaskWrapper) -> bool:
-        """
-        Forward the enriched TaskWrapper to the generation queue.
-        
-        Args:
-            wrapper: The TaskWrapper protobuf (possibly enriched with indexed data)
-            
-        Returns:
-            True if published successfully
-        """
-        try:
-            self._ensure_connected()
-            
-            # Serialize the TaskWrapper (NOT TaskResult!)
-            self.channel.basic_publish(
-                exchange='',
-                routing_key=self.settings.output_queue,  # Publish to Multi-Agents service
-                body=wrapper.SerializeToString(),
-                properties=pika.BasicProperties(
-                    delivery_mode=2,  # Persistent
-                    content_type='application/x-protobuf',
-                    headers={
-                        'proto-schema': 'documentation.TaskWrapper',
-                        'x-retry-count': wrapper.retry_count,
-                    }
-                )
-            )
-            
-            # Get task_id for logging
-            task_field = wrapper.WhichOneof('task')
-            if task_field == 'initialize_task':
-                task_id = wrapper.initialize_task.metadata.task_id
-            elif task_field == 'update_task':
-                task_id = wrapper.update_task.metadata.task_id
-            else:
-                task_id = "unknown"
-            
-            logger.info(f"📤 Forwarded task {task_id} to generation queue")
-            return True
-            
-        except Exception as e:
-            logger.error(f"❌ Failed to forward task to generation: {e}")
-            return False
 
     def _log_failed_message(
         self, 
@@ -302,18 +269,17 @@ class RabbitMQService:
         handler: Callable[[DocumentationTask], Optional[Dict[str, Any]]]
     ) -> None:
         """
-        Start consuming messages from the generation queue.
+        Start consuming TaskWrapper messages from audoc_generation queue.
         
         Args:
-            handler: Async or sync function that processes a DocumentationTask
-                     and returns a result dict or None
+            handler: Function that processes a DocumentationTask and returns result dict
         
         The handler should return a dict with:
             - status: TaskStatus
-            - generated_files: list of dicts with path, content
+            - generated_files: list of dicts with path, content, doc_type
+            - repo_id: repository ID from knowledge graph
+            - project_id: project ID (optional)
             - errors: list of error dicts (optional)
-            - warnings: list of warning strings (optional)
-            - stats: dict with processing stats (optional)
         """
         self._is_consuming = True
         retry_count = 0
@@ -378,27 +344,28 @@ class RabbitMQService:
             logger.info(f"⚡ Received task: {task.task_id} (type: {task.metadata.task_type.value})")
             logger.info(f"   Repository: {repo_name}")
             
-            # Execute the handler (indexing/enrichment logic)
+            # Execute the handler (documentation generation via orchestrator)
             result = handler(task)
-            try:
-                pretty = json.dumps(result, default=lambda o: o.name if hasattr(o, "name") else str(o), indent=2)
-            except Exception:
-                pretty = str(result)
-            
-            indexing_result: IndexingResult = result.get('result')
             
             if result and result.get('status') == TaskStatus.COMPLETED:
+                # Extract result fields
+                generated_files = result.get('generated_files', [])
+                repo_id = result.get('repo_id')
+                project_id = result.get('project_id')
+                
+                # Publish TaskResult to audoc_results queue
                 self.publish_task_result(
                     task=task,
                     status=TaskStatus.COMPLETED,
                     commit_messages=task.commit_message,
-                    indexing_result=indexing_result
+                    generated_files=generated_files,
+                    repo_id=repo_id,
+                    project_id=project_id
                 )
-
-                self.publish_to_generation(wrapper)
+                logger.info(f"✅ Task {task.task_id} completed and result published")
+            
             # Acknowledge the message
             channel.basic_ack(delivery_tag=method.delivery_tag)
-            logger.info(f"✅ Task {task.task_id} completed")
             
         except DecodeError as e:
             logger.error(f"❌ Failed to parse protobuf message: {e}")

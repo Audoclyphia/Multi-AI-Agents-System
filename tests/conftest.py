@@ -18,6 +18,12 @@ from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def pytest_configure(config):
+    """Disable LangSmith tracing for non-smoke tests."""
+    if not config.getoption("-m") or "smoke" not in config.getoption("-m"):
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
+
 @pytest.fixture(scope="session")
 def openrouter_config():
     """Fixture providing OpenRouter configuration."""

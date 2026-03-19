@@ -130,6 +130,27 @@ class OrchestratorAgent:
             ``agents_failed``, ``documentation``, ``changelog``,
             ``agent_results``.
         """
+        # TODO: Handle updates correctly
+        # and get from the request the modified/deleted/added (changed) files, 
+        # Existing docs files contents either from request or the relational DB
+
+        if task_type.lower() not in {"initialize", "update"}:
+            raise ValueError(f"Unsupported task_type: {task_type}")
+        
+        if task_type.lower() == "update":
+            # Update tasks need at least commits OR changed_files
+            # commits → triggers changelog agent
+            # changed_files → needed for DocSynthesizer to know what changed
+            if not task_data:
+                raise ValueError("task_data is required for update tasks")
+            has_commits = bool(task_data.get("commits"))
+            has_changes = bool(task_data.get("changed_files"))
+            if not has_commits and not has_changes:
+                raise ValueError(
+                    "Update tasks require at least 'commits' or 'changed_files' in task_data"
+                )
+            
+
         initial = OrchestratorState(
             messages=[],
             task_id=task_id,

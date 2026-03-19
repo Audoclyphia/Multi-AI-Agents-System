@@ -407,3 +407,81 @@ message InstallationEvent {
   Installation installation = 3;
   User sender = 4;
 }
+
+
+// ============================================================
+//  Outbound Commit Messages  (Orchestrator -> RabbitMQ -> GitHub Integration Service)
+// ============================================================
+
+message FileToCommit {
+  string path = 1; // e.g., "docs/README.md", "src/auth.py"
+  string content = 2; // file content (may be base64 for binary files)
+  string encoding = 3; // "utf-8", "base64"
+  bool create_if_missing = 4; // true = create new file, false = update existing only
+  optional string sha = 5;            // required for updates to prevent conflicts
+}
+
+message CommitStrategy {
+  enum Mode {
+    DIRECT_PUSH = 0; // commit directly to branch
+    CREATE_PR = 1; // open a pull request
+  }
+  Mode mode = 1;
+  optional string pr_title = 2;       // if mode=CREATE_PR
+  optional string pr_body = 3;        // if mode=CREATE_PR
+  repeated string pr_labels = 4; // if mode=CREATE_PR
+  optional string base_branch = 5;    // target branch (defaults to repo default_branch)
+  optional string head_branch = 6;    // source branch (auto-generated if not provided)
+}
+
+message DocumentationCommitRequest {
+  // ── Context ──
+  string task_id = 1;
+  string correlation_id = 2;
+  Installation installation = 3;
+  Repository repository = 4;
+
+  // ── Commit configuration ──
+  CommitStrategy strategy = 5;
+  string commit_message = 6; // suggested commit message
+  string idempotency_key = 7; // prevents double-commits on retry
+
+  // ── Files to commit ──
+  repeated FileToCommit files = 8; // README, diagrams (.mmd + .png), OpenAPI YAML, changelog
+
+  // ── Metadata (for logging / analytics) ──
+  map<string, string> labels = 9;
+}
+
+message CodeCommitRequest {
+  // ── Context ──
+  string task_id = 1;
+  string correlation_id = 2;
+  Installation installation = 3;
+  Repository repository = 4;
+
+  // ── Commit configuration ──
+  // Code commits MUST use CREATE_PR mode to avoid corrupting source files
+  CommitStrategy strategy = 5;
+  string commit_message = 6;
+  string idempotency_key = 7;
+
+  // ── Files to commit (commented source files) ──
+  repeated FileToCommit files = 8;
+
+  // ── Metadata ──
+  map<string, string> labels = 9;
+  repeated string modified_node_uris = 10; // KG node URIs that were commented
+}
+
+message CommitWrapper {
+  oneof commit {
+    DocumentationCommitRequest documentation_commit = 1;
+    CodeCommitRequest code_commit = 2;
+  }
+
+  // Retry bookkeeping (mirrors TaskWrapper pattern)
+  int32 retry_count = 3;
+  google.protobuf.Timestamp first_attempt_at = 4;
+  string dead_letter_reason = 5;
+}

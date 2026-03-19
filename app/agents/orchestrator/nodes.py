@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.runnables.config import RunnableConfig
 from .state import OrchestratorState
+from ..DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+from ..changelogComposer.changelog_agent import ChangelogComposerAgent
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +132,7 @@ async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
 # Private helpers — one per sub-agent
 # ---------------------------------------------------------------------------
 
-async def _run_doc_synthesizer(agent: Any, state: OrchestratorState) -> Dict[str, Any]:
+async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorState) -> Dict[str, Any]:
     """Invoke the DocSynthesizer for either initialize or update mode."""
     task_type = state.get("task_type", "initialize")
     repo_id = state["repository_id"]
@@ -174,7 +176,7 @@ async def _run_doc_synthesizer(agent: Any, state: OrchestratorState) -> Dict[str
         return {"status": "failed", "content": "", "metadata": {}, "error": str(exc)}
 
 
-async def _run_changelog(agent: Any, state: OrchestratorState) -> Dict[str, Any]:
+async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState) -> Dict[str, Any]:
     """Invoke the ChangelogComposer for an update task."""
     task_data = state.get("task_data") or {}
 
@@ -218,11 +220,29 @@ def _extract_existing_docs(task_data: Dict[str, Any]) -> Dict[str, str]:
     """
     existing: Dict[str, str] = {}
 
+    # TODO: Make sure the diagrams, & api docs are correct
+    # README files extraction
     readme_files = task_data.get("current_readme_files") or []
     if readme_files:
         parts = [f.get("content", "") for f in readme_files if f.get("content")]
         if parts:
             existing["readme"] = "\n\n".join(parts)
+
+    # Diagrams Extraction
+    diagram_files = task_data.get("current_diagram_files") or []
+    for diagram in diagram_files:
+        filename = diagram.get("file_path", "unknown_diagram")
+        content = diagram.get("content", "")
+        if content:
+            existing[filename] = content
+    
+    # API Docs (yaml or json file)
+    api_doc_files = task_data.get("current_api_doc_files") or []
+    for api_doc in api_doc_files:
+        filename = api_doc.get("file_path", "unknown_api_doc")
+        content = api_doc.get("content", "")
+        if content:
+            existing[filename] = content
 
     return existing
 

@@ -186,7 +186,7 @@ def state_init():
 def state_update():
     s = _base_state("update")
     s["existing_docs"] = {"readme": "# Old README\n\nOld content."}
-    s["file_changes"] = [{"path": "src/auth.py"}, {"path": "src/models.py"}]
+    s["file_changes"] = [{"filename": "src/auth.py"}, {"filename": "src/models.py"}]
     return s
 
 

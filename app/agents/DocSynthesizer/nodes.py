@@ -402,8 +402,16 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
         if k not in ordered_keys:
             ordered_keys.append(k)
 
+    # Exclude diagrams JSON from final_documentation assembly.
+    # Diagrams appear in README via markdown image refs, never as raw JSON.
+    # Comments are patch artifacts, not documentation text.
+    # Other sections (readme, api) are legitimate documentation and should be included.
+    excluded_sections = {"diagrams", "comments"}
+
     valid_sections = []
     for k in ordered_keys:
+        if k in excluded_sections:
+            continue
         val = sections.get(k)
         if val and isinstance(val, str):
             trimmed = val.strip()

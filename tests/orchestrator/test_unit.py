@@ -122,11 +122,11 @@ class TestExecuteNode:
     async def test_agent_exception_captured_as_failed_status(self):
         from app.agents.orchestrator.nodes import execute_node
 
-        async def _bad_generate(repository_id, task_id, **kwargs):
+        async def _bad_execute(**kwargs):
             raise RuntimeError("Simulated agent crash")
 
         doc = MagicMock()
-        doc.generate = _bad_generate
+        doc.execute = _bad_execute
         state = _base_state("initialize")
         state["agents_to_run"] = ["doc_synthesizer"]
 
@@ -138,22 +138,30 @@ class TestExecuteNode:
 
     async def test_update_task_calls_agent_update(self):
         from app.agents.orchestrator.nodes import execute_node
+        from app.agents.base.agent import AgentResult
 
-        update_called = []
+        execute_called = []
 
-        async def _update(repository_id, task_id, existing_docs=None, file_changes=None,
-                          repository_context=None, config=None):
-            update_called.append(True)
-            return "Updated docs"
+        async def _execute(**kwargs):
+            execute_called.append(kwargs)
+            # Verify it's being called for update task
+            assert kwargs.get("task_type") == "update"
+            return AgentResult(
+                content="Updated docs",
+                metadata={},
+                status="success"
+            )
 
         doc = MagicMock()
-        doc.update = _update
+        doc.execute = _execute
         state = _base_state("update")
         state["agents_to_run"] = ["doc_synthesizer"]
         state["task_data"] = {}
 
         await execute_node(state, self._make_config(doc_synthesizer=doc))
-        assert update_called, "update() was not called for an 'update' task"
+        assert execute_called, "execute() was not called for an 'update' task"
+        # Verify task_type was passed correctly
+        assert execute_called[0].get("task_type") == "update"
 
 
 # ---------------------------------------------------------------------------
@@ -325,48 +333,63 @@ class TestRunDocSynthesizer:
 
     async def test_initialize_calls_generate(self):
         from app.agents.orchestrator.nodes import _run_doc_synthesizer
-        generate_called = []
+        from app.agents.base.agent import AgentResult
 
-        async def _gen(repository_id, task_id, repository_context=None, config=None):
-            generate_called.append(True)
-            return "# Generated"
+        execute_called = []
+
+        async def _exec(**kwargs):
+            execute_called.append(kwargs)
+            # Verify it's being called for initialize task
+            assert kwargs.get("task_type") == "initialize"
+            return AgentResult(
+                content="# Generated",
+                metadata={},
+                status="success"
+            )
 
         agent = MagicMock()
-        agent.generate = _gen
+        agent.execute = _exec
         state = _base_state("initialize")
         result = await _run_doc_synthesizer(agent, state)
 
-        assert generate_called
+        assert execute_called, "execute() was not called"
         assert result["status"] == "success"
         assert result["content"] == "# Generated"
 
     async def test_update_calls_update(self):
         from app.agents.orchestrator.nodes import _run_doc_synthesizer
-        update_called = []
+        from app.agents.base.agent import AgentResult
 
-        async def _upd(repository_id, task_id, existing_docs=None, file_changes=None,
-                       repository_context=None, config=None):
-            update_called.append(True)
-            return "# Updated"
+        execute_called = []
+
+        async def _exec(**kwargs):
+            execute_called.append(kwargs)
+            # Verify it's being called for update task
+            assert kwargs.get("task_type") == "update"
+            return AgentResult(
+                content="# Updated",
+                metadata={},
+                status="success"
+            )
 
         agent = MagicMock()
-        agent.update = _upd
+        agent.execute = _exec
         state = _base_state("update")
         state["task_data"] = {}
         result = await _run_doc_synthesizer(agent, state)
 
-        assert update_called
+        assert execute_called, "execute() was not called"
         assert result["status"] == "success"
         assert result["content"] == "# Updated"
 
     async def test_exception_returns_failed_status(self):
         from app.agents.orchestrator.nodes import _run_doc_synthesizer
 
-        async def _bad(*args, **kwargs):
+        async def _bad_execute(**kwargs):
             raise ValueError("Agent error")
 
         agent = MagicMock()
-        agent.generate = _bad
+        agent.execute = _bad_execute
         state = _base_state("initialize")
         result = await _run_doc_synthesizer(agent, state)
 
@@ -429,3 +452,126 @@ class TestRunChangelog:
 
         assert result["status"] == "success"
         assert "plain string result" in result["changelog_content"]
+
+
+# ---------------------------------------------------------------------------
+# Update workflow data flow tests
+# ---------------------------------------------------------------------------
+
+class TestUpdateWorkflowDataFlow:
+    """Verify existing_docs and file_changes flow correctly through update workflow."""
+
+    async def test_existing_docs_passed_to_doc_synthesizer(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+        from app.agents.base.agent import AgentResult
+
+        execute_kwargs = []
+
+        async def _exec(**kwargs):
+            execute_kwargs.append(kwargs)
+            return AgentResult(content="Updated", metadata={}, status="success")
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["task_data"] = {
+            "current_readme_files": [
+                {"file_path": "README.md", "content": "# Old README content"}
+            ],
+        }
+        await _run_doc_synthesizer(agent, state)
+
+        assert execute_kwargs, "execute() was not called"
+        passed_existing = execute_kwargs[0].get("existing_docs")
+        assert passed_existing is not None
+        assert "readme" in passed_existing
+        assert "# Old README content" in passed_existing["readme"]
+
+    async def test_file_changes_passed_to_doc_synthesizer(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+        from app.agents.base.agent import AgentResult
+
+        execute_kwargs = []
+
+        async def _exec(**kwargs):
+            execute_kwargs.append(kwargs)
+            return AgentResult(content="Updated", metadata={}, status="success")
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["task_data"] = {
+            "changed_files": [
+                {"filename": "src/main.py", "status": "MODIFIED"},
+                {"filename": "tests/test_main.py", "status": "ADDED"},
+            ],
+        }
+        await _run_doc_synthesizer(agent, state)
+
+        assert execute_kwargs, "execute() was not called"
+        passed_changes = execute_kwargs[0].get("file_changes")
+        assert passed_changes is not None
+        assert len(passed_changes) == 2
+
+    async def test_repository_context_passed_to_doc_synthesizer(self):
+        from app.agents.orchestrator.nodes import _run_doc_synthesizer
+        from app.agents.base.agent import AgentResult
+
+        execute_kwargs = []
+
+        async def _exec(**kwargs):
+            execute_kwargs.append(kwargs)
+            return AgentResult(content="Docs", metadata={}, status="success")
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["task_data"] = {
+            "repository": {
+                "name": "test-repo",
+                "description": "Test repository",
+                "language": "Python",
+                "has_api": True,
+            },
+            "changed_files": [{"filename": "src/api.py"}],
+        }
+        await _run_doc_synthesizer(agent, state)
+
+        assert execute_kwargs, "execute() was not called"
+        ctx = execute_kwargs[0].get("repository_context")
+        assert ctx is not None
+        assert ctx["name"] == "test-repo"
+        assert ctx["has_api"] is True
+
+    async def test_update_extracts_diagram_files(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+
+        task_data = {
+            "current_readme_files": [
+                {"file_path": "README.md", "content": "# Readme"}
+            ],
+            "current_diagram_files": [
+                {"file_path": "docs/architecture.mmd", "content": "graph TD; A-->B"},
+                {"file_path": "docs/sequence.mmd", "content": "sequenceDiagram; A->>B: msg"},
+            ],
+        }
+        result = _extract_existing_docs(task_data)
+
+        assert "readme" in result
+        assert "docs/architecture.mmd" in result
+        assert "docs/sequence.mmd" in result
+        assert "graph TD" in result["docs/architecture.mmd"]
+
+    async def test_update_extracts_api_doc_files(self):
+        from app.agents.orchestrator.nodes import _extract_existing_docs
+
+        task_data = {
+            "current_api_doc_files": [
+                {"file_path": "docs/openapi.yaml", "content": "openapi: 3.0.0\ninfo: ..."},
+            ],
+        }
+        result = _extract_existing_docs(task_data)
+
+        assert "docs/openapi.yaml" in result
+        assert "openapi: 3.0.0" in result["docs/openapi.yaml"]
+

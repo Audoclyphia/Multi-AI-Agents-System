@@ -588,3 +588,199 @@ class TestPublicAPI:
         )
         readme.update.assert_awaited()
         readme.generate.assert_not_awaited()
+
+
+# ===========================================================================
+# 10.  Bug regression tests
+# ===========================================================================
+
+class TestBugRegressions:
+    """Tests that verify specific bugs stay fixed."""
+
+    async def test_bug1_diagrams_json_not_leaked_into_readme(self, doc_synthesizer):
+        """Bug 1: assemble_node must not concatenate diagrams JSON into final_documentation.
+
+        Before fix: final_documentation = "# README\n\n{\"arch\": \"...\"}"
+        After fix:  final_documentation contains documentation text only, diagrams JSON excluded
+        """
+        state = _base_state()
+        state["documentation_sections"] = {
+            "readme": "# My Project\n\nAwesome repo.",
+            "diagrams": '{"architecture_overview": "graph LR\\n  A-->B", "class_model": "classDiagram\\n..."}',
+            "api": "## API Reference\n\nEndpoints documented.",
+            "comments": "metadata artifact",  # also excluded
+        }
+        state["sub_agent_results"] = {
+            "readme": {"status": "success"},
+            "diagrams": {"status": "success"},
+            "api": {"status": "success"},
+            "comments": {"status": "success"},
+        }
+
+        config = {"configurable": {"canonical_order": DocSynthesizerAgent._CANONICAL_ORDER}}
+        result = await assemble_node(state, config)
+
+        final = result["final_documentation"]
+
+        # CRITICAL: final_documentation must contain documentation sections (readme, api)
+        assert "# My Project" in final
+        assert "Awesome repo" in final
+        assert "## API Reference" in final
+        assert "Endpoints documented" in final
+
+        # CRITICAL: diagrams JSON and comments artifacts must NOT appear in final_documentation
+        assert "architecture_overview" not in final
+        assert "graph LR" not in final
+        assert '{"architecture_overview"' not in final
+        assert "metadata artifact" not in final
+
+        # Diagrams and comments stay in metadata for separate handling
+        assert "diagrams" in result["metadata"]["documentation_sections"]
+        assert "architecture_overview" in result["metadata"]["documentation_sections"]["diagrams"]
+        assert "comments" in result["metadata"]["documentation_sections"]
+
+    async def test_bug2_comment_agent_receives_file_changes(self, doc_synthesizer):
+        """Bug 2: On UPDATE tasks with file_changes but no explicit input_node_uris,
+        the comment agent invoker must derive node URIs from file_changes via KG query.
+
+        Before fix: comment agent returns empty content because input_node_uris was empty
+        After fix:  invoker queries KG to convert filenames to node URIs
+        """
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        state_update = _base_state("update")
+        # Proto field is "filename", not "path"
+        state_update["file_changes"] = [
+            {"filename": "src/auth.py", "status": "MODIFIED"},
+            {"filename": "src/models.py", "status": "MODIFIED"},
+        ]
+        # No explicit input_node_uris provided
+        state_update["agent_configs"] = {}
+
+        # Mock KG query to return node URIs for the changed files
+        mock_kg_rows = [
+            {"uri": "repo://test/repo/src/auth.py#login"},
+            {"uri": "repo://test/repo/src/auth.py#logout"},
+            {"uri": "repo://test/repo/src/models.py#User"},
+        ]
+
+        # Patch Neo4jKG at the import location inside _invoke_comments
+        with patch("app.infrastructure.knowledge_graph.neo4j.Neo4jKG") as MockKG:
+            mock_kg_instance = MagicMock()
+            mock_kg_instance.execute_query = AsyncMock(return_value=mock_kg_rows)
+            MockKG.return_value = mock_kg_instance
+
+            comments_mock = MagicMock()
+            comments_mock.generate = AsyncMock(return_value={
+                "file_results": [{"file_path": "src/auth.py"}],
+                "all_patches": [{"node_uri": "repo://test/repo/src/auth.py#login"}],
+                "files_processed": 2,
+                "total_comments": 3,
+            })
+
+            result = await doc_synthesizer._invoke_comments(comments_mock, state_update)
+
+            # CRITICAL: comment agent must have been called with node URIs
+            comments_mock.generate.assert_awaited_once()
+            call_kwargs = comments_mock.generate.call_args.kwargs
+            node_uris = call_kwargs.get("input_node_uris", [])
+
+            # Must have derived URIs from the KG query
+            assert len(node_uris) == 3
+            assert "repo://test/repo/src/auth.py#login" in node_uris
+            assert "repo://test/repo/src/models.py#User" in node_uris
+
+            # Result must contain summary, not empty content
+            assert result["content"] != ""
+            assert "3 comments" in result["content"] or "comments" in result["content"]
+
+
+# ===========================================================================
+# 11.  File changes field format compatibility tests
+# ===========================================================================
+
+class TestFileChangesFieldCompatibility:
+    """Tests that verify both 'filename' (proto) and 'path' (legacy) fields work in file_changes."""
+
+    async def test_readme_invoker_accepts_filename_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme accepts file_changes with 'filename' field (proto format)."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"filename": "src/main.py", "status": "MODIFIED"},
+            {"filename": "src/utils.py", "status": "ADDED"},
+        ]
+        state["existing_docs"] = {"readme": "# Old README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]  # 4th positional arg is changed_files
+        assert changed_files is not None
+        assert "src/main.py" in changed_files
+        assert "src/utils.py" in changed_files
+
+    async def test_readme_invoker_accepts_path_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme accepts file_changes with 'path' field (legacy format)."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"path": "src/main.py", "status": "MODIFIED"},
+            {"path": "tests/test_main.py", "status": "ADDED"},
+        ]
+        state["existing_docs"] = {"readme": "# Old README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]
+        assert changed_files is not None
+        assert "src/main.py" in changed_files
+        assert "tests/test_main.py" in changed_files
+
+    async def test_readme_invoker_accepts_mixed_fields(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme handles mixed filename and path fields."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"filename": "src/main.py"},  # proto format
+            {"path": "src/config.py"},    # legacy format
+        ]
+        state["existing_docs"] = {"readme": "# README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]
+        assert len(changed_files) == 2
+        assert "src/main.py" in changed_files
+        assert "src/config.py" in changed_files
+
+    async def test_diagrams_invoker_accepts_path_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_diagrams accepts file_changes with 'path' field (legacy format)."""
+        diagrams = mock_sub_agents["diagrams"]
+        diagrams.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"path": "src/auth.py"},
+        ]
+        state["existing_docs"] = {"diagrams": "{}"}
+
+        await doc_synthesizer._invoke_diagrams(diagrams, state)
+
+        diagrams.update.assert_awaited()
+        call_args = diagrams.update.call_args[0]
+        changed_files = call_args[3]
+        assert changed_files is not None
+        assert "src/auth.py" in changed_files
+

@@ -23,8 +23,8 @@ class RabbitMQSettings(BaseSettings):
         default="amqp://localhost",
         validation_alias=AliasChoices("RABBITMQ_URL"),
     )
-    task_queue: str = Field(default="ai_doc_tasks")
-    result_queue: str = Field(default="ai_doc_results")
+    input_queue: str = Field(default="audoc_generation")
+    output_queue: str = Field(default="audoc_results")
     prefetch_count: int = Field(default=1)
 
     model_config = SettingsConfigDict(
@@ -230,7 +230,9 @@ def _apply_langsmith_env(s: Settings) -> None:
             os.environ[key] = value
 
     lc = s.langchain
-    _set("LANGCHAIN_TRACING_V2", str(lc.tracing_v2).lower())
+    # Only set tracing if not explicitly disabled (e.g., by pytest)
+    if "LANGCHAIN_TRACING_V2" not in os.environ:
+        _set("LANGCHAIN_TRACING_V2", str(lc.tracing_v2).lower())
     if lc.api_key:
         _set("LANGCHAIN_API_KEY", lc.api_key)
     _set("LANGCHAIN_PROJECT", lc.project)

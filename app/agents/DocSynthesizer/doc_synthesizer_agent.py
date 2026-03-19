@@ -270,7 +270,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
         if task_type == "update":
             existing = (state.get("existing_docs") or {}).get("readme", "")
-            changed = [f.get("path", "") for f in (state.get("file_changes") or []) if f.get("path")]
+            # Accept both "filename" (proto) and "path" (legacy/test) fields
+            changed = [
+                f.get("filename") or f.get("path", "")
+                for f in (state.get("file_changes") or [])
+                if f.get("filename") or f.get("path")
+            ]
             content = await agent.update(repo_id, task_id, existing, changed or None, config)
         else:
             # "initialize" or "regenerate" (README doesn't support feedback yet)
@@ -305,7 +310,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     raw_existing = json.loads(raw_existing)
                 except (json.JSONDecodeError, TypeError):
                     raw_existing = {}
-            changed = [f.get("path", "") for f in (state.get("file_changes") or []) if f.get("path")]
+            # Accept both "filename" (proto) and "path" (legacy/test) fields
+            changed = [
+                f.get("filename") or f.get("path", "")
+                for f in (state.get("file_changes") or [])
+                if f.get("filename") or f.get("path")
+            ]
             result = await agent.update(repo_id, task_id, raw_existing, changed or None, config=config)
         else:
             result = await agent.generate(repo_id, task_id, config)
@@ -354,15 +364,53 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
         Requires ``agent_configs["comments"]["input_node_uris"]`` — the
         list of KG node URIs to comment.  Without it the agent is skipped.
+
+        On UPDATE tasks, if input_node_uris is not provided but
+        file_changes is present, query the KG to get node URIs for those files.
         """
         task_id = state["task_id"]
+        task_type = state.get("task_type", "initialize")
         comments_cfg = (state.get("agent_configs") or {}).get("comments") or {}
         node_uris: List[str] = comments_cfg.get("input_node_uris") or []
+
+        # On UPDATE, derive node URIs from file_changes if not explicitly provided
+        if not node_uris and task_type == "update":
+            file_changes = state.get("file_changes") or []
+            if file_changes:
+                # Accept both "filename" (proto) and "path" (legacy/test) fields
+                filenames = [
+                    fc.get("filename") or fc.get("path")
+                    for fc in file_changes
+                    if fc.get("filename") or fc.get("path")
+                ]
+                if filenames:
+                    # Query KG to get all nodes for these files
+                    try:
+                        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                        repo_id = state["repository_id"].removeprefix("repo://")
+                        kg = Neo4jKG(repo_id)
+
+                        # Query: MATCH (n:KGNode) WHERE n.file_path IN $filenames RETURN n.uri
+                        query = """
+                        MATCH (n:KGNode)
+                        WHERE n.file_path IN $filenames
+                        RETURN n.uri AS uri
+                        """
+                        rows = await kg.execute_query(query, {"filenames": filenames})
+                        node_uris = [r["uri"] for r in rows if r.get("uri")]
+                        logger.info(
+                            "DocSynthesizer: derived %d node URIs from %d changed files for comment agent",
+                            len(node_uris), len(filenames)
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            "DocSynthesizer: failed to derive node URIs from file_changes: %s", exc
+                        )
 
         if not node_uris:
             logger.warning(
                 "DocSynthesizer: Comment agent skipped — "
-                "no input_node_uris in agent_configs['comments']"
+                "no input_node_uris in agent_configs['comments'] and no file_changes to derive from"
             )
             return {"content": ""}
 

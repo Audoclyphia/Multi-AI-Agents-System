@@ -5,7 +5,6 @@ Handles conversion between protobuf messages and Python domain entities.
 """
 
 from typing import Dict, Any, List, Optional
-from src.schemas.entities.indexing_result import IndexingResult
 from datetime import datetime, timezone
 from uuid import UUID
 import logging
@@ -14,16 +13,16 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from google.protobuf.message import Message
 
 from .generated import documentation_service_pb2 as pb
-from ....schemas.entities.task import (
+from ....domain.entities.task import (
     DocumentationTask,
     TaskMetadata,
     FileChange,
     FileContent,
     FileChangeStatus
 )
-from ....schemas.entities.repository import Repository
-from ....schemas.enums.task_type import TaskType, TaskStatus
-from ....schemas.node import Node
+from ....domain.entities.repository import Repository
+from ....domain.enums.task_type import TaskType, TaskStatus
+from ....domain.enums.KG_Schema.node import Node
 
 
 logger = logging.getLogger(__name__)
@@ -289,11 +288,25 @@ class ProtobufMapper:
         status: TaskStatus,
         commit_sha: List[str] = None,
         commit_message: List[str] = None,
-        indexing_result: IndexingResult = None,
+        generated_files: List[Dict[str, Any]] = None,
         pull_request_url: str = None,
-        errors: List[Dict[str, str]] = None
+        errors: List[Dict[str, str]] = None,
+        repo_id: str = None,
+        project_id: str = None
     ) -> pb.TaskResult:
-        """Create a TaskResult protobuf message."""
+        """Create a TaskResult protobuf message from Multi-Agent generation output.
+        
+        Args:
+            task: The original documentation task
+            status: Task completion status
+            commit_sha: List of commit SHAs (if files were committed)
+            commit_message: List of commit messages
+            generated_files: List of generated documentation files with metadata
+            pull_request_url: URL of created pull request (if any)
+            errors: List of error details
+            repo_id: Repository ID from knowledge graph
+            project_id: Project ID (optional)
+        """
         result = pb.TaskResult()
         
         # Task identifiers
@@ -303,6 +316,12 @@ class ProtobufMapper:
         # Repository context
         result.repository.CopyFrom(cls.repository_to_pb(task.repository))
         
+        # Repository IDs
+        if repo_id:
+            result.repo_id = repo_id
+        if project_id:
+            result.project_id = project_id
+        
         # Git info
         if commit_sha:
             result.commit_sha.extend(commit_sha)
@@ -310,18 +329,14 @@ class ProtobufMapper:
             result.pull_request_url = pull_request_url
         if commit_message:
             result.commit_message.extend(commit_message)
-           
-        if indexing_result:
-            if indexing_result.project_id:
-                result.project_id = indexing_result.project_id
-            result.repo_id = indexing_result.repo_id
-            if indexing_result.added:
-                result.added.extend([n for n in indexing_result.added])
-            if indexing_result.modified:
-                result.modified.extend([cls.node_to_pb(n) for n in indexing_result.modified])
-            if indexing_result.deleted:
-                result.deleted.extend([cls.node_to_pb(n) for n in indexing_result.deleted])
-
+        
+        # For Multi-Agent service, we track generated documentation files
+        # The 'added' field can contain file paths of generated docs
+        if generated_files:
+            for file_info in generated_files:
+                if isinstance(file_info, dict) and 'path' in file_info:
+                    result.added.append(file_info['path'])
+        
         # Timestamps
         result.started_at.CopyFrom(cls.datetime_to_timestamp(task.metadata.created_at))
         result.completed_at.CopyFrom(cls.datetime_to_timestamp(datetime.now(timezone.utc)))
