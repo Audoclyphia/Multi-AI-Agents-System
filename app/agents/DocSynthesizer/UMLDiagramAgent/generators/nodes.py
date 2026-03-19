@@ -33,6 +33,12 @@ from ..state import (
     SpecificDiagramState,
 )
 from ....utils import safe_json_loads
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories,
+    write_memories,
+    filter_memories,
+    build_memory_context,
+)
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
@@ -311,18 +317,33 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     guidance = strategy.generation_guidance if strategy else ""
     system_prompt = build_system_prompt(spec, generation_guidance=guidance)
 
+    # ── Memory: load past diagrams and render errors for this repo ───────
+    store = config.get("configurable", {}).get("store")
+    repo_id = state.get("repository_id", "")
+    _memories = read_memories(store, "uml", repo_id)
+    # Filter to same diagram type for maximum relevance
+    _type_memories = [m for m in _memories if not m.get("diagram_type") or m.get("diagram_type") == dtype_value]
+    _good, _bad = filter_memories(_type_memories, limit_good=2, limit_bad=3)
+    uml_memory_ctx = build_memory_context(
+        _good, _bad,
+        good_label=f"Mermaid {dtype_value} diagrams that rendered correctly for this repository",
+        bad_label="Past Mermaid render errors and how they were fixed",
+    )
+
     if update_mode and existing_content:
         user_prompt = build_update_generation_prompt(
             spec=spec,
             repository_context=repository_context,
             context_data=full_context,
             existing_content=existing_content,
+            memory_context=uml_memory_ctx,
         )
     else:
         user_prompt = build_generation_prompt(
             spec=spec,
             repository_context=repository_context,
             context_data=full_context,
+            memory_context=uml_memory_ctx,
         )
 
     try:
@@ -530,6 +551,16 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
         )
         return {"render_fix_attempts": attempt+1}
 
+    # ── Memory: store this render error + fix so future runs avoid it ───
+    store = config.get("configurable", {}).get("store")
+    repo_id = state.get("repository_id", "")
+    write_memories(store, "uml", repo_id, [{
+        "type": "render_fix",
+        "diagram_type": dtype_value,
+        "error": render_err[:300],
+        "fix_applied": fixed[:300],
+    }])
+
     return {"diagram_content": diagram_content, "render_fix_attempts": attempt + 1, "render_error": None}
 
 async def collect_result_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
@@ -545,6 +576,19 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
 
     if diagram_content:
         logger.info("Lane '%s' complete: %d chars", diagram_key, len(diagram_content))
+        # ── Memory: store successful diagram as a structural hint ──────
+        store = config.get("configurable", {}).get("store")
+        repo_id = state.get("repository_id", "")
+        spec = state.get("spec", {})
+        dtype_val = str(spec.get("type", "")).lower()
+        if isinstance(dtype_val, str) and hasattr(dtype_val, "value"):
+            dtype_val = dtype_val.value
+        write_memories(store, "uml", repo_id, [{
+            "type": "good_diagram",
+            "diagram_type": dtype_val,
+            "scope": spec.get("scope", ""),
+            "content_preview": diagram_content[:400],
+        }])
     else:
         logger.warning("Lane '%s' produced no content: %s", diagram_key, result_error or "unknown error")
 

@@ -25,6 +25,12 @@ from .state import (
     AgentOutput,
     FormatStyle,
 )
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories,
+    write_memories,
+    filter_memories,
+    build_memory_context,
+)
 from .tools import (
     CommitFetcherTool,
     KnowledgeGraphQueryTool,
@@ -178,8 +184,26 @@ async def evaluate_worth_node(
             "errors": errors + ["No commit to evaluate"],
         }
     
+    # ── Memory: inject past false-positives and good entries ──────────────
+    store = configurable.get("store")
+    repo_id = state.get("repository_id", "")
+    memories = read_memories(store, "changelog", repo_id)
+    good, bad = filter_memories(
+        memories,
+        entry_types=["good_entry", "false_positive"],
+        limit_good=3, limit_bad=2,
+    )
+    eval_memory_ctx = build_memory_context(
+        good, bad,
+        good_label="Commits from this repo previously worth logging",
+        bad_label="Commits from this repo previously NOT worth logging",
+    )
+
     try:
-        result = await evaluator.evaluate_worth(commit, file_changes, kg_context)
+        result = await evaluator.evaluate_worth(
+            commit, file_changes, kg_context,
+            memory_context=eval_memory_ctx,
+        )
         
         evaluated_commit = ProcessedCommit(
             sha=commit["sha"],
@@ -316,6 +340,16 @@ async def generate_description_node(
             "errors": errors,
         }
     
+    # ── Memory: inject good entry examples for description generation ────
+    store = configurable.get("store")
+    repo_id = state.get("repository_id", "")
+    memories = read_memories(store, "changelog", repo_id)
+    good_entries, _ = filter_memories(memories, entry_types=["good_entry"], limit_good=3, limit_bad=0)
+    desc_memory_ctx = build_memory_context(
+        good_entries, [],
+        good_label="Good changelog descriptions from this repository",
+    )
+
     try:
         commit_data = CommitData(
             sha=categorized_commit["sha"],
@@ -329,6 +363,7 @@ async def generate_description_node(
             list(change_groups),
             file_changes,
             kg_context,
+            memory_context=desc_memory_ctx,
         )
 
         commit_base = {k: v for k, v in categorized_commit.items()
@@ -529,6 +564,35 @@ async def output_node(
         error_message=error_message,
     )
     
+    # ── Memory: store outcomes for future runs ────────────────────────────
+    store = configurable.get("store")
+    repo_id = state.get("repository_id", "")
+    commit = state.get("commit") or {}
+    commit_msg = commit.get("message", "")[:120]
+    memory_entries = []
+
+    if final_commit is not None:
+        is_worth = final_commit.get("is_worth_logging", False)
+        if not is_worth:
+            # Not worth logging — store as false positive so future runs skip faster
+            memory_entries.append({
+                "type": "false_positive",
+                "commit_pattern": commit_msg,
+                "reason_not_worth_logging": "LLM evaluated as not worth logging",
+            })
+        else:
+            # Store each accepted change group as a good entry example
+            for entry in changelog_entries:
+                memory_entries.append({
+                    "type": "good_entry",
+                    "category": entry.get("category", ""),
+                    "description": entry.get("description", "")[:200],
+                    "commit_pattern": commit_msg,
+                })
+
+    if memory_entries:
+        write_memories(store, "changelog", repo_id, memory_entries)
+
     return {
         "changelog_entries": changelog_entries,
         "updated_changelog": updated_changelog,
