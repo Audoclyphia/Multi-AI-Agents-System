@@ -34,7 +34,8 @@ Always respond with valid JSON matching the exact schema requested."""
 def build_worth_evaluation_prompt(
     commit_message: str,
     file_changes: list,
-    kg_context: dict
+    kg_context: dict,
+    memory_context: str = "",
 ) -> str:
     """Build prompt to evaluate if a commit is worth logging."""
     
@@ -53,8 +54,10 @@ def build_worth_evaluation_prompt(
             context_items.append(f"- {path}: {purpose} (Domain: {domain})")
         context_info = "\n".join(context_items)
     
-    return f"""Evaluate if this commit is worth adding to a user-facing changelog.
+    memory_block = f"\nPAST EXPERIENCE FOR THIS REPOSITORY:\n{memory_context}\n" if memory_context else ""
 
+    return f"""Evaluate if this commit is worth adding to a user-facing changelog.
+{memory_block}
 COMMIT MESSAGE:
 {commit_message}
 
@@ -157,7 +160,8 @@ def build_description_prompt(
     category: str,
     file_changes: list,
     kg_context: dict,
-    affected_areas: list
+    affected_areas: list,
+    memory_context: str = "",
 ) -> str:
     """Build prompt to generate a user-friendly description."""
     
@@ -173,8 +177,10 @@ def build_description_prompt(
         for f in file_changes[:5]
     ])
     
-    return f"""Generate a clear, user-friendly changelog description for this commit.
+    memory_block = f"\nGOOD DESCRIPTION EXAMPLES FROM THIS REPOSITORY:\n{memory_context}\n" if memory_context else ""
 
+    return f"""Generate a clear, user-friendly changelog description for this commit.
+{memory_block}
 COMMIT MESSAGE:
 {commit_message}
 

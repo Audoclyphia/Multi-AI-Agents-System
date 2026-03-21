@@ -891,6 +891,7 @@ def build_full_readme_prompt(
     context_data: Optional[List[Dict[str, Any]]] = None,
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
+    memory_context: str = "",
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
@@ -948,6 +949,8 @@ def build_full_readme_prompt(
             f"Use this exact document title as the H1 heading: {document_title}\n\n"
         )
 
+    memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
+
     return (
         "Generate a complete, professional README.md for this repository.\n"
         "The README must contain EXACTLY the sections listed below, in the "
@@ -959,7 +962,8 @@ def build_full_readme_prompt(
         f"{context_block}"
         f"{diagrams_block}"
         f"{title_block}"
-        f"{context_data_block}\n\n"
+        f"{context_data_block}"
+        f"{memory_block}\n\n"
         "---\n\n"
         "## Sections to Generate (in order)\n\n"
         f"{sections_instructions}\n\n"
@@ -982,6 +986,7 @@ def build_update_readme_prompt(
     context_data: Optional[List[Dict[str, Any]]] = None,
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
+    memory_context: str = "",
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1035,6 +1040,8 @@ def build_update_readme_prompt(
             f"Use this exact document title as the H1 heading: {document_title}\n"
         )
 
+    memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
+
     return (
         "You are updating an **existing** README.md for this repository.\n\n"
         "## Rules\n"
@@ -1048,7 +1055,8 @@ def build_update_readme_prompt(
         f"{context_block}"
         f"{diagrams_block}"
         f"{context_data_block}"
-        f"{changed_files_block}\n\n"
+        f"{changed_files_block}"
+        f"{memory_block}\n\n"
         f"{title_block}"
         "---\n\n"
         f"## Expected Sections\n\n{sections_csv}\n\n"
@@ -1132,4 +1140,3 @@ def build_grounded_validation_prompt(
         "ONLY the improved README Markdown.\n"
         f"{context_section}"
     )
-

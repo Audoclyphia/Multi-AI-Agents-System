@@ -26,6 +26,12 @@ from .state import (
     ReflectionIssue,
 )
 from .tools import KnowledgeGraphTool, OutputFormatterTool, DocumentationGeneratorTool, YAMLFileTool
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories,
+    write_memories,
+    filter_memories,
+    build_memory_context,
+)
 
 
 # ============================================================================
@@ -191,6 +197,17 @@ async def llm_processing_node(
         all_generated_docs = []
         endpoints_to_process = endpoint_data_list
     
+    # ── Memory: load past good endpoint docs and reflector failures ──────
+    store = configurable.get("store")
+    repo_id = state.get("repository_id", "")
+    _memories = read_memories(store, "api", repo_id)
+    _good, _bad = filter_memories(_memories, limit_good=3, limit_bad=2)
+    api_memory_ctx = build_memory_context(
+        _good, _bad,
+        good_label="Good API documentation examples from this repository",
+        bad_label="Past reflector failures to avoid (wrong method, missing fields, etc.)",
+    )
+
     for endpoint_data in endpoints_to_process:
         uri = endpoint_data.get("uri", "")
         endpoint = endpoint_data.get("endpoint", "")
@@ -211,7 +228,8 @@ async def llm_processing_node(
                 enhanced_summary, 
                 code_snippets, 
                 method,
-                context_nodes=endpoint_context
+                context_nodes=endpoint_context,
+                memory_context=api_memory_ctx,
             )
             all_generated_docs.append({
                 "endpoint": endpoint,
@@ -374,6 +392,36 @@ async def reflector_node(
         "needs_regeneration": needs_regeneration
     }
     
+    # ── Memory: collect reflection outcomes ──────────────────────────────
+    store = (config or {}).get("configurable", {}).get("store")
+    repo_id = state.get("repository_id", "")
+    import re as _re
+    memory_entries = []
+    for doc_item in generated_docs_list:
+        ep = doc_item.get("endpoint", "")
+        doc = doc_item.get("documentation", {})
+        ep_issues = [i for i in issues if i.get("endpoint") == ep and i.get("severity") == "error"]
+        pattern = _re.sub(r"/[0-9]+", "/{id}", ep)
+        if not ep_issues:
+            memory_entries.append({
+                "type": "good_endpoint",
+                "endpoint_pattern": pattern,
+                "method": doc.get("method", ""),
+                "doc_preview": f"{doc.get('method','')} {ep} — {doc.get('summary','')}  params:{[p.get('name') for p in doc.get('parameters',[])]}",
+            })
+        else:
+            for issue in ep_issues:
+                memory_entries.append({
+                    "type": "reflection_fix",
+                    "endpoint_pattern": pattern,
+                    "issue_type": issue.get("issue_type", ""),
+                    "field": issue.get("field", ""),
+                    "error": issue.get("message", "")[:200],
+                    "fix_applied": f"expected={issue.get('expected','')}",
+                })
+    if memory_entries:
+        write_memories(store, "api", repo_id, memory_entries)
+
     # Log reflection results
     if issues:
         error_count = sum(1 for i in issues if i.get("severity") == "error")

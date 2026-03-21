@@ -67,6 +67,12 @@ from .state import (
     ReadmeAgentState,
 )
 from .tools import detect_badges
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories,
+    write_memories,
+    filter_memories,
+    build_memory_context,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -448,6 +454,17 @@ async def generate_sections_node(
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
 
+    # ── Memory: load past README examples for this repo ──────────────────
+    store = config.get("configurable", {}).get("store")
+    repo_id_mem = state.get("repository_id", "")
+    _memories = read_memories(store, "readme", repo_id_mem)
+    _good, _bad = filter_memories(_memories, limit_good=3, limit_bad=2)
+    readme_memory_ctx = build_memory_context(
+        _good, _bad,
+        good_label="Good README sections generated for this repository previously",
+        bad_label="Past README generation issues to avoid",
+    )
+
     async def _generate_content(
         local_config: Dict[str, Any],
         sections: List[str],
@@ -474,6 +491,7 @@ async def generate_sections_node(
                 context_data=context_chunks,
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
+                memory_context=readme_memory_ctx,
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
@@ -489,6 +507,7 @@ async def generate_sections_node(
                 context_data=context_chunks,
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
+                memory_context=readme_memory_ctx,
             )
 
         try:
@@ -710,6 +729,29 @@ async def grounded_validation_node(
     )
     if readme_outputs:
         readme_outputs[0]["content"] = validated
+
+    # ── Memory: store this run's outcome ──────────────────────────────────
+    store = config.get("configurable", {}).get("store")
+    repo_id_mem = state.get("repository_id", "")
+    readme_cfg = state.get("config", {})
+    if validated and len(validated) >= 50:
+        memory_entries = [{
+            "type": "good_section",
+            "section": "full_readme",
+            "content_preview": validated[:400],
+            "tone": str(readme_cfg.get("tone", "")),
+            "audience": str(readme_cfg.get("audience", "")),
+            "verbosity": str(readme_cfg.get("verbosity", "")),
+        }]
+        write_memories(store, "readme", repo_id_mem, memory_entries)
+    elif len(validated) < 50:
+        memory_entries = [{
+            "type": "bad_section",
+            "section": "full_readme",
+            "failure_reason": "LLM returned near-empty README",
+            "bad_content_preview": validated[:100],
+        }]
+        write_memories(store, "readme", repo_id_mem, memory_entries)
 
     return {
         "readme_content": validated,
