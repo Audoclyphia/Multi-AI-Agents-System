@@ -33,6 +33,10 @@ class OrchestratorState(TypedDict, total=False):
     # file_contents, current_readme_files, repository metadata, etc.
     task_data: Dict[str, Any]
 
+    # ---- Configuration ----
+    # Loaded from relational db based on repository_id
+    documentation_config: Dict[str, Any]
+
     # ---- Execution plan (set by route_node) ----
     agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]
 

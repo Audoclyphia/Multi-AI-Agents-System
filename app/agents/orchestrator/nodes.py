@@ -22,6 +22,9 @@ from langchain_core.runnables.config import RunnableConfig
 from .state import OrchestratorState
 from ..DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
 from ..changelogComposer.changelog_agent import ChangelogComposerAgent
+from ...infrastructure.persistence.relational_db.repository_store import RepositoryStore
+from ...infrastructure.persistence.relational_db.document_store import DocumentStore
+import hashlib
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,20 @@ async def route_node(state: OrchestratorState) -> Dict[str, Any]:
     """
     task_type = state.get("task_type", "initialize")
     task_data = state.get("task_data") or {}
+    repository_id = state.get("repository_id")
+    
+    # Fetch DB configuration
+    documentation_config = state.get("documentation_config", {})
+    if not documentation_config and repository_id:
+        try:
+            documentation_config = RepositoryStore.get_repository_config(repository_id)
+        except Exception as e:
+            logger.warning(f"Failed to fetch repository config for {repository_id}: {e}")
+            documentation_config = {
+                "format": "MARKDOWN",
+                "include_uml": True,
+                "doc_types": ["README", "API_REFERENCE"]
+            }
 
     agents_to_run: List[str] = ["doc_synthesizer"]
 
@@ -49,7 +66,7 @@ async def route_node(state: OrchestratorState) -> Dict[str, Any]:
         "Orchestrator: task_type=%s → agents_to_run=%s",
         task_type, agents_to_run,
     )
-    return {"agents_to_run": agents_to_run}
+    return {"agents_to_run": agents_to_run, "documentation_config": documentation_config}
 
 
 # ---------------------------------------------------------------------------
@@ -100,13 +117,44 @@ async def execute_node(
 # ---------------------------------------------------------------------------
 
 async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
-    """Build the final output dict from all agent results."""
+    """Build the final output dict from all agent results and persist to Relational DB."""
     logger.info("Orchestrator: assembling final output")
     results = state.get("agent_results") or {}
+    repository_id = state.get("repository_id")
+    config = state.get("documentation_config", {})
+    output_format = config.get("format", "MARKDOWN")
+
+    documentation_content = results.get("doc_synthesizer", {}).get("content", "")
+    changelog_content = results.get("changelog", {}).get("changelog_content", "")
+
+    # Save to Supabase (Mock)
+    if repository_id:
+        try:
+            if documentation_content:
+                content_hash = hashlib.sha256(documentation_content.encode('utf-8')).hexdigest()
+                DocumentStore.save_generated_document(
+                    repository_id=repository_id,
+                    doc_type="README",  # Or could be generalized
+                    output_format=output_format,
+                    file_path="README.md",
+                    content_hash=content_hash
+                )
+            
+            if changelog_content:
+                content_hash = hashlib.sha256(changelog_content.encode('utf-8')).hexdigest()
+                DocumentStore.save_generated_document(
+                    repository_id=repository_id,
+                    doc_type="CHANGELOG",
+                    output_format=output_format,
+                    file_path="CHANGELOG.md",
+                    content_hash=content_hash
+                )
+        except Exception as e:
+            logger.error(f"Failed to persist documents to DB: {e}")
 
     final: Dict[str, Any] = {
         "task_id": state.get("task_id"),
-        "repository_id": state.get("repository_id"),
+        "repository_id": repository_id,
         "task_type": state.get("task_type"),
         "agents_ran": list(results.keys()),
         "agents_succeeded": [
@@ -118,9 +166,9 @@ async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
             if r.get("status") in ("failed", "error")
         ],
         # Primary doc output (README, diagrams, API docs, comments)
-        "documentation": results.get("doc_synthesizer", {}).get("content", ""),
+        "documentation": documentation_content,
         # Changelog text (key depends on agent output schema)
-        "changelog": results.get("changelog", {}).get("changelog_content", ""),
+        "changelog": changelog_content,
         # Pass through full per-agent dicts for callers that need details
         "agent_results": results,
     }
@@ -145,6 +193,15 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         or _proto_repo_to_context(task_data.get("repository"))
     )
 
+    # Extract db configs passed down via route_node
+    config = state.get("documentation_config", {}).copy()
+    diagram_specs_data = config.pop("uml", [])
+    agent_configs = config
+
+    # Assuming diagram_specs_data is a list of Dict. It might ideally be converted to list of DiagramSpec TypedDict.
+    # DocSynthesizerAgent can often handle dicts directly if typeddicts are not strict at runtime.
+    diagram_specs = diagram_specs_data
+
     try:
         if task_type == "update":
             existing_docs = _extract_existing_docs(task_data)
@@ -156,6 +213,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 existing_docs=existing_docs,
                 file_changes=file_changes,
                 repository_context=repository_context,
+                agent_configs=agent_configs,
+                diagram_specs=diagram_specs,
             )
         else:
             agent_result = await agent.execute(
@@ -163,6 +222,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 task_id=task_id,
                 task_type="initialize",
                 repository_context=repository_context,
+                agent_configs=agent_configs,
+                diagram_specs=diagram_specs,
             )
 
         content = agent_result.content
@@ -179,12 +240,15 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState) -> Dict[str, Any]:
     """Invoke the ChangelogComposer for an update task."""
     task_data = state.get("task_data") or {}
+    config = state.get("documentation_config", {})
+    changelog_config = config.get("changelog", {})
 
     try:
         result = await agent.execute(
             task_data=task_data,
             repository_id=state["repository_id"],
             task_id=state["task_id"],
+            format_style=changelog_config.get("format_style", "keepachangelog"),
         )
 
         # result is an AgentOutput TypedDict from the changelog agent

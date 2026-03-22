@@ -3,8 +3,8 @@ from typing import Dict, List, Optional, Tuple
 
 from ..state import DiagramSpec
 
-class DiagramGenerator(ABC):
-    """Interface for a diagram syntax (Mermaid, PlantUML, etc.)"""
+class DiagramPromptBuilder(ABC):
+    """Strategy interface: builds LLM prompts for a specific diagram syntax (Mermaid, PlantUML, etc.)"""
 
     @abstractmethod
     def build_system_prompt(self, spec: DiagramSpec, guidance: str) -> str:
@@ -16,6 +16,7 @@ class DiagramGenerator(ABC):
         spec: DiagramSpec,
         repository_context: Dict,
         context_data: Optional[List[Dict]] = None,
+        memory_context: str = "",
     ) -> str:
         """Build the user prompt for generating a diagram."""
 
@@ -26,6 +27,7 @@ class DiagramGenerator(ABC):
         repository_context: Dict,
         context_data: List[Dict],
         existing_content: str,
+        memory_context: str = "",
     ) -> str:
         """Build the user prompt for updating an existing diagram."""
 

@@ -14,6 +14,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..state import DiagramSpec, DiagramType
+from .base import DiagramPromptBuilder
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +302,7 @@ def sanitize_plantuml(content: str, diagram_type: Optional[str] = None) -> str:
 # PlantUMLGenerator class (implements DiagramGenerator interface)
 # ----------------------------------------------------------------------
 
-class PlantUMLGenerator:
+class PlantUMLGenerator(DiagramPromptBuilder):
     """Generator for PlantUML diagrams."""
 
     def build_system_prompt(self, spec: DiagramSpec, generation_guidance: str = "") -> str:
@@ -345,6 +346,7 @@ class PlantUMLGenerator:
         spec: DiagramSpec,
         repository_context: Dict[str, Any],
         context_data: Optional[List[Dict[str, Any]]] = None,
+        memory_context: str = "",
     ) -> str:
         """Build the user prompt for generating a PlantUML diagram."""
         # Reuse the same structure as Mermaid prompts, but with PlantUML-specific notes.
@@ -355,11 +357,12 @@ class PlantUMLGenerator:
         spec_block = self._build_spec_block(spec)
         context_block = self._build_context_block(repository_context, context_data)
         constraints = self._build_constraints(diagram_type)
+        memory_block = f"\n\n---\n\n## Past Learnings for This Repository\n\n{memory_context}" if memory_context else ""
 
         return (
             f"{spec_block}\n"
             f"{context_block}\n\n"
-            f"{constraints}\n"
+            f"{constraints}{memory_block}\n"
             "---\n\n"
             f"Generate the **{diagram_type}** diagram using PlantUML syntax. "
             "Output only the fenced code block.\n"
@@ -371,9 +374,10 @@ class PlantUMLGenerator:
         repository_context: Dict[str, Any],
         context_data: List[Dict[str, Any]],
         existing_content: str,
+        memory_context: str = "",
     ) -> str:
         """Build the prompt for updating an existing PlantUML diagram."""
-        base_prompt = self.build_generation_prompt(spec, repository_context, context_data)
+        base_prompt = self.build_generation_prompt(spec, repository_context, context_data, memory_context)
         diagram_type = spec["type"]
         if isinstance(diagram_type, DiagramType):
             diagram_type = diagram_type.value

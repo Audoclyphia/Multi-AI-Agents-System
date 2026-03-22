@@ -407,7 +407,7 @@ class TestRunChangelog:
     async def test_success_returns_changelog_content(self):
         from app.agents.orchestrator.nodes import _run_changelog
 
-        async def _exec(task_data=None, repository_id=None, task_id=None):
+        async def _exec(task_data=None, repository_id=None, task_id=None, **kwargs):
             return {
                 "status": "success",
                 "changelog_content": "## v1.0\n\n- init",

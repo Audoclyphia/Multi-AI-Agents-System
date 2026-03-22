@@ -28,6 +28,7 @@ from .state import (
 )
 from .nodes import shared_bulk_retrieval_node, triage_node, fan_out_node
 from .generators.lane_graph import diagram_lane_node
+from .generators import get_prompt_builder
 from .tools import create_diagram_tools
 from .prompts import build_system_prompt
 
@@ -165,12 +166,16 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "tags": ["uml-agent", "langgraph", "doc-synthesizer"],
             "metadata": {
                 "agent": "UMLDiagramAgent",
-                "workflow": "shared_bulk_retrieval → fan_out → diagram_lane(×N)",
+                "workflow": "shared_bulk_retrieval → fan_out → diagram_lane(xN)",
             },
             # ── Node-level runtime objects ─────────────────────────
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
+                # prompt_builder is resolved per-lane inside each node via
+                # get_prompt_builder(spec) — reads spec.syntax to pick the
+                # right builder (MermaidGenerator / PlantUMLGenerator).
+                # NOT set here so that per-diagram syntax selection works.
             },
         }
         if hasattr(self, "_tracer") and self._tracer is not None:
@@ -182,7 +187,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
 
         Graph:
             shared_bulk_retrieval
-                → fan_out_node (Send × N)
+                → fan_out_node (Send x N)
                     → diagram_lane (compiled lane subgraph, runs once per spec)
                         → END
 
