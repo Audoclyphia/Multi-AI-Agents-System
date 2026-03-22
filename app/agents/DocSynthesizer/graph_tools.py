@@ -121,9 +121,10 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         CONTAINS, IMPORTS, USES, DEPENDS_ON edges; counting nodes;
         aggregating properties; etc.
 
-        IMPORTANT GUIDELINES:
-        - All code nodes use label `KGNode` with a `kind` property
-          (e.g., kind:'FILE', kind:'CLASS', kind:'FUNCTION').
+        IMPORTANT GUIDELINES (FAILURE TO FOLLOW WILL CAUSE ERRORS):
+        - All code nodes MUST use the generic label `KGNode` with a `kind` property.
+        - NEVER use labels like `:REPOSITORY` or `:FILE`. Instead, use `(n:KGNode {kind:'FILE'})`, `(r:KGNode {kind:'REPOSITORY'})`, etc.
+        - NEVER use expressions like `(n:KGNode {kind:'FILE'})` inside a WHERE clause context that expects boolean expressions (e.g. `WHERE (f:KGNode {kind: 'FILE'}) AND ...`). Instead, specify labels and properties inside the `MATCH` pattern or check properties like `WHERE f.kind = 'FILE'`.
         - Always scope queries to the target repository using:
           MATCH (r:KGNode {kind:'REPOSITORY'})
           WHERE r.id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id

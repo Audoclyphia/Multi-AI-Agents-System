@@ -21,6 +21,12 @@ class DiagramType(str, Enum):
     ARCHITECTURE = "architecture"
     # USE_CASE = "use_case" # Might not be implemented
 
+
+class DiagramSyntax(str, Enum):
+    """Output rendering syntax.  Drives which DiagramPromptBuilder is selected."""
+    MERMAID = "mermaid"
+    PLANTUML = "plantuml"
+
 # ============================================================================
 # TypedDicts
 # ============================================================================
@@ -29,6 +35,7 @@ class DiagramType(str, Enum):
 class DiagramSpec(TypedDict, total=False):
     """Specification for a single diagram to be generated."""
     type: DiagramType
+    syntax: DiagramSyntax   # Rendering syntax: defaults to MERMAID when absent
     title: str
     description: str
     include_in_readme: bool # Default false for all, true for arch diagram

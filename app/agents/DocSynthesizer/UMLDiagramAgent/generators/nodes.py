@@ -15,20 +15,14 @@ from langchain_core.runnables import RunnableConfig
 from ...state import ContextChunk, KG_SCHEMA
 from ...tool_utils import invoke_tool, build_tool_map, build_context_digest
 from app.infrastructure.knowledge_graph import queries as kg_queries
-from ..generators import STRATEGY_REGISTRY
-from ..sanitize import sanitize_mermaid
-from ..checker import check_mermaid_syntax
+from ..generators import STRATEGY_REGISTRY, get_prompt_builder
 from ..prompts import (
-    build_system_prompt,
     build_gap_fill_user_prompt,
-    build_generation_prompt,
-    build_update_generation_prompt,
-    build_validation_prompt,
-    build_render_fix_prompt,
     GAP_FILL_SYSTEM_PROMPT,
 )
 from ..state import (
     DiagramType,
+    DiagramSyntax,
     DiagramSpec,
     SpecificDiagramState,
 )
@@ -315,7 +309,10 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     update_mode = state.get("update_mode", False)
     existing_content = state["existing_content"]
     guidance = strategy.generation_guidance if strategy else ""
-    system_prompt = build_system_prompt(spec, generation_guidance=guidance)
+
+    # Resolve syntax-specific prompt builder from the diagram spec
+    prompt_builder = get_prompt_builder(spec)
+    system_prompt = prompt_builder.build_system_prompt(spec, guidance)
 
     # ── Memory: load past diagrams and render errors for this repo ───────
     store = config.get("configurable", {}).get("store")
@@ -324,14 +321,18 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     # Filter to same diagram type for maximum relevance
     _type_memories = [m for m in _memories if not m.get("diagram_type") or m.get("diagram_type") == dtype_value]
     _good, _bad = filter_memories(_type_memories, limit_good=2, limit_bad=3)
+    syntax_label = spec.get("syntax", "mermaid")
+    if isinstance(syntax_label, DiagramSyntax):
+        syntax_label = syntax_label.value
+    syntax_label = syntax_label.capitalize()
     uml_memory_ctx = build_memory_context(
         _good, _bad,
-        good_label=f"Mermaid {dtype_value} diagrams that rendered correctly for this repository",
-        bad_label="Past Mermaid render errors and how they were fixed",
+        good_label=f"{syntax_label} {dtype_value} diagrams that rendered correctly for this repository",
+        bad_label=f"Past {syntax_label} render errors and how they were fixed",
     )
 
     if update_mode and existing_content:
-        user_prompt = build_update_generation_prompt(
+        user_prompt = prompt_builder.build_update_generation_prompt(
             spec=spec,
             repository_context=repository_context,
             context_data=full_context,
@@ -339,7 +340,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             memory_context=uml_memory_ctx,
         )
     else:
-        user_prompt = build_generation_prompt(
+        user_prompt = prompt_builder.build_generation_prompt(
             spec=spec,
             repository_context=repository_context,
             context_data=full_context,
@@ -388,8 +389,11 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     tracer = config.get("configurable", {}).get("tracer")
     full_context = state.get("full_context") or []
     diagram_content = state.get("diagram_content", "")
+
+    # Resolve syntax-specific prompt builder from the diagram spec
+    prompt_builder = get_prompt_builder(spec)
     try:
-        validation_prompt = build_validation_prompt(
+        validation_prompt = prompt_builder.build_validation_prompt(
             spec=spec,
             diagram_content=diagram_content,
             context_data=full_context,
@@ -445,7 +449,10 @@ async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     else:
         dtype_value = diagram_type
     pre_sanitize = state["diagram_content"]
-    diagram_content = sanitize_mermaid(pre_sanitize, dtype_value)
+
+    # Resolve syntax-specific prompt builder from the diagram spec
+    prompt_builder = get_prompt_builder(spec)
+    diagram_content = prompt_builder.sanitize(pre_sanitize, dtype_value)
     diagram_key = state["diagram_key"]
     tracer = config.get("configurable", {}).get("tracer")
     if tracer:
@@ -467,7 +474,10 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
     tracer = config.get("configurable", {}).get("tracer")
     diagram_content = state.get("diagram_content", "")
     attempt = state.get("render_fix_attempts", 0)
-    render_ok, render_err = check_mermaid_syntax(diagram_content, dtype_value)
+
+    # Resolve syntax-specific prompt builder from the diagram spec
+    prompt_builder = get_prompt_builder(spec)
+    render_ok, render_err = await prompt_builder.check_syntax(diagram_content, dtype_value)
 
     if render_ok:
         if tracer:
@@ -526,7 +536,9 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
     if llm is None:
         return {"render_fix_attempts": attempt+1}
     
-    fix_prompt = build_render_fix_prompt(diagram_content, render_err, dtype_value)
+    # Resolve syntax-specific prompt builder from the diagram spec
+    prompt_builder = get_prompt_builder(spec)
+    fix_prompt = prompt_builder.build_render_fix_prompt(diagram_content, render_err, dtype_value)
     try:
         if tracer:
             tracer.llm_prompt(
@@ -544,7 +556,7 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
                 label=f"Render-fix LLM response for {diagram_key} (attempt {attempt + 1})",
             )
         if len(fixed) >= 20:
-            diagram_content = sanitize_mermaid(fixed, dtype_value)
+            diagram_content = prompt_builder.sanitize(fixed, dtype_value)
     except Exception:
         logger.warning(
             "Render-fix LLM call failed for %s", diagram_key, exc_info=True

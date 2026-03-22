@@ -698,8 +698,8 @@ def semantic_vector_query(kind_filter: str) -> str:
     return f"""
     CALL db.index.vector.queryNodes($index_name, $top_k, $query_vec)
     YIELD node AS n, score
-    WHERE (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
-        AND (r.name = $repo_id OR r.uri = $repo_id)
+    MATCH (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
+    WHERE (r.name = $repo_id OR r.uri = $repo_id)
         {kind_filter}
     RETURN n.kind AS kind, n.name AS name,
         n.file_path AS file_path,

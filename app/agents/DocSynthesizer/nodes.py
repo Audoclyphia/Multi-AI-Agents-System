@@ -405,8 +405,8 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     # Exclude diagrams JSON from final_documentation assembly.
     # Diagrams appear in README via markdown image refs, never as raw JSON.
     # Comments are patch artifacts, not documentation text.
-    # Other sections (readme, api) are legitimate documentation and should be included.
-    excluded_sections = {"diagrams", "comments"}
+    # API specs are separate standalone documents (e.g. openapi_json), not README text.
+    excluded_sections = {"diagrams", "comments", "api"}
 
     valid_sections = []
     for k in ordered_keys:

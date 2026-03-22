@@ -354,7 +354,7 @@ class TestSmokeOrchestrator:
         from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
         import importlib
         changelog_module = importlib.import_module(
-            "app.agents.changelog composer.changelog_agent"
+            "app.agents.changelogComposer.changelog_agent"
         )
         ChangelogComposerAgent = changelog_module.ChangelogComposerAgent
 
