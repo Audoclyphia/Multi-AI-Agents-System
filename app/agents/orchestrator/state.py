@@ -1,11 +1,19 @@
 """Orchestrator state."""
 
+import operator
 from typing import Annotated, Any, Dict, List, Optional
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import TypedDict
 
+class AgentStep(TypedDict, total=False):
+    agent_name: str
+    dependencies: List[str]
+    parameters: Dict[str, Any]
+
+class PlanOutput(TypedDict, total=False):
+    steps: List[AgentStep]
 
 class OrchestratorState(TypedDict, total=False):
     """
@@ -39,10 +47,11 @@ class OrchestratorState(TypedDict, total=False):
 
     # ---- Execution plan (set by route_node) ----
     agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]
+    plan: PlanOutput
 
     # ---- Results (set by execute_node) ----
     # agent_name -> {"status": "success"|"failed", "content": str, ...}
-    agent_results: Dict[str, Any]
+    agent_results: Annotated[Dict[str, Any], operator.ior]
 
     # ---- Final output (set by assemble_node) ----
     final_output: Optional[Dict[str, Any]]

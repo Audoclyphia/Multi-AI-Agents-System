@@ -76,7 +76,7 @@ def make_mock_changelog_agent(
     """Mock ChangelogComposer with configurable response delay."""
     import asyncio
 
-    async def _execute(task_data=None, repository_id=None, task_id=None):
+    async def _execute(task_data=None, repository_id=None, task_id=None, **kwargs):
         if delay:
             await asyncio.sleep(delay)
         return {
@@ -96,8 +96,38 @@ def make_mock_changelog_agent(
 # ---------------------------------------------------------------------------
 
 def _build_mock_llm() -> Any:
+    import json
     llm = MagicMock()
-    llm.ainvoke = AsyncMock(return_value=MagicMock(content="{}"))
+    
+    async def fake_ainvoke(messages, *args, **kwargs):
+        content = " ".join([getattr(m, "content", "") for m in messages])
+        plan = {"steps": []}
+        
+        # Determine plan based on task type in prompt
+        if "**Task Type:** update" in content:
+            # For update with commits
+            if "int-parallel" in content:
+                plan = {"steps": [
+                    {"agent_name": "doc_synthesizer", "dependencies": [], "parameters": {}},
+                    {"agent_name": "changelog", "dependencies": [], "parameters": {}}
+                ]}
+            elif "abc123" in content or "Commits present: True" in content:
+                plan = {"steps": [
+                    {"agent_name": "doc_synthesizer", "dependencies": [], "parameters": {}},
+                    {"agent_name": "changelog", "dependencies": ["doc_synthesizer"], "parameters": {}}
+                ]}
+            else:
+                plan = {"steps": [
+                    {"agent_name": "doc_synthesizer", "dependencies": [], "parameters": {}}
+                ]}
+        else:
+            plan = {"steps": [
+                {"agent_name": "doc_synthesizer", "dependencies": [], "parameters": {}}
+            ]}
+            
+        return MagicMock(content=json.dumps(plan))
+
+    llm.ainvoke = AsyncMock(side_effect=fake_ainvoke)
     return llm
 
 

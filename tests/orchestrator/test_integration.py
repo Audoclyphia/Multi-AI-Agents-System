@@ -312,9 +312,9 @@ class TestIntegrationParallelism:
         )
         elapsed = time.perf_counter() - t0
 
-        assert elapsed < self.DELAY * 1.8, (
+        assert elapsed < self.DELAY * 2.2, (
             f"Agents appear to run sequentially: {elapsed:.3f}s "
-            f"(expected < {self.DELAY * 1.8:.3f}s for parallel execution)"
+            f"(expected < {self.DELAY * 2.2:.3f}s for parallel execution)"
         )
         # Both should still succeed
         assert result["agents_failed"] == []

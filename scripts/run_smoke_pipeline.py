@@ -3,6 +3,9 @@ import sys
 import uuid
 import json
 import asyncio
+import zlib
+import base64
+import urllib.request
 from pathlib import Path
 
 # Add project root to python path
@@ -19,6 +22,32 @@ os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGCHAIN_PROJECT", "Orchestrator-S
 
 from langchain_openai import ChatOpenAI
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+
+def _render_diagram_via_kroki(name: str, mermaid_text: str, save_dir: Path) -> None:
+    """Render a Mermaid diagram to SVG using Kroki.io service.
+    
+    Args:
+        name: Base name for the diagram file (without extension)
+        mermaid_text: Mermaid diagram source code
+        save_dir: Directory to save the SVG file
+    """
+    try:
+        # Compress and encode the diagram for Kroki
+        compressed = zlib.compress(mermaid_text.encode('utf-8'), 9)
+        encoded = base64.urlsafe_b64encode(compressed).decode('utf-8')
+        url = f"https://kroki.io/mermaid/svg/{encoded}"
+        
+        # Fetch the rendered SVG
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=30) as response:
+            svg_content = response.read().decode('utf-8')
+            svg_file = save_dir / f"{name}.svg"
+            with open(svg_file, "w", encoding="utf-8") as f:
+                f.write(svg_content)
+            print(f"✅ SVG rendered via Kroki to: {svg_file}")
+    except Exception as e:
+        print(f"⚠️ Failed to render diagram {name} via Kroki: {e}")
+
 
 # Import agents
 from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
@@ -171,23 +200,8 @@ async def run_smoke_tests():
                                 f.write(diag_spec)
                             print(f"✅ Diagram saved to: {mmd_file}")
                             
-                            # Try to render SVG using Mermaid CLI if available
-                            try:
-                                import subprocess
-                                svg_file = save_dir / f"{diag_key}.svg"
-                                result = subprocess.run(
-                                    ["mmdc", "-i", str(mmd_file), "-o", str(svg_file)],
-                                    capture_output=True,
-                                    timeout=30
-                                )
-                                if result.returncode == 0:
-                                    print(f"✅ SVG rendered to: {svg_file}")
-                                else:
-                                    print(f"⚠️ Could not render SVG (mmdc not available or failed)")
-                            except (FileNotFoundError, subprocess.TimeoutExpired):
-                                print(f"ℹ️ Mermaid CLI (mmdc) not available - skipping SVG rendering")
-                            except Exception as render_err:
-                                print(f"⚠️ SVG rendering failed: {render_err}")
+                            # Render SVG using Kroki.io service
+                            _render_diagram_via_kroki(diag_key, diag_spec, save_dir)
             except Exception as e:
                 print(f"⚠️ Could not extract diagrams: {e}")
                 

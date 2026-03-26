@@ -26,11 +26,88 @@ from ...infrastructure.persistence.relational_db.repository_store import Reposit
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
 import hashlib
 
+from langchain_core.messages import (
+    # AIMessage,
+    HumanMessage,
+    SystemMessage,
+    # ToolMessage,
+)
+
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# planner_node
+# ---------------------------------------------------------------------------
+async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """
+    Plan the execution of the agents based on the task type and available data.
+    """
+    import json
+    llm = config["configurable"]["llm"]
+    store = config.get("configurable", {}).get("store")
+
+    # 1. Fetch Repository Metadata
+    repo_id = state.get("repository_id")
+    task_data = state.get("task_data", {})
+    repo_context = task_data.get("repository_context", {})
+    
+    # 2. Determine Task Type
+    task_type = state.get("task_type", "initialize")
+    
+    # Extract existing docs if update
+    existing_docs = _extract_existing_docs(task_data) if task_type == "update" else {}
+
+    # 3. Build Prompt
+    from .prompts import build_plan_prompt, PLAN_SYSTEM_PROMPT
+    task_id = state.get("task_id", "")
+    user_prompt = build_plan_prompt(task_type, task_id, repo_id, repo_context, existing_docs, task_data)
+
+    # 4. Call LLM
+    messages = [
+        SystemMessage(content=PLAN_SYSTEM_PROMPT),
+        HumanMessage(content=user_prompt)
+    ]
+    response = await llm.ainvoke(messages)
+    plan_json = json.loads(response.content)
+    
+    return {"plan": plan_json}
 
 # ---------------------------------------------------------------------------
-# route_node
+# scheduler_node
+# ---------------------------------------------------------------------------
+
+async def scheduler_node(state: OrchestratorState) -> Dict[str, Any]:
+    """
+    Evaluate the plan and current results to determine which agents to execute next.
+    Pops steps from the plan whose dependencies have been completed.
+    """
+    plan_steps = state.get("plan", {}).get("steps", [])
+    if not plan_steps:
+        return {"agents_to_run": [], "plan": {"steps": []}}
+
+    # Determine which agents have already successfully run or failed
+    agents_ran = set(state.get("agent_results", {}).keys())
+    next_steps = []
+    remaining_steps = []
+
+    for step in plan_steps:
+        deps = step.get("dependencies", [])
+        if all(d in agents_ran for d in deps):
+            next_steps.append(step)
+        else:
+            remaining_steps.append(step)
+            
+    agents_to_run = [s.get("agent_name") for s in next_steps if s.get("agent_name")]
+
+    logger.info(
+        "Scheduler: remaining_steps=%d, agents_ran=%s -> agents_to_run=%s",
+        len(remaining_steps), agents_ran, agents_to_run
+    )
+
+    return {
+        "agents_to_run": agents_to_run,
+        "plan": {"steps": remaining_steps}
+    }
 # ---------------------------------------------------------------------------
 
 async def route_node(state: OrchestratorState) -> Dict[str, Any]:
@@ -79,27 +156,32 @@ async def execute_node(
 ) -> Dict[str, Any]:
     """Fan-out: run all planned agents concurrently and collect results."""
     agents_to_run = state.get("agents_to_run") or []
-    doc_synthesizer = config["configurable"].get("doc_synthesizer")
+    doc_agent = config["configurable"].get("doc_synthesizer")
     changelog_agent = config["configurable"].get("changelog_agent")
 
-    # Build (name, coroutine) pairs for agents that are both planned AND wired
+    logger.info("ExecuteNode: agents_to_run=%s", agents_to_run)
+    # Collect tasks
     tasks: Dict[str, Any] = {}
-    if "doc_synthesizer" in agents_to_run and doc_synthesizer:
-        tasks["doc_synthesizer"] = _run_doc_synthesizer(doc_synthesizer, state)
-    elif "doc_synthesizer" in agents_to_run:
-        logger.warning("Orchestrator: doc_synthesizer planned but not registered")
-
+    if "doc_synthesizer" in agents_to_run and doc_agent:
+        logger.info("ExecuteNode: Scheduling doc_synthesizer")
+        tasks["doc_synthesizer"] = _run_doc_synthesizer(doc_agent, state)
+    
     if "changelog" in agents_to_run and changelog_agent:
+        logger.info("ExecuteNode: Scheduling changelog")
         tasks["changelog"] = _run_changelog(changelog_agent, state)
-    elif "changelog" in agents_to_run:
-        logger.warning("Orchestrator: changelog planned but not registered")
+    
+    if "qa_verifier" in agents_to_run:
+         pass # tasks["qa_verifier"] = ... 
 
     if not tasks:
+        logger.warning("ExecuteNode: No agents registered to run (available: %s)", agents_to_run)
         return {"agent_results": {}, "error": "No agents registered to run"}
 
-    logger.info("Orchestrator: running %d agents in parallel: %s", len(tasks), list(tasks))
-
+    # 4. Run concurrently
+    logger.info("ExecuteNode: Running %d tasks concurrently", len(tasks))
+    keys = list(tasks.keys())
     raw_results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    logger.info("ExecuteNode: All tasks completed")
 
     agent_results: Dict[str, Any] = {}
     for name, raw in zip(tasks.keys(), raw_results):

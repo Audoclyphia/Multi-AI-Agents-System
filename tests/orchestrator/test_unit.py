@@ -63,6 +63,88 @@ class TestRouteNode:
         result = await route_node(state)
         assert result["agents_to_run"] == ["doc_synthesizer"]
 
+# ---------------------------------------------------------------------------
+# planner_node
+# ---------------------------------------------------------------------------
+
+class TestPlannerNode:
+    """planner_node calls LLM and returns PlanOutput."""
+
+    async def test_planner_returns_plan_from_llm(self):
+        from app.agents.orchestrator.nodes import planner_node
+        import json
+        
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=MagicMock(content=json.dumps({
+            "steps": [{"agent_name": "doc_synthesizer", "dependencies": []}]
+        })))
+        
+        config = {"configurable": {"llm": mock_llm}}
+        state = _base_state("initialize")
+        
+        result = await planner_node(state, config)
+        
+        assert "plan" in result
+        assert result["plan"]["steps"][0]["agent_name"] == "doc_synthesizer"
+
+# ---------------------------------------------------------------------------
+# scheduler_node
+# ---------------------------------------------------------------------------
+
+class TestSchedulerNode:
+    """scheduler_node determines next agents to run based on dependencies."""
+
+    async def test_scheduler_picks_independent_steps(self):
+        from app.agents.orchestrator.nodes import scheduler_node
+        state = _base_state()
+        state["plan"] = {"steps": [
+            {"agent_name": "agent1", "dependencies": []},
+            {"agent_name": "agent2", "dependencies": ["agent1"]}
+        ]}
+        state["agent_results"] = {}
+        
+        result = await scheduler_node(state)
+        
+        assert result["agents_to_run"] == ["agent1"]
+        assert len(result["plan"]["steps"]) == 1
+        assert result["plan"]["steps"][0]["agent_name"] == "agent2"
+
+    async def test_scheduler_picks_dependent_step_when_ready(self):
+        from app.agents.orchestrator.nodes import scheduler_node
+        state = _base_state()
+        state["plan"] = {"steps": [
+            {"agent_name": "agent2", "dependencies": ["agent1"]}
+        ]}
+        state["agent_results"] = {"agent1": {"status": "success"}}
+        
+        result = await scheduler_node(state)
+        
+        assert result["agents_to_run"] == ["agent2"]
+        assert result["plan"]["steps"] == []
+
+    async def test_scheduler_returns_empty_when_no_steps_ready(self):
+        from app.agents.orchestrator.nodes import scheduler_node
+        state = _base_state()
+        state["plan"] = {"steps": [
+            {"agent_name": "agent2", "dependencies": ["agent1"]}
+        ]}
+        state["agent_results"] = {} # agent1 hasn't run
+        
+        result = await scheduler_node(state)
+        
+        assert result["agents_to_run"] == []
+        assert len(result["plan"]["steps"]) == 1
+
+    async def test_scheduler_empty_plan_terminates(self):
+        from app.agents.orchestrator.nodes import scheduler_node
+        state = _base_state()
+        state["plan"] = {"steps": []}
+        
+        result = await scheduler_node(state)
+        
+        assert result["agents_to_run"] == []
+        assert result["plan"]["steps"] == []
+
 
 # ---------------------------------------------------------------------------
 # execute_node

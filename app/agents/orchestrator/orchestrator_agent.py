@@ -25,7 +25,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
 from .state import OrchestratorState
-from .nodes import route_node, execute_node, assemble_node
+from .nodes import planner_node, scheduler_node, execute_node, assemble_node
 
 logger = logging.getLogger(__name__)
 
@@ -98,16 +98,26 @@ class OrchestratorAgent:
     # ------------------------------------------------------------------
 
     def _build_graph(self, checkpointer: Any):
-        """Build and compile the 3-node deterministic workflow."""
+        """Build and compile the orchestrator workflow loop."""
         wf = StateGraph(OrchestratorState)
 
-        wf.add_node("route", route_node)
+        wf.add_node("planner", planner_node)
+        wf.add_node("scheduler", scheduler_node)
         wf.add_node("execute", execute_node)
         wf.add_node("assemble", assemble_node)
 
-        wf.set_entry_point("route")
-        wf.add_edge("route", "execute")
-        wf.add_edge("execute", "assemble")
+        def should_continue(state: OrchestratorState) -> str:
+            if state.get("agents_to_run"):
+                return "execute"
+            return "assemble"
+
+        wf.set_entry_point("planner")
+        wf.add_edge("planner", "scheduler")
+        wf.add_conditional_edges("scheduler", should_continue, {
+            "execute": "execute",
+            "assemble": "assemble"
+        })
+        wf.add_edge("execute", "scheduler")
         wf.add_edge("assemble", END)
 
         # Note: store is NOT passed to compile() here — it lives in
@@ -155,6 +165,7 @@ class OrchestratorAgent:
             initial,
             config={
                 "configurable": {
+                    "llm": self.llm,
                     "doc_synthesizer": self._doc_synthesizer,
                     "changelog_agent": self._changelog_agent,
                     # ── Shared memory store ────────────────────────
