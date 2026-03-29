@@ -131,6 +131,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
                 "description_generator": self._tool_registry.get("description_generator"),
                 "duplicate_checker": self._tool_registry.get("duplicate_checker"),
                 "formatter": self._tool_registry.get("formatter"),
+                "store": self.store,
             }
         }
 
@@ -144,6 +145,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         return {
             "repository_id": kwargs.get("repository_id") or "",
             "task_id": kwargs.get("task_id") or "",
+            "user_id": kwargs.get("user_id"),
             "version": kwargs.get("version"),
             "format_style": style,
             "commit": None,
@@ -176,6 +178,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         existing_changelog: str = "",
         repository_id: Optional[str] = None,
         task_id: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> AgentOutput:
         """
         Generate changelog entries from task data.
@@ -194,6 +197,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         initial_state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             version=version,
             format_style=format_style,
             existing_changelog=existing_changelog,

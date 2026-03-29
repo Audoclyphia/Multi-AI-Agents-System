@@ -22,16 +22,14 @@ from ..prompts import (
 )
 from ..state import (
     DiagramType,
-    DiagramSyntax,
     DiagramSpec,
     SpecificDiagramState,
 )
 from ....utils import safe_json_loads
 from app.agents.DocSynthesizer.memory_manager import (
-    read_memories,
-    write_memories,
-    filter_memories,
-    build_memory_context,
+    read_memories_hierarchical,
+    write_memories_hierarchical,
+    build_hierarchical_memory_context,
 )
 logger = logging.getLogger(__name__)
 
@@ -317,18 +315,34 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     # ── Memory: load past diagrams and render errors for this repo ───────
     store = config.get("configurable", {}).get("store")
     repo_id = state.get("repository_id", "")
-    _memories = read_memories(store, "uml", repo_id)
-    # Filter to same diagram type for maximum relevance
-    _type_memories = [m for m in _memories if not m.get("diagram_type") or m.get("diagram_type") == dtype_value]
-    _good, _bad = filter_memories(_type_memories, limit_good=2, limit_bad=3)
-    syntax_label = spec.get("syntax", "mermaid")
-    if isinstance(syntax_label, DiagramSyntax):
-        syntax_label = syntax_label.value
-    syntax_label = syntax_label.capitalize()
-    uml_memory_ctx = build_memory_context(
-        _good, _bad,
-        good_label=f"{syntax_label} {dtype_value} diagrams that rendered correctly for this repository",
-        bad_label=f"Past {syntax_label} render errors and how they were fixed",
+    user_id = state.get("user_id")
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+        store,
+        "uml",
+        repo_id,
+        user_id,
+        limit_global_good=1,
+        limit_global_bad=2,
+        limit_repo_good=2,
+        limit_repo_bad=3,
+    )
+
+    # Prefer examples/errors for the same diagram type.
+    def _same_type(mem: Dict[str, Any]) -> bool:
+        mtype = mem.get("diagram_type")
+        return (not mtype) or (str(mtype).lower() == str(dtype_value).lower())
+
+    global_good = [m for m in global_good if _same_type(m)]
+    global_bad = [m for m in global_bad if _same_type(m)]
+    repo_good = [m for m in repo_good if _same_type(m)]
+    repo_bad = [m for m in repo_bad if _same_type(m)]
+
+    uml_memory_ctx = build_hierarchical_memory_context(
+        global_good,
+        global_bad,
+        repo_good,
+        repo_bad,
+        user_prefs,
     )
 
     if update_mode and existing_content:
@@ -566,12 +580,12 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
     # ── Memory: store this render error + fix so future runs avoid it ───
     store = config.get("configurable", {}).get("store")
     repo_id = state.get("repository_id", "")
-    write_memories(store, "uml", repo_id, [{
+    write_memories_hierarchical(store, "uml", repo_id, [{
         "type": "render_fix",
         "diagram_type": dtype_value,
         "error": render_err[:300],
         "fix_applied": fixed[:300],
-    }])
+    }], scope="repo", user_id=state.get("user_id"))
 
     return {"diagram_content": diagram_content, "render_fix_attempts": attempt + 1, "render_error": None}
 
@@ -595,12 +609,12 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
         dtype_val = str(spec.get("type", "")).lower()
         if isinstance(dtype_val, str) and hasattr(dtype_val, "value"):
             dtype_val = dtype_val.value
-        write_memories(store, "uml", repo_id, [{
+        write_memories_hierarchical(store, "uml", repo_id, [{
             "type": "good_diagram",
             "diagram_type": dtype_val,
             "scope": spec.get("scope", ""),
             "content_preview": diagram_content[:400],
-        }])
+        }], scope="repo", user_id=state.get("user_id"))
     else:
         logger.warning("Lane '%s' produced no content: %s", diagram_key, result_error or "unknown error")
 

@@ -34,6 +34,7 @@ class OrchestratorState(TypedDict, total=False):
     # ---- Task info ----
     task_id: str
     repository_id: str
+    user_id: Optional[str]          # User identifier for personalized memory
     task_type: str                  # "initialize" | "update"
 
     # Raw proto payload decoded to a plain dict.

@@ -291,6 +291,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
+                user_id=state.get("user_id"),
                 task_type="update",
                 existing_docs=existing_docs,
                 file_changes=file_changes,
@@ -302,6 +303,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
+                user_id=state.get("user_id"),
                 task_type="initialize",
                 repository_context=repository_context,
                 agent_configs=agent_configs,
@@ -330,6 +332,7 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
             task_data=task_data,
             repository_id=state["repository_id"],
             task_id=state["task_id"],
+            user_id=state.get("user_id"),
             format_style=changelog_config.get("format_style", "keepachangelog"),
         )
 

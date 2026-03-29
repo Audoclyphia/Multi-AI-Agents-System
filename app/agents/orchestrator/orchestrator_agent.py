@@ -18,6 +18,7 @@ Memory:
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -134,6 +135,7 @@ class OrchestratorAgent:
         repository_id: str,
         task_type: str = "initialize",
         task_data: Optional[Dict[str, Any]] = None,
+        user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Run the orchestrator and return the aggregated result."""
         if task_type.lower() not in {"initialize", "update"}:
@@ -153,6 +155,7 @@ class OrchestratorAgent:
             messages=[],
             task_id=task_id,
             repository_id=repository_id,
+            user_id=user_id,
             task_type=task_type,
             task_data=task_data or {},
             agents_to_run=[],
@@ -189,6 +192,44 @@ class OrchestratorAgent:
     # Memory inspection (for debugging / monitoring)
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _extract_entries(item: Any) -> List[Dict[str, Any]]:
+        if item is None:
+            return []
+        value = getattr(item, "value", item)
+        if isinstance(value, dict):
+            entries = value.get("entries")
+            return entries if isinstance(entries, list) else []
+        return value if isinstance(value, list) else []
+
+    def _load_namespace_entries(self, namespace: tuple[str, str]) -> List[Dict[str, Any]]:
+        if isinstance(self._store, dict):
+            data = self._store.get(namespace, [])
+            return data if isinstance(data, list) else []
+
+        try:
+            item = self._store.get(namespace, "_entries")
+            if inspect.isawaitable(item):
+                logger.warning("Orchestrator: async store.get not supported in sync snapshot path")
+                return []
+            return self._extract_entries(item)
+        except Exception:
+            return []
+
+    def _clear_namespace_entries(self, namespace: tuple[str, str]) -> bool:
+        if isinstance(self._store, dict):
+            self._store[namespace] = []
+            return True
+
+        if hasattr(self._store, "put"):
+            result = self._store.put(namespace, "_entries", {"entries": []})
+            if inspect.isawaitable(result):
+                logger.warning("Orchestrator: async store.put not supported in sync clear path")
+                return False
+            return True
+
+        return False
+
     def get_memory_snapshot(self, repository_id: str) -> Dict[str, Any]:
         """Return all stored memories for a repository, grouped by agent.
 
@@ -196,9 +237,9 @@ class OrchestratorAgent:
         """
         snapshot: Dict[str, Any] = {}
         for agent_name in ("readme", "uml", "changelog", "api", "comment"):
-            namespace = (agent_name, repository_id)
+            namespace: tuple[str, str] = (agent_name, repository_id)
             try:
-                entries = self._store.get(namespace, [])
+                entries = self._load_namespace_entries(namespace)
                 snapshot[agent_name] = {
                     "total": len(entries),
                     "good": [e for e in entries if "good" in e.get("type", "")],
@@ -212,9 +253,12 @@ class OrchestratorAgent:
         """Clear memory for a repository, optionally scoped to one agent."""
         agents = [agent_name] if agent_name else ["readme", "uml", "changelog", "api", "comment"]
         for name in agents:
-            namespace = (name, repository_id)
+            namespace: tuple[str, str] = (name, repository_id)
             try:
-                self._store[namespace] = []
-                logger.info("Orchestrator: cleared memory for %s/%s", name, repository_id)
+                ok = self._clear_namespace_entries(namespace)
+                if ok:
+                    logger.info("Orchestrator: cleared memory for %s/%s", name, repository_id)
+                else:
+                    logger.warning("Orchestrator: could not clear memory for %s/%s", name, repository_id)
             except Exception as exc:
                 logger.warning("Orchestrator: failed to clear memory for %s: %s", name, exc)

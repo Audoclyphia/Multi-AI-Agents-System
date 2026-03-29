@@ -124,6 +124,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "agent_type": AgentType.DOC_SYNTHESIZER,
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id"),  # Optional user for personalized memory
             "task_type": kwargs.get("task_type", "initialize"),
             "repository_context": kwargs.get("repository_context") or {},
             "file_changes": kwargs.get("file_changes") or [],
@@ -177,6 +178,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "sub_agents": self.sub_agents,
                 "canonical_order": self._CANONICAL_ORDER,
                 "run_single_agent": self._run_single_agent,
+                "store": self.store,
             }
         }
 
@@ -265,6 +267,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """Invoke the README agent."""
         repo_id = state["repository_id"]
         task_id = state["task_id"]
+        user_id = state.get("user_id")
         config = (state.get("agent_configs") or {}).get("readme")
         task_type = state.get("task_type", "initialize")
 
@@ -276,10 +279,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 for f in (state.get("file_changes") or [])
                 if f.get("filename") or f.get("path")
             ]
-            content = await agent.update(repo_id, task_id, existing, changed or None, config)
+            if user_id is not None:
+                content = await agent.update(
+                    repo_id,
+                    task_id,
+                    existing,
+                    changed or None,
+                    config,
+                    user_id=user_id,
+                )
+            else:
+                content = await agent.update(
+                    repo_id,
+                    task_id,
+                    existing,
+                    changed or None,
+                    config,
+                )
         else:
             # "initialize" or "regenerate" (README doesn't support feedback yet)
-            content = await agent.generate(repo_id, task_id, config)
+            if user_id is not None:
+                content = await agent.generate(repo_id, task_id, config, user_id=user_id)
+            else:
+                content = await agent.generate(repo_id, task_id, config)
 
         return {"content": content}
 
@@ -293,6 +315,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """
         repo_id = state["repository_id"]
         task_id = state["task_id"]
+        user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
 
         caller_config = (state.get("agent_configs") or {}).get("diagrams")
@@ -316,9 +339,28 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 for f in (state.get("file_changes") or [])
                 if f.get("filename") or f.get("path")
             ]
-            result = await agent.update(repo_id, task_id, raw_existing, changed or None, config=config)
+            if user_id is not None:
+                result = await agent.update(
+                    repo_id,
+                    task_id,
+                    raw_existing,
+                    changed or None,
+                    config=config,
+                    user_id=user_id,
+                )
+            else:
+                result = await agent.update(
+                    repo_id,
+                    task_id,
+                    raw_existing,
+                    changed or None,
+                    config=config,
+                )
         else:
-            result = await agent.generate(repo_id, task_id, config)
+            if user_id is not None:
+                result = await agent.generate(repo_id, task_id, config, user_id=user_id)
+            else:
+                result = await agent.generate(repo_id, task_id, config)
 
         # UMLDiagramAgent returns AgentResult; extract content and diagram paths
         content = result.content if hasattr(result, "content") else json.dumps(result)
@@ -335,6 +377,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
             "repository": state["repository_id"],
+            "user_id": state.get("user_id"),
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
         }
@@ -456,6 +499,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         repository_context: Optional[Dict[str, Any]] = None,
         diagram_specs: Optional[List[DiagramSpec]] = None,
         agent_configs: Optional[Dict[str, Any]] = None,
+        user_id: Optional[str] = None,
         **kwargs: Any,
     ) -> str:
         """Generate documentation from scratch.
@@ -481,10 +525,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     "api":      {"endpoint_operations": [...], "output_format": "openapi_yaml"},
                     "comments": {"input_node_uris": ["uri:file:src/main.py", ...]},
                 }
+        user_id:
+            Optional user identifier for personalized memory retrieval.
         """
         result: AgentResult = await self.execute(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             task_type="initialize",
             repository_context=repository_context,
             diagram_specs=diagram_specs,
@@ -501,6 +548,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         repository_context: Optional[Dict[str, Any]] = None,
         diagram_specs: Optional[List[DiagramSpec]] = None,
         agent_configs: Optional[Dict[str, Any]] = None,
+        user_id: Optional[str] = None,
     ) -> str:
         """Update existing documentation after repo changes.
 
@@ -513,10 +561,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             the affected sections.
         file_changes:
             List of changed files, each a dict with at least ``"path"``.
+        user_id:
+            Optional user identifier for personalized memory retrieval.
         """
         result: AgentResult = await self.execute(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             task_type="update",
             repository_context=repository_context,
             diagram_specs=diagram_specs,

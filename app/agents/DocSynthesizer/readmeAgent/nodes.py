@@ -68,10 +68,9 @@ from .state import (
 )
 from .tools import detect_badges
 from app.agents.DocSynthesizer.memory_manager import (
-    read_memories,
-    write_memories,
-    filter_memories,
-    build_memory_context,
+    write_memories_hierarchical,
+    read_memories_hierarchical,
+    build_hierarchical_memory_context,
 )
 
 logger = logging.getLogger(__name__)
@@ -454,15 +453,24 @@ async def generate_sections_node(
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
 
-    # ── Memory: load past README examples for this repo ──────────────────
+    # ── Memory: load hierarchical memories (global + repo + user prefs) ────
     store = config.get("configurable", {}).get("store")
     repo_id_mem = state.get("repository_id", "")
-    _memories = read_memories(store, "readme", repo_id_mem)
-    _good, _bad = filter_memories(_memories, limit_good=3, limit_bad=2)
-    readme_memory_ctx = build_memory_context(
-        _good, _bad,
-        good_label="Good README sections generated for this repository previously",
-        bad_label="Past README generation issues to avoid",
+    user_id = state.get("user_id")  # May be None if not provided
+
+    # Read from all three hierarchy levels
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = \
+        read_memories_hierarchical(
+            store, "readme", repo_id_mem, user_id,
+            limit_global_good=2, limit_global_bad=1,
+            limit_repo_good=3, limit_repo_bad=2
+        )
+
+    # Build combined context from all levels
+    readme_memory_ctx = build_hierarchical_memory_context(
+        global_good, global_bad,
+        repo_good, repo_bad,
+        user_prefs
     )
 
     async def _generate_content(
@@ -733,6 +741,7 @@ async def grounded_validation_node(
     # ── Memory: store this run's outcome ──────────────────────────────────
     store = config.get("configurable", {}).get("store")
     repo_id_mem = state.get("repository_id", "")
+    user_id = state.get("user_id")
     readme_cfg = state.get("config", {})
     if validated and len(validated) >= 50:
         memory_entries = [{
@@ -743,7 +752,14 @@ async def grounded_validation_node(
             "audience": str(readme_cfg.get("audience", "")),
             "verbosity": str(readme_cfg.get("verbosity", "")),
         }]
-        write_memories(store, "readme", repo_id_mem, memory_entries)
+        write_memories_hierarchical(
+            store,
+            "readme",
+            repo_id_mem,
+            memory_entries,
+            scope="repo",
+            user_id=user_id,
+        )
     elif len(validated) < 50:
         memory_entries = [{
             "type": "bad_section",
@@ -751,7 +767,14 @@ async def grounded_validation_node(
             "failure_reason": "LLM returned near-empty README",
             "bad_content_preview": validated[:100],
         }]
-        write_memories(store, "readme", repo_id_mem, memory_entries)
+        write_memories_hierarchical(
+            store,
+            "readme",
+            repo_id_mem,
+            memory_entries,
+            scope="repo",
+            user_id=user_id,
+        )
 
     return {
         "readme_content": validated,

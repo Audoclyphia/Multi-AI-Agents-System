@@ -111,6 +111,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id"),
             "config": config,
             "messages": [],
             "retrieved_context": [],
@@ -172,6 +173,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
+                "store": self.store,
                 # prompt_builder is resolved per-lane inside each node via
                 # get_prompt_builder(spec) — reads spec.syntax to pick the
                 # right builder (MermaidGenerator / PlantUMLGenerator).
@@ -230,6 +232,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         repository_id: str,
         task_id: str,
         config: Optional[DiagramsConfig] = None,
+        user_id: Optional[str] = None,
     ) -> AgentResult:
         """Generate UML diagrams for a repository.
 
@@ -252,6 +255,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config or {"diagrams": {}},
         )
         return await self.execute(initial_state=state)
@@ -264,6 +268,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         changed_files: Optional[List[str]] = None,
         changed_node_uris: Optional[List[str]] = None,
         config: Optional[DiagramsConfig] = None,
+        user_id: Optional[str] = None,
     ) -> AgentResult:
         """Update existing UML diagrams based on new context.
 
@@ -294,6 +299,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config or {"diagrams": {}},
             existing_diagram_content=existing_diagram_content,
             changed_files=changed_files,

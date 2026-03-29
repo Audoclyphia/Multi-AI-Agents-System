@@ -151,6 +151,7 @@ class ReadmeAgentState(TypedDict, total=False):
     # ---- Input ----------------------------------------------------------
     repository_id: str
     task_id: str
+    user_id: Optional[str]  # User identifier for personalized memory
 
     # ---- Configuration ---------------------------------------------------
     config: ReadmeConfig

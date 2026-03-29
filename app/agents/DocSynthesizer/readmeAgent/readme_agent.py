@@ -119,6 +119,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id"),
             "config": config,
             "current_step": "agentic_retrieval",
             # Agentic retrieval state
@@ -169,6 +170,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
+                "store": self.store,
             }
         }
 
@@ -236,6 +238,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         repository_id: str,
         task_id: str,
         config: Optional[ReadmeConfig] = None,
+        user_id: Optional[str] = None,
     ) -> str:
         """Generate README for a repository.
 
@@ -256,6 +259,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config,
         )
         result: AgentResult = await self.execute(initial_state=state)
@@ -268,6 +272,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         existing_readme: str,
         changed_files: Optional[List[str]] = None,
         config: Optional[ReadmeConfig] = None,
+        user_id: Optional[str] = None,
     ) -> str:
         """Update an existing README based on new context.
 
@@ -299,6 +304,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=merged_config,
             existing_readme=existing_readme,
             changed_files=changed_files,

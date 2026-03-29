@@ -26,10 +26,9 @@ from .state import (
     FormatStyle,
 )
 from app.agents.DocSynthesizer.memory_manager import (
-    read_memories,
-    write_memories,
-    filter_memories,
-    build_memory_context,
+    read_memories_hierarchical,
+    write_memories_hierarchical,
+    build_hierarchical_memory_context,
 )
 from .tools import (
     CommitFetcherTool,
@@ -187,16 +186,28 @@ async def evaluate_worth_node(
     # ── Memory: inject past false-positives and good entries ──────────────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
-    memories = read_memories(store, "changelog", repo_id)
-    good, bad = filter_memories(
-        memories,
-        entry_types=["good_entry", "false_positive"],
-        limit_good=3, limit_bad=2,
+    user_id = state.get("user_id")
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+        store,
+        "changelog",
+        repo_id,
+        user_id,
+        limit_global_good=2,
+        limit_global_bad=2,
+        limit_repo_good=3,
+        limit_repo_bad=2,
     )
-    eval_memory_ctx = build_memory_context(
-        good, bad,
-        good_label="Commits from this repo previously worth logging",
-        bad_label="Commits from this repo previously NOT worth logging",
+    valid_types = {"good_entry", "false_positive"}
+    global_good = [m for m in global_good if m.get("type") in valid_types]
+    global_bad = [m for m in global_bad if m.get("type") in valid_types]
+    repo_good = [m for m in repo_good if m.get("type") in valid_types]
+    repo_bad = [m for m in repo_bad if m.get("type") in valid_types]
+    eval_memory_ctx = build_hierarchical_memory_context(
+        global_good,
+        global_bad,
+        repo_good,
+        repo_bad,
+        user_prefs,
     )
 
     try:
@@ -343,11 +354,25 @@ async def generate_description_node(
     # ── Memory: inject good entry examples for description generation ────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
-    memories = read_memories(store, "changelog", repo_id)
-    good_entries, _ = filter_memories(memories, entry_types=["good_entry"], limit_good=3, limit_bad=0)
-    desc_memory_ctx = build_memory_context(
-        good_entries, [],
-        good_label="Good changelog descriptions from this repository",
+    user_id = state.get("user_id")
+    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = read_memories_hierarchical(
+        store,
+        "changelog",
+        repo_id,
+        user_id,
+        limit_global_good=2,
+        limit_global_bad=0,
+        limit_repo_good=3,
+        limit_repo_bad=0,
+    )
+    global_good = [m for m in global_good if m.get("type") == "good_entry"]
+    repo_good = [m for m in repo_good if m.get("type") == "good_entry"]
+    desc_memory_ctx = build_hierarchical_memory_context(
+        global_good,
+        [],
+        repo_good,
+        [],
+        user_prefs,
     )
 
     try:
@@ -591,7 +616,14 @@ async def output_node(
                 })
 
     if memory_entries:
-        write_memories(store, "changelog", repo_id, memory_entries)
+        write_memories_hierarchical(
+            store,
+            "changelog",
+            repo_id,
+            memory_entries,
+            scope="repo",
+            user_id=state.get("user_id"),
+        )
 
     return {
         "changelog_entries": changelog_entries,

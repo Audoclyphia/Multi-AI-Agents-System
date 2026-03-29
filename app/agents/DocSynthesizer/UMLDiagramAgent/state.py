@@ -113,6 +113,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
     # ---- Input ----------------------------------------------------------
     repository_id: str
     task_id: str
+    user_id: Optional[str]  # User identifier for personalized memory
 
     # ---- Configuration ---------------------------------------------------
     config: DiagramsConfig  # holds a ``diagrams`` dict of DiagramSpec
@@ -163,6 +164,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
 class SpecificDiagramState(TypedDict, total=False):
     # ---- Inputs (set by fan_out_node) -----------------------------------
     repository_id: str
+    user_id: Optional[str]
     diagram_key: str
     spec: DiagramSpec
     shared_context: List[ContextChunk]

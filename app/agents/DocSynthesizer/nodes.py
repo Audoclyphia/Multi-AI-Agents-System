@@ -312,6 +312,7 @@ def fan_out_agents(
                 agent_name=name,
                 repository_id=state.get("repository_id", ""),
                 task_id=state.get("task_id", ""),
+                user_id=state.get("user_id"),
                 task_type=state.get("task_type", "initialize"),
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},
@@ -402,11 +403,10 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
         if k not in ordered_keys:
             ordered_keys.append(k)
 
-    # Exclude diagrams JSON from final_documentation assembly.
+    # Exclude non-document artifacts from final_documentation assembly.
     # Diagrams appear in README via markdown image refs, never as raw JSON.
     # Comments are patch artifacts, not documentation text.
-    # API specs are separate standalone documents (e.g. openapi_json), not README text.
-    excluded_sections = {"diagrams", "comments", "api"}
+    excluded_sections = {"diagrams", "comments"}
 
     valid_sections = []
     for k in ordered_keys:

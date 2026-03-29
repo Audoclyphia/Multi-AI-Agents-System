@@ -27,10 +27,9 @@ from .state import (
 )
 from .tools import KnowledgeGraphTool, OutputFormatterTool, DocumentationGeneratorTool, YAMLFileTool
 from app.agents.DocSynthesizer.memory_manager import (
-    read_memories,
-    write_memories,
-    filter_memories,
-    build_memory_context,
+    read_memories_hierarchical,
+    write_memories_hierarchical,
+    build_hierarchical_memory_context,
 )
 
 
@@ -200,12 +199,23 @@ async def llm_processing_node(
     # ── Memory: load past good endpoint docs and reflector failures ──────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
-    _memories = read_memories(store, "api", repo_id)
-    _good, _bad = filter_memories(_memories, limit_good=3, limit_bad=2)
-    api_memory_ctx = build_memory_context(
-        _good, _bad,
-        good_label="Good API documentation examples from this repository",
-        bad_label="Past reflector failures to avoid (wrong method, missing fields, etc.)",
+    user_id = state.get("user_id")
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+        store,
+        "api",
+        repo_id,
+        user_id,
+        limit_global_good=2,
+        limit_global_bad=2,
+        limit_repo_good=3,
+        limit_repo_bad=2,
+    )
+    api_memory_ctx = build_hierarchical_memory_context(
+        global_good,
+        global_bad,
+        repo_good,
+        repo_bad,
+        user_prefs,
     )
 
     for endpoint_data in endpoints_to_process:
@@ -420,7 +430,14 @@ async def reflector_node(
                     "fix_applied": f"expected={issue.get('expected','')}",
                 })
     if memory_entries:
-        write_memories(store, "api", repo_id, memory_entries)
+        write_memories_hierarchical(
+            store,
+            "api",
+            repo_id,
+            memory_entries,
+            scope="repo",
+            user_id=state.get("user_id"),
+        )
 
     # Log reflection results
     if issues:

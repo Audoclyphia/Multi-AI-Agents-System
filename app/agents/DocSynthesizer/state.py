@@ -168,6 +168,7 @@ class AgentLaneState(TypedDict, total=False):
     agent_name: str
     repository_id: str
     task_id: str
+    user_id: Optional[str]
     task_type: str
     agent_configs: Dict[str, Any]
     existing_docs: Dict[str, str]
@@ -198,6 +199,7 @@ class DocSynthesizerState(TypedDict, total=False):
     # Repository context
     repository_id: str
     task_id: str
+    user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
     file_changes: List[Dict[str, Any]]
 

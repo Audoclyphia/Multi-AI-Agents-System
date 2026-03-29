@@ -132,6 +132,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
                 "doc_generator": self._tool_registry.get("doc_generator"),
                 "formatter": self._tool_registry.get("formatter"),
                 "yaml_tool": self._tool_registry.get("yaml_tool"),
+                "store": self.store,
             }
         }
 
@@ -145,6 +146,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         return {
             "endpoint_path": endpoint,
             "repository_id": repository,
+            "user_id": kwargs.get("user_id"),
             "endpoint_operations": endpoint_operations,
             "endpoint_data": [],
             "kg_query_success": False,
@@ -171,6 +173,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         output_format: str = "openapi_json",
         endpoint_operations: List[EndpointOperation] = None,
         max_regenerations: int = 2,
+        user_id: Optional[str] = None,
     ) -> AgentOutput:
         """
         Generate documentation for a single endpoint.
@@ -188,6 +191,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         initial_state = self.create_initial_state(
             endpoint=endpoint,
             repository=repository,
+            user_id=user_id,
             output_format=output_format,
             endpoint_operations=endpoint_operations,
             max_regenerations=max_regenerations,
@@ -231,12 +235,14 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         """
         endpoint = request.get("endpoint", "")
         repository = request.get("repository", "")
+        user_id = request.get("user_id")
         output_format = request.get("output_format", "openapi_json")
         endpoint_operations = request.get("endpoint_operations", [])
         
         result = await self.document_endpoint(
             endpoint=endpoint,
             repository=repository,
+            user_id=user_id,
             output_format=output_format,
             endpoint_operations=endpoint_operations,
         )

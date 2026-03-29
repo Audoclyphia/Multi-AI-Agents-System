@@ -124,6 +124,7 @@ class ChangelogAgentState(TypedDict, total=False):
     # Input
     repository_id: str          # Repository identifier
     task_id: str                # Task ID
+    user_id: Optional[str]      # User identifier for personalized memory
     version: Optional[str]      # Target version (e.g., "1.2.0")
     format_style: FormatStyle   # Changelog format style
     

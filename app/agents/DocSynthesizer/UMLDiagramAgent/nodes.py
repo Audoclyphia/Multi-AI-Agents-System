@@ -319,6 +319,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             continue
         sends.append(Send("diagram_lane", SpecificDiagramState(
             repository_id=repo_id,
+            user_id=state.get("user_id"),
             diagram_key=key,
             spec=spec,
             shared_context=shared_context,
