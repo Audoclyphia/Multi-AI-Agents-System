@@ -29,6 +29,7 @@ class TaskMetadata:
     task_type: TaskType = TaskType.UNKNOWN
     source_service: str = "unknown"
     created_at: datetime = field(default_factory=_utc_now)
+    scheduled_for: Optional[datetime] = None
     priority: int = 5
     labels: Dict[str, str] = field(default_factory=dict)
     
@@ -79,6 +80,7 @@ class DocumentationTask:
     installation_id: str
     file_changes: List[FileChange] = field(default_factory=list)
     file_contents: Dict[str, FileContent] = field(default_factory=dict)
+    commit_message: List[str] = field(default_factory=list)
     config: Dict[str, Any] = field(default_factory=dict)
     status: TaskStatus = TaskStatus.PENDING
     

@@ -6,30 +6,51 @@ Handles conversion between protobuf messages and Python domain entities.
 
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
-from uuid import UUID
-import logging
+from uuid import UUID, uuid4
 
 from google.protobuf.timestamp_pb2 import Timestamp
-from google.protobuf.message import Message
 
 from .generated import documentation_service_pb2 as pb
 from ....domain.entities.task import (
     DocumentationTask,
     TaskMetadata,
     FileChange,
-    FileContent,
     FileChangeStatus
 )
 from ....domain.entities.repository import Repository
 from ....domain.enums.task_type import TaskType, TaskStatus
-from ....domain.enums.KG_Schema.node import Node
-
-
-logger = logging.getLogger(__name__)
+from ....domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
 
 
 class ProtobufMapper:
     """Maps between protobuf messages and domain entities."""
+
+    @staticmethod
+    def _normalize_repository_identity(
+        name: Optional[str],
+        owner: Optional[str],
+        full_name: Optional[str],
+    ) -> tuple[str, str, str]:
+        """Best-effort normalization of repository identity fields."""
+        resolved_name = str(name or "").strip()
+        resolved_owner = str(owner or "").strip()
+        resolved_full_name = str(full_name or "").strip()
+
+        if resolved_full_name.startswith("repo://"):
+            resolved_full_name = resolved_full_name[len("repo://") :]
+
+        if (not resolved_owner or not resolved_name) and resolved_full_name and "/" in resolved_full_name:
+            parts = [part for part in resolved_full_name.split("/") if part]
+            if len(parts) >= 2:
+                if not resolved_owner:
+                    resolved_owner = parts[-2]
+                if not resolved_name:
+                    resolved_name = parts[-1]
+
+        if not resolved_full_name and resolved_owner and resolved_name:
+            resolved_full_name = f"{resolved_owner}/{resolved_name}"
+
+        return resolved_name, resolved_owner, resolved_full_name
     
     # ==================== Timestamp Helpers ====================
     
@@ -74,50 +95,55 @@ class ProtobufMapper:
         return mapping.get(domain_type, pb.TaskType.UNKNOWN_TASK)
     
     @staticmethod
-    def pb_file_status_to_domain(pb_status: pb.FileChange.ChangeStatus) -> FileChangeStatus:
-        """Convert protobuf ChangeStatus to domain FileChangeStatus."""
+    def pb_node_kind_to_domain(pb_kind: pb.NodeKind) -> NodeKind:
+        """Convert protobuf NodeKind to domain NodeKind."""
         mapping = {
-            pb.FileChange.ChangeStatus.ADDED: FileChangeStatus.ADDED,
-            pb.FileChange.ChangeStatus.MODIFIED: FileChangeStatus.MODIFIED,
-            pb.FileChange.ChangeStatus.DELETED: FileChangeStatus.DELETED,
-            pb.FileChange.ChangeStatus.RENAMED: FileChangeStatus.RENAMED,
+            pb.NodeKind.REPOSITORY: NodeKind.REPOSITORY,
+            pb.NodeKind.FILE: NodeKind.FILE,
+            pb.NodeKind.MODULE: NodeKind.MODULE,
+            pb.NodeKind.CLASS: NodeKind.CLASS,
+            pb.NodeKind.INTERFACE: NodeKind.INTERFACE,
+            pb.NodeKind.FUNCTION: NodeKind.FUNCTION,
+            pb.NodeKind.ENDPOINT: NodeKind.ENDPOINT,
+            pb.NodeKind.CLUSTER: NodeKind.CLUSTER,
         }
-        return mapping.get(pb_status, FileChangeStatus.MODIFIED)
-    
-    @staticmethod
-    def domain_node_kind_to_pb(kind) -> pb.NodeKind:
-        """Convert domain NodeKind string to protobuf NodeKind."""
-        mapping = {
-            "REPOSITORY": pb.NodeKind.REPOSITORY,
-            "FILE": pb.NodeKind.FILE,
-            "MODULE": pb.NodeKind.MODULE,
-            "CLASS": pb.NodeKind.CLASS,
-            "INTERFACE": pb.NodeKind.INTERFACE,
-            "FUNCTION": pb.NodeKind.FUNCTION,
-            "ENDPOINT": pb.NodeKind.ENDPOINT,
-            "CLUSTER": pb.NodeKind.CLUSTER,
-        }
-        return mapping.get(str(kind), pb.NodeKind.FILE)
+        return mapping.get(pb_kind, NodeKind.FILE)
 
     @classmethod
-    def node_to_pb(cls, node: Node) -> pb.Node:
-        """Convert domain Node to protobuf Node."""
-        pb_node = pb.Node()
-        pb_node.uri = node.uri
-        pb_node.repo_id = node.repo_id
-        pb_node.name = node.name
-        pb_node.kind = cls.domain_node_kind_to_pb(node.kind)
-        pb_node.file_path = node.file_path
-        if node.language:
-            pb_node.language = node.language
-        if node.code_snippet:
-            pb_node.code_snippet = node.code_snippet
-        if node.summary:
-            pb_node.semantic_summary.purpose = node.summary.purpose
-            pb_node.semantic_summary.feature_domain = node.summary.feature_domain
-            if node.summary.complexity_score is not None:
-                pb_node.semantic_summary.complexity_score = node.summary.complexity_score
-        return pb_node
+    def node_from_pb(cls, pb_node: pb.Node) -> Node:
+        """Convert protobuf Node to domain Node."""
+        summary = None
+        if pb_node.HasField("semantic_summary"):
+            summary = SemanticSummary(
+                purpose=pb_node.semantic_summary.purpose if pb_node.semantic_summary.HasField("purpose") else "",
+                feature_domain=(
+                    pb_node.semantic_summary.feature_domain
+                    if pb_node.semantic_summary.HasField("feature_domain")
+                    else ""
+                ),
+                complexity_score=(
+                    pb_node.semantic_summary.complexity_score
+                    if pb_node.semantic_summary.HasField("complexity_score")
+                    else None
+                ),
+            )
+
+        metadata: Dict[str, Any] = {}
+        if pb_node.repo_id:
+            metadata["repo_id"] = pb_node.repo_id
+        if pb_node.project_id:
+            metadata["project_id"] = pb_node.project_id
+
+        return Node(
+            uri=pb_node.uri,
+            name=pb_node.name,
+            kind=cls.pb_node_kind_to_domain(pb_node.kind),
+            file_path=pb_node.file_path,
+            language=pb_node.language if pb_node.HasField("language") else None,
+            code_snippet=pb_node.code_snippet if pb_node.HasField("code_snippet") else None,
+            summary=summary,
+            metadata=metadata,
+        )
 
     @staticmethod
     def domain_task_status_to_pb(status: TaskStatus) -> pb.TaskResult.TaskStatus:
@@ -132,16 +158,34 @@ class ProtobufMapper:
             TaskStatus.IN_PROGRESS: pb.TaskResult.TaskStatus.SUCCESS,
         }
         return mapping.get(status, pb.TaskResult.TaskStatus.FAILED)
+
+    @staticmethod
+    def pb_multi_task_status_to_domain(pb_status: pb.MultiAgentTask.TaskStatus) -> TaskStatus:
+        """Convert protobuf MultiAgentTask status to domain TaskStatus."""
+        mapping = {
+            pb.MultiAgentTask.TaskStatus.SUCCESS: TaskStatus.COMPLETED,
+            pb.MultiAgentTask.TaskStatus.PARTIAL_SUCCESS: TaskStatus.PARTIAL_SUCCESS,
+            pb.MultiAgentTask.TaskStatus.FAILED: TaskStatus.FAILED,
+            pb.MultiAgentTask.TaskStatus.CANCELLED: TaskStatus.CANCELLED,
+            pb.MultiAgentTask.TaskStatus.TIMEOUT: TaskStatus.TIMEOUT,
+        }
+        return mapping.get(pb_status, TaskStatus.FAILED)
     
     # ==================== From Protobuf ====================
     
     @classmethod
     def repository_from_pb(cls, pb_repo: pb.Repository) -> Repository:
         """Convert protobuf Repository to domain Repository."""
-        return Repository(
+        name, owner, full_name = cls._normalize_repository_identity(
             name=pb_repo.name,
             owner=pb_repo.owner,
             full_name=pb_repo.full_name,
+        )
+
+        return Repository(
+            name=name,
+            owner=owner,
+            full_name=full_name,
             clone_url=pb_repo.clone_url,
             html_url=pb_repo.html_url,
             default_branch=pb_repo.default_branch,
@@ -160,7 +204,7 @@ class ProtobufMapper:
     def task_metadata_from_pb(cls, pb_meta: pb.TaskMetadata) -> TaskMetadata:
         """Convert protobuf TaskMetadata to domain TaskMetadata."""
         return TaskMetadata(
-            task_id=UUID(pb_meta.task_id) if pb_meta.task_id else None,
+            task_id=UUID(pb_meta.task_id) if pb_meta.task_id else uuid4(),
             correlation_id=pb_meta.correlation_id or None,
             task_type=cls.pb_task_type_to_domain(pb_meta.task_type),
             source_service=pb_meta.source_service or "unknown",
@@ -171,100 +215,179 @@ class ProtobufMapper:
         )
     
     @classmethod
-    def file_change_from_pb(cls, pb_change: pb.FileChange) -> FileChange:
-        """Convert protobuf FileChange to domain FileChange."""
-        return FileChange(
-            filename=pb_change.filename,
-            status=cls.pb_file_status_to_domain(pb_change.status),
-            additions=pb_change.additions,
-            deletions=pb_change.deletions,
-            patch=pb_change.patch or None,
-            previous_filename=pb_change.previous_filename if pb_change.HasField('previous_filename') else None,
-        )
-    
-    @classmethod
-    def file_content_from_pb(cls, pb_content: pb.FileContent) -> FileContent:
-        """Convert protobuf FileContent to domain FileContent."""
-        return FileContent(
-            path=pb_content.path,
-            content=pb_content.content,
-            name=pb_content.name or "",
-            encoding=pb_content.encoding or "utf-8",
-            size=pb_content.size,
-            sha=pb_content.sha or None,
-        )
-    
-    @classmethod
-    def task_from_initialize(cls, pb_task: pb.InitializeTask) -> DocumentationTask:
-        """Convert InitializeTask protobuf to domain DocumentationTask."""
-        metadata = cls.task_metadata_from_pb(pb_task.metadata)
+    def task_from_multi_agent_task(
+        cls,
+        pb_task: pb.MultiAgentTask,
+        project_id: Optional[str] = None,
+        correlation_id: Optional[str] = None,
+    ) -> DocumentationTask:
+        """Convert MultiAgentTask protobuf to domain DocumentationTask."""
         repository = cls.repository_from_pb(pb_task.repository)
-        
-        # Extract file contents from key_files and sample_files
-        file_contents = {}
-        for fc in pb_task.key_files:
-            file_contents[fc.path] = cls.file_content_from_pb(fc)
-        for fc in pb_task.sample_files:
-            file_contents[fc.path] = cls.file_content_from_pb(fc)
-        
-        return DocumentationTask(
+
+        metadata = TaskMetadata(
+            task_id=UUID(pb_task.task_id) if pb_task.task_id else uuid4(),
+            correlation_id=correlation_id,
+            task_type=cls.pb_task_type_to_domain(pb_task.task_type),
+            source_service="indexing-pipeline",
+            created_at=(
+                cls.timestamp_to_datetime(pb_task.started_at)
+                if pb_task.HasField("started_at")
+                else datetime.now(timezone.utc)
+            ),
+            priority=5,
+            labels={},
+        )
+
+        file_changes: List[FileChange] = []
+        file_changes.extend(
+            FileChange(filename=path, status=FileChangeStatus.ADDED)
+            for path in pb_task.added
+            if path
+        )
+        file_changes.extend(
+            FileChange(filename=node.file_path, status=FileChangeStatus.MODIFIED)
+            for node in pb_task.modified
+            if node.file_path
+        )
+        file_changes.extend(
+            FileChange(filename=node.file_path, status=FileChangeStatus.DELETED)
+            for node in pb_task.deleted
+            if node.file_path
+        )
+
+        errors: List[Dict[str, Any]] = []
+        for error in pb_task.errors:
+            errors.append({
+                "code": error.code,
+                "message": error.message,
+                "stack_trace": error.stack_trace if error.HasField("stack_trace") else None,
+                "context": dict(error.context),
+                "occurred_at": (
+                    cls.timestamp_to_datetime(error.occurred_at).isoformat()
+                    if error.HasField("occurred_at")
+                    else None
+                ),
+            })
+
+        installation_id = str(pb_task.installation_id or "").strip()
+
+        task = DocumentationTask(
             metadata=metadata,
             repository=repository,
-            installation_id=pb_task.installation.id if pb_task.HasField('installation') else "",
-            file_changes=[],  # Initialize tasks don't have file changes
-            file_contents=file_contents,
-            status=TaskStatus.PENDING,
-        )
-    
-    @classmethod
-    def task_from_update(cls, pb_task: pb.UpdateTask) -> DocumentationTask:
-        """Convert UpdateTask protobuf to domain DocumentationTask."""
-        metadata = cls.task_metadata_from_pb(pb_task.metadata)
-        repository = cls.repository_from_pb(pb_task.repository)
-        
-        # Extract file changes
-        file_changes = [cls.file_change_from_pb(fc) for fc in pb_task.changed_files]
-        
-        # Extract file contents
-        file_contents = {
-            path: cls.file_content_from_pb(fc) 
-            for path, fc in pb_task.file_contents.items()
-        }
-        
-        commit_messages = [commit.message for commit in pb_task.commits]
-        logger.info(f"Commit messages: {commit_messages}")
-        
-        return DocumentationTask(
-            metadata=metadata,
-            repository=repository,
-            installation_id=pb_task.installation.id if pb_task.HasField('installation') else "",
+            installation_id=installation_id,
             file_changes=file_changes,
-            file_contents=file_contents,
-            status=TaskStatus.PENDING,
-            commit_message=commit_messages,
+            file_contents={},
+            commit_message=list(pb_task.commit_message),
+            status=cls.pb_multi_task_status_to_domain(pb_task.status),
+            config={
+                "repo_id": pb_task.repo_id,
+                "project_id": project_id,
+                "installation_id": installation_id,
+                "added": list(pb_task.added),
+                "modified_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.modified],
+                "deleted_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.deleted],
+                "errors": errors,
+                "commit_sha": list(pb_task.commit_sha),
+                "pull_request_url": (
+                    pb_task.pull_request_url
+                    if pb_task.HasField("pull_request_url")
+                    else None
+                ),
+                "correlation_id": correlation_id,
+            },
         )
-    
+        return task
+
     @classmethod
-    def task_from_wrapper(cls, wrapper: pb.TaskWrapper) -> DocumentationTask:
-        """Convert TaskWrapper protobuf to domain DocumentationTask."""
-        task_field = wrapper.WhichOneof('task')
-        
-        if task_field == 'initialize_task':
-            return cls.task_from_initialize(wrapper.initialize_task)
-        elif task_field == 'update_task':
-            return cls.task_from_update(wrapper.update_task)
-        else:
-            raise ValueError(f"Unknown task type in wrapper: {task_field}")
+    def task_from_wrapper(
+        cls,
+        wrapper: pb.TaskWrapper,
+        correlation_id: Optional[str] = None,
+    ) -> DocumentationTask:
+        """Convert inbound TaskWrapper (multi_agent_task) to DocumentationTask."""
+        task_field = wrapper.WhichOneof("task")
+        if task_field != "multi_agent_task":
+            raise ValueError(f"Unsupported inbound task type '{task_field}'. Expected 'multi_agent_task'.")
+
+        return cls.task_from_multi_agent_task(
+            wrapper.multi_agent_task,
+            project_id=wrapper.project_id or None,
+            correlation_id=correlation_id,
+        )
     
     # ==================== To Protobuf ====================
+
+    @staticmethod
+    def _doc_type_from_value(doc_type: Any, path: str) -> pb.DocumentationType:
+        if isinstance(doc_type, int):
+            try:
+                return pb.DocumentationType(doc_type)
+            except ValueError:
+                pass
+
+        if isinstance(doc_type, str):
+            normalized = doc_type.strip().upper()
+            mapping = {
+                "README": pb.DocumentationType.README,
+                "API_REFERENCE": pb.DocumentationType.API_REFERENCE,
+                "ARCHITECTURE": pb.DocumentationType.ARCHITECTURE,
+                "GETTING_STARTED": pb.DocumentationType.GETTING_STARTED,
+                "CONTRIBUTING_GUIDE": pb.DocumentationType.CONTRIBUTING_GUIDE,
+                "CODE_OF_CONDUCT": pb.DocumentationType.CODE_OF_CONDUCT,
+                "CHANGELOG": pb.DocumentationType.CHANGELOG,
+                "DEPLOYMENT_GUIDE": pb.DocumentationType.DEPLOYMENT_GUIDE,
+                "TROUBLESHOOTING": pb.DocumentationType.TROUBLESHOOTING,
+                "FAQ": pb.DocumentationType.FAQ,
+            }
+            if normalized in mapping:
+                return mapping[normalized]
+
+        lower = path.lower()
+        if lower.endswith("changelog.md"):
+            return pb.DocumentationType.CHANGELOG
+        if "api" in lower:
+            return pb.DocumentationType.API_REFERENCE
+        if "architecture" in lower:
+            return pb.DocumentationType.ARCHITECTURE
+        if "contributing" in lower:
+            return pb.DocumentationType.CONTRIBUTING_GUIDE
+        return pb.DocumentationType.README
+
+    @staticmethod
+    def _output_format_from_value(output_format: Any) -> pb.OutputFormat:
+        if isinstance(output_format, int):
+            try:
+                return pb.OutputFormat(output_format)
+            except ValueError:
+                pass
+
+        if isinstance(output_format, str):
+            normalized = output_format.strip().upper()
+            mapping = {
+                "MARKDOWN": pb.OutputFormat.MARKDOWN,
+                "ASCIIDOC": pb.OutputFormat.ASCIIDOC,
+                "RESTRUCTURED_TEXT": pb.OutputFormat.RESTRUCTURED_TEXT,
+                "HTML": pb.OutputFormat.HTML,
+                "PDF": pb.OutputFormat.PDF,
+            }
+            if normalized in mapping:
+                return mapping[normalized]
+
+        return pb.OutputFormat.MARKDOWN
     
     @classmethod
     def repository_to_pb(cls, repo: Repository) -> pb.Repository:
         """Convert domain Repository to protobuf Repository."""
+        name, owner, full_name = cls._normalize_repository_identity(
+            name=repo.name,
+            owner=repo.owner,
+            full_name=repo.full_name,
+        )
+
         pb_repo = pb.Repository()
-        pb_repo.name = repo.name
-        pb_repo.owner = repo.owner
-        pb_repo.full_name = repo.full_name
+        pb_repo.name = name
+        pb_repo.owner = owner
+        pb_repo.full_name = full_name
         pb_repo.clone_url = repo.clone_url
         pb_repo.html_url = repo.html_url
         pb_repo.default_branch = repo.default_branch
@@ -290,57 +413,147 @@ class ProtobufMapper:
         commit_message: List[str] = None,
         generated_files: List[Dict[str, Any]] = None,
         pull_request_url: str = None,
-        errors: List[Dict[str, str]] = None,
+        errors: List[Dict[str, Any]] = None,
         repo_id: str = None,
-        project_id: str = None
+        project_id: str = None,
+        original_task: Optional[pb.TaskWrapper] = None,
     ) -> pb.TaskResult:
-        """Create a TaskResult protobuf message from Multi-Agent generation output.
-        
-        Args:
-            task: The original documentation task
-            status: Task completion status
-            commit_sha: List of commit SHAs (if files were committed)
-            commit_message: List of commit messages
-            generated_files: List of generated documentation files with metadata
-            pull_request_url: URL of created pull request (if any)
-            errors: List of error details
-            repo_id: Repository ID from knowledge graph
-            project_id: Project ID (optional)
-        """
+        """Create TaskResult protobuf message for publishing."""
         result = pb.TaskResult()
-        
+
+        started_at = task.metadata.created_at
+        completed_at = datetime.now(timezone.utc)
+
         # Task identifiers
         result.task_id = str(task.metadata.task_id)
+        result.correlation_id = (
+            task.metadata.correlation_id
+            or str(task.config.get("correlation_id") or str(task.metadata.task_id))
+        )
         result.status = cls.domain_task_status_to_pb(status)
-        
-        # Repository context
-        result.repository.CopyFrom(cls.repository_to_pb(task.repository))
-        
+
         # Repository IDs
         if repo_id:
             result.repo_id = repo_id
-        if project_id:
-            result.project_id = project_id
-        
+        elif task.config.get("repo_id"):
+            result.repo_id = str(task.config.get("repo_id"))
+        elif task.repository and task.repository.full_name:
+            result.repo_id = task.repository.full_name
+
+        resolved_repo_name, resolved_repo_owner, resolved_repo_full_name = cls._normalize_repository_identity(
+            name=task.repository.name,
+            owner=task.repository.owner,
+            full_name=(task.repository.full_name or result.repo_id),
+        )
+
+        # Repository context
+        pb_repo = cls.repository_to_pb(task.repository)
+        if resolved_repo_name:
+            pb_repo.name = resolved_repo_name
+        if resolved_repo_owner:
+            pb_repo.owner = resolved_repo_owner
+        if resolved_repo_full_name:
+            pb_repo.full_name = resolved_repo_full_name
+        result.repository.CopyFrom(pb_repo)
+
+        resolved_project_id = project_id or task.config.get("project_id")
+        if resolved_project_id:
+            result.project_id = str(resolved_project_id)
+
         # Git info
-        if commit_sha:
-            result.commit_sha.extend(commit_sha)
+        effective_commit_message = commit_message or task.commit_message or []
+        if effective_commit_message:
+            result.commit_message = str(effective_commit_message[0])
+
+        effective_commit_sha = commit_sha or task.config.get("commit_sha") or []
+        if effective_commit_sha:
+            result.commit_sha = str(effective_commit_sha[0])
+
         if pull_request_url:
             result.pull_request_url = pull_request_url
-        if commit_message:
-            result.commit_message.extend(commit_message)
-        
-        # For Multi-Agent service, we track generated documentation files
-        # The 'added' field can contain file paths of generated docs
+        elif task.config.get("pull_request_url"):
+            result.pull_request_url = str(task.config.get("pull_request_url"))
+
+        # Generated file payload
         if generated_files:
             for file_info in generated_files:
-                if isinstance(file_info, dict) and 'path' in file_info:
-                    result.added.append(file_info['path'])
-        
+                if not isinstance(file_info, dict):
+                    continue
+                path = str(file_info.get("path") or "").strip()
+                if not path:
+                    continue
+
+                pb_file = result.generated_files.add()
+                pb_file.path = path
+                pb_file.content = str(file_info.get("content") or "")
+                pb_file.format = cls._output_format_from_value(file_info.get("format"))
+                pb_file.doc_type = cls._doc_type_from_value(file_info.get("doc_type"), path)
+                pb_file.is_main_readme = path.lower() == "readme.md"
+
+                metadata = file_info.get("metadata")
+                if isinstance(metadata, dict):
+                    for key, value in metadata.items():
+                        pb_file.metadata[str(key)] = str(value)
+
+                warnings = file_info.get("warnings")
+                if isinstance(warnings, list):
+                    pb_file.warnings.extend(str(w) for w in warnings)
+
+        # Stats
+        result.stats.total_files = len(result.generated_files)
+        result.stats.total_tokens = int(task.config.get("total_tokens", 0) or 0)
+        result.stats.api_calls = int(task.config.get("api_calls", 0) or 0)
+        result.stats.processing_time_seconds = max(
+            0.0,
+            (completed_at - started_at).total_seconds(),
+        )
+
+        models_used = task.config.get("models_used")
+        if isinstance(models_used, list):
+            result.stats.models_used.extend(str(model) for model in models_used)
+
+        token_usage = task.config.get("token_usage")
+        if isinstance(token_usage, dict):
+            for key, value in token_usage.items():
+                try:
+                    result.stats.token_usage[str(key)] = int(value)
+                except (TypeError, ValueError):
+                    continue
+
+        if errors:
+            for err in errors:
+                pb_error = pb.ErrorDetail()
+                pb_error.code = str(err.get("code", "UNKNOWN"))
+                pb_error.message = str(err.get("message", ""))
+                stack_trace = err.get("stack_trace")
+                if stack_trace:
+                    pb_error.stack_trace = str(stack_trace)
+                context = err.get("context") or {}
+                if isinstance(context, dict):
+                    for key, value in context.items():
+                        pb_error.context[str(key)] = str(value)
+                result.errors.add().CopyFrom(pb_error)
+
+        warnings = task.config.get("warnings")
+        if isinstance(warnings, list):
+            result.warnings.extend(str(w) for w in warnings)
+
         # Timestamps
-        result.started_at.CopyFrom(cls.datetime_to_timestamp(task.metadata.created_at))
-        result.completed_at.CopyFrom(cls.datetime_to_timestamp(datetime.now(timezone.utc)))
-        
+        result.started_at.CopyFrom(cls.datetime_to_timestamp(started_at))
+        result.completed_at.CopyFrom(cls.datetime_to_timestamp(completed_at))
+
+        installation_id = str(
+            task.installation_id
+            or task.config.get("installation_id")
+            or task.config.get("installationId")
+            or task.config.get("github_installation_id")
+            or ""
+        ).strip()
+        result.installation_id = installation_id
+
+        if original_task is not None:
+            result.original_task.CopyFrom(original_task)
+
         return result
 
 

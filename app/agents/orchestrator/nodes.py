@@ -944,6 +944,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 diagram_specs=diagram_specs,
             )
         else:
+            file_changes = task_data.get("changed_files") or []
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -952,6 +953,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 repository_context=repository_context,
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
+                file_changes=file_changes
             )
 
         content = agent_result.content

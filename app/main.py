@@ -1,209 +1,281 @@
-"""Audoclyphia AI  -  FastAPI application entry-point."""
+"""Workflow service entrypoint.
+
+Consumes inbound TaskResult protobuf messages from RabbitMQ and runs the
+multi-agent orchestration workflow.
+"""
 
 from __future__ import annotations
 
-import logging
-import os
-from contextlib import asynccontextmanager
-from typing import Any, Optional
+import asyncio
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
-from app.config.settings import get_settings
-from app.config.logging import setup_logging
-
-# ---------------------------------------------------------------------------
-# Logging
-# ---------------------------------------------------------------------------
-
-setup_logging()
-logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Global singletons initialised at startup
-# ---------------------------------------------------------------------------
-
-settings = get_settings()
-
-# Optional LangSmith tracing
-if settings.langchain.api_key:
-    os.environ.setdefault("LANGCHAIN_TRACING_V2", str(settings.langchain.tracing_v2))
-    os.environ.setdefault("LANGCHAIN_API_KEY", settings.langchain.api_key)
-    os.environ.setdefault("LANGCHAIN_PROJECT", settings.langchain.project)
+from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
+from app.agents.DocSynthesizer.UMLDiagramAgent.uml_agent import UMLDiagramAgent
+from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
+from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
+from app.agents.changelogComposer.changelog_agent import ChangelogComposerAgent
+from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
+from app.config.logging import get_logger, setup_logging
+from app.domain.entities.task import DocumentationTask, FileChangeStatus
+from app.domain.enums.task_type import TaskStatus, TaskType
+from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+from app.infrastructure.llm.provider import get_chat_model
+from app.infrastructure.messaging.rabbitmq.service import get_mq_service
 
 
-# ---------------------------------------------------------------------------
-# Agent stack factory
-# ---------------------------------------------------------------------------
-
-def build_agent_stack(
-    llm: Any,
-    checkpointer: Any,
-    store: Any,
-    knowledge_graph: Optional[Any] = None,
-) -> Any:
-    """Build and wire the full agent stack.
-
-    Returns
-    -------
-    OrchestratorAgent
-        Orchestrator with DocSynthesizer and ChangelogComposer registered.
-
-    Notes
-    -----
-    ``knowledge_graph`` is optional at startup.
-    For production, pass a ``Neo4jKG(repo_id=...)`` instance created per
-    incoming task so agents have full KG access.  Without it they fall back
-    to LLM-only generation.
-    """
-    from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
-    from app.agents.DocSynthesizer.UMLDiagramAgent.uml_agent import UMLDiagramAgent
-    from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
-    from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
-    from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
-    from app.agents.orchestrator import OrchestratorAgent
-    from app.domain.enums.agent_type import AgentType
-
-    # Keep changelog import separate to handle optional folder-name spacing
-    import importlib
-    changelog_module = importlib.import_module("app.agents.changelog composer.changelog_agent")
-    ChangelogComposerAgent = changelog_module.ChangelogComposerAgent
-
-    # --- DocSynthesizer sub-agents ---
-    readme_agent = ReadmeAgent(
-        llm=llm,
-        knowledge_graph=knowledge_graph,
-        checkpointer=checkpointer,
-        store=store,
-    )
-    diagrams_agent = UMLDiagramAgent(
-        llm=llm,
-        knowledge_graph=knowledge_graph,
-        checkpointer=checkpointer,
-        store=store,
-    )
-    api_agent = ApiDocumentationAgent(
-        llm=llm,
-        knowledge_graph=knowledge_graph,
-        checkpointer=checkpointer,
-        store=store
-    )
-    comment_agent = CommentAgent(
-        llm=llm,
-        knowledge_graph=knowledge_graph,
-        checkpointer=checkpointer,
-        store=store
-    )
-
-    # --- DocSynthesizer (sub-orchestrator) ---
-    doc_synthesizer = DocSynthesizerAgent(
-        llm=llm,
-        sub_agents={
-            "readme":   readme_agent,
-            "diagrams": diagrams_agent,
-            "api":      api_agent,
-            "comments": comment_agent,
-        },
-        checkpointer=checkpointer,
-        store=store,
-    )
-
-    # --- ChangelogComposer ---
-    changelog_agent = ChangelogComposerAgent(
-        llm=llm,
-        knowledge_graph=knowledge_graph,
-        checkpointer=checkpointer,
-        store=store,
-    )
-
-    # --- Top-level Orchestrator ---
-    orchestrator = OrchestratorAgent(
-        llm=llm,
-        doc_synthesizer=doc_synthesizer,
-        changelog_agent=changelog_agent,
-        checkpointer=checkpointer,
-        store=store,
-    )
-
-    logger.info(
-        "Agent stack ready: orchestrator → [doc_synthesizer, changelog_agent]"
-    )
-    return orchestrator
+logger = get_logger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Lifespan  (startup / shutdown)
-# ---------------------------------------------------------------------------
+class WorkflowRuntime:
+    """Runtime container for orchestrator dependencies and task handling."""
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Startup / shutdown hooks."""
-    logger.info("Starting Audoclyphia AI ...")
+    def __init__(self) -> None:
+        self._llm = get_chat_model()
+        self._orchestrator_cache: Dict[str, OrchestratorAgent] = {}
 
-    # 1. Persistence layer -------------------------------------------------
-    from app.infrastructure.persistence.checkpoint import get_checkpointer
-    from app.infrastructure.persistence.memory_store import get_store
+    def _build_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
+        kg: Optional[Neo4jKG] = None
+        try:
+            kg = Neo4jKG(repo_id=repository_full_name)
+            logger.info("Knowledge graph ready for %s", repository_full_name)
+        except Exception as exc:
+            logger.warning("Knowledge graph unavailable for %s: %s", repository_full_name, exc)
 
-    checkpointer = await get_checkpointer()
-    store = await get_store()
+        readme_agent = ReadmeAgent(llm=self._llm, knowledge_graph=kg)
+        uml_agent = UMLDiagramAgent(llm=self._llm, knowledge_graph=kg)
+        api_agent = ApiDocumentationAgent(llm=self._llm, knowledge_graph=kg)
+        comment_agent = CommentAgent(llm=self._llm, knowledge_graph=kg)
 
-    # 2. LLM ---------------------------------------------------------------
-    from app.infrastructure.llm.provider import get_chat_model
+        doc_synthesizer = DocSynthesizerAgent(
+            llm=self._llm,
+            sub_agents={
+                "readme": readme_agent,
+                "diagrams": uml_agent,
+                "api": api_agent,
+                "comments": comment_agent,
+            },
+        )
 
-    llm = get_chat_model()
+        changelog_agent = ChangelogComposerAgent(llm=self._llm, knowledge_graph=kg)
 
-    # 3. Agent stack -------------------------------------------------------
-    # knowledge_graph=None at startup — a per-task Neo4jKG(repo_id=...) should
-    # be injected when processing real tasks (see build_agent_stack docstring).
-    orchestrator = build_agent_stack(
-        llm=llm,
-        checkpointer=checkpointer,
-        store=store,
-        knowledge_graph=None,
-    )
+        return OrchestratorAgent(
+            llm=self._llm,
+            doc_synthesizer=doc_synthesizer,
+            changelog_agent=changelog_agent,
+        )
 
-    # Store on app state for use by routes / workers
-    app.state.orchestrator = orchestrator   # type: ignore[attr-defined]
-    app.state.llm = llm                     # type: ignore[attr-defined]
-    app.state.checkpointer = checkpointer   # type: ignore[attr-defined]
-    app.state.store = store                 # type: ignore[attr-defined]
+    def _get_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
+        orchestrator = self._orchestrator_cache.get(repository_full_name)
+        if orchestrator is None:
+            orchestrator = self._build_orchestrator(repository_full_name)
+            self._orchestrator_cache[repository_full_name] = orchestrator
+        return orchestrator
 
-    logger.info("Audoclyphia AI ready")
-    yield
+    @staticmethod
+    def _resolve_task_type(task: DocumentationTask) -> str:
+        has_update_payload = bool(task.file_changes or task.commit_message)
 
-    # Shutdown
-    logger.info("Shutting down Audoclyphia AI ...")
+        if task.metadata.task_type == TaskType.INITIALIZE:
+            return "initialize"
+        if task.metadata.task_type in (TaskType.UPDATE, TaskType.PARTIAL):
+            return "update" if has_update_payload else "initialize"
+        # Regenerate / unknown are treated as update when there are changes.
+        return "update" if has_update_payload else "initialize"
+
+    @staticmethod
+    def _build_task_data(task: DocumentationTask) -> Dict[str, Any]:
+        changed_files: List[Dict[str, Any]] = []
+        for change in task.file_changes:
+            changed_files.append(
+                {
+                    "filename": change.filename,
+                    "status": change.status.value,
+                    "additions": change.additions,
+                    "deletions": change.deletions,
+                    "patch": change.patch,
+                    "previous_filename": change.previous_filename,
+                }
+            )
+
+        commits = [{"message": msg} for msg in task.commit_message]
+
+        repository_context = {
+            "name": task.repository.name,
+            "full_name": task.repository.full_name,
+            "description": task.repository.description or "",
+            "language": task.repository.language or "",
+            "topics": task.repository.topics,
+            "has_api": True,
+        }
+
+        modified_paths = [
+            c.filename for c in task.file_changes if c.status == FileChangeStatus.MODIFIED
+        ]
+
+        return {
+            "repository": {
+                "name": task.repository.name,
+                "owner": task.repository.owner,
+                "full_name": task.repository.full_name,
+                "description": task.repository.description or "",
+                "language": task.repository.language or "",
+                "topics": task.repository.topics,
+                "default_branch": task.repository.default_branch,
+                "clone_url": task.repository.clone_url,
+                "html_url": task.repository.html_url,
+            },
+            "repository_context": repository_context,
+            "changed_files": changed_files,
+            "commits": commits,
+            "current_readme_files": task.config.get("current_readme_files", []),
+            "current_diagram_files": task.config.get("current_diagram_files", []),
+            "current_api_doc_files": task.config.get("current_api_doc_files", []),
+            "agent_configs": task.config.get("agent_configs", {}),
+            "file_contents": {
+                path: {
+                    "path": content.path,
+                    "content": content.content,
+                    "encoding": content.encoding,
+                    "size": content.size,
+                    "sha": content.sha,
+                }
+                for path, content in task.file_contents.items()
+            },
+            "modified_file_paths": modified_paths,
+            "task_result": task.config,
+        }
+
+    @staticmethod
+    def _normalize_repository_uri(full_name: str) -> str:
+        return full_name if full_name.startswith("repo://") else f"repo://{full_name}"
+
+    @staticmethod
+    def _extract_comment_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        generated: List[Dict[str, Any]] = []
+
+        agent_results = orchestrator_result.get("agent_results")
+        if not isinstance(agent_results, dict):
+            return generated
+
+        doc_result = agent_results.get("doc_synthesizer")
+        if not isinstance(doc_result, dict):
+            return generated
+
+        metadata = doc_result.get("metadata")
+        if not isinstance(metadata, dict):
+            return generated
+
+        sub_agent_results = metadata.get("sub_agent_results")
+        if not isinstance(sub_agent_results, dict):
+            return generated
+
+        comments_result = sub_agent_results.get("comments")
+        if not isinstance(comments_result, dict):
+            return generated
+
+        file_results = comments_result.get("file_results")
+        if not isinstance(file_results, list):
+            return generated
+
+        for file_result in file_results:
+            if not isinstance(file_result, dict):
+                continue
+
+            file_path = str(file_result.get("file_path") or "").strip()
+            if not file_path:
+                continue
+
+            updated_content = file_result.get("updated_content")
+            if updated_content is None:
+                continue
+
+            patches = file_result.get("patches")
+            patch_count = len(patches) if isinstance(patches, list) else 0
+            generated.append(
+                {
+                    "path": file_path,
+                    "content": str(updated_content),
+                    "metadata": {
+                        "artifact_type": "commented_source",
+                        "source_agent": "comments",
+                        "patch_count": str(patch_count),
+                    },
+                }
+            )
+
+        return generated
+
+    @staticmethod
+    def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        generated: List[Dict[str, Any]] = []
+        documentation = orchestrator_result.get("documentation")
+        changelog = orchestrator_result.get("changelog")
+
+        if documentation:
+            generated.append({"path": "README.md", "content": documentation})
+        if changelog:
+            generated.append({"path": "CHANGELOG.md", "content": changelog})
+
+        generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
+
+        return generated
+
+    async def _run_task_async(self, task: DocumentationTask) -> Dict[str, Any]:
+        repository_full_name = task.repository.full_name
+        repository_uri = self._normalize_repository_uri(repository_full_name)
+        task_type = self._resolve_task_type(task)
+        task_data = self._build_task_data(task)
+        user_id = task.config.get("user_id")
+
+        orchestrator = self._get_orchestrator(repository_full_name)
+        result = await orchestrator.run(
+            task_id=str(task.task_id),
+            repository_id=repository_uri,
+            task_type=task_type,
+            task_data=task_data,
+            user_id=user_id,
+        )
+
+        generated_files = self._extract_generated_files(result)
+
+        failed_agents = result.get("agents_failed", [])
+        if failed_agents and generated_files:
+            status = TaskStatus.PARTIAL_SUCCESS
+        elif failed_agents:
+            status = TaskStatus.FAILED
+        else:
+            status = TaskStatus.COMPLETED
+
+        return {
+            "status": status,
+            "generated_files": generated_files,
+            "repo_id": task.config.get("repo_id") or task.repository.full_name,
+            "project_id": task.config.get("project_id"),
+        }
+
+    def handle_task(self, task: DocumentationTask) -> Dict[str, Any]:
+        try:
+            return asyncio.run(self._run_task_async(task))
+        except Exception as exc:
+            logger.exception("Workflow execution failed for task %s", task.task_id)
+            return {
+                "status": TaskStatus.FAILED,
+                "generated_files": [],
+                "repo_id": task.config.get("repo_id") or task.repository.full_name,
+                "project_id": task.config.get("project_id"),
+                "errors": [{"code": "WORKFLOW_ERROR", "message": str(exc)}],
+            }
 
 
-# ---------------------------------------------------------------------------
-# FastAPI app
-# ---------------------------------------------------------------------------
+def main() -> None:
+    setup_logging()
+    runtime = WorkflowRuntime()
+    mq_service = get_mq_service()
 
-app = FastAPI(
-    title="Audoclyphia AI API",
-    version="2.0.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    logger.info("Starting workflow service consumer")
+    mq_service.start_consuming(runtime.handle_task)
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
-@app.get("/")
-async def root():
-    return {"message": "Audoclyphia AI API is running"}
-
-
-@app.get("/health")
-async def health():
-    return {"status": "ok"}
+if __name__ == "__main__":
+    main()

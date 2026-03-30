@@ -39,6 +39,6 @@ transformers>=4.40
 requests
 
 langchain_neo4j
-toon-python
 pytoon-encoder
 supabase
+pika

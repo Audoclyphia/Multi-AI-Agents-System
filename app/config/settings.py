@@ -26,6 +26,7 @@ class RabbitMQSettings(BaseSettings):
     input_queue: str = Field(default="audoc_generation")
     output_queue: str = Field(default="audoc_results")
     prefetch_count: int = Field(default=1)
+    retry_delay_seconds: int = Field(default=5)
 
     model_config = SettingsConfigDict(
         env_prefix="RABBITMQ_",
@@ -43,7 +44,7 @@ class LLMSettings(BaseSettings):
         description="LLM provider: openrouter",
     )
     model_name: str = Field(
-        default="deepseek-ai/DeepSeek-V3.1-Terminus",
+        default="google/gemini-2.5-flash-lite",
         validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME"),
     )
     temperature: float = Field(default=0.7)

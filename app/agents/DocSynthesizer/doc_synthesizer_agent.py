@@ -457,7 +457,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         task_type = state.get("task_type", "initialize")
         comments_cfg = (state.get("agent_configs") or {}).get("comments") or {}
-        node_uris: List[str] = comments_cfg.get("input_node_uris") or []
+        node_uris: List[str] = []
+
+        for file in state["file_changes"]:
+            if file["status"] == "ADDED" or file["status"] == "MODIFIED":
+                node_uris.append(file["filename"])
 
         # On UPDATE, derive node URIs from file_changes if not explicitly provided
         if not node_uris and task_type == "update":
