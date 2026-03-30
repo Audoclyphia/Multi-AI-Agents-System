@@ -12,8 +12,13 @@ Run smoke tests too (needs real creds):
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import json
 import os
+import re
+import shutil
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict
@@ -27,6 +32,7 @@ from tests.orchestrator.conftest import (
     make_mock_changelog_agent,
     _build_mock_llm,
 )
+from tests.smoke_payload_utils import build_indexing_initialize_payload
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 ARTIFACTS_DIR = PROJECT_ROOT / "tests" / "artifacts" / "orchestrator"
@@ -55,22 +61,95 @@ def _save_artifact(name: str, content: Any, repo_subdir: str = None) -> None:
     else:
         path.write_text(str(content), encoding="utf-8")
 
+
+def _clear_repo_artifacts(repo_subdir: str) -> None:
+    """Remove existing files for one repo artifact directory to avoid stale outputs."""
+    artifact_dir = ARTIFACTS_DIR / repo_subdir
+    if not artifact_dir.exists():
+        return
+    for child in artifact_dir.iterdir():
+        if child.is_file():
+            child.unlink()
+
 import urllib.request
-import zlib
-import base64
+import urllib.error
+
+
+def _render_with_mmdc(mermaid_text: str) -> str | None:
+    """Render Mermaid to SVG with local mmdc when available."""
+    mmdc = shutil.which("mmdc")
+    if not mmdc:
+        return None
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mmd_path = Path(tmpdir) / "diagram.mmd"
+        svg_path = Path(tmpdir) / "diagram.svg"
+        mmd_path.write_text(mermaid_text, encoding="utf-8")
+
+        proc = subprocess.run(
+            [mmdc, "-i", str(mmd_path), "-o", str(svg_path)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            shell=False,
+        )
+        if proc.returncode != 0 or not svg_path.exists():
+            err = (proc.stderr or proc.stdout or "mmdc render failed").strip()
+            raise RuntimeError(err)
+
+        return svg_path.read_text(encoding="utf-8", errors="replace")
 
 def _render_and_save_diagram(name: str, mermaid_text: str, repo_subdir: str) -> None:
     _save_artifact(f"{name}.mmd", mermaid_text, repo_subdir=repo_subdir)
     try:
-        compressed = zlib.compress(mermaid_text.encode('utf-8'), 9)
-        encoded = base64.urlsafe_b64encode(compressed).decode('utf-8')
-        url = f"https://kroki.io/mermaid/svg/{encoded}"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req) as response:
-            svg_content = response.read().decode('utf-8')
-            _save_artifact(f"{name}.svg", svg_content, repo_subdir=repo_subdir)
+        svg_content = _render_with_mmdc(mermaid_text)
+        if svg_content is None:
+            req = urllib.request.Request(
+                "https://kroki.io/mermaid/svg",
+                data=mermaid_text.encode("utf-8"),
+                method="POST",
+                headers={
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "Accept": "image/svg+xml, text/plain",
+                    "User-Agent": "Mozilla/5.0",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as response:
+                svg_content = response.read().decode("utf-8", errors="replace")
+
+        _save_artifact(f"{name}.svg", svg_content, repo_subdir=repo_subdir)
     except Exception as e:
         print(f"Failed to render diagram {name} via Kroki: {e}")
+
+
+def _parse_api_document(content: Any) -> Any:
+    """Normalize API section payload into JSON-serializable object when possible."""
+    if isinstance(content, (dict, list)):
+        return content
+    if not isinstance(content, str):
+        return content
+
+    text = content.strip()
+    if not text:
+        return content
+
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json|yaml|yml)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+        text = text.strip()
+
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+
+    try:
+        import yaml
+
+        parsed = yaml.safe_load(text)
+        return parsed if parsed is not None else content
+    except Exception:
+        return content
 
 def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -> None:
     metadata = result.get("agent_results", {}).get("doc_synthesizer", {}).get("metadata", {})
@@ -84,7 +163,7 @@ def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -
     # Save API Docs
     api_content = docs.get("api")
     if api_content:
-        _save_artifact("api_documentation.yaml", api_content, repo_subdir=safe_name)
+        _save_artifact("api_documentation.json", _parse_api_document(api_content), repo_subdir=safe_name)
     
     # Save CHANGELOG
     changelog_content = result.get("changelog")
@@ -120,6 +199,17 @@ def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -
     for sec_key, sec_content in docs.items():
         if sec_key not in ("readme", "api", "diagrams", "comments") and isinstance(sec_content, str):
             _save_artifact(f"{sec_key}.md", sec_content, repo_subdir=safe_name)
+
+    # Export explicit context quality and KG entities for QAVerifier & Evaluation
+    readme_meta = sub_results.get("readme", {}).get("metadata", {})
+    context_chunks_data = readme_meta.get("context_chunks_data")
+    if context_chunks_data:
+        try:
+            _save_artifact("context_quality.json", {"context_chunks": context_chunks_data}, repo_subdir=safe_name)
+            # The context data itself has all the KG entities the Readme agent used
+            _save_artifact("kg_entities.json", {"entities": context_chunks_data}, repo_subdir=safe_name)
+        except Exception as e:
+            print(f"Failed to save explicit context quality or kg entities: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +317,105 @@ class TestIntegrationUpdate:
 
 
 # ---------------------------------------------------------------------------
+# Integration — lifecycle persistence
+# ---------------------------------------------------------------------------
+
+class TestIntegrationLifecyclePersistence:
+    """Initialize baseline is reused and update can add new inferred artifacts."""
+
+    async def test_initialize_then_update_reuses_and_extends_artifact_plan(self, orchestrator, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+
+        repo_cfg_store: Dict[str, Dict[str, Any]] = {}
+
+        def _default_cfg() -> Dict[str, Any]:
+            return {
+                "format": "MARKDOWN",
+                "artifact_policy": {
+                    "full_project_mode": True,
+                    "initialize_infer_baseline": True,
+                    "update_allow_additive_inference": True,
+                },
+                "artifact_plan": [],
+                "inference_metadata": {
+                    "baseline_initialized": False,
+                    "inference_version": 1,
+                },
+            }
+
+        def _fake_get_repository_config(repository_id: str) -> Dict[str, Any]:
+            return deepcopy(repo_cfg_store.get(repository_id, _default_cfg()))
+
+        def _fake_upsert_repository_config(repository_id: str, config: Dict[str, Any]) -> bool:
+            repo_cfg_store[repository_id] = deepcopy(config)
+            return True
+
+        monkeypatch.setattr(
+            orchestrator_nodes.RepositoryStore,
+            "get_repository_config",
+            staticmethod(_fake_get_repository_config),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.RepositoryStore,
+            "upsert_repository_config",
+            staticmethod(_fake_upsert_repository_config),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "get_latest_generated_document",
+            staticmethod(lambda *args, **kwargs: None),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "save_generated_document",
+            staticmethod(lambda **kwargs: {"id": "mock-doc", **kwargs}),
+        )
+
+        repository_id = "repo://test/lifecycle-repo"
+
+        await orchestrator.run(
+            task_id="int-life-001",
+            repository_id=repository_id,
+            task_type="initialize",
+            task_data={
+                "repository_context": {
+                    "has_api": True,
+                    "has_tests": True,
+                    "project_types": ["api"],
+                    "tech_stack": ["fastapi", "jwt"],
+                    "key_features": ["Authentication: login and token flow"],
+                }
+            },
+        )
+
+        cfg_after_init = repo_cfg_store[repository_id]
+        init_paths = {a.get("file_path") for a in cfg_after_init.get("artifact_plan", [])}
+        assert cfg_after_init.get("inference_metadata", {}).get("baseline_initialized") is True
+        assert "README.md" in init_paths
+
+        await orchestrator.run(
+            task_id="int-life-002",
+            repository_id=repository_id,
+            task_type="update",
+            task_data={
+                "commits": [{"sha": "abc123", "message": "feat: add docker deployment"}],
+                "repository_context": {
+                    "has_api": True,
+                    "has_tests": True,
+                    "project_types": ["api", "infrastructure"],
+                    "tech_stack": ["fastapi", "docker"],
+                    "key_features": ["Authentication: login and token flow"],
+                },
+            },
+        )
+
+        cfg_after_update = repo_cfg_store[repository_id]
+        update_paths = {a.get("file_path") for a in cfg_after_update.get("artifact_plan", [])}
+        assert init_paths.issubset(update_paths)
+        assert "docs/DEPLOYMENT.md" in update_paths
+
+
+# ---------------------------------------------------------------------------
 # Integration — error handling
 # ---------------------------------------------------------------------------
 
@@ -291,8 +480,20 @@ class TestIntegrationParallelism:
 
     DELAY = 0.3
 
-    async def test_doc_and_changelog_run_concurrently(self, mock_llm):
+    async def test_doc_and_changelog_run_concurrently(self, mock_llm, monkeypatch):
         from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "get_latest_generated_document",
+            staticmethod(lambda *args, **kwargs: None),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "save_generated_document",
+            staticmethod(lambda **kwargs: {"id": "mock-doc", **kwargs}),
+        )
 
         doc = make_mock_doc_synthesizer(delay=self.DELAY)
         changelog = make_mock_changelog_agent(delay=self.DELAY)
@@ -378,12 +579,15 @@ class TestSmokeOrchestrator:
         for repo_uri in smoke_repo_ids:
             orch = self._build_real_orchestrator(smoke_llm, repo_uri)
             safe_name = repo_uri.replace("repo://", "").replace("/", "__")
+            _clear_repo_artifacts(safe_name)
+            init_payload = await build_indexing_initialize_payload(repo_uri)
 
             t0 = time.perf_counter()
             result = await orch.run(
                 task_id=f"smoke-orch-init-{safe_name}",
                 repository_id=repo_uri,
                 task_type="initialize",
+                task_data=init_payload.get("task_data") or {},
             )
             elapsed = time.perf_counter() - t0
 
@@ -397,11 +601,26 @@ class TestSmokeOrchestrator:
                 "doc_chars": len(result["documentation"]),
                 "agents_ran": result["agents_ran"],
                 "elapsed_s": round(elapsed, 2),
+                "input_node_uris": len(init_payload.get("input_node_uris") or []),
             })
             _save_artifact("orch_init.md", result["documentation"], repo_subdir=safe_name)
             _save_artifact("orch_init_full_result.json", result, repo_subdir=safe_name)
+            _save_artifact("orch_init_task_payload", init_payload.get("initialize_task") or {}, repo_subdir=safe_name)
             
             _extract_and_save_individual_files(result, safe_name)
+
+            comment_uris = init_payload.get("input_node_uris") or []
+            if comment_uris:
+                comment_result = (
+                    result.get("agent_results", {})
+                    .get("doc_synthesizer", {})
+                    .get("metadata", {})
+                    .get("sub_agent_results", {})
+                    .get("comments", {})
+                )
+                assert comment_result.get("status") == "success", (
+                    f"Comment agent did not succeed for {repo_uri} despite {len(comment_uris)} input URIs"
+                )
             
             print(
                 f"\n[smoke] orch initialize {repo_uri}: "
@@ -415,16 +634,32 @@ class TestSmokeOrchestrator:
         repo_uri = smoke_repo_ids[0]
         orch = self._build_real_orchestrator(smoke_llm, repo_uri)
         safe_name = repo_uri.replace("repo://", "").replace("/", "__")
+        init_payload = await build_indexing_initialize_payload(repo_uri)
+
+        sample_files = (init_payload.get("initialize_task") or {}).get("sample_files") or []
+        changed_paths = [f.get("path") for f in sample_files if isinstance(f, dict) and f.get("path")][:2]
+        if not changed_paths:
+            changed_paths = ["README.md"]
 
         task_data = {
             "commits": [
                 {"sha": "deadbeef", "message": "fix: corrected edge case in parser"},
                 {"sha": "cafebabe", "message": "feat: added retry logic"},
             ],
-            "changed_files": [{"path": "src/main.py"}, {"path": "src/utils.py"}],
+            "changed_files": [{"filename": p, "status": "MODIFIED"} for p in changed_paths],
+            "update_task": {
+                "commits": [
+                    {"sha": "deadbeef", "message": "fix: corrected edge case in parser"},
+                    {"sha": "cafebabe", "message": "feat: added retry logic"},
+                ],
+                "changed_files": [{"filename": p, "status": "MODIFIED"} for p in changed_paths],
+            },
             "current_readme_files": [
                 {"file_path": "README.md", "content": "# Old Readme\n\nOld content."}
             ],
+            "repository": (init_payload.get("task_data") or {}).get("repository") or {},
+            "repository_context": init_payload.get("repository_context") or {},
+            "agent_configs": init_payload.get("agent_configs") or {},
         }
 
         t0 = time.perf_counter()

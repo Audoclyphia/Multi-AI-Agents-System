@@ -273,8 +273,10 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         Returns:
             Dict with file_results, all_patches, files_processed, total_comments.
         """
-        if config is None:
-            config = self._get_default_config()
+        merged_config = self._get_default_config()
+        if config:
+            merged_config.update(config)
+        config = merged_config
 
         # Inject runtime tools into config so nodes can access them via state["config"]
         config["llm"] = self.llm

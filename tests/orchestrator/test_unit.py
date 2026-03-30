@@ -6,6 +6,7 @@ Each class tests one node or helper function in isolation.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
@@ -86,6 +87,160 @@ class TestPlannerNode:
         
         assert "plan" in result
         assert result["plan"]["steps"][0]["agent_name"] == "doc_synthesizer"
+
+    async def test_initialize_full_project_infers_baseline_once(self, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+        import json
+
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=MagicMock(content=json.dumps({
+            "steps": [{"agent_name": "doc_synthesizer", "dependencies": []}]
+        })))
+
+        persisted = []
+
+        def _fake_upsert(repo_id, cfg):
+            persisted.append((repo_id, cfg))
+            return True
+
+        monkeypatch.setattr(
+            orchestrator_nodes.RepositoryStore,
+            "upsert_repository_config",
+            staticmethod(_fake_upsert),
+        )
+
+        state = _base_state("initialize")
+        state["documentation_config"] = {
+            "format": "MARKDOWN",
+            "artifact_policy": {
+                "full_project_mode": True,
+                "initialize_infer_baseline": True,
+                "update_allow_additive_inference": True,
+            },
+            "artifact_plan": [],
+            "inference_metadata": {"baseline_initialized": False},
+        }
+        state["task_data"] = {
+            "repository_context": {
+                "has_api": True,
+                "has_tests": True,
+                "project_types": ["api"],
+                "tech_stack": ["fastapi", "jwt"],
+                "key_features": ["Authentication: login and token flow"],
+            }
+        }
+
+        result = await orchestrator_nodes.planner_node(
+            state,
+            {"configurable": {"llm": mock_llm}},
+        )
+
+        assert result["documentation_config"]["inference_metadata"]["baseline_initialized"] is True
+        assert any(a.get("file_path") == "CONTRIBUTING.md" for a in result["artifact_plan"])
+        assert persisted, "Expected inferred baseline config to be persisted"
+
+    async def test_initialize_with_existing_baseline_does_not_reinfer(self, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+        import json
+
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=MagicMock(content=json.dumps({
+            "steps": [{"agent_name": "doc_synthesizer", "dependencies": []}]
+        })))
+
+        persisted = []
+
+        def _fake_upsert(repo_id, cfg):
+            persisted.append((repo_id, cfg))
+            return True
+
+        monkeypatch.setattr(
+            orchestrator_nodes.RepositoryStore,
+            "upsert_repository_config",
+            staticmethod(_fake_upsert),
+        )
+
+        baseline = [{
+            "doc_type": "README",
+            "file_path": "README.md",
+            "owner_agent": "readme",
+        }]
+        state = _base_state("initialize")
+        state["documentation_config"] = {
+            "artifact_policy": {"full_project_mode": True},
+            "artifact_plan": baseline,
+            "inference_metadata": {"baseline_initialized": True},
+        }
+        state["task_data"] = {
+            "repository_context": {
+                "has_api": True,
+                "tech_stack": ["fastapi", "jwt"],
+            }
+        }
+
+        result = await orchestrator_nodes.planner_node(
+            state,
+            {"configurable": {"llm": mock_llm}},
+        )
+
+        assert result["artifact_plan"] == baseline
+        assert not persisted, "Baseline should not be re-persisted when already initialized"
+
+    async def test_update_allows_additive_inference_only(self, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+        import json
+
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=MagicMock(content=json.dumps({
+            "steps": [{"agent_name": "doc_synthesizer", "dependencies": []}]
+        })))
+
+        persisted = []
+
+        def _fake_upsert(repo_id, cfg):
+            persisted.append((repo_id, cfg))
+            return True
+
+        monkeypatch.setattr(
+            orchestrator_nodes.RepositoryStore,
+            "upsert_repository_config",
+            staticmethod(_fake_upsert),
+        )
+
+        state = _base_state("update")
+        state["documentation_config"] = {
+            "artifact_policy": {
+                "full_project_mode": True,
+                "update_allow_additive_inference": True,
+            },
+            "artifact_plan": [
+                {
+                    "doc_type": "README",
+                    "file_path": "README.md",
+                    "owner_agent": "readme",
+                }
+            ],
+            "inference_metadata": {"baseline_initialized": True},
+        }
+        state["task_data"] = {
+            "commits": [{"sha": "abc", "message": "feat: add deployment stack"}],
+            "repository_context": {
+                "has_api": True,
+                "has_tests": True,
+                "project_types": ["api", "infrastructure"],
+                "tech_stack": ["fastapi", "docker"],
+            },
+        }
+
+        result = await orchestrator_nodes.planner_node(
+            state,
+            {"configurable": {"llm": mock_llm}},
+        )
+
+        file_paths = {a.get("file_path") for a in result["artifact_plan"]}
+        assert "README.md" in file_paths
+        assert "docs/DEPLOYMENT.md" in file_paths
+        assert persisted, "Expected additive artifact updates to be persisted"
 
 # ---------------------------------------------------------------------------
 # scheduler_node
@@ -317,6 +472,111 @@ class TestAssembleNode:
         assert fo["agents_ran"] == []
         assert fo["agents_succeeded"] == []
         assert fo["documentation"] == ""
+
+    async def test_persists_markdown_artifacts_from_plan(self, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+
+        saved = []
+
+        def _fake_latest(*args, **kwargs):
+            return None
+
+        def _fake_save(**kwargs):
+            saved.append(kwargs)
+            return {"id": "row-1", **kwargs}
+
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "get_latest_generated_document",
+            staticmethod(_fake_latest),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "save_generated_document",
+            staticmethod(_fake_save),
+        )
+
+        state = _base_state("initialize")
+        state["artifact_plan"] = [
+            {"doc_type": "README", "file_path": "README.md", "owner_agent": "readme"},
+            {
+                "doc_type": "CONTRIBUTING_GUIDE",
+                "file_path": "CONTRIBUTING.md",
+                "owner_agent": "readme",
+            },
+        ]
+        state["agent_results"] = {
+            "doc_synthesizer": {
+                "status": "success",
+                "content": "# README",
+                "metadata": {
+                    "documentation_sections": {"readme": "# README"},
+                    "sub_agent_results": {
+                        "readme": {
+                            "status": "success",
+                            "readme_outputs": [
+                                {"file_path": "README.md", "content": "# README"},
+                                {
+                                    "file_path": "CONTRIBUTING.md",
+                                    "content": "# Contributing\n\nUse pull requests.",
+                                },
+                            ],
+                        }
+                    },
+                },
+            }
+        }
+
+        await orchestrator_nodes.assemble_node(state)
+
+        by_path = {item["file_path"]: item for item in saved}
+        assert "README.md" in by_path
+        assert "CONTRIBUTING.md" in by_path
+        assert by_path["README.md"]["doc_type"] == "README"
+        assert by_path["CONTRIBUTING.md"]["doc_type"] == "CONTRIBUTING_GUIDE"
+
+    async def test_skips_persist_when_hash_is_unchanged(self, monkeypatch):
+        from app.agents.orchestrator import nodes as orchestrator_nodes
+
+        existing_content = "# README"
+        existing_hash = hashlib.sha256(existing_content.encode("utf-8")).hexdigest()
+        saved = []
+
+        def _fake_latest(repository_id, doc_type, file_path=None):
+            if doc_type == "README" and file_path == "README.md":
+                return {"content_hash": existing_hash}
+            return None
+
+        def _fake_save(**kwargs):
+            saved.append(kwargs)
+            return {"id": "row-1", **kwargs}
+
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "get_latest_generated_document",
+            staticmethod(_fake_latest),
+        )
+        monkeypatch.setattr(
+            orchestrator_nodes.DocumentStore,
+            "save_generated_document",
+            staticmethod(_fake_save),
+        )
+
+        state = _base_state("initialize")
+        state["artifact_plan"] = [{"doc_type": "README", "file_path": "README.md"}]
+        state["agent_results"] = {
+            "doc_synthesizer": {
+                "status": "success",
+                "content": existing_content,
+                "metadata": {
+                    "documentation_sections": {"readme": existing_content},
+                },
+            }
+        }
+
+        await orchestrator_nodes.assemble_node(state)
+
+        assert saved == []
 
 
 # ---------------------------------------------------------------------------

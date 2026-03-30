@@ -158,6 +158,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
                 "context_chunks": len(
                     final_state.get("retrieved_context", [])
                 ),
+                "context_chunks_data": final_state.get("retrieved_context", []),
                 "planned_sections": final_state.get("planned_sections", []),
                 "readme_outputs": final_state.get("readme_outputs", []),
             },

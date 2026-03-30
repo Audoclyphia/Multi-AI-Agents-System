@@ -1,7 +1,61 @@
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from .database_service import DatabaseService
 
+
+def _default_documentation_config() -> Dict[str, Any]:
+    """Return the default documentation configuration for a repository."""
+    return {
+        "format": "MARKDOWN",
+        "doc_types": ["README", "API_REFERENCE"],
+        "artifact_policy": {
+            "full_project_mode": False,
+            "initialize_infer_baseline": True,
+            "update_allow_additive_inference": True,
+        },
+        "artifact_plan": [],
+        "inference_metadata": {
+            "baseline_initialized": False,
+            "inference_version": 1,
+        },
+    }
+
+
 class RepositoryStore:
+    @staticmethod
+    def resolve_repository_id(repository_id: str) -> Optional[str]:
+        """Resolve `repo://owner/name` or `owner/name` to repository UUID."""
+        repo_name = repository_id.removeprefix("repo://")
+
+        # Already looks like a UUID.
+        if "/" not in repo_name:
+            return repository_id
+
+        repo_res = (
+            DatabaseService.table("repositories")
+            .select("id")
+            .eq("full_name", repo_name)
+            .execute()
+        )
+        if getattr(repo_res, "data", None) and len(repo_res.data) > 0:
+            return repo_res.data[0]["id"]
+        return None
+
+    @staticmethod
+    def _normalize_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Merge user config over defaults and keep required lifecycle keys."""
+        normalized = deepcopy(_default_documentation_config())
+        if isinstance(config, dict):
+            for key, value in config.items():
+                if key in ("artifact_policy", "inference_metadata") and isinstance(value, dict):
+                    normalized[key].update(value)
+                else:
+                    normalized[key] = value
+        return normalized
+
     @staticmethod
     def get_repository_config(repository_id: str) -> Dict[str, Any]:
         """
@@ -9,37 +63,90 @@ class RepositoryStore:
         Accepts either the UUID from the DB or the full name (e.g. AbanobEssam19/Test_LMS).
         Returns a default config if not found.
         """
-        repo_name = repository_id.removeprefix("repo://")
+        resolved_repository_id = RepositoryStore.resolve_repository_id(repository_id)
+        if not resolved_repository_id:
+            return _default_documentation_config()
 
-        # If it looks like a full name, fetch the UUID first
-        if "/" in repo_name:
-            repo_res = DatabaseService.table("repositories").select("id").eq("full_name", repo_name).execute()
-            if getattr(repo_res, 'data', None) and len(repo_res.data) > 0:
-                repository_id = repo_res.data[0]["id"]
-            else:
-                # If repository not found by name, fallback to a sensible default
-                return {
-                    "format": "MARKDOWN",
-                    "doc_types": ["README", "API_REFERENCE"]
-                }
-                
         # Actually fetch the configuration from the database
-        res = DatabaseService.table("documentation_configs").select("config").eq("repository_id", repository_id).execute()
-        if getattr(res, 'data', None) and len(res.data) > 0:
-            return res.data[0].get("config", {})
+        res = (
+            DatabaseService.table("documentation_configs")
+            .select("config")
+            .eq("repository_id", resolved_repository_id)
+            .execute()
+        )
+        if getattr(res, "data", None) and len(res.data) > 0:
+            return RepositoryStore._normalize_config(res.data[0].get("config", {}))
 
-        # Fallback if no config row exists
-        return {
-            "format": "MARKDOWN",
-            "doc_types": ["README", "API_REFERENCE"]
+        return _default_documentation_config()
+
+    @staticmethod
+    def upsert_repository_config(repository_id: str, config: Dict[str, Any]) -> bool:
+        """Insert or update documentation config by repository_id."""
+        resolved_repository_id = RepositoryStore.resolve_repository_id(repository_id)
+        if not resolved_repository_id:
+            return False
+
+        normalized_config = RepositoryStore._normalize_config(config)
+        normalized_config.setdefault("updated_at", datetime.now(timezone.utc).isoformat())
+
+        payload = {
+            "repository_id": resolved_repository_id,
+            "config": normalized_config,
         }
+        try:
+            # Supabase/PostgREST upsert on unique repository_id.
+            DatabaseService.table("documentation_configs").upsert(
+                payload,
+                on_conflict="repository_id",
+            ).execute()
+            return True
+        except Exception:
+            # Conservative fallback for clients that do not support on_conflict.
+            existing = (
+                DatabaseService.table("documentation_configs")
+                .select("id")
+                .eq("repository_id", resolved_repository_id)
+                .execute()
+            )
+            if getattr(existing, "data", None) and len(existing.data) > 0:
+                DatabaseService.table("documentation_configs").update(
+                    {"config": normalized_config}
+                ).eq("repository_id", resolved_repository_id).execute()
+                return True
+
+            DatabaseService.table("documentation_configs").insert(payload).execute()
+            return True
+
+    @staticmethod
+    def merge_repository_config(repository_id: str, partial_config: Dict[str, Any]) -> Dict[str, Any]:
+        """Merge a partial config into the persisted config and save it."""
+        current = RepositoryStore.get_repository_config(repository_id)
+        merged = RepositoryStore._normalize_config(current)
+
+        for key, value in (partial_config or {}).items():
+            if key in ("artifact_policy", "inference_metadata") and isinstance(value, dict):
+                merged[key].update(value)
+            else:
+                merged[key] = value
+
+        RepositoryStore.upsert_repository_config(repository_id, merged)
+        return merged
 
     @staticmethod
     def get_repository(repository_id: str) -> Optional[Dict[str, Any]]:
         """
         Fetch basic repository metadata.
         """
-        response = DatabaseService.table("repositories").select("*").eq("id", repository_id).execute()
-        if getattr(response, 'data', None) and len(response.data) > 0:
+        resolved_repository_id = RepositoryStore.resolve_repository_id(repository_id)
+        if not resolved_repository_id:
+            return None
+
+        response = (
+            DatabaseService.table("repositories")
+            .select("*")
+            .eq("id", resolved_repository_id)
+            .execute()
+        )
+        if getattr(response, "data", None) and len(response.data) > 0:
             return response.data[0]
         return None

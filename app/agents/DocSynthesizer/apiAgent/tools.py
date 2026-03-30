@@ -352,6 +352,7 @@ class DocumentationGeneratorTool:
         code_snippets: str = "",
         method: str = "",
         context_nodes: List[Dict[str, Any]] = None,
+        memory_context: str = "",
     ) -> GeneratedDocumentation:
         """
         Generate complete OpenAPI documentation from endpoint + summary + code snippets.
@@ -364,6 +365,7 @@ class DocumentationGeneratorTool:
             code_snippets: Optional code snippets from KG for better inference
             method: HTTP method (GET, POST, PUT, DELETE, PATCH)
             context_nodes: Related nodes from KG (siblings/neighbors) for additional context
+            memory_context: Optional memory context with prior good/failure patterns
         Returns:
             GeneratedDocumentation with all fields inferred by LLM
         """
@@ -386,7 +388,14 @@ class DocumentationGeneratorTool:
                 examples=None,
             )
         
-        prompt = build_endpoint_prompt(endpoint, summary, code_snippets, method, context_nodes)
+        prompt = build_endpoint_prompt(
+            endpoint,
+            summary,
+            code_snippets,
+            method,
+            context_nodes,
+            memory_context=memory_context,
+        )
         
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},

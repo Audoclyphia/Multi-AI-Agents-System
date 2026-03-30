@@ -14,11 +14,17 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
+import shutil
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
+
+from tests.smoke_payload_utils import build_indexing_initialize_payload
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 ARTIFACTS_DIR = PROJECT_ROOT / "tests" / "artifacts" / "doc_synthesizer" / "smoke"
@@ -80,21 +86,85 @@ def _save_artifact(name: str, content: Any) -> None:
 
 
 import urllib.request
-import zlib
-import base64
+import urllib.error
+
+
+def _render_with_mmdc(mermaid_text: str) -> str | None:
+    """Render Mermaid to SVG with local mmdc when available."""
+    mmdc = shutil.which("mmdc")
+    if not mmdc:
+        return None
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mmd_path = Path(tmpdir) / "diagram.mmd"
+        svg_path = Path(tmpdir) / "diagram.svg"
+        mmd_path.write_text(mermaid_text, encoding="utf-8")
+
+        proc = subprocess.run(
+            [mmdc, "-i", str(mmd_path), "-o", str(svg_path)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            shell=False,
+        )
+        if proc.returncode != 0 or not svg_path.exists():
+            err = (proc.stderr or proc.stdout or "mmdc render failed").strip()
+            raise RuntimeError(err)
+
+        return svg_path.read_text(encoding="utf-8", errors="replace")
 
 def _render_and_save_diagram(name: str, mermaid_text: str) -> None:
     _save_artifact(f"{name}.mmd", mermaid_text)
     try:
-        compressed = zlib.compress(mermaid_text.encode('utf-8'), 9)
-        encoded = base64.urlsafe_b64encode(compressed).decode('utf-8')
-        url = f"https://kroki.io/mermaid/svg/{encoded}"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req) as response:
-            svg_content = response.read().decode('utf-8')
-            _save_artifact(f"{name}.svg", svg_content)
+        svg_content = _render_with_mmdc(mermaid_text)
+        if svg_content is None:
+            req = urllib.request.Request(
+                "https://kroki.io/mermaid/svg",
+                data=mermaid_text.encode("utf-8"),
+                method="POST",
+                headers={
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "Accept": "image/svg+xml, text/plain",
+                    "User-Agent": "Mozilla/5.0",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as response:
+                svg_content = response.read().decode("utf-8", errors="replace")
+
+        _save_artifact(f"{name}.svg", svg_content)
     except Exception as e:
         print(f"Failed to render diagram {name} via Kroki: {e}")
+
+
+def _parse_api_document(content: Any) -> Any:
+    """Normalize API section payload into JSON-serializable object when possible."""
+    if isinstance(content, (dict, list)):
+        return content
+    if not isinstance(content, str):
+        return content
+
+    text = content.strip()
+    if not text:
+        return content
+
+    # Strip fenced code blocks if present.
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json|yaml|yml)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+        text = text.strip()
+
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+
+    try:
+        import yaml
+
+        parsed = yaml.safe_load(text)
+        return parsed if parsed is not None else content
+    except Exception:
+        return content
 
 def _extract_and_save_individual_files(result_metadata: Dict[str, Any], safe_name: str) -> None:
     docs = result_metadata.get("documentation_sections", {})
@@ -105,7 +175,7 @@ def _extract_and_save_individual_files(result_metadata: Dict[str, Any], safe_nam
     
     api_content = docs.get("api")
     if api_content:
-        _save_artifact(f"{safe_name}_api_documentation.yaml", api_content)
+        _save_artifact(f"{safe_name}_api_documentation.json", _parse_api_document(api_content))
         
     diagrams_json = docs.get("diagrams")
     if diagrams_json:
@@ -161,6 +231,7 @@ class TestSmokeGenerate:
             kg = _build_kg(repo_uri)
             sub_agents = _build_real_sub_agents(smoke_llm, kg)
             doc_agent = _build_doc_synthesizer(smoke_llm, sub_agents)
+            init_payload = await build_indexing_initialize_payload(repo_uri, knowledge_graph=kg)
 
             safe_name = repo_uri.replace("repo://", "").replace("/", "__")
             task_id = f"smoke-init-{safe_name}"
@@ -170,6 +241,8 @@ class TestSmokeGenerate:
                 repository_id=repo_uri,
                 task_id=task_id,
                 task_type="initialize",
+                repository_context=init_payload.get("repository_context") or None,
+                agent_configs=init_payload.get("agent_configs") or None,
                 config=_run_config(repo_uri, "generate"),
             )
             docs = agent_result.content
@@ -184,9 +257,23 @@ class TestSmokeGenerate:
                 "repo": repo_uri,
                 "chars": len(docs),
                 "elapsed_s": round(elapsed, 2),
+                "input_node_uris": len(init_payload.get("input_node_uris") or []),
             })
             _save_artifact(f"{safe_name}_generate.md", docs)
+            _save_artifact(f"{safe_name}_initialize_task_payload", init_payload.get("initialize_task") or {})
             _extract_and_save_individual_files(agent_result.metadata, f"{safe_name}_generate")
+
+            comment_uris = init_payload.get("input_node_uris") or []
+            if comment_uris:
+                comment_result = (
+                    (agent_result.metadata or {})
+                    .get("sub_agent_results", {})
+                    .get("comments", {})
+                )
+                assert comment_result.get("status") == "success", (
+                    f"Comment agent did not succeed for {repo_uri} despite {len(comment_uris)} input URIs"
+                )
+
             print(f"\n[smoke] {repo_uri}: {len(docs)} chars in {elapsed:.1f}s")
 
         _save_artifact("smoke_generate_timings", results)
@@ -214,12 +301,15 @@ class TestSmokeParallelism:
             kg = _build_kg(repo_uri)
             sub_agents = _build_real_sub_agents(smoke_llm, kg)
             doc_agent = _build_doc_synthesizer(smoke_llm, sub_agents)
+            init_payload = await build_indexing_initialize_payload(repo_uri, knowledge_graph=kg)
             safe_name = repo_uri.replace("repo://", "").replace("/", "__")
             t0 = time.perf_counter()
             agent_result = await doc_agent.execute(
                 repository_id=repo_uri,
                 task_id=f"smoke-parallel-{safe_name}",
                 task_type="initialize",
+                repository_context=init_payload.get("repository_context") or None,
+                agent_configs=init_payload.get("agent_configs") or None,
                 config=_run_config(repo_uri, "parallel"),
             )
             docs = agent_result.content
@@ -269,6 +359,7 @@ class TestSmokeUpdate:
         kg = _build_kg(repo_uri)
         sub_agents = _build_real_sub_agents(smoke_llm, kg)
         doc_agent = _build_doc_synthesizer(smoke_llm, sub_agents)
+        init_payload = await build_indexing_initialize_payload(repo_uri, knowledge_graph=kg)
 
         safe_name = repo_uri.replace("repo://", "").replace("/", "__")
         task_id = f"smoke-update-{safe_name}"
@@ -276,10 +367,12 @@ class TestSmokeUpdate:
         existing_docs = {
             "readme": "# Old README\n\nThis is the old content that needs updating."
         }
-        file_changes = [
-            {"path": "src/main.py", "change_type": "modified"},
-            {"path": "src/utils.py", "change_type": "added"},
-        ]
+        sample_files = (init_payload.get("initialize_task") or {}).get("sample_files") or []
+        changed_paths = [f.get("path") for f in sample_files if isinstance(f, dict) and f.get("path")][:2]
+        if not changed_paths:
+            changed_paths = ["README.md"]
+
+        file_changes = [{"path": p, "change_type": "modified"} for p in changed_paths]
 
         t0 = time.perf_counter()
         agent_result = await doc_agent.execute(
@@ -288,6 +381,8 @@ class TestSmokeUpdate:
             task_type="update",
             existing_docs=existing_docs,
             file_changes=file_changes,
+            repository_context=init_payload.get("repository_context") or None,
+            agent_configs=init_payload.get("agent_configs") or None,
             config=_run_config(repo_uri, "update"),
         )
         docs = agent_result.content

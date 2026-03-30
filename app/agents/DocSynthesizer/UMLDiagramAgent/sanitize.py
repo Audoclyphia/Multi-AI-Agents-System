@@ -348,7 +348,120 @@ def _fix_arch_beta_syntax(text: str) -> str:
         out_lines.append(line)
     text = '\n'.join(out_lines)
 
+    # Fix 5: convert invalid block-style group declarations used by LLMs
+    # into valid architecture-beta inline grouping syntax.
+    text = _convert_arch_beta_group_blocks(text)
+
+    # Fix 6: architecture-beta does not tolerate repeated edges between
+    # the same element pair (even with different side hints).
+    text = _dedupe_arch_beta_connections(text)
+
     return text
+
+
+def _convert_arch_beta_group_blocks(text: str) -> str:
+    """Convert ``group Label ... end`` blocks to valid architecture-beta syntax.
+
+    Invalid (commonly produced by LLMs):
+        group Application Tier
+            service api(server)[API]
+        end
+
+    Valid output:
+        group application_tier[Application Tier]
+        service api(server)[API] in application_tier
+    """
+    lines = text.split('\n')
+    out: list[str] = []
+    group_stack: list[str] = []
+    used_group_ids: set[str] = set()
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+
+        # Handle invalid block-style group opener (no [Label] form).
+        if re.match(r'^group\s+[^\[]+$', stripped, flags=re.IGNORECASE):
+            indent = line[: len(line) - len(line.lstrip())]
+            raw_label = stripped[5:].strip()
+            raw_label = raw_label.strip('"\'')
+            raw_label = re.sub(r'\s{2,}', ' ', raw_label)
+
+            base_group_id = _to_arch_beta_identifier(raw_label)
+            group_id = base_group_id
+            suffix = 2
+            while group_id in used_group_ids:
+                group_id = f"{base_group_id}_{suffix}"
+                suffix += 1
+            used_group_ids.add(group_id)
+            group_stack.append(group_id)
+
+            out.append(f"{indent}group {group_id}[{raw_label}]")
+            continue
+
+        # Drop closing `end` for converted block-style groups.
+        if re.match(r'^end\b', stripped, flags=re.IGNORECASE):
+            if group_stack:
+                group_stack.pop()
+                continue
+            out.append(line)
+            continue
+
+        # If currently inside a converted group block, attach declarations to it.
+        if group_stack and not re.search(r'\bin\s+\w+\s*$', stripped, flags=re.IGNORECASE):
+            current_group = group_stack[-1]
+            if re.match(r'^(service|junction)\b', stripped, flags=re.IGNORECASE):
+                out.append(f"{line.rstrip()} in {current_group}")
+                continue
+
+        out.append(line)
+
+    return '\n'.join(out)
+
+
+def _to_arch_beta_identifier(label: str) -> str:
+    """Convert free-text labels to valid architecture-beta identifiers."""
+    cleaned = re.sub(r'[^0-9A-Za-z_]+', '_', label.strip().lower())
+    cleaned = re.sub(r'_+', '_', cleaned).strip('_')
+    if not cleaned:
+        cleaned = 'group'
+    if cleaned[0].isdigit():
+        cleaned = f"group_{cleaned}"
+    return cleaned
+
+
+def _dedupe_arch_beta_connections(text: str) -> str:
+    """Remove duplicate architecture-beta connections by element pair."""
+    first_line = text.lstrip().split('\n', 1)[0].strip().lower()
+    if not first_line.startswith('architecture-beta'):
+        return text
+
+    conn_re = re.compile(
+        r'^\s*(\w+)\s*:[LRTB]\s*(?:<-->|-->|<--|--|<-->)\s*[LRTB]\s*:(\w+)\s*$',
+        flags=re.IGNORECASE,
+    )
+
+    seen_pairs: set[tuple[str, str]] = set()
+    out: list[str] = []
+
+    for line in text.split('\n'):
+        stripped = line.strip()
+        match = conn_re.match(stripped)
+        if not match:
+            out.append(line)
+            continue
+
+        left = match.group(1).lower()
+        right = match.group(2).lower()
+        pair_key = tuple(sorted((left, right)))
+        if pair_key in seen_pairs:
+            continue
+        seen_pairs.add(pair_key)
+        out.append(line)
+
+    return '\n'.join(out)
 
 
 # Patterns that indicate C4Container-level elements are in use

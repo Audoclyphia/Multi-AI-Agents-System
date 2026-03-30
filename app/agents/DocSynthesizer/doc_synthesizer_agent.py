@@ -4,7 +4,7 @@ in parallel.
 
 Workflow (StateGraph):
 
-    analyse -> plan -> fan_out_agents -> agent_lane (×N) -> bind_diagrams -> assemble -> END
+    analyse -> plan -> fan_out_agents -> agent_lane (xN) -> bind_diagrams -> assemble -> END
 
 Future QAVerifier slot (not yet implemented):
 
@@ -271,6 +271,49 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         config = (state.get("agent_configs") or {}).get("readme")
         task_type = state.get("task_type", "initialize")
 
+        cls = agent.__class__
+        is_native_readme_agent = (
+            cls.__name__ == "ReadmeAgent"
+            and "readme_agent" in getattr(cls, "__module__", "")
+        )
+
+        if is_native_readme_agent:
+            existing = (state.get("existing_docs") or {}).get("readme", "")
+            changed = [
+                f.get("filename") or f.get("path", "")
+                for f in (state.get("file_changes") or [])
+                if f.get("filename") or f.get("path")
+            ]
+
+            init_kwargs: Dict[str, Any] = {
+                "repository_id": repo_id,
+                "task_id": task_id,
+                "config": dict(config or {}),
+            }
+            if user_id is not None:
+                init_kwargs["user_id"] = user_id
+
+            if task_type == "update":
+                init_kwargs["existing_readme"] = existing
+                init_kwargs["changed_files"] = changed or None
+                init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
+
+            initial_state = agent.create_initial_state(**init_kwargs)
+            result = await agent.execute(initial_state=initial_state)
+
+            content = result.content if hasattr(result, "content") else str(result)
+            metadata = result.metadata if hasattr(result, "metadata") else {}
+            metadata = metadata if isinstance(metadata, dict) else {}
+
+            payload: Dict[str, Any] = {
+                "content": content,
+                "metadata": metadata,
+            }
+            readme_outputs = metadata.get("readme_outputs")
+            if isinstance(readme_outputs, list):
+                payload["readme_outputs"] = readme_outputs
+            return payload
+
         if task_type == "update":
             existing = (state.get("existing_docs") or {}).get("readme", "")
             # Accept both "filename" (proto) and "path" (legacy/test) fields
@@ -367,7 +410,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         diagrams: Dict[str, str] = {}
         metadata = result.metadata if hasattr(result, "metadata") else {}
         for key in metadata.get("diagrams_generated", []):
-            diagrams[key] = f"docs/{key}.png"
+            diagrams[key] = f"docs/{key}.svg"
 
         return {"content": content, "diagrams": diagrams}
 
@@ -391,10 +434,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             else:
                 format_type = str(request.get("output_format", "openapi_json")).lower()
                 if "json" in format_type:
-                    content = f"```json\n{json.dumps(doc_data, indent=2)}\n```"
+                    content = json.dumps(doc_data, indent=2)
                 elif "yaml" in format_type or "yml" in format_type:
                     import yaml
-                    content = f"```yaml\n{yaml.dump(doc_data, sort_keys=False)}\n```"
+                    content = yaml.dump(doc_data, sort_keys=False)
                 else:
                     content = json.dumps(doc_data, indent=2)
         else:

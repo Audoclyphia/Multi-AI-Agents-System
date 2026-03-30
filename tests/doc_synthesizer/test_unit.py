@@ -73,7 +73,7 @@ class TestBuildPlaceholders:
         from app.agents.DocSynthesizer.state import DiagramSpec
         specs = [DiagramSpec(diagram_type="architecture", label="Overview", description="")]
         ph = build_placeholders(specs)[0]
-        assert ph["path"].endswith(".png")
+        assert ph["path"].endswith(".svg")
         assert ph["path"] in ph["markdown"]
 
     def test_custom_docs_dir(self):
@@ -469,27 +469,27 @@ class TestBindDiagrams:
     async def test_patches_placeholder_path(self, doc_synthesizer):
         state = _base_state()
         state["documentation_sections"] = {
-            "readme": "# Repo\n\n![Overview](docs/architecture_overview.png)\n"
+            "readme": "# Repo\n\n![Overview](docs/architecture_overview.svg)\n"
         }
         state["diagram_placeholders"] = [{
             "key": "architecture_overview",
-            "markdown": "![Overview](docs/architecture_overview.png)",
-            "path": "docs/architecture_overview.png",
+            "markdown": "![Overview](docs/architecture_overview.svg)",
+            "path": "docs/architecture_overview.svg",
         }]
         # Actual generated path differs from placeholder
-        state["generated_diagrams"] = {"architecture_overview": "docs/generated/arch.png"}
+        state["generated_diagrams"] = {"architecture_overview": "docs/generated/arch.svg"}
 
         result = await bind_diagrams_node(state, {})
-        assert "docs/generated/arch.png" in result["documentation_sections"]["readme"]
-        assert "docs/architecture_overview.png" not in result["documentation_sections"]["readme"]
+        assert "docs/generated/arch.svg" in result["documentation_sections"]["readme"]
+        assert "docs/architecture_overview.svg" not in result["documentation_sections"]["readme"]
 
     async def test_no_change_when_paths_match(self, doc_synthesizer):
         state = _base_state()
-        state["documentation_sections"] = {"readme": "![A](docs/arch.png)"}
+        state["documentation_sections"] = {"readme": "![A](docs/arch.svg)"}
         state["diagram_placeholders"] = [
-            {"key": "arch", "markdown": "![A](docs/arch.png)", "path": "docs/arch.png"}
+            {"key": "arch", "markdown": "![A](docs/arch.svg)", "path": "docs/arch.svg"}
         ]
-        state["generated_diagrams"] = {"arch": "docs/arch.png"}  # same path
+        state["generated_diagrams"] = {"arch": "docs/arch.svg"}  # same path
         result = await bind_diagrams_node(state, {})
         assert result == {}  # no update needed
 

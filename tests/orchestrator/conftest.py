@@ -17,6 +17,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from tests.smoke_payload_utils import prioritize_repos_with_input_code
+
 from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -261,6 +263,14 @@ def smoke_repo_ids() -> List[str]:
         if not uris:
             pytest.skip("No REPOSITORY nodes found in KG")
         max_r = int(os.getenv("SMOKE_MAX_REPOS", "3"))
-        return uris[:max_r]
+        selected = prioritize_repos_with_input_code(uris, max_r)
+        preferred_count = sum(
+            1 for uri in selected if (PROJECT_ROOT / "tests" / "artifacts" / "inputCode" / uri.rsplit("/", 1)[-1]).exists()
+        )
+        print(
+            f"\n[smoke] Discovered {len(uris)} repos, selected {len(selected)} "
+            f"({preferred_count} backed by tests/artifacts/inputCode)"
+        )
+        return selected
     except Exception as exc:
         pytest.skip(f"KG not reachable: {exc}")

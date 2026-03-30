@@ -53,7 +53,7 @@ def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List
         key = base_key if count == 0 else f"{base_key}_{count + 1}"
         seen[base_key] = count + 1
 
-        path = f"{docs_dir}/{key}.png"
+        path = f"{docs_dir}/{key}.svg"
         label = spec.get("label", key)
         placeholders.append({"key": key, "markdown": f"![{label}]({path})", "path": path})
 

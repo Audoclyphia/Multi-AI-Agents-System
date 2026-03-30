@@ -45,6 +45,7 @@ class OrchestratorState(TypedDict, total=False):
     # ---- Configuration ----
     # Loaded from relational db based on repository_id
     documentation_config: Dict[str, Any]
+    artifact_plan: List[Dict[str, Any]]
 
     # ---- Execution plan (set by route_node) ----
     agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]

@@ -518,12 +518,15 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
     if attempt >= _MAX_RENDER_FIX_RETRIES:
         logger.error(
             "Diagram '%s' still fails to render after %d fix attempts — "
-            "returning last version anyway.",
+            "dropping this diagram from output.",
             diagram_key, _MAX_RENDER_FIX_RETRIES,
         )
-        # Clear render_error so should_fix_render routes to "correct"
-        # (collect_result) instead of looping back into render_fix indefinitely.
-        return {"render_error": None}
+        # Clear render_error so routing stops retrying, and surface the failure.
+        return {
+            "render_error": None,
+            "diagram_content": "",
+            "result_error": f"Render failed after {_MAX_RENDER_FIX_RETRIES} fix attempts: {render_err}",
+        }
 
     return {"render_error": render_err}
 

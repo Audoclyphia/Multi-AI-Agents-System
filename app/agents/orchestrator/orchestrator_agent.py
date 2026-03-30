@@ -158,6 +158,8 @@ class OrchestratorAgent:
             user_id=user_id,
             task_type=task_type,
             task_data=task_data or {},
+            documentation_config={},
+            artifact_plan=[],
             agents_to_run=[],
             agent_results={},
             final_output=None,
