@@ -1223,12 +1223,18 @@ async def generate_batch_diff_node(
             line_offset += new_count - old_count
 
         else:
-            # For inline style, append to the actual declaration line (class/method),
-            # not the first annotation. Walk forward past @annotations to find it.
-            if edit["style"] == "inline":
+             # Placement rules:
+            # - Python docstring/block comments must go INSIDE declarations
+            #   (first statement line), not above def/class.
+            # - Inline comments append to declaration line.
+            # - Other block/docstring comments stay above declaration/annotations.
+            if lang.lower() == "python" and edit["style"] in {"docstring", "block"}:
+                adjusted_line = _find_declaration_line(content, offset_line, lang) + 1
+            elif edit["style"] == "inline":
                 adjusted_line = _find_declaration_line(content, offset_line, lang)
             else:
                 adjusted_line = _find_insert_line(content, offset_line, lang)
+
             patch = CommentPatch(
                 node_uri=edit["node_uri"],
                 file_path=file_path,

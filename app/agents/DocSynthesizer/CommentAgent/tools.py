@@ -673,27 +673,39 @@ class PatchApplicator:
 
         For inline comments (// ...  # ...):
           - Appends to the END of the target line, separated by two spaces.
-          - e.g.  public void doSomething() {  // Activates a user by ID.
           - Any existing trailing inline comment is stripped first to avoid doubles.
 
-        For block/docstring comments (/** ... */):
+        For block/docstring comments:
           - Inserts on a new line BEFORE the target line.
-          - Removes any blank lines at the insertion point so no blank sits
-            between */ and @Service/@annotation.
-          - Ensures exactly one blank line above /** to separate from imports.
-          - Detects indent AFTER blank removal so indentation matches the
-            actual target element, not any blank line.
+          - For C-style blocks (/** ... */, /* ... */), removes blank lines at
+            insertion point and may add one separator line above.
+          - For Python docstrings (triple-quoted), does NOT force an empty line
+            above, so docstrings can sit cleanly as the first statement in a function/class.
         """
         lines = file_content.split("\n")
         insert_line = patch["insert_at_line"] - 1  # 0-indexed
-        insert_line = max(0, min(insert_line, len(lines) - 1))
+        
+        # Allow append-at-end insertion too (clamp to len instead of len-1)
+        insert_line = max(0, min(insert_line, len(lines)))
 
         comment_text = patch["comment_text"]
-        is_block  = comment_text.strip().startswith("/**") or comment_text.strip().startswith("/*")
+        stripped_comment = comment_text.strip()
+
+        is_python_docstring = (
+            stripped_comment.startswith('"""') or stripped_comment.startswith("'''")
+        )
+        is_c_block = (
+            stripped_comment.startswith("/**") or stripped_comment.startswith("/*")
+        )
+        is_block = is_c_block or is_python_docstring
         is_inline = patch.get("comment_style") == "inline" and not is_block
 
         # ── INLINE: append to the end of the target line ─────────────────────
         if is_inline:
+            if insert_line >= len(lines):
+                lines.append(comment_text.strip())
+                return "\n".join(lines)
+
             target = lines[insert_line]
             # Strip any existing trailing inline comment first to avoid doubles
             for prefix in ("//", "#", "--"):
@@ -704,17 +716,26 @@ class PatchApplicator:
             return "\n".join(lines)
 
         # ── BLOCK/DOCSTRING: insert on a new line before the target ──────────
-        if is_block:
-            # Remove blank lines at insert point (prevents blank between */ and @annotation)
+        
+        # Only C-style blocks aggressively trim blank insertion lines
+        if is_c_block:
             while insert_line < len(lines) and lines[insert_line].strip() == "":
                 lines.pop(insert_line)
 
-        # Detect indent from the actual target line (after blank removal)
+        # Detect indent from the target line
         if insert_line < len(lines):
             target = lines[insert_line]
             indent = target[: len(target) - len(target.lstrip())]
         else:
             indent = ""
+
+        # For Python docstrings inserted just after def/class, if the target line 
+        # is blank, derive the body indent based on the previous declaration line.
+        if is_python_docstring and not indent and insert_line > 0 and insert_line - 1 < len(lines):
+            decl = lines[insert_line - 1]
+            decl_indent = decl[: len(decl) - len(decl.lstrip())]
+            indent_unit = "\t" if decl_indent.startswith("\t") else "    "
+            indent = decl_indent + indent_unit
 
         comment_lines = comment_text.split("\n")
         indented = [
@@ -722,7 +743,8 @@ class PatchApplicator:
             for cl in comment_lines
         ]
 
-        if is_block:
+        # Keep original spacing behavior only for C-style blocks
+        if is_c_block:
             # Ensure one blank line above /** (separates from imports/previous code)
             if insert_line > 0 and lines[insert_line - 1].strip() != "":
                 indented.insert(0, "")
