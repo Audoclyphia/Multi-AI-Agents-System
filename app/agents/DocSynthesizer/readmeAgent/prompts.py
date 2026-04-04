@@ -1065,7 +1065,8 @@ def build_update_readme_prompt(
         f"{existing_readme}\n\n"
         "---\n\n"
         f"{verbosity_instruction}\n\n"
-        "Return the full updated README now.\n"
+        "Return the structured README patch JSON detailing modifications, additions, and deletions.\n"
+        "DO NOT return the entire markdown file."
     )
 
 

@@ -523,11 +523,32 @@ async def generate_sections_node(
                 "generate_sections: calling LLM (prompt_len=%d, sections=%s)",
                 len(user_prompt), ", ".join(sections),
             )
-            response = await llm.ainvoke([
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=user_prompt),
-            ])
-            readme_content = (response.content or "").strip()
+            
+            if is_update:
+                from .schemas import ReadmePatch
+                from .patch_utils import apply_readme_patch
+                
+                # Bind LLM to structured output for the patch
+                structured_llm = llm.with_structured_output(ReadmePatch)
+                patch = await structured_llm.ainvoke([
+                    SystemMessage(content=system_prompt),
+                    HumanMessage(content=user_prompt),
+                ])
+                
+                logger.info(
+                    "generate_sections: Received structured patch. Modifications=%d, Additions=%d, Deletions=%d",
+                    len(patch.modified_sections), len(patch.added_sections), len(patch.deleted_sections)
+                )
+                
+                # Apply the patches to the existing readme
+                readme_content = apply_readme_patch(existing_override, patch)
+            else:
+                response = await llm.ainvoke([
+                    SystemMessage(content=system_prompt),
+                    HumanMessage(content=user_prompt),
+                ])
+                readme_content = (response.content or "").strip()
+                
             logger.info(
                 "generate_sections: attempt-1 returned %d chars, "
                 "preview=%.200s",

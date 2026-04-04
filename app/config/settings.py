@@ -112,6 +112,38 @@ class KnowledgeGraphSettings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("NEO4J_DATABASE", "KNOWLEDGEGRAPH_NEO4J_DATABASE"),
     )
+    neo4j_query_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=AliasChoices(
+            "NEO4J_QUERY_TIMEOUT_SECONDS",
+            "KNOWLEDGEGRAPH_NEO4J_QUERY_TIMEOUT_SECONDS",
+        ),
+        description="Timeout for async Neo4j query calls. Use 0 to disable timeout.",
+    )
+    neo4j_max_query_retries: int = Field(
+        default=2,
+        validation_alias=AliasChoices(
+            "NEO4J_MAX_QUERY_RETRIES",
+            "KNOWLEDGEGRAPH_NEO4J_MAX_QUERY_RETRIES",
+        ),
+        description="Number of retries for transient Neo4j query errors.",
+    )
+    neo4j_query_retry_backoff_seconds: float = Field(
+        default=0.25,
+        validation_alias=AliasChoices(
+            "NEO4J_QUERY_RETRY_BACKOFF_SECONDS",
+            "KNOWLEDGEGRAPH_NEO4J_QUERY_RETRY_BACKOFF_SECONDS",
+        ),
+        description="Base backoff delay between Neo4j retry attempts.",
+    )
+    neo4j_bootstrap_schema: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "NEO4J_BOOTSTRAP_SCHEMA",
+            "KNOWLEDGEGRAPH_NEO4J_BOOTSTRAP_SCHEMA",
+        ),
+        description="When enabled, attempts idempotent KG index/constraint bootstrap on startup.",
+    )
     aura_instanceid: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("AURA_INSTANCEID", "KNOWLEDGEGRAPH_AURA_INSTANCEID"),

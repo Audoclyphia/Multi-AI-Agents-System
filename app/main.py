@@ -207,6 +207,91 @@ class WorkflowRuntime:
         return generated
 
     @staticmethod
+    def _extract_diagram_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        generated: List[Dict[str, Any]] = []
+
+        agent_results = orchestrator_result.get("agent_results")
+        if not isinstance(agent_results, dict):
+            return generated
+
+        doc_result = agent_results.get("doc_synthesizer")
+        if not isinstance(doc_result, dict):
+            return generated
+
+        metadata = doc_result.get("metadata")
+        if not isinstance(metadata, dict):
+            return generated
+
+        generated_diagrams = metadata.get("generated_diagrams", {})
+        if not isinstance(generated_diagrams, dict) or not generated_diagrams:
+            return generated
+
+        sub_agent_results = metadata.get("sub_agent_results", {})
+        diagrams_result = sub_agent_results.get("diagrams", {})
+        if not diagrams_result or diagrams_result.get("status") != "success":
+            return generated
+
+        content_str = diagrams_result.get("content")
+        if not content_str:
+            return generated
+
+        import json
+        import urllib.request
+        import urllib.error
+        import ssl
+        import os
+
+        try:
+            diagrams_content = json.loads(content_str)
+        except Exception:
+            # could not parse json
+            return generated
+
+        if not isinstance(diagrams_content, dict):
+            return generated
+
+        base_url = "https://kroki.io"
+        env_url = os.environ.get("KROKI_URL", "").strip()
+        if env_url and env_url.lower() not in ("disabled", "false", "0", "off"):
+            base_url = env_url.rstrip("/")
+
+        context = ssl.create_default_context()
+        for key, path in generated_diagrams.items():
+            if key not in diagrams_content:
+                continue
+
+            mermaid_raw = diagrams_content[key]
+            
+            try:
+                url = f"{base_url}/mermaid/svg"
+                body = mermaid_raw.encode("utf-8")
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    method="POST",
+                    headers={
+                        "Content-Type": "text/plain; charset=utf-8",
+                        "Accept": "image/svg+xml"
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=30, context=context) as resp:
+                    if resp.status == 200:
+                        svg_content = resp.read().decode("utf-8")
+                        generated.append({
+                            "path": path,
+                            "content": svg_content,
+                            "format": "svg",
+                            "metadata": {
+                                "artifact_type": "diagram",
+                                "source_agent": "uml_agent",
+                            }
+                        })
+            except Exception as e:
+                logger.error("Failed to render diagram '%s' with Kroki: %s", key, e)
+
+        return generated
+
+    @staticmethod
     def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
         generated: List[Dict[str, Any]] = []
         documentation = orchestrator_result.get("documentation")
@@ -218,6 +303,7 @@ class WorkflowRuntime:
             generated.append({"path": "CHANGELOG.md", "content": changelog})
 
         generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
+        generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
 
         return generated
 
