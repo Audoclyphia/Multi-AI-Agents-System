@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import Any, Dict, List, Optional
 
 from langchain_core.messages import (
@@ -35,7 +36,40 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
 _MAX_GAP_FILL_ROUNDS = 1          # per sub-generator (kept tight)
-_MAX_RENDER_FIX_RETRIES = 2       # mmdc hard-fail → LLM fix attempts
+
+
+def _load_render_fix_retry_limit() -> int:
+    raw = os.getenv("UML_RENDER_FIX_RETRIES", "3").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid UML_RENDER_FIX_RETRIES=%r; falling back to default=3",
+            raw,
+        )
+        return 3
+    return max(0, min(value, 8))
+
+
+_MAX_RENDER_FIX_RETRIES = _load_render_fix_retry_limit()
+_MAX_RENDER_ERROR_CHARS = 1200
+
+
+def _truncate_render_error(message: Any, max_chars: int = _MAX_RENDER_ERROR_CHARS) -> str:
+    """Cap render-check error payload size to keep retry prompts bounded."""
+    text = str(message or "").strip()
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 3] + "..."
+
+
+def _recent_render_error_history(history: List[str], max_entries: int = 3, max_chars: int = 3000) -> str:
+    """Return compact recent render-error history for retry prompts."""
+    recent = history[-max_entries:]
+    text = "\n".join(recent)
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 3] + "..."
 
 # ── Helpers ─────────────────────────────────────────────────────────
 def _should_keep_context_chunk(result: Any) -> bool:
@@ -488,10 +522,12 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
     tracer = config.get("configurable", {}).get("tracer")
     diagram_content = state.get("diagram_content", "")
     attempt = state.get("render_fix_attempts", 0)
+    render_error_history = list(state.get("render_error_history") or [])
 
     # Resolve syntax-specific prompt builder from the diagram spec
     prompt_builder = get_prompt_builder(spec)
     render_ok, render_err = await prompt_builder.check_syntax(diagram_content, dtype_value)
+    render_err = _truncate_render_error(render_err)
 
     if render_ok:
         if tracer:
@@ -501,34 +537,52 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
                 + (f" after {attempt} fix attempt(s)" if attempt else ""),
                 diagram_key=diagram_key,
             )
-        return {"render_error": None}
+        return {
+            "render_error": None,
+            "render_error_history": render_error_history,
+        }
+
+    render_error_history.append(f"Attempt {attempt + 1}: {render_err}")
 
     logger.warning(
-        "Render check FAILED for '%s' (attempt %d/%d): %s",
-        diagram_key, attempt + 1, _MAX_RENDER_FIX_RETRIES, render_err,
+        "Render check FAILED for '%s' (check %d, fix_attempts=%d/%d): %s",
+        diagram_key,
+        attempt + 1,
+        attempt,
+        _MAX_RENDER_FIX_RETRIES,
+        render_err,
     )
     if tracer:
         tracer.record(
             "render_check", "error",
-            f"mmdc FAILED for '{diagram_key}' (attempt {attempt + 1}): {render_err}",
+            f"Render check failed for '{diagram_key}' (attempt {attempt + 1}): {render_err}",
             diagram_key=diagram_key,
-            data={"mmdc_error": render_err, "attempt": attempt + 1},
+            data={"render_error": render_err, "attempt": attempt + 1},
         )
 
     if attempt >= _MAX_RENDER_FIX_RETRIES:
         logger.error(
             "Diagram '%s' still fails to render after %d fix attempts — "
-            "dropping this diagram from output.",
+            "preserving last sanitized diagram content.",
             diagram_key, _MAX_RENDER_FIX_RETRIES,
         )
-        # Clear render_error so routing stops retrying, and surface the failure.
+        # Clear render_error so routing stops retrying, keep the latest content,
+        # and surface the failure as a warning in result_error.
+        history_tail = " | ".join(render_error_history[-3:])
         return {
             "render_error": None,
-            "diagram_content": "",
-            "result_error": f"Render failed after {_MAX_RENDER_FIX_RETRIES} fix attempts: {render_err}",
+            "diagram_content": diagram_content,
+            "render_error_history": render_error_history,
+            "result_error": (
+                f"Render failed after {_MAX_RENDER_FIX_RETRIES} fix attempts: {render_err}. "
+                f"Recent errors: {history_tail}. Keeping last sanitized diagram content."
+            ),
         }
 
-    return {"render_error": render_err}
+    return {
+        "render_error": render_err,
+        "render_error_history": render_error_history,
+    }
 
 def should_fix_render(state: SpecificDiagramState) -> str:
     """Routing function: 'fix' if mmdc reported an error, 'correct' otherwise."""
@@ -549,13 +603,23 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
     tracer = config.get("configurable", {}).get("tracer")
     diagram_content = state["diagram_content"]
     render_err = state.get("render_error", "")
+    render_error_history = list(state.get("render_error_history") or [])
     attempt = state.get("render_fix_attempts", 0)
+
+    if render_error_history:
+        recent_history = _recent_render_error_history(render_error_history)
+        render_err = f"{render_err}\n\nPrevious render-check failures:\n{recent_history}"
+
     if llm is None:
-        return {"render_fix_attempts": attempt+1}
+        return {
+            "render_fix_attempts": attempt + 1,
+            "render_error_history": render_error_history,
+        }
     
     # Resolve syntax-specific prompt builder from the diagram spec
     prompt_builder = get_prompt_builder(spec)
     fix_prompt = prompt_builder.build_render_fix_prompt(diagram_content, render_err, dtype_value)
+    fixed = ""
     try:
         if tracer:
             tracer.llm_prompt(
@@ -572,13 +636,32 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
                 diagram_key=diagram_key,
                 label=f"Render-fix LLM response for {diagram_key} (attempt {attempt + 1})",
             )
-        if len(fixed) >= 20:
-            diagram_content = prompt_builder.sanitize(fixed, dtype_value)
+        if len(fixed) < 20:
+            render_error_history.append(
+                f"Attempt {attempt + 1}: render-fix response too short ({len(fixed)} chars)"
+            )
+            return {
+                "render_fix_attempts": attempt + 1,
+                "render_error_history": render_error_history,
+            }
+
+        sanitized = prompt_builder.sanitize(fixed, dtype_value)
+        if sanitized == diagram_content:
+            render_error_history.append(
+                f"Attempt {attempt + 1}: render-fix returned no effective change"
+            )
+        diagram_content = sanitized
     except Exception:
         logger.warning(
             "Render-fix LLM call failed for %s", diagram_key, exc_info=True
         )
-        return {"render_fix_attempts": attempt+1}
+        render_error_history.append(
+            f"Attempt {attempt + 1}: render-fix LLM invocation failed"
+        )
+        return {
+            "render_fix_attempts": attempt + 1,
+            "render_error_history": render_error_history,
+        }
 
     # ── Memory: store this render error + fix so future runs avoid it ───
     store = config.get("configurable", {}).get("store")
@@ -590,7 +673,12 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
         "fix_applied": fixed[:300],
     }], scope="repo", user_id=state.get("user_id"))
 
-    return {"diagram_content": diagram_content, "render_fix_attempts": attempt + 1, "render_error": None}
+    return {
+        "diagram_content": diagram_content,
+        "render_fix_attempts": attempt + 1,
+        "render_error": None,
+        "render_error_history": render_error_history,
+    }
 
 async def collect_result_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
     """Terminal lane node: promote diagram_content/result_error to output keys.

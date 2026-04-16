@@ -116,24 +116,46 @@ async def query_knowledge_graph_node(
     
     start_time = time.time()
     
-    
     endpoint_data = kg_tool.get_endpoints_data()
     
+    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
+    ops = state.get("endpoint_operations", [])
+    kg_endpoints = {ep.get("endpoint") for ep in endpoint_data}
+    
+    for op in ops:
+        raw_op = op.get("operation")
+        op_val = getattr(raw_op, "value", raw_op)
+        if str(op_val).lower() in ["add", "modify"]:
+            ep_path = op.get("endpoint") or ""
+            if ep_path and ep_path not in kg_endpoints:
+                endpoint_data.append({
+                    "uri": op.get("uri") or f"mock_uri_{ep_path}",
+                    "endpoint": ep_path,
+                    "summary": op.get("summary") or "",
+                    "codeSnippets": op.get("code_snippets") or op.get("codeSnippets") or "",
+                    "method": op.get("method") or ""
+                })
+                kg_endpoints.add(ep_path)
+
     # Query KG for related context nodes for all endpoints
     kg = kg_tool.get_kg()
     kg_context_nodes = {}  # Dict mapping uri -> list of context nodes
     for ep in endpoint_data:
         uri = ep["uri"]
         kg_context_nodes[uri] = []  # Initialize list for this endpoint
-        context_nodes = kg.get_api_context(uri)
-        # Convert Node objects to dicts for the prompt
-        for node in context_nodes:
-            kg_context_nodes[uri].append({
-                "name": node.name,
-                "kind": node.kind.value if hasattr(node.kind, 'value') else str(node.kind),
-                "summary": node.summary.purpose if node.summary else "",
-                "code_snippet": node.code_snippet or "",
-            })
+        if kg:
+            try:
+                context_nodes = kg.get_api_context(uri)
+                # Convert Node objects to dicts for the prompt
+                for node in context_nodes:
+                    kg_context_nodes[uri].append({
+                        "name": node.name,
+                        "kind": node.kind.value if hasattr(node.kind, 'value') else str(node.kind),
+                        "summary": node.summary.purpose if node.summary else "",
+                        "code_snippet": node.code_snippet or "",
+                    })
+            except Exception:
+                pass
     
     return {
         "endpoint_data": endpoint_data,
@@ -344,7 +366,7 @@ async def reflector_node(
                 })
         
         # Check 4: Summary relevance (simple check - summary should contain key words from KG summary)
-        kg_summary = kg_data.get("summary", "").lower()
+        kg_summary = (kg_data.get("summary") or "").lower()
         gen_summary = docs.get("summary", "").lower()
         gen_description = docs.get("description", "").lower()
         

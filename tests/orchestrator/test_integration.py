@@ -36,6 +36,7 @@ from tests.smoke_payload_utils import build_indexing_initialize_payload
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 ARTIFACTS_DIR = PROJECT_ROOT / "tests" / "artifacts" / "orchestrator"
+_DOCUMENT_TYPES = ("readme", "api", "uml")
 
 
 def _save_artifact(name: str, content: Any, repo_subdir: str = None) -> None:
@@ -151,6 +152,98 @@ def _parse_api_document(content: Any) -> Any:
     except Exception:
         return content
 
+
+def _normalize_context_entries(entries: Any) -> list[Dict[str, Any]]:
+    if not isinstance(entries, list):
+        return []
+    return [entry for entry in entries if isinstance(entry, dict)]
+
+
+def _infer_document_types(entry: Dict[str, Any]) -> set[str]:
+    document_types: set[str] = set()
+
+    source = str(entry.get("source", "")).strip().lower()
+    query = str(entry.get("query", "")).strip().lower()
+    joined = f"{source} {query}"
+
+    sections = entry.get("relevant_sections")
+    if isinstance(sections, list):
+        for section in sections:
+            section_text = str(section).strip().lower()
+            if not section_text:
+                continue
+            if any(tok in section_text for tok in ("architecture", "diagram", "sequence", "class")):
+                document_types.add("uml")
+            if any(tok in section_text for tok in ("api", "endpoint", "route", "openapi")):
+                document_types.add("api")
+            if any(
+                tok in section_text
+                for tok in (
+                    "title",
+                    "description",
+                    "features",
+                    "requirements",
+                    "installation",
+                    "quickstart",
+                    "usage",
+                    "project_structure",
+                    "contributing",
+                    "license",
+                )
+            ):
+                document_types.add("readme")
+
+    if any(tok in joined for tok in ("openapi", "endpoint", "route", "http", "/api")):
+        document_types.add("api")
+    if any(tok in joined for tok in ("class", "sequence", "diagram", "cluster", "module_hierarchy")):
+        document_types.add("uml")
+    if any(tok in joined for tok in ("repository_overview", "semantic_search", "readme", "cluster_summaries")):
+        document_types.add("readme")
+
+    if not document_types:
+        document_types.update(_DOCUMENT_TYPES)
+
+    return document_types
+
+
+def _build_document_type_context_payload(
+    readme_context_chunks: Any,
+    uml_context_chunks: Any,
+) -> Dict[str, Any]:
+    readme_entries = _normalize_context_entries(readme_context_chunks)
+    uml_entries = _normalize_context_entries(uml_context_chunks)
+
+    context_chunks = [*readme_entries, *uml_entries]
+    entities_by_document_type: Dict[str, list[Dict[str, Any]]] = {
+        name: [] for name in _DOCUMENT_TYPES
+    }
+
+    for entry in readme_entries:
+        document_types = _infer_document_types(entry)
+        document_types.add("readme")
+        for document_type in document_types:
+            entities_by_document_type[document_type].append(entry)
+
+    for entry in uml_entries:
+        document_types = _infer_document_types(entry)
+        document_types.add("uml")
+        for document_type in document_types:
+            entities_by_document_type[document_type].append(entry)
+
+    compact_entities = {
+        document_type: values
+        for document_type, values in entities_by_document_type.items()
+        if values
+    }
+    return {
+        "context_chunks": context_chunks,
+        "entities_by_document_type": compact_entities,
+        "counts_by_document_type": {
+            document_type: len(values)
+            for document_type, values in compact_entities.items()
+        },
+    }
+
 def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -> None:
     metadata = result.get("agent_results", {}).get("doc_synthesizer", {}).get("metadata", {})
     docs = metadata.get("documentation_sections", {})
@@ -200,14 +293,38 @@ def _extract_and_save_individual_files(result: Dict[str, Any], safe_name: str) -
         if sec_key not in ("readme", "api", "diagrams", "comments") and isinstance(sec_content, str):
             _save_artifact(f"{sec_key}.md", sec_content, repo_subdir=safe_name)
 
-    # Export explicit context quality and KG entities for QAVerifier & Evaluation
+    # Export context-quality and knowledge-graph evidence grouped by document type.
     readme_meta = sub_results.get("readme", {}).get("metadata", {})
-    context_chunks_data = readme_meta.get("context_chunks_data")
-    if context_chunks_data:
+    uml_meta = sub_results.get("diagrams", {}).get("metadata", {})
+    grouped_payload = _build_document_type_context_payload(
+        readme_meta.get("context_chunks_data"),
+        uml_meta.get("context_chunks_data"),
+    )
+    if grouped_payload["context_chunks"]:
         try:
-            _save_artifact("context_quality.json", {"context_chunks": context_chunks_data}, repo_subdir=safe_name)
-            # The context data itself has all the KG entities the Readme agent used
-            _save_artifact("kg_entities.json", {"entities": context_chunks_data}, repo_subdir=safe_name)
+            _save_artifact(
+                "context_quality.json",
+                {
+                    "context_chunks": grouped_payload["context_chunks"],
+                    "context_chunks_by_document_type": grouped_payload["entities_by_document_type"],
+                    "document_type_counts": grouped_payload["counts_by_document_type"],
+                    "retrieval_rounds_by_document_type": {
+                        "readme": readme_meta.get("retrieval_rounds", 0),
+                        "uml": uml_meta.get("retrieval_rounds", 0),
+                    },
+                },
+                repo_subdir=safe_name,
+            )
+            _save_artifact(
+                "kg_entities.json",
+                {
+                    "entities": grouped_payload["context_chunks"],
+                    "entities_by_document_type": grouped_payload["entities_by_document_type"],
+                    "counts_by_document_type": grouped_payload["counts_by_document_type"],
+                    "classification_source": "smoke_export_v2",
+                },
+                repo_subdir=safe_name,
+            )
         except Exception as e:
             print(f"Failed to save explicit context quality or kg entities: {e}")
 

@@ -402,7 +402,18 @@ class DocumentationGeneratorTool:
             {"role": "user", "content": prompt},
         ]
         
-        response = await self.llm.ainvoke(messages)
+        import asyncio
+        for attempt in range(3):
+            try:
+                response = await self.llm.ainvoke(messages)
+                break
+            except Exception as e:
+                import logging
+                logging.warning(f"LLM ainvoke failed: {e}. Retrying {attempt+1}/3...")
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(2)
+        
         content = response.content
         
         # Parse JSON response (handle markdown code blocks)

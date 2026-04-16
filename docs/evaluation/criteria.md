@@ -12,6 +12,10 @@ We need criteria that answer four practical questions:
 3. Is it readable and useful to developers?
 4. Is the pipeline metadata complete enough for monitoring and later research analysis?
 
+Runtime execution mode:
+- evaluator CLI in [evals](../../evals/README.md) is deterministic and file-based.
+- LLM-as-judge/RAGAS benchmarking is a separate pytest lane and not part of runtime `python -m evals.run_evals` scoring.
+
 ## Research foundation (requested papers)
 
 The criteria are grounded in the requested papers, but implemented in an evaluator-friendly deterministic form:
@@ -69,10 +73,11 @@ What we check:
 - non-empty diagram content
 - relation signal presence (edges/components)
 - error marker absence
+- SVG render success (matching `.svg` outputs without render-error markers) as a major requirement
 - optional truthfulness via entity existence-ratio against KG inventory
 
 Why:
-- diagram quality is not only syntax; it also needs meaningful structure and no obvious generation failures
+- diagram quality is not only syntax; it also needs meaningful structure and proven renderability
 - aligns with UML evaluation checks for syntax, grounding, readability, and overall quality
 
 Code sources:

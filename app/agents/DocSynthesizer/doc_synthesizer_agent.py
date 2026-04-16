@@ -457,11 +457,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         task_type = state.get("task_type", "initialize")
         comments_cfg = (state.get("agent_configs") or {}).get("comments") or {}
+        configured_node_uris = comments_cfg.get("input_node_uris")
         node_uris: List[str] = []
-
-        for file in state["file_changes"]:
-            if file["status"] == "ADDED" or file["status"] == "MODIFIED":
-                node_uris.append(file["filename"])
+        if isinstance(configured_node_uris, list):
+            node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from file_changes if not explicitly provided
         if not node_uris and task_type == "update":
@@ -469,9 +468,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if file_changes:
                 # Accept both "filename" (proto) and "path" (legacy/test) fields
                 filenames = [
-                    fc.get("filename") or fc.get("path")
+                    (fc.get("filename") or fc.get("path"))
                     for fc in file_changes
-                    if fc.get("filename") or fc.get("path")
+                    if (
+                        (fc.get("filename") or fc.get("path"))
+                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED"}
+                    )
                 ]
                 if filenames:
                     # Query KG to get all nodes for these files

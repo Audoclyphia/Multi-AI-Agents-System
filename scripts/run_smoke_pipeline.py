@@ -58,6 +58,141 @@ from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
 from app.agents.changelogComposer.changelog_agent import ChangelogComposerAgent
 from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
 
+_DOCUMENT_TYPES = ("readme", "api", "uml")
+
+
+def _normalize_context_entries(entries):
+    if not isinstance(entries, list):
+        return []
+    return [entry for entry in entries if isinstance(entry, dict)]
+
+
+def _infer_document_types(entry):
+    document_types = set()
+
+    source = str(entry.get("source", "")).strip().lower()
+    query = str(entry.get("query", "")).strip().lower()
+    joined = f"{source} {query}"
+
+    sections = entry.get("relevant_sections")
+    if isinstance(sections, list):
+        for section in sections:
+            section_text = str(section).strip().lower()
+            if not section_text:
+                continue
+            if any(tok in section_text for tok in ("architecture", "diagram", "sequence", "class")):
+                document_types.add("uml")
+            if any(tok in section_text for tok in ("api", "endpoint", "route", "openapi")):
+                document_types.add("api")
+            if any(
+                tok in section_text
+                for tok in (
+                    "title",
+                    "description",
+                    "features",
+                    "requirements",
+                    "installation",
+                    "quickstart",
+                    "usage",
+                    "project_structure",
+                    "contributing",
+                    "license",
+                )
+            ):
+                document_types.add("readme")
+
+    if any(tok in joined for tok in ("openapi", "endpoint", "route", "http", "/api")):
+        document_types.add("api")
+    if any(tok in joined for tok in ("class", "sequence", "diagram", "cluster", "module_hierarchy")):
+        document_types.add("uml")
+    if any(tok in joined for tok in ("repository_overview", "semantic_search", "readme", "cluster_summaries")):
+        document_types.add("readme")
+
+    if not document_types:
+        document_types.update(_DOCUMENT_TYPES)
+
+    return document_types
+
+
+def _build_document_type_context_payload(readme_context_chunks, uml_context_chunks):
+    readme_entries = _normalize_context_entries(readme_context_chunks)
+    uml_entries = _normalize_context_entries(uml_context_chunks)
+
+    context_chunks = [*readme_entries, *uml_entries]
+    entities_by_document_type = {name: [] for name in _DOCUMENT_TYPES}
+
+    for entry in readme_entries:
+        document_types = _infer_document_types(entry)
+        document_types.add("readme")
+        for document_type in document_types:
+            entities_by_document_type[document_type].append(entry)
+
+    for entry in uml_entries:
+        document_types = _infer_document_types(entry)
+        document_types.add("uml")
+        for document_type in document_types:
+            entities_by_document_type[document_type].append(entry)
+
+    compact_entities = {
+        document_type: values
+        for document_type, values in entities_by_document_type.items()
+        if values
+    }
+    return {
+        "context_chunks": context_chunks,
+        "entities_by_document_type": compact_entities,
+        "counts_by_document_type": {
+            document_type: len(values)
+            for document_type, values in compact_entities.items()
+        },
+    }
+
+
+def _write_json_file(path: Path, payload) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
+
+
+def _write_evaluation_supplementary_files(save_dir: Path, final_output) -> None:
+    sub_results = (
+        final_output.get("agent_results", {})
+        .get("doc_synthesizer", {})
+        .get("metadata", {})
+        .get("sub_agent_results", {})
+    )
+    readme_meta = sub_results.get("readme", {}).get("metadata", {})
+    uml_meta = sub_results.get("diagrams", {}).get("metadata", {})
+
+    grouped_payload = _build_document_type_context_payload(
+        readme_meta.get("context_chunks_data"),
+        uml_meta.get("context_chunks_data"),
+    )
+    if not grouped_payload["context_chunks"]:
+        return
+
+    context_quality_payload = {
+        "context_chunks": grouped_payload["context_chunks"],
+        "context_chunks_by_document_type": grouped_payload["entities_by_document_type"],
+        "document_type_counts": grouped_payload["counts_by_document_type"],
+        "retrieval_rounds_by_document_type": {
+            "readme": readme_meta.get("retrieval_rounds", 0),
+            "uml": uml_meta.get("retrieval_rounds", 0),
+        },
+    }
+    kg_entities_payload = {
+        "entities": grouped_payload["context_chunks"],
+        "entities_by_document_type": grouped_payload["entities_by_document_type"],
+        "counts_by_document_type": grouped_payload["counts_by_document_type"],
+        "classification_source": "smoke_export_v2",
+    }
+
+    _write_json_file(save_dir / "context_quality.json", context_quality_payload)
+    _write_json_file(save_dir / "kg_entities.json", kg_entities_payload)
+    print(
+        f"✅ Evaluation supplementary files saved to: "
+        f"{save_dir}/context_quality.json and {save_dir}/kg_entities.json"
+    )
+
 def get_llm():
     api_key = os.getenv("OPENROUTER_API_KEY") or os.getenv("LLM_OPENROUTER_API_KEY")
     if not api_key:
@@ -204,6 +339,12 @@ async def run_smoke_tests():
                             _render_diagram_via_kroki(diag_key, diag_spec, save_dir)
             except Exception as e:
                 print(f"⚠️ Could not extract diagrams: {e}")
+
+            # Export supplementary evaluator inputs (context + KG evidence).
+            try:
+                _write_evaluation_supplementary_files(save_dir, final_output)
+            except Exception as e:
+                print(f"⚠️ Could not export evaluation supplementary files: {e}")
                 
             # If the database store worked, the hashes and final content will also be saved inside Supabase `documents` table natively!
             print(f"✅ Completed full execution successfully for {repo_name}!")

@@ -317,6 +317,10 @@ For the latest Neo4j provider hardening changes and exact test coverage, read:
 
 - `docs/implementation/2026-04-03-neo4j-provider-p1.md`
 
+For the latest evaluation/benchmarking reliability batch (document-type KG truthfulness, lifecycle cohort summaries, experiment-batch artifact discovery), read:
+
+- `docs/implementation/2026-04-09-evaluator-document-type-kg-cohorts.md`
+
 For the previous correctness-focused batch, read:
 
 - `docs/implementation/2026-04-03-neo4j-provider-p0.md`

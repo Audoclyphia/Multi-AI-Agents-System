@@ -148,6 +148,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "metadata": {
                 "retrieval_rounds": final_state.get("retrieval_rounds", 0),
                 "context_chunks": len(final_state.get("retrieved_context", [])),
+                "context_chunks_data": final_state.get("retrieved_context", []),
                 "diagrams_generated": list(diagram_content.keys()),
                 "update_mode": final_state.get("update_mode", False),
             },

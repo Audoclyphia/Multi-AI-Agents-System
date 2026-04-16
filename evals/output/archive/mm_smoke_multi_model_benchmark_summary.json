@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-04-12T23:35:12.432410+00:00",
+  "mode": "benchmarks-only",
+  "models": [
+    "openai/gpt-4o-mini"
+  ],
+  "output_prefix_base": "mm_smoke",
+  "metric_profile": null,
+  "set_generator_model": false,
+  "results": [
+    {
+      "model": "openai/gpt-4o-mini",
+      "output_prefix": "mm_smoke_openai_gpt_4o_mini",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe scripts/run_evaluation_suite.py --mode benchmarks-only --artifacts-root D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator --output-prefix mm_smoke_openai_gpt_4o_mini",
+      "return_code": 2,
+      "benchmark_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\mm_smoke_openai_gpt_4o_mini_benchmark_report.json",
+      "merged_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\mm_smoke_openai_gpt_4o_mini_comprehensive_evaluation.json",
+      "benchmark_summary": {
+        "lane_count": 5,
+        "status_counts": {
+          "skipped": 3,
+          "failed": 1,
+          "passed": 1
+        },
+        "total_passed_tests": 6,
+        "total_failed_tests": 3,
+        "total_skipped_tests": 0,
+        "total_errors": 0
+      },
+      "benchmark_status_counts": {
+        "skipped": 3,
+        "failed": 1,
+        "passed": 1
+      },
+      "stdout_tail": "Comprehensive evaluation suite finished.\nDeterministic report: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\mm_smoke_openai_gpt_4o_mini_deterministic_report.json\nBenchmark report:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\mm_smoke_openai_gpt_4o_mini_benchmark_report.json\nMerged report:        D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\mm_smoke_openai_gpt_4o_mini_comprehensive_evaluation.json\nEvaluation LaTeX:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\docs\\evaluation\\Evaluation.tex\nDeterministic status: not-run\nBenchmark statuses:   {'skipped': 3, 'failed': 1, 'passed': 1}\n",
+      "stderr_tail": ""
+    }
+  ]
+}

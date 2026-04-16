@@ -62,6 +62,11 @@ Public links:
 - Prometheus-inspired retrieval quality is implemented as a dedicated category using file/symbol/span hit-style metrics.
 - Architecture-view and notebook-metrics papers motivate quality decomposition and confidence-aware reporting.
 
+## Repository execution tracks
+
+- Deterministic runtime track: `python -m evals.run_evals` (no LLM-as-judge calls in this path).
+- LLM benchmark track: pytest modules such as `tests/test_api_agent_ragas.py`, `tests/test_readme_agent_ragas.py`, and `tests/uml_agent/test_ragas_eval.py`.
+
 ## Scope statement
 
 These references guide criteria and metric design. They do not imply one-to-one replication of each paper's benchmark setup, model stack, or reported leaderboard performance in this codebase.

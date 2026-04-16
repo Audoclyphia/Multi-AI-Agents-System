@@ -37,8 +37,8 @@ Interpretation:
 ## Investigation Result and Fix
 
 Root cause found:
-- The evaluator previously expected `kg_entities.json` and retrieval payload sidecars only.
-- Even when KG/retrieval were used by generation, those dimensions stayed unavailable if sidecars were missing.
+- The evaluator previously expected `kg_entities.json` and dedicated retrieval payload files only.
+- Even when KG/retrieval were used by generation, those dimensions stayed unavailable if those files were missing.
 
 Fix applied in evaluator:
 - Added KG fallback extraction from `repo://...` node URIs inside existing `orch_init_full_result.json`.
@@ -96,10 +96,10 @@ Expected impact:
 ### P2: Harden Retrieval/KG Signal Quality
 
 Problem:
-- Fallback derivation is effective, but sidecar quality payloads are still preferred for higher-fidelity scoring.
+- Fallback derivation is effective, but explicit retrieval payload files are still preferred for higher-fidelity scoring.
 
 Enhancement:
-- Persist explicit sidecars when available:
+- Persist explicit supplementary evaluation files when available:
   - `kg_entities.json` (or equivalent)
   - `context_quality.json` / retrieval payloads
 - Keep fallback logic as resilience path, not primary source.
@@ -154,6 +154,6 @@ For CI gating, practical initial thresholds:
 
 - Add evaluator filtering for `_update` folders.
 - Add update-specific loader contract checks and clear error notes.
-- Add explicit retrieval and KG sidecar generation in smoke pipelines.
+- Add explicit retrieval and KG supplementary-file generation in smoke pipelines.
 - Add SVG existence check into UML scoring.
 - Add README minimum-section enforcement for weak repos.

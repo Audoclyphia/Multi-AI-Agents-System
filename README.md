@@ -8,14 +8,16 @@ This repository implements a multi-agent documentation workflow that consumes re
 	- [docs/codebase-reading-guide.md](docs/codebase-reading-guide.md)
 2. Latest implementation changelog (Neo4j provider P1 hardening):
 	- [docs/implementation/2026-04-03-neo4j-provider-p1.md](docs/implementation/2026-04-03-neo4j-provider-p1.md)
-3. Previous implementation batch (Neo4j provider P0 correctness fixes):
+3. Latest evaluation implementation batch (document-type KG truthfulness + cohort reporting):
+	- [docs/implementation/2026-04-09-evaluator-document-type-kg-cohorts.md](docs/implementation/2026-04-09-evaluator-document-type-kg-cohorts.md)
+4. Previous implementation batch (Neo4j provider P0 correctness fixes):
 	- [docs/implementation/2026-04-03-neo4j-provider-p0.md](docs/implementation/2026-04-03-neo4j-provider-p0.md)
-4. Evaluation framework and usage:
+5. Evaluation framework and usage:
 	- [evals/README.md](evals/README.md)
-5. Evaluation criteria and reports:
+6. Evaluation criteria and reports:
 	- [docs/evaluation](docs/evaluation)
 	- [evaluation](evaluation)
-6. Test suite usage:
+7. Test suite usage:
 	- [tests/README.md](tests/README.md)
 
 ## Core runtime flow
@@ -42,7 +44,13 @@ pip install -r requirements.txt
 pytest
 ```
 
-4. Run evals over generated artifacts:
+4. Run unified comprehensive evaluation and benchmarks:
+
+```bash
+python scripts/run_evaluation_suite.py --mode comprehensive --output-prefix latest
+```
+
+5. (Optional) Run deterministic evals only over generated artifacts:
 
 ```bash
 python -m evals.run_evals

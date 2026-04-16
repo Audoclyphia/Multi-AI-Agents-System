@@ -1,0 +1,76 @@
+{
+  "seed": 42,
+  "trials": 200,
+  "regularization": 0.05,
+  "benchmark_targets": {
+    "orchestration_metric::comments_agent_status::all": 1.0,
+    "orchestration_metric::changelog_agent_status::update": 1.0
+  },
+  "baseline": {
+    "loss": 0.5102040816326531,
+    "prediction": {
+      "orchestration_metric::comments_agent_status::all": 0.8571428571428571,
+      "orchestration_metric::changelog_agent_status::update": 0.0
+    },
+    "candidate": {
+      "orchestration_metric_weights": {
+        "field_presence": 0.18,
+        "task_type_valid": 0.12,
+        "documentation_present": 0.2,
+        "doc_synth_status": 0.15,
+        "metadata_presence": 0.1,
+        "comments_agent_status": 0.15,
+        "changelog_agent_status": 0.1
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "best": {
+    "loss": 0.5102040816326531,
+    "prediction": {
+      "orchestration_metric::comments_agent_status::all": 0.8571428571428571,
+      "orchestration_metric::changelog_agent_status::update": 0.0
+    },
+    "candidate": {
+      "orchestration_metric_weights": {
+        "field_presence": 0.18,
+        "task_type_valid": 0.12,
+        "documentation_present": 0.2,
+        "doc_synth_status": 0.15,
+        "metadata_presence": 0.1,
+        "comments_agent_status": 0.15,
+        "changelog_agent_status": 0.1
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "improvement": 0.0,
+  "target_gaps": {
+    "orchestration_metric::comments_agent_status::all": 0.1428571428571429,
+    "orchestration_metric::changelog_agent_status::update": 1.0
+  },
+  "diagnostics": {
+    "unresolved_target_gaps": {
+      "orchestration_metric::changelog_agent_status::update": 1.0
+    },
+    "note": "Large unresolved gaps usually indicate mismatch between benchmark lane behavior and deterministic artifact signals available for calibration."
+  },
+  "source_reports": {
+    "comprehensive_report": "evals\\output\\self_review_models_post_fix_comprehensive_evaluation.json",
+    "multi_model_summary": "evals\\output\\self_review_models_multi_model_benchmark_summary.json"
+  }
+}

@@ -3,11 +3,11 @@
 ## 1-5 rubric mapping
 
 Normalized score -> rubric level:
-- [0.00, 0.20) -> 1 (very poor)
-- [0.20, 0.40) -> 2 (weak)
-- [0.40, 0.60) -> 3 (acceptable)
-- [0.60, 0.80) -> 4 (good)
-- [0.80, 1.00] -> 5 (excellent)
+- [0.00, 0.40) -> 1 (very poor)
+- [0.40, 0.60) -> 2 (weak)
+- [0.60, 0.75) -> 3 (acceptable)
+- [0.75, 0.90) -> 4 (good)
+- [0.90, 1.00] -> 5 (excellent)
 
 Implementation reference:
 - [evals/rubrics.py](../../evals/rubrics.py)
@@ -51,6 +51,10 @@ A level 1-5 label supports:
 - quick quality triage
 - release gates
 - longitudinal comparisons across repos and runs
+
+Scope boundary:
+- These rubric levels are applied by the deterministic runtime evaluator in `evals`.
+- LLM-as-judge benchmark tests can be used in parallel, but are not part of runtime rubric computation.
 
 ## Reliability and uncertainty notes
 

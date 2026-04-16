@@ -264,3 +264,19 @@ class TestDiagramLane:
         result = await diagram_lane_node(lane_state, run_config)
         assert "my_arch_overview" in result["diagram_content"]
 
+    async def test_render_failure_keeps_last_content(self, run_config, monkeypatch):
+        """Even after max render-fix retries, lane output should be preserved."""
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.mermaid import MermaidGenerator
+
+        async def _always_fail_render(self, diagram_content, diagram_type):
+            return False, "forced render failure for test"
+
+        monkeypatch.setattr(MermaidGenerator, "check_syntax", _always_fail_render)
+
+        lane_state = make_lane_state(DiagramType.SEQUENCE)
+        result = await diagram_lane_node(lane_state, run_config)
+
+        assert "diagram_content" in result
+        assert "sequence_diagram" in result["diagram_content"]
+        assert len(result["diagram_content"]["sequence_diagram"]) > 20
+

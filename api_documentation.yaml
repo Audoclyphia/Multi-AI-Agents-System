@@ -24,7 +24,7 @@ paths:
         and returns the result.
       operationId: getCategories
       tags:
-      - EventCategories
+      - Categories
       responses:
         '200':
           description: Successfully retrieved and flattened categories
@@ -42,9 +42,9 @@ paths:
         '201':
           description: Event booked successfully.
         '400':
-          description: Bad request, e.g., already booked or validation error.
+          description: 'Bad request: Event not found or already booked.'
         '404':
-          description: Event not found.
+          description: 'Not Found: Event not found.'
         '500':
           description: Internal Server Error.
       parameters:
@@ -60,11 +60,23 @@ paths:
           application/json:
             schema:
               type: object
-              properties: {}
+              properties:
+                userId:
+                  type: string
+                  description: The ID of the user booking the event.
+                eventId:
+                  type: string
+                  description: The ID of the event being booked.
+                status:
+                  type: string
+                  enum:
+                  - confirmed
+                  description: The status of the booking.
   /:id/role:
     patch:
       summary: Toggle user admin role and invalidate cache
-      description: Toggles the admin role of a user and invalidates the user cache.
+      description: Toggles the admin role of a user and invalidates the 'users:all'
+        cache.
       operationId: toggleUserAdminRole
       tags:
       - User Management
@@ -91,7 +103,7 @@ paths:
               properties: {}
   /login:
     post:
-      summary: User login and JWT token generation
+      summary: Handles user login
       description: Validates user credentials and issues a JWT token upon successful
         authentication.
       operationId: loginUser
@@ -99,7 +111,7 @@ paths:
       - User
       responses:
         '200':
-          description: Login successful, token and user info returned
+          description: Login successful, returns JWT token and user info
         '400':
           description: Invalid email or password, or missing fields
         '500':
@@ -126,8 +138,7 @@ paths:
   /register:
     post:
       summary: Handles user registration
-      description: Creates a new user record after validating input and checking for
-        existing email.
+      description: Creates a new user record in the system.
       operationId: registerUser
       tags:
       - User Management
@@ -154,7 +165,7 @@ paths:
                   description: The name of the user.
                 password:
                   type: string
-                  description: The password for the user.
+                  description: The password for the user account.
                 email:
                   type: string
                   description: The email address of the user.
@@ -164,12 +175,12 @@ paths:
               email: john.doe@example.com
   /upload/profile-image:
     post:
-      summary: Handles profile image upload
-      description: Uploads a profile image and updates the user's profile with the
-        image URL.
+      summary: Uploads and updates user profile image
+      description: Handles the upload of a user's profile image, stores it, and updates
+        the user's profile with the image URL.
       operationId: uploadProfileImage
       tags:
-      - User
+      - User Profile
       responses:
         '200':
           description: Profile image updated successfully
@@ -200,11 +211,11 @@ paths:
       - User
       responses:
         '200':
-          description: Successfully retrieved users
+          description: A list of users.
         '404':
-          description: No users found
+          description: No users found.
         '500':
-          description: Internal Server Error
+          description: Internal Server Error.
     post:
       summary: Create a new event
       description: Handles HTTP POST requests to create a new event, including image
@@ -233,29 +244,29 @@ paths:
               properties:
                 name:
                   type: string
-                  description: The name of the event.
+                  description: The name of the event
                 date:
                   type: string
                   format: date-time
-                  description: The date and time of the event.
+                  description: The date and time of the event
                 location:
                   type: string
-                  description: The location of the event.
+                  description: The location of the event
                 description:
                   type: string
-                  description: A detailed description of the event.
+                  description: A description of the event
                 imageUrl:
                   type: string
-                  description: URL of the event image. Optional if image file is uploaded.
+                  description: URL of the event image
             example:
               name: Tech Conference 2024
-              date: '2024-10-26T10:00:00Z'
-              location: Convention Center
-              description: Annual technology conference featuring industry leaders.
-              imageUrl: https://example.com/images/tech-conf.jpg
+              date: '2024-10-26T10:00:00.000Z'
+              location: Virtual
+              description: Annual technology conference
+              imageUrl: https://example.com/image.jpg
     put:
       summary: Updates user profile
-      description: Updates user profile, handles password hashing and image upload.
+      description: Updates user profile, handles password hashing and image upload
       operationId: updateUserProfile
       tags:
       - User
@@ -302,10 +313,10 @@ paths:
   /:id:
     delete:
       summary: Deletes a user by their ID
-      description: Handles the deletion of a user account using their unique identifier.
+      description: Removes a user from the system using their unique identifier.
       operationId: deleteUserById
       tags:
-      - UserManagement
+      - User Management
       responses:
         '200':
           description: User deleted successfully.
@@ -329,43 +340,45 @@ paths:
       - Events
       responses:
         '200':
-          description: Event details retrieved successfully.
+          description: Event details retrieved successfully
         '400':
-          description: Invalid event ID format.
+          description: Invalid event ID format
         '404':
-          description: Event not found.
+          description: Event not found
         '500':
-          description: Internal Server Error.
+          description: Internal Server Error
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
-        description: The unique identifier of the event.
+        description: The unique identifier of the event
     put:
       summary: Update an existing event
       description: Handles HTTP PUT requests to update an existing event, including
         file uploads, validation, and cache management.
       operationId: updateEvent
       tags:
-      - Events
+      - Event
       responses:
         '200':
-          description: Event updated successfully.
+          description: Event updated successfully
         '400':
-          description: Bad request due to invalid input or upload error.
+          description: Bad request - invalid input or upload error
+        '401':
+          description: Unauthorized - authentication failed
         '404':
-          description: Event not found.
+          description: Event not found
         '500':
-          description: Internal server error.
+          description: Internal Server Error
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
-        description: The ID of the event to update.
+        description: The ID of the event to update
       requestBody:
         required: false
         content:
@@ -375,27 +388,27 @@ paths:
               properties:
                 name:
                   type: string
-                  description: The name of the event.
+                  description: The name of the event
                 description:
                   type: string
-                  description: The description of the event.
+                  description: The description of the event
                 price:
                   type: number
-                  description: The price of the event.
+                  description: The price of the event
                 venue:
                   type: string
-                  description: The venue of the event.
+                  description: The venue of the event
                 category:
                   type: string
-                  description: The category of the event.
+                  description: The category of the event
                 date:
                   type: string
                   format: date-time
-                  description: The date of the event.
+                  description: The date of the event
                 file:
                   type: string
                   format: binary
-                  description: The image file for the event.
+                  description: The image file for the event
   /account:
     delete:
       summary: Delete user account and clear cache
@@ -414,7 +427,7 @@ paths:
     get:
       summary: Retrieve user account details with caching
       description: Fetches user account details, utilizing a cache for performance.
-        If not found in cache, it retrieves from the database, excluding the password.
+        User ID is inferred from authentication.
       operationId: getUserAccount
       tags:
       - Account
@@ -428,8 +441,8 @@ paths:
   /admin/add:
     post:
       summary: Add a new admin user
-      description: Handles HTTP request to add a new admin user. The role is set to
-        ADMIN and password is encoded.
+      description: Handles HTTP request to add a new admin user with encoded password
+        and ADMIN role.
       operationId: addAdmin
       tags:
       - Admin
@@ -458,21 +471,21 @@ paths:
       responses:
         '200':
           description: Admin user deleted successfully.
+        '400':
+          description: Bad request - invalid ID format.
         '401':
-          description: 'Unauthorized: Authentication token is missing or invalid.'
-        '403':
-          description: 'Forbidden: User does not have the required ADMIN authority.'
+          description: Unauthorized - user lacks necessary permissions.
         '404':
-          description: 'Not Found: Admin user with the specified ID does not exist.'
+          description: Not Found - admin user with the specified ID not found.
         '500':
-          description: 'Internal Server Error: An unexpected error occurred.'
+          description: Internal server error.
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: integer
-        description: The ID of the admin user to delete.
+        description: The unique identifier of the admin user to delete.
   /admin/get/{id}:
     get:
       summary: Retrieves an admin by ID
@@ -484,11 +497,9 @@ paths:
         '200':
           description: Admin retrieved successfully
         '401':
-          description: Unauthorized access
+          description: Unauthorized - Admin role required
         '404':
           description: Admin not found
-        '500':
-          description: Internal server error
       parameters:
       - name: id
         in: path
@@ -507,7 +518,7 @@ paths:
         '200':
           description: A list of admin users.
         '401':
-          description: Unauthorized access.
+          description: Unauthorized - Admin role required.
         '500':
           description: Internal server error.
   /admin/user/{id}/role:
@@ -521,11 +532,9 @@ paths:
         '200':
           description: User role updated successfully.
         '400':
-          description: Invalid request body or user ID.
+          description: Bad request.
         '401':
-          description: Unauthorized access.
-        '404':
-          description: User not found.
+          description: Unauthorized.
         '500':
           description: Internal server error.
       parameters:
@@ -552,7 +561,7 @@ paths:
   /admin/update_me:
     patch:
       summary: Update admin user details
-      description: Updates the current authenticated admin user's details.
+      description: Updates the authenticated admin user's details. Requires JWT authentication.
       operationId: updateAdminMe
       tags:
       - Admin
@@ -571,10 +580,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Admin'
-            example:
-              name: Admin Name
-              email: admin@example.com
-              password: newSecurePassword
   /course/{id}/assignment/add:
     post:
       summary: Add assignment to a course
@@ -646,6 +651,8 @@ paths:
           description: Invalid input provided
         '401':
           description: Unauthorized access
+        '404':
+          description: Submission not found
         '500':
           description: Internal server error
       parameters:
@@ -665,7 +672,8 @@ paths:
   /assignment/{id}/submit:
     post:
       summary: Submit an assignment with a file
-      description: Handles assignment submission with file upload and user authentication.
+      description: Allows a student to submit an assignment by uploading a file. Requires
+        JWT authentication.
       operationId: submitAssignment
       tags:
       - Assignment
@@ -675,7 +683,7 @@ paths:
         '400':
           description: Bad request, e.g., missing file.
         '401':
-          description: Unauthorized, user not authenticated.
+          description: Unauthorized, invalid or missing token.
         '500':
           description: Internal server error.
       parameters:
@@ -701,30 +709,34 @@ paths:
   /auth/signin:
     post:
       summary: Handles user sign-in requests
-      description: Authenticates a user with provided credentials and returns a JWT
-        token upon success.
+      description: Authenticates a user with email and password, returning a JWT token
+        upon success.
       operationId: signInUser
       tags:
       - Authentication
       responses:
         '200':
-          description: User signed in successfully, JWT token returned.
+          description: User signed in successfully
         '400':
-          description: Invalid input provided for sign-in.
+          description: Invalid input provided
         '401':
-          description: Authentication failed, invalid credentials.
+          description: Authentication failed
         '500':
-          description: Internal server error during sign-in.
+          description: Internal server error
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SignInRequest'
+            example:
+              email: user@example.com
+              password: password123
   /auth/signup:
     post:
       summary: User sign-up endpoint
-      description: Handles user sign-up requests, creating a new user account.
+      description: Handles user sign-up requests and delegates to the authentication
+        service.
       operationId: signupUser
       tags:
       - Authentication
@@ -741,6 +753,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SignUpRequest'
+            example:
+              name: John Doe
+              email: john.doe@example.com
+              password: password123
   /course/create:
     post:
       summary: Create a new course with instructor assignment
@@ -751,22 +767,41 @@ paths:
       - Course
       responses:
         '200':
-          description: Course created successfully
+          description: Course created successfully.
         '400':
-          description: Bad request
+          description: Invalid input data.
         '401':
-          description: Unauthorized
+          description: 'Unauthorized: Instructor role required or invalid token.'
         '500':
-          description: Internal server error
+          description: Internal server error during course creation.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CourseData'
+              type: object
+              required:
+              - title
+              - description
+              - duration
+              properties:
+                title:
+                  type: string
+                  description: The title of the course.
+                description:
+                  type: string
+                  description: A detailed description of the course.
+                duration:
+                  type: integer
+                  description: The duration of the course in some unit (e.g., hours,
+                    weeks).
+                instructorId:
+                  type: integer
+                  description: The ID of the instructor. This will be automatically
+                    set from the JWT token.
             example:
               title: Introduction to OpenAPI
-              description: Learn how to document APIs with OpenAPI.
+              description: Learn the basics of OpenAPI specification.
               duration: 10
   /course/{courseId}/delete:
     delete:
@@ -777,24 +812,24 @@ paths:
       - Course
       responses:
         '200':
-          description: Course deleted successfully.
+          description: Course deleted successfully
         '401':
-          description: Unauthorized - User does not have required roles.
+          description: Unauthorized - User does not have required roles
         '404':
-          description: Course not found.
+          description: Course not found
         '500':
-          description: Internal server error.
+          description: Internal server error
       parameters:
       - name: courseId
         in: path
         required: true
         schema:
           type: integer
-        description: The ID of the course to delete.
+        description: ID of the course to delete
   /course/{courseId}/enroll:
     post:
       summary: Handles student course enrollment
-      description: Enrolls a student into a specific course using JWT for authentication.
+      description: Enrolls a student in a specific course using JWT for authentication.
       operationId: enrollInCourse
       tags:
       - Course
@@ -827,15 +862,17 @@ paths:
   /course/all:
     get:
       summary: Retrieves all courses
-      description: Accessible to instructors, admins, and students.
+      description: Fetches a list of all available courses for authorized users.
       operationId: getAllCourses
       tags:
       - Course
       responses:
         '200':
-          description: List of all courses
+          description: A list of courses.
         '401':
-          description: Unauthorized
+          description: Unauthorized - User lacks necessary roles.
+        '403':
+          description: Forbidden - User role not permitted.
   /course/{id}:
     get:
       summary: Retrieves a specific course by its ID
@@ -857,7 +894,7 @@ paths:
         required: true
         schema:
           type: integer
-        description: ID of the course to retrieve
+        description: The ID of the course to retrieve
   /course/{courseId}/update:
     patch:
       summary: Updates a course's details
@@ -865,7 +902,7 @@ paths:
         authorization.
       operationId: updateCourse
       tags:
-      - Course
+      - Course Management
       responses:
         '200':
           description: Course updated successfully.
@@ -890,14 +927,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CourseData'
-            example:
-              title: Advanced Java
-              description: Deep dive into advanced Java concepts.
-              duration: 40
-              instructorId: 101
   /course/{id}/upload_file:
     post:
-      summary: Upload a file for a specific course
+      summary: Uploads a file for a specific course
       description: Handles file upload for a specific course, secured by instructor
         role authorization.
       operationId: uploadFile
@@ -905,13 +937,13 @@ paths:
       - Course
       responses:
         '200':
-          description: File uploaded successfully.
+          description: File uploaded successfully
         '400':
-          description: Bad request.
+          description: Bad request
         '401':
-          description: Unauthorized.
+          description: Unauthorized
         '500':
-          description: Internal server error.
+          description: Internal server error
       parameters:
       - name: id
         in: path
@@ -935,8 +967,8 @@ paths:
   /instructor/add:
     post:
       summary: Add a new instructor
-      description: Adds a new instructor, encodes the password, and sets the role
-        to INSTRUCTOR.
+      description: Handles POST requests to add an instructor, encoding password and
+        setting role.
       operationId: addInstructor
       tags:
       - Instructor
@@ -944,9 +976,9 @@ paths:
         '200':
           description: Instructor added successfully
         '400':
-          description: Invalid input provided
+          description: Bad request
         '401':
-          description: Unauthorized access
+          description: Unauthorized
         '500':
           description: Internal server error
       requestBody:
@@ -962,28 +994,29 @@ paths:
               properties:
                 id:
                   type: integer
-                  description: The unique identifier for the instructor.
+                  description: Instructor's unique identifier
                 name:
                   type: string
-                  description: The name of the instructor.
+                  description: Instructor's full name
                 password:
                   type: string
-                  description: The password for the instructor account.
+                  description: Instructor's password (will be encoded)
                 email:
                   type: string
-                  description: The email address of the instructor.
+                  description: Instructor's email address (used as username)
                 role:
                   type: string
-                  enum:
-                  - ADMIN
-                  - INSTRUCTOR
-                  - STUDENT
-                  description: The role of the user.
+                  description: Instructor's role (automatically set to INSTRUCTOR)
                 course:
                   type: array
                   items:
-                    $ref: '#/components/schemas/Course'
-                  description: List of courses taught by the instructor.
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      title:
+                        type: string
+                  description: List of courses taught by the instructor
             example:
               name: John Doe
               password: securePassword123
@@ -993,16 +1026,16 @@ paths:
       summary: Deletes an instructor by ID
       description: Handles HTTP DELETE request to delete an instructor by their unique
         identifier.
-      operationId: deleteInstructorById
+      operationId: deleteInstructor
       tags:
       - Instructor
       responses:
         '200':
           description: Instructor deleted successfully.
-        '400':
-          description: Bad request.
         '401':
-          description: Unauthorized.
+          description: 'Unauthorized: Admin role required.'
+        '404':
+          description: Instructor not found.
         '500':
           description: Internal server error.
       parameters:
@@ -1022,9 +1055,9 @@ paths:
       - Instructor
       responses:
         '200':
-          description: Instructor found successfully.
+          description: Instructor found and returned.
         '401':
-          description: 'Unauthorized: ADMIN role required.'
+          description: 'Unauthorized: Admin role required.'
         '404':
           description: Instructor not found.
         '500':
@@ -1039,7 +1072,7 @@ paths:
   /instructor:
     get:
       summary: Retrieve all instructors
-      description: Fetches a list of all instructors.
+      description: Fetches a list of all instructors from the system.
       operationId: getInstructors
       tags:
       - Instructor
@@ -1047,77 +1080,42 @@ paths:
         '200':
           description: A list of instructors.
         '401':
-          description: Unauthorized.
+          description: Unauthorized - Admin role required.
+        '500':
+          description: Internal server error.
   /instructor/update/{id}:
     patch:
-      summary: Update instructor details
-      description: Updates an existing instructor's information, including password
-        encoding.
+      summary: Updates an instructor's details
+      description: Handles instructor update endpoint with password encoding
       operationId: updateInstructor
       tags:
       - Instructor
       responses:
         '200':
-          description: Instructor updated successfully.
+          description: Instructor updated successfully
         '400':
-          description: 'Bad request: Invalid input data.'
+          description: Bad request
         '401':
-          description: 'Unauthorized: Authentication token is missing or invalid.'
+          description: Unauthorized
         '500':
-          description: 'Internal server error: Failed to update instructor.'
+          description: Internal server error
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: integer
-        description: The ID of the instructor to update.
+        description: ID of the instructor to update
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                id:
-                  type: integer
-                  description: Instructor's unique identifier.
-                name:
-                  type: string
-                  description: Instructor's full name.
-                password:
-                  type: string
-                  description: Instructor's new password (will be encoded).
-                email:
-                  type: string
-                  description: Instructor's email address.
-                role:
-                  type: string
-                  enum:
-                  - ADMIN
-                  - INSTRUCTOR
-                  - STUDENT
-                  description: Instructor's role.
-                course:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id:
-                        type: integer
-                      title:
-                        type: string
-                  description: List of courses taught by the instructor.
-              description: Instructor object with fields to update.
+              $ref: '#/components/schemas/Instructor'
             example:
-              id: 1
-              name: Jane Doe
+              name: John Doe
+              email: john.doe@example.com
               password: newSecurePassword123
-              email: jane.doe@example.com
-              role: INSTRUCTOR
-              course:
-              - id: 101
-                title: Introduction to Programming
   /lesson/{courseId}/add:
     post:
       summary: Add a lesson to a course
@@ -1129,9 +1127,9 @@ paths:
         '200':
           description: Lesson added successfully
         '400':
-          description: Bad request
+          description: Invalid request data
         '401':
-          description: Unauthorized
+          description: Unauthorized access
         '500':
           description: Internal server error
       parameters:
@@ -1150,3 +1148,104 @@ paths:
             example:
               title: Introduction to OpenAPI
               OTP: 123456
+  /auth/login:
+    post:
+      summary: Authenticates user with email and password
+      description: Authenticates a user using their email and password credentials.
+      operationId: loginUser
+      tags:
+      - Auth
+      responses:
+        '201':
+          description: User authenticated successfully
+        '500':
+          description: Internal server error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  description: User's email address
+                password:
+                  type: string
+                  description: User's password
+            example:
+              email: user@example.com
+              password: password123
+  /users/{id}:
+    get:
+      summary: Retrieves user details by ID
+      description: Fetches a user's details using their unique identifier.
+      operationId: getUserById
+      tags:
+      - Users
+      responses:
+        '200':
+          description: User details retrieved successfully.
+        '500':
+          description: Internal server error.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The unique identifier of the user.
+    delete:
+      summary: Deletes a user account permanently
+      description: Deletes a user account permanently from the system.
+      operationId: deleteUserById
+      tags:
+      - User
+      responses:
+        '204':
+          description: User deleted successfully.
+        '500':
+          description: Internal server error.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The unique identifier of the user to delete.
+  /products:
+    get:
+      summary: Lists all available products with pagination support
+      description: Retrieves a list of all products, supporting pagination.
+      operationId: listProducts
+      tags:
+      - Products
+      responses:
+        '200':
+          description: A list of products.
+        '500':
+          description: Internal server error
+  /orders:
+    post:
+      summary: Creates a new order with specified items
+      description: Creates a new order with the provided item details.
+      operationId: createOrder
+      tags:
+      - Orders
+      responses:
+        '201':
+          description: Order created successfully
+        '500':
+          description: Internal server error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: []
+              properties: {}
+            example: {}

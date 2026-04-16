@@ -1,0 +1,144 @@
+{
+  "generated_at": "2026-04-13T00:14:08.853068+00:00",
+  "suite_version": "comprehensive-eval-v1",
+  "mode": "comprehensive",
+  "model_spec": {
+    "llm_backend": "openrouter",
+    "openrouter_model": null,
+    "openrouter_eval_model": null,
+    "ragas_model": null,
+    "local_hf_model": null,
+    "judge_models": null
+  },
+  "lanes": [
+    {
+      "lane": "api_ragas",
+      "track": "llm_benchmark",
+      "status": "skipped",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe -m pytest tests/test_api_agent_ragas.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 0.0,
+      "summary": {
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "Skipped due to missing environment variables. Required any of: OPENROUTER_API_KEY, LLM_OPENROUTER_API_KEY"
+      ]
+    },
+    {
+      "lane": "readme_ragas",
+      "track": "llm_benchmark",
+      "status": "skipped",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe -m pytest tests/test_readme_agent_ragas.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 0.0,
+      "summary": {
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "Skipped due to missing environment variables. Required any of: OPENROUTER_API_KEY, LLM_OPENROUTER_API_KEY"
+      ]
+    },
+    {
+      "lane": "uml_ragas",
+      "track": "llm_benchmark",
+      "status": "skipped",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe -m pytest tests/uml_agent/test_ragas_eval.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 0.0,
+      "summary": {
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "Skipped due to missing environment variables. Required any of: OPENROUTER_API_KEY, LLM_OPENROUTER_API_KEY"
+      ]
+    },
+    {
+      "lane": "comments_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "failed",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe -m pytest tests/doc_synthesizer/test_unit.py -q --tb=short -k TestInvokeComments or test_bug2_comment_agent_receives_file_changes",
+      "return_code": 1,
+      "duration_seconds": 9.17,
+      "summary": {
+        "passed": 1,
+        "failed": 3,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail:  \u2014 no input_node_uris in agent_configs['comments'] and no file_changes to derive from\n______ TestBugRegressions.test_bug2_comment_agent_receives_file_changes _______\ntests\\doc_synthesizer\\test_unit.py:689: in test_bug2_comment_agent_receives_file_changes\n    assert len(node_uris) == 3\nE   AssertionError: assert 2 == 3\nE    +  where 2 = len(['src/auth.py', 'src/models.py'])\n=========================== short test summary info ===========================\nFAILED tests/doc_synthesizer/test_unit.py::TestInvokeComments::test_calls_generate_with_node_uris\nFAILED tests/doc_synthesizer/test_unit.py::TestInvokeComments::test_content_is_summary_string\nFAILED tests/doc_synthesizer/test_unit.py::TestBugRegressions::test_bug2_comment_agent_receives_file_changes\n3 failed, 1 passed, 45 deselected in 6.29s\n"
+      ]
+    },
+    {
+      "lane": "changelog_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "passed",
+      "command": "C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\python.exe -m pytest tests/orchestrator/test_unit.py -q --tb=short -k TestRunChangelog or test_both_agents_called_for_update_with_commits or test_changelog_comes_from_changelog_content_key",
+      "return_code": 0,
+      "duration_seconds": 7.54,
+      "summary": {
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail: /test_unit.py::TestAssembleNode::test_changelog_comes_from_changelog_content_key\n  C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\supabase\\_sync\\client.py:303: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\ntests/orchestrator/test_unit.py::TestAssembleNode::test_changelog_comes_from_changelog_content_key\n  C:\\Users\\Daniel Sameh\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\supabase\\_sync\\client.py:303: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 40 deselected, 2 warnings in 5.12s\n"
+      ]
+    }
+  ],
+  "summary": {
+    "lane_count": 5,
+    "status_counts": {
+      "skipped": 3,
+      "failed": 1,
+      "passed": 1
+    },
+    "total_passed_tests": 6,
+    "total_failed_tests": 3,
+    "total_skipped_tests": 0,
+    "total_errors": 0,
+    "workflow_agents": {
+      "comments_agent": {
+        "status": "failed",
+        "pass_rate": 0.25,
+        "passed": 1,
+        "failed": 3,
+        "skipped": 0
+      },
+      "changelog_agent": {
+        "status": "passed",
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "combined_pass_rate": 0.625
+    }
+  }
+}

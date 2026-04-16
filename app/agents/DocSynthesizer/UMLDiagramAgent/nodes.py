@@ -330,6 +330,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             diagram_content="",
             render_fix_attempts=0,
             render_error=None,
+            render_error_history=[],
             result_key="",
             result_content="",
             result_error=None,

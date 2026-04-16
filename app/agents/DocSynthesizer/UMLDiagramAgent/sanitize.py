@@ -99,6 +99,9 @@ def _fix_class_diagram(text: str) -> str:
     out_lines: list[str] = []
     deferred_relationships: list[str] = []
     namespace_depth = 0
+    # When nested namespace declarations are dropped, skip their trailing
+    # closing braces to keep the outer classDiagram structure balanced.
+    skipped_namespace_close_indents: list[int] = []
 
     i = 0
     while i < len(lines):
@@ -110,12 +113,37 @@ def _fix_class_diagram(text: str) -> str:
             i += 1
             continue
 
-        # Track namespace depth and normalize namespace identifiers so Mermaid accepts them
+        # Track namespace depth and normalize namespace identifiers so Mermaid accepts them.
+        # Mermaid classDiagram does not support nested namespaces. We flatten by
+        # dropping inner namespace wrappers while preserving inner class content.
         ns_match = _NAMESPACE_LINE_RE.match(line)
         if ns_match:
             indent, ns_name, rest = ns_match.groups()
             clean_name = _sanitize_namespace_identifier(ns_name)
+            indent_len = len(indent)
+
+            # Inline nested namespace declarations are also invalid, e.g.:
+            # namespace dao { namespace response {
+            inline_nested_count = len(
+                re.findall(r'\bnamespace\s+[^\s{]+\s*\{', rest, flags=re.IGNORECASE)
+            )
+            if inline_nested_count:
+                rest = re.split(
+                    r'\bnamespace\s+[^\s{]+\s*\{',
+                    rest,
+                    maxsplit=1,
+                    flags=re.IGNORECASE,
+                )[0]
+                skipped_namespace_close_indents.extend([indent_len] * inline_nested_count)
+
             line = f"{indent}namespace {clean_name}{rest}"
+
+            # Flatten nested namespace wrappers by dropping the declaration line.
+            if namespace_depth > 0:
+                skipped_namespace_close_indents.append(indent_len)
+                i += 1
+                continue
+
             namespace_depth += 1
             out_lines.append(line)
             i += 1
@@ -125,6 +153,14 @@ def _fix_class_diagram(text: str) -> str:
         if namespace_depth > 0:
             open_braces = stripped.count('{')
             close_braces = stripped.count('}')
+
+            # Skip closing braces that belong to dropped nested namespaces.
+            if stripped == '}' and skipped_namespace_close_indents:
+                current_indent = len(line) - len(line.lstrip())
+                if current_indent <= skipped_namespace_close_indents[-1]:
+                    skipped_namespace_close_indents.pop()
+                    i += 1
+                    continue
 
             # Check if this is a standalone annotation line:
             # <<interface>> ClassName  or  <<Interface>> ClassName
@@ -217,6 +253,48 @@ def _is_relationship_line(stripped: str) -> bool:
     return bool(_RELATIONSHIP_RE.match(stripped))
 
 
+_SEQUENCE_INLINE_SPLIT_RE = re.compile(
+    r'\s{2,}(?='
+    r'(?:participant|actor|note|activate|deactivate|autonumber|loop|alt|opt|par|rect|critical|break|box)\b'
+    r'|[A-Za-z_][\w.]*\s*(?:-+|<+)[x>]+'
+    r')',
+    re.IGNORECASE,
+)
+
+
+def _split_inline_sequence_statements(line: str) -> list[str]:
+    """Split malformed sequence statements collapsed onto a single line.
+
+    LLM output occasionally contains two Mermaid statements on one line,
+    e.g. ``title \"Flow\"        User->>Auth: login``. Mermaid sequence
+    grammar requires one statement per line.
+    """
+    stripped = line.strip()
+    if not stripped.lower().startswith('title '):
+        return [line]
+
+    indent = line[: len(line) - len(line.lstrip())]
+    current = line.rstrip()
+    parts: list[str] = []
+
+    while True:
+        split_at = _SEQUENCE_INLINE_SPLIT_RE.search(current)
+        if not split_at:
+            parts.append(current)
+            break
+
+        head = current[:split_at.start()].rstrip()
+        tail = current[split_at.end():].lstrip()
+        if not head or not tail:
+            parts.append(current)
+            break
+
+        parts.append(head)
+        current = f'{indent}{tail}'
+
+    return parts
+
+
 # ── Sequence diagram fixes ──────────────────────────────────
 
 def _fix_sequence_diagram(text: str) -> str:
@@ -229,7 +307,13 @@ def _fix_sequence_diagram(text: str) -> str:
        Fixed:           ``note over NN: step one#59; step two``
     """
     lines = text.split('\n')
+    normalized_lines: list[str] = []
+    for line in lines:
+        normalized_lines.extend(_split_inline_sequence_statements(line))
+    lines = normalized_lines
+
     out: list[str] = []
+    active_participants: dict[str, int] = {}
     # Prefixes that never carry free-form label text after ':'
     _SKIP_PREFIXES = (
         '%%',
@@ -241,9 +325,32 @@ def _fix_sequence_diagram(text: str) -> str:
     )
     for line in lines:
         stripped = line.strip()
+        if stripped in {'```', '```mermaid'}:
+            continue
         if not stripped or any(stripped.startswith(p) for p in _SKIP_PREFIXES):
             out.append(line)
             continue
+
+        lower = stripped.lower()
+        if lower.startswith('activate '):
+            parts = stripped.split(None, 1)
+            if len(parts) == 2:
+                key = parts[1].strip().lower()
+                if key:
+                    active_participants[key] = active_participants.get(key, 0) + 1
+            out.append(line)
+            continue
+
+        if lower.startswith('deactivate '):
+            parts = stripped.split(None, 1)
+            if len(parts) == 2:
+                key = parts[1].strip().lower()
+                if key and active_participants.get(key, 0) > 0:
+                    active_participants[key] -= 1
+                    out.append(line)
+            # Drop unmatched deactivation lines: Mermaid renderers reject them.
+            continue
+
         # Only touch lines that carry a text label after ':'
         if ':' in line and ';' in line:
             colon_pos = line.index(':')

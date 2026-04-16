@@ -1,0 +1,59 @@
+{
+  "seed": 42,
+  "trials": 200,
+  "regularization": 0.05,
+  "benchmark_targets": {
+    "orchestration": 0.625
+  },
+  "baseline": {
+    "loss": 0.140625,
+    "prediction": {
+      "orchestration": 1.0
+    },
+    "candidate": {
+      "category_weights": {
+        "api": 0.30434782608695654,
+        "readme": 0.2608695652173913,
+        "uml": 0.1739130434782609,
+        "orchestration": 0.13043478260869565,
+        "retrieval": 0.13043478260869565
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "best": {
+    "loss": 0.140625,
+    "prediction": {
+      "orchestration": 1.0
+    },
+    "candidate": {
+      "category_weights": {
+        "api": 0.30434782608695654,
+        "readme": 0.2608695652173913,
+        "uml": 0.1739130434782609,
+        "orchestration": 0.13043478260869565,
+        "retrieval": 0.13043478260869565
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "improvement": 0.0,
+  "source_reports": {
+    "comprehensive_report": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_comprehensive_evaluation.json",
+    "multi_model_summary": null
+  }
+}

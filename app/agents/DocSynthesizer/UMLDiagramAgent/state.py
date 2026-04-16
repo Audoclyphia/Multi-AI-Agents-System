@@ -183,6 +183,7 @@ class SpecificDiagramState(TypedDict, total=False):
     diagram_content: str
     render_fix_attempts: int
     render_error: Optional[str]
+    render_error_history: List[str]
     # ---- Outputs --------------------------------------------------------
     result_key: str
     result_content: str

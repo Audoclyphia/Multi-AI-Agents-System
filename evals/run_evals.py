@@ -1,3 +1,9 @@
+"""CLI entrypoint for deterministic artifact evaluation.
+
+This module discovers repository artifact folders, computes category scores,
+aggregates overall/cohort summaries, and writes JSON evaluation reports.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -7,8 +13,12 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from .loaders import discover_artifact_repositories, default_artifacts_root
+from .metric_profile import (
+    get_category_weights,
+    load_metric_profile,
+    metric_profile_summary,
+)
 from .metrics import (
-    CATEGORY_WEIGHTS,
     CategoryResult,
     compute_weighted_overall,
     evaluate_api_document,
@@ -20,6 +30,10 @@ from .metrics import (
 
 METHODOLOGY_METADATA: Dict[str, Any] = {
     "version": "paper-aligned-v1",
+    "runtime_evaluator": "deterministic-file-based",
+    "runtime_uses_llm_judge": False,
+    "runtime_uses_ragas": False,
+    "separate_llm_benchmark_lane": "pytest tests/*ragas*.py",
     "paper_alignment": {
         "codewiki": "adopted-partial",
         "docagent": "adopted-partial",
@@ -32,6 +46,7 @@ METHODOLOGY_METADATA: Dict[str, Any] = {
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse CLI arguments for deterministic evaluator execution."""
     parser = argparse.ArgumentParser(
         description="Run artifact-level evaluation for generated documentation outputs."
     )
@@ -54,21 +69,42 @@ def parse_args() -> argparse.Namespace:
         help="Optional max number of repositories to evaluate.",
     )
     parser.add_argument(
+        "--root-only",
+        action="store_true",
+        help="Evaluate only direct repository folders under artifacts root (exclude experiments/* batches).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=_project_root() / "evals" / "output" / "latest_report.json",
         help="Where to write the JSON evaluation report.",
     )
+    parser.add_argument(
+        "--metric-profile",
+        type=Path,
+        default=None,
+        help="Optional JSON metric profile used to override scoring coefficients and policies.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
+    """Run deterministic evaluation and persist JSON report to output path."""
     args = parse_args()
+
+    try:
+        metric_profile = load_metric_profile(args.metric_profile)
+    except Exception as exc:  # pylint: disable=broad-except
+        print(f"Failed to load metric profile: {exc}")
+        return 1
+
+    category_weights = get_category_weights(metric_profile)
 
     artifacts = discover_artifact_repositories(
         artifacts_root=args.artifacts_root,
         repo_name_filter=args.repo_filter,
         max_repos=args.max_repos,
+        include_experiments=not args.root_only,
     )
 
     if not artifacts:
@@ -77,33 +113,67 @@ def main() -> int:
 
     repo_reports: List[Dict[str, Any]] = []
     for repo_artifacts in artifacts:
+        kg_entities_by_document_type = (
+            repo_artifacts.knowledge_graph_entities_by_document_type or {}
+        )
+        api_kg = kg_entities_by_document_type.get("api") or repo_artifacts.knowledge_graph_entities
+        readme_kg = kg_entities_by_document_type.get("readme") or repo_artifacts.knowledge_graph_entities
+        uml_kg = kg_entities_by_document_type.get("uml") or repo_artifacts.knowledge_graph_entities
+
         categories: Dict[str, CategoryResult] = {
             "api": evaluate_api_document(
                 repo_artifacts.api_document,
-                repo_artifacts.knowledge_graph_entities,
+                api_kg,
+                profile=metric_profile,
             ),
             "readme": evaluate_readme_document(
                 repo_artifacts.readme_text,
-                repo_artifacts.knowledge_graph_entities,
+                readme_kg,
+                profile=metric_profile,
             ),
             "uml": evaluate_uml_documents(
                 repo_artifacts.diagram_sources,
-                repo_artifacts.knowledge_graph_entities,
+                uml_kg,
+                repo_artifacts.diagram_renders,
+                profile=metric_profile,
             ),
-            "orchestration": evaluate_orchestrator_result(repo_artifacts.orchestrator_result),
-            "retrieval": evaluate_retrieval_context_quality(repo_artifacts.retrieval_context_quality),
+            "orchestration": evaluate_orchestrator_result(
+                repo_artifacts.orchestrator_result,
+                readme_text=repo_artifacts.readme_text,
+                api_document=repo_artifacts.api_document,
+                diagram_sources=repo_artifacts.diagram_sources,
+                profile=metric_profile,
+            ),
+            "retrieval": evaluate_retrieval_context_quality(
+                repo_artifacts.retrieval_context_quality,
+                profile=metric_profile,
+            ),
         }
-        overall = compute_weighted_overall(categories, CATEGORY_WEIGHTS)
+        overall = compute_weighted_overall(categories, category_weights)
+
+        kg_counts_by_document_type = {
+            document_type: len(entity_set)
+            for document_type, entity_set in sorted(kg_entities_by_document_type.items())
+        }
 
         repo_reports.append(
             {
                 "repo_name": repo_artifacts.repo_name,
                 "repo_dir": str(repo_artifacts.repo_dir),
+                "lifecycle_stage": repo_artifacts.lifecycle_stage,
+                "experiment_batch": repo_artifacts.experiment_batch or "root",
                 "optional_inputs": {
                     "kg_entity_count": len(repo_artifacts.knowledge_graph_entities or set()),
                     "kg_entity_source": repo_artifacts.knowledge_graph_source or "none",
+                    "kg_document_type_inventory_present": bool(kg_entities_by_document_type),
+                    "kg_entity_count_by_document_type": kg_counts_by_document_type,
+                    "kg_document_type_source": (
+                        repo_artifacts.knowledge_graph_document_type_source or "none"
+                    ),
                     "retrieval_payload_present": bool(repo_artifacts.retrieval_context_quality),
                     "retrieval_payload_source": repo_artifacts.retrieval_context_source or "none",
+                    "lifecycle_stage": repo_artifacts.lifecycle_stage,
+                    "experiment_batch": repo_artifacts.experiment_batch or "root",
                 },
                 "overall": overall,
                 "categories": {name: result.to_dict() for name, result in categories.items()},
@@ -113,8 +183,12 @@ def main() -> int:
     summary = _build_summary(repo_reports)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "evaluation_track": "deterministic-runtime",
         "artifacts_root": str(args.artifacts_root),
-        "category_weights": dict(CATEGORY_WEIGHTS),
+        "discovery_scope": "root-only" if args.root_only else "all",
+        "category_weights": dict(category_weights),
+        "metric_profile": metric_profile_summary(metric_profile),
+        "metric_profile_path": str(args.metric_profile) if args.metric_profile else None,
         "methodology": dict(METHODOLOGY_METADATA),
         "summary": summary,
         "repositories": repo_reports,
@@ -128,6 +202,30 @@ def main() -> int:
 
 
 def _build_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Build global and cohort-aware summary blocks from repo reports."""
+    if not repo_reports:
+        return {
+            "repo_count": 0,
+            "overall_average": 0.0,
+            "category_averages": {},
+            "cohorts": {},
+        }
+
+    summary = _aggregate_summary(repo_reports)
+
+    cohorts: Dict[str, Dict[str, Any]] = {}
+    for stage in ("initialize", "update", "unknown"):
+        subset = [repo for repo in repo_reports if repo.get("lifecycle_stage") == stage]
+        if not subset:
+            continue
+        cohorts[stage] = _aggregate_summary(subset)
+
+    summary["cohorts"] = cohorts
+    return summary
+
+
+def _aggregate_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Aggregate average overall/category scores over a repo report subset."""
     if not repo_reports:
         return {
             "repo_count": 0,
@@ -160,6 +258,7 @@ def _build_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _print_console_summary(report: Dict[str, Any], output_path: Path) -> None:
+    """Print human-readable execution summary to terminal."""
     summary = report["summary"]
     print("\nEvaluation summary")
     print("------------------")
@@ -184,6 +283,7 @@ def _print_console_summary(report: Dict[str, Any], output_path: Path) -> None:
 
 
 def _project_root() -> Path:
+    """Return project-root directory (parent of evals package)."""
     return Path(__file__).resolve().parents[1]
 
 

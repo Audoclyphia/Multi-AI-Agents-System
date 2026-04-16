@@ -1,0 +1,299 @@
+{
+  "generated_at": "2026-04-15T12:43:25.505225+00:00",
+  "suite_version": "comprehensive-eval-v1",
+  "mode": "comprehensive",
+  "model_spec": {
+    "llm_backend": "openrouter",
+    "openrouter_model": "google/gemini-2.5-flash-lite",
+    "openrouter_eval_model": "deepseek/deepseek-v3.2",
+    "ragas_model": null,
+    "local_hf_model": "Qwen/Qwen2.5-3B-Instruct",
+    "judge_models": null
+  },
+  "lanes": [
+    {
+      "lane": "api_ragas",
+      "track": "llm_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_api_agent_ragas.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 485.18,
+      "summary": {
+        "passed": 12,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "evaluation_results_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\output\\latest_evaluation_results.json",
+        "evaluation_results": {
+          "generated_at": "2026-04-15T12:28:18.228575+00:00",
+          "endpoint": "/auth/login",
+          "scores": {
+            "completeness": 0.6,
+            "accuracy": 1.0,
+            "clarity": 1.0,
+            "openapi_compliance": 0.0
+          },
+          "average_score": 0.65,
+          "status": "success"
+        },
+        "load_error": null
+      },
+      "notes": [
+        "stdout_tail: s.collections' instead. Example: from ragas.metrics.collections import AspectCritic\n    from ragas.metrics import AspectCritic\n\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\test_api_agent_ragas.py:297: DeprecationWarning: Importing SemanticSimilarity from 'ragas.metrics' is deprecated and will be removed in v1.0. Please use 'ragas.metrics.collections' instead. Example: from ragas.metrics.collections import SemanticSimilarity\n    from ragas.metrics import SemanticSimilarity\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n12 passed, 108 warnings in 482.14s (0:08:02)\n"
+      ],
+      "target_mapping": {
+        "target_category": "api"
+      }
+    },
+    {
+      "lane": "readme_ragas",
+      "track": "llm_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_readme_benchmark_fast.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 42.51,
+      "summary": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\latest_ragas_evaluation_report.json",
+        "ragas_report": {
+          "completeness": {
+            "score": 1.0,
+            "type": "binary"
+          },
+          "project_relevance": {
+            "score": 0.0,
+            "type": "binary"
+          },
+          "readability": {
+            "score": 7.5,
+            "type": "numeric"
+          },
+          "metadata": {
+            "source_readme": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\generated_readme_ragas_eval.md"
+          }
+        },
+        "load_error": null
+      },
+      "notes": [
+        "stdout_tail: ure version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; llm = llm_factory('gpt-4o-mini', client=OpenAI(api_key='...'))\n    return LangchainLLMWrapper(langchain_llm)\n\ntests/test_readme_benchmark_fast.py::test_readme_fast_llm_benchmark\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\ragas\\utils.py:113: DeprecationWarning: LangchainLLMWrapper is deprecated and will be removed in a future version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; client = OpenAI(api_key='...'); llm = llm_factory('gpt-4o-mini', client=client)\n    return self.new_target(*args, **kwargs)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 2 warnings in 40.11s\n"
+      ],
+      "target_mapping": {
+        "target_category": "readme"
+      }
+    },
+    {
+      "lane": "uml_ragas",
+      "track": "llm_benchmark",
+      "status": "failed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/uml_agent/test_ragas_eval.py -q --tb=short",
+      "return_code": 1,
+      "duration_seconds": 844.88,
+      "summary": {
+        "passed": 18,
+        "failed": 1,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 5,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "latest_ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\latest_20260415_142924_ragas_report.json",
+        "ragas_report": {
+          "timestamp": "20260415_142924",
+          "repository": "repo://AbanobEssam19/Test_LMS",
+          "llm_backend": "openrouter",
+          "diagram_types": [
+            "class",
+            "sequence",
+            "architecture"
+          ],
+          "metrics": {
+            "syntax_validity_class": {
+              "score": 1,
+              "type": "binary"
+            },
+            "grounding_class": {
+              "score": 1,
+              "type": "binary"
+            },
+            "completeness_class": {
+              "score": 1,
+              "type": "binary"
+            },
+            "syntax_validity_sequence": {
+              "score": 1,
+              "type": "binary"
+            },
+            "grounding_sequence": {
+              "score": 0,
+              "type": "binary"
+            },
+            "completeness_sequence": {
+              "score": 1,
+              "type": "binary"
+            },
+            "syntax_validity_architecture": {
+              "score": 0,
+              "type": "binary"
+            },
+            "grounding_architecture": {
+              "score": 0,
+              "type": "binary"
+            },
+            "completeness_architecture": {
+              "score": 1,
+              "type": "binary"
+            },
+            "readability_class": {
+              "score": 8.0,
+              "type": "numeric",
+              "reason": "8\n\nThe diagram is well-organized with clear namespace grouping and consistent labeling, making it easy to understand the system's layered architecture. However, the large number of classes and relatio"
+            },
+            "accuracy_class": {
+              "score": 7.0,
+              "type": "numeric",
+              "reason": "7\n\nThe diagram correctly identifies core components (controllers, services, repositories, models) and their relationships with reasonable accuracy for an LMS. However, it shows several issues: 1) `dao"
+            },
+            "readability_sequence": {
+              "score": 2.0,
+              "type": "numeric",
+              "reason": "2\n\nThe diagram is extremely dense with 40+ participants and repetitive patterns, making it visually overwhelming. Labels are clear but layout lacks grouping\u2014all participants are listed linearly withou"
+            },
+            "accuracy_sequence": {
+              "score": 3.0,
+              "type": "numeric",
+              "reason": "3\n\nThe diagram shows many endpoints and interactions but has significant technical inaccuracies: inconsistent naming (AuthControlller vs AuthController), missing return types and error handling, incor"
+            },
+            "readability_architecture": {
+              "score": 7.0,
+              "type": "numeric",
+              "reason": "7\n\nThe diagram has clear tier grouping and consistent labeling, but the dense layout of the Application and Data tiers makes it visually cluttered. The connections are logically grouped but become rep"
+            },
+            "accuracy_architecture": {
+              "score": 3.0,
+              "type": "numeric",
+              "reason": "3\n\nThe diagram shows a microservices architecture with separate services and repositories, but the repository structure suggests a monolithic Spring Boot application with packages organized by domain "
+            },
+            "rubric_class": {
+              "score": 5,
+              "type": "rubric_5"
+            },
+            "rubric_sequence": {
+              "score": 2,
+              "type": "rubric_5"
+            },
+            "rubric_architecture": {
+              "score": 3,
+              "type": "rubric_5"
+            }
+          },
+          "summary": {
+            "binary_pass_rate": "6/9",
+            "numeric_average": 5.0,
+            "rubric_average": 3.33,
+            "numeric_success_rate": "6/6",
+            "rubric_success_rate": "3/3",
+            "metric_error_count": 0,
+            "metric_errors": []
+          }
+        },
+        "load_error": null
+      },
+      "notes": [
+        "stdout_tail: agas_eval.py::TestEvaluationReport::test_full_report\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\uml_agent\\test_ragas_eval.py:698: DeprecationWarning: LangchainLLMWrapper is deprecated and will be removed in a future version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; llm = llm_factory('gpt-4o-mini', client=OpenAI(api_key='...'))\n    scorer = RubricsScore(rubrics=_RUBRICS, llm=LangchainLLMWrapper(evaluator_llm))\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/uml_agent/test_ragas_eval.py::TestNumericScores::test_accuracy_score[sequence]\n1 failed, 18 passed, 5 xfailed, 50 warnings in 836.89s (0:13:56)\n"
+      ],
+      "target_mapping": {
+        "target_category": "uml"
+      }
+    },
+    {
+      "lane": "comments_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/doc_synthesizer/test_unit.py -q --tb=short -k TestInvokeComments or test_bug2_comment_agent_receives_file_changes",
+      "return_code": 0,
+      "duration_seconds": 9.54,
+      "summary": {
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail: ....                                                                     [100%]\n4 passed, 45 deselected in 7.20s\n"
+      ],
+      "target_mapping": {
+        "target_category": "orchestration",
+        "orchestration_metric_key": "comments_agent_status",
+        "lifecycle_scope": "all"
+      }
+    },
+    {
+      "lane": "changelog_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/orchestrator/test_unit.py -q --tb=short -k TestRunChangelog or test_both_agents_called_for_update_with_commits or test_changelog_comes_from_changelog_content_key",
+      "return_code": 0,
+      "duration_seconds": 8.13,
+      "summary": {
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail: estAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\ntests/orchestrator/test_unit.py::TestAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 40 deselected, 2 warnings in 5.71s\n"
+      ],
+      "target_mapping": {
+        "target_category": "orchestration",
+        "orchestration_metric_key": "changelog_agent_status",
+        "lifecycle_scope": "update"
+      }
+    }
+  ],
+  "summary": {
+    "lane_count": 5,
+    "status_counts": {
+      "passed": 4,
+      "failed": 1
+    },
+    "total_passed_tests": 40,
+    "total_failed_tests": 1,
+    "total_skipped_tests": 0,
+    "total_errors": 0,
+    "workflow_agents": {
+      "comments_agent": {
+        "status": "passed",
+        "pass_rate": 1.0,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "changelog_agent": {
+        "status": "passed",
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "combined_pass_rate": 1.0
+    }
+  }
+}

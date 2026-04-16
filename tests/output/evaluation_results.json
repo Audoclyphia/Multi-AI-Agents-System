@@ -1,10 +1,12 @@
 {
+  "generated_at": "2026-04-14T18:57:24.552857+00:00",
   "endpoint": "/auth/login",
   "scores": {
     "completeness": 0.8,
     "accuracy": 1.0,
     "clarity": 1.0,
-    "openapi_compliance": 1.0
+    "openapi_compliance": 0.0
   },
-  "average_score": 0.95
+  "average_score": 0.7,
+  "status": "success"
 }
