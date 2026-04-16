@@ -222,18 +222,18 @@ message ProjectInitTask {
 // ============================================================
 
 message TaskWrapper {
-  string project_id = 1;
   oneof task {
-    InitializeTask initialize_task = 2;
-    UpdateTask update_task = 3;
-    ProjectInitTask project_init_task = 4;
-    MultiAgentTask multi_agent_task = 5;
+    InitializeTask initialize_task = 1;
+    UpdateTask update_task = 2;
+    ProjectInitTask project_init_task = 6;
+    MultiAgentTask multi_agent_task = 7;
   }
 
   // Retry bookkeeping
-  int32 retry_count = 6;
-  google.protobuf.Timestamp first_attempt_at = 7;
-  string dead_letter_reason = 8;
+  int32 retry_count = 3;
+  google.protobuf.Timestamp first_attempt_at = 4;
+  string dead_letter_reason = 5;
+  string project_id = 8;
 }
 
 
@@ -348,8 +348,6 @@ message MultiAgentTask {
 message TaskResult {
   string task_id = 1;
   string correlation_id = 2;
-  optional string project_id = 3;
-  string repo_id = 4;
 
 
   enum TaskStatus {
@@ -359,29 +357,31 @@ message TaskResult {
     CANCELLED = 3;
     TIMEOUT = 4;
   }
-  TaskStatus status = 5;
+  TaskStatus status = 3;
 
   // Success Data
-  repeated DocumentationFile generated_files = 6;
-  GenerationStats stats = 7;
-  string commit_message = 8;
-  string commit_sha = 9;
-  string pull_request_url = 10;
+  repeated DocumentationFile generated_files = 4;
+  GenerationStats stats = 5;
+  string commit_message = 6;
+  string commit_sha = 7;
+  string pull_request_url = 8;
 
   // Error Data
-  repeated ErrorDetail errors = 11;
-  repeated string warnings = 12;
+  repeated ErrorDetail errors = 9;
+  repeated string warnings = 10;
 
   // Timing
-  google.protobuf.Timestamp started_at = 13;
-  google.protobuf.Timestamp completed_at = 14;
+  google.protobuf.Timestamp started_at = 11;
+  google.protobuf.Timestamp completed_at = 12;
 
   // Repository Context
-  Repository repository = 15;
-  string installation_id = 16;
+  Repository repository = 13;
+  string installation_id = 14;
 
   // For retry support - store the original task
-  optional TaskWrapper original_task = 17;
+  optional TaskWrapper original_task = 15;
+  optional string project_id = 16;
+  string repo_id = 17;
 }
 
 
