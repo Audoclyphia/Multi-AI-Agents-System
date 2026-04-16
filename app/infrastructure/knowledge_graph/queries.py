@@ -90,15 +90,16 @@ def changed_files_neighbors() -> str:
     MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
     WHERE f.file_path IN $file_paths
     OPTIONAL MATCH (f)-[rel]-(n:KGNode)
-    WHERE n.kind <> 'REPOSITORY'
     RETURN f.file_path AS file_path,
-           collect(DISTINCT {
-               name: n.name,
-               kind: n.kind,
-               file_path: n.file_path,
-               purpose: n.summary_purpose,
-               rel: type(rel)
-           })[0..20] AS neighbors
+           [neighbor IN collect(DISTINCT CASE
+               WHEN n IS NOT NULL AND n.kind <> 'REPOSITORY' THEN {
+                   name: n.name,
+                   kind: n.kind,
+                   file_path: n.file_path,
+                   purpose: n.summary_purpose,
+                   rel: type(rel)
+               }
+           END) WHERE neighbor IS NOT NULL][0..20] AS neighbors
     """
 
 
