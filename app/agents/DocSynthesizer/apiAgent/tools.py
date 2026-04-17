@@ -5,13 +5,18 @@ Simplified - KG only returns endpoint + summary.
 """
 
 from typing import Any, Optional, Dict, List, Tuple
+import asyncio
 import json
+import logging
+import random
 import yaml
 import os
 
 from .state import EndpointData, GeneratedDocumentation, OutputFormat
 from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
 from app.domain.enums.KG_Schema.node import Node, NodeKind
+
+logger = logging.getLogger(__name__)
 
 
 class YAMLFileTool:
@@ -402,17 +407,26 @@ class DocumentationGeneratorTool:
             {"role": "user", "content": prompt},
         ]
         
-        import asyncio
-        for attempt in range(3):
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
             try:
                 response = await self.llm.ainvoke(messages)
                 break
-            except Exception as e:
-                import logging
-                logging.warning(f"LLM ainvoke failed: {e}. Retrying {attempt+1}/3...")
-                if attempt == 2:
+            except (ConnectionError, TimeoutError, asyncio.TimeoutError) as exc:
+                if attempt == max_attempts:
                     raise
-                await asyncio.sleep(2)
+                retry_delay = min(8.0, 2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+                logger.warning(
+                    "Transient LLM ainvoke error on attempt %s/%s: %s. Retrying in %.2fs.",
+                    attempt,
+                    max_attempts,
+                    exc,
+                    retry_delay,
+                )
+                await asyncio.sleep(retry_delay)
+            except Exception:
+                logger.exception("Non-retryable LLM ainvoke failure.")
+                raise
         
         content = response.content
         
