@@ -12,8 +12,26 @@ class DatabaseService:
     def get_client(cls) -> Client:
         if cls._instance is None:
             url = os.getenv("SUPABASE_POSTGRES_PROJECT_URL")
+            service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+            anon_key = os.getenv("SUPABASE_ANON_KEY")
+
+            url = url.strip() if url else None
+            service_role_key = service_role_key.strip() if service_role_key else None
+            anon_key = anon_key.strip() if anon_key else None
+
+            if not url:
+                raise ValueError(
+                    "Missing required Supabase configuration: "
+                    "SUPABASE_POSTGRES_PROJECT_URL must be set."
+                )
+
             # Prefer service role key for backend tasks if present, else fallback to anon key
-            key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+            key = service_role_key or anon_key
+            if not key:
+                raise ValueError(
+                    "Missing required Supabase configuration: set either "
+                    "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY."
+                )
             cls._instance = create_client(url, key)
         return cls._instance
 
