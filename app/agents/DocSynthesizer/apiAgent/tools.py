@@ -415,12 +415,13 @@ class DocumentationGeneratorTool:
             except (ConnectionError, TimeoutError, asyncio.TimeoutError) as exc:
                 if attempt == max_attempts:
                     raise
-                retry_delay = min(8.0, 2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+                retry_delay = min(8.0, 2 ** attempt) + random.uniform(0.0, 0.25)
                 logger.warning(
-                    "Transient LLM ainvoke error on attempt %s/%s: %s. Retrying in %.2fs.",
+                    "Transient LLM ainvoke error on attempt %s/%s (%s: %s). Retrying in %.2fs.",
                     attempt,
                     max_attempts,
-                    exc,
+                    type(exc).__name__,
+                    str(exc),
                     retry_delay,
                 )
                 await asyncio.sleep(retry_delay)
