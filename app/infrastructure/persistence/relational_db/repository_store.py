@@ -100,7 +100,14 @@ class RepositoryStore:
                 on_conflict="repository_id",
             ).execute()
             return True
-        except Exception:
+        except (TypeError, AttributeError, NotImplementedError) as exc:
+            error_message = str(exc).lower()
+            if (
+                "on_conflict" not in error_message
+                and "unexpected keyword argument" not in error_message
+                and "not supported" not in error_message
+            ):
+                raise
             # Conservative fallback for clients that do not support on_conflict.
             existing = (
                 DatabaseService.table("documentation_configs")
