@@ -5,13 +5,18 @@ Simplified - KG only returns endpoint + summary.
 """
 
 from typing import Any, Optional, Dict, List, Tuple
+import asyncio
 import json
+import logging
+import random
 import yaml
 import os
 
 from .state import EndpointData, GeneratedDocumentation, OutputFormat
 from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
 from app.domain.enums.KG_Schema.node import Node, NodeKind
+
+logger = logging.getLogger(__name__)
 
 
 class YAMLFileTool:
@@ -182,7 +187,7 @@ class KnowledgeGraphTool:
         
     def get_endpoints_data(
         self, 
-        limit: int = 5
+        limit: int = 25
     ) -> List[EndpointData]:
         """
         Query KG for endpoint info.
@@ -352,6 +357,7 @@ class DocumentationGeneratorTool:
         code_snippets: str = "",
         method: str = "",
         context_nodes: List[Dict[str, Any]] = None,
+        memory_context: str = "",
     ) -> GeneratedDocumentation:
         """
         Generate complete OpenAPI documentation from endpoint + summary + code snippets.
@@ -364,6 +370,7 @@ class DocumentationGeneratorTool:
             code_snippets: Optional code snippets from KG for better inference
             method: HTTP method (GET, POST, PUT, DELETE, PATCH)
             context_nodes: Related nodes from KG (siblings/neighbors) for additional context
+            memory_context: Optional memory context with prior good/failure patterns
         Returns:
             GeneratedDocumentation with all fields inferred by LLM
         """
@@ -386,14 +393,42 @@ class DocumentationGeneratorTool:
                 examples=None,
             )
         
-        prompt = build_endpoint_prompt(endpoint, summary, code_snippets, method, context_nodes)
+        prompt = build_endpoint_prompt(
+            endpoint,
+            summary,
+            code_snippets,
+            method,
+            context_nodes,
+            memory_context=memory_context,
+        )
         
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt},
         ]
         
-        response = await self.llm.ainvoke(messages)
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = await self.llm.ainvoke(messages)
+                break
+            except (ConnectionError, TimeoutError, asyncio.TimeoutError) as exc:
+                if attempt == max_attempts:
+                    raise
+                retry_delay = min(8.0, 2 ** attempt) + random.uniform(0.0, 0.25)
+                logger.warning(
+                    "Transient LLM ainvoke error on attempt %s/%s (%s: %s). Retrying in %.2fs.",
+                    attempt,
+                    max_attempts,
+                    type(exc).__name__,
+                    str(exc),
+                    retry_delay,
+                )
+                await asyncio.sleep(retry_delay)
+            except Exception:
+                logger.exception("Non-retryable LLM ainvoke failure.")
+                raise
+        
         content = response.content
         
         # Parse JSON response (handle markdown code blocks)

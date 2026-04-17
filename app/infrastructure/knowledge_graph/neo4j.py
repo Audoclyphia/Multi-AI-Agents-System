@@ -1,17 +1,26 @@
 import os
 import json
 import asyncio
-from typing import List, Dict, Any, Optional
+import logging
+import time
+from typing import List, Dict, Any, Optional, Iterable
+
 from .provider import KnowledgeGraphProvider
-from typing import List, Dict, Any
 from app.domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
-from app.domain.enums.KG_Schema.relation import Relation
 from langchain_neo4j import Neo4jGraph
 
 # Node kinds that are commentable (subset of NodeKind enum)
 _COMMENTABLE_KINDS = {"FUNCTION", "CLASS", "METHOD", "INTERFACE", "MODULE"}
+logger = logging.getLogger(__name__)
 
 class Neo4jKG(KnowledgeGraphProvider):
+
+    _SCHEMA_BOOTSTRAP_STATEMENTS = (
+        "CREATE CONSTRAINT kgnode_uri_unique IF NOT EXISTS FOR (n:KGNode) REQUIRE n.uri IS UNIQUE",
+        "CREATE INDEX kgnode_kind_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind)",
+        "CREATE INDEX kgnode_kind_file_path_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.file_path)",
+        "CREATE INDEX kgnode_kind_name_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.name)",
+    )
 
     _ALLOWED_REL_TYPES = frozenset({
         "USES",
@@ -29,11 +38,31 @@ class Neo4jKG(KnowledgeGraphProvider):
     })
 
     def __init__(self, repo_id: str):
-        self.repo_id = repo_id
+        self.repo_id = self._normalize_repo_id(repo_id)
         self.uri = os.getenv("NEO4J_URI")
         self.username = os.getenv("NEO4J_USERNAME")
         self.password = os.getenv("NEO4J_PASSWORD")
-        self.database = os.getenv("NEO4J_DATABASE")        
+        self.database = os.getenv("NEO4J_DATABASE")
+
+        self.max_query_retries = self._parse_int_env(
+            ("NEO4J_MAX_QUERY_RETRIES", "KNOWLEDGEGRAPH_NEO4J_MAX_QUERY_RETRIES"),
+            default=2,
+            min_value=0,
+        )
+        self.retry_backoff_seconds = self._parse_float_env(
+            ("NEO4J_QUERY_RETRY_BACKOFF_SECONDS", "KNOWLEDGEGRAPH_NEO4J_QUERY_RETRY_BACKOFF_SECONDS"),
+            default=0.25,
+            min_value=0.0,
+        )
+        self.query_timeout_seconds = self._parse_float_env(
+            ("NEO4J_QUERY_TIMEOUT_SECONDS", "KNOWLEDGEGRAPH_NEO4J_QUERY_TIMEOUT_SECONDS"),
+            default=30.0,
+            min_value=0.0,
+        )
+        self.bootstrap_schema = self._parse_bool_env(
+            ("NEO4J_BOOTSTRAP_SCHEMA", "KNOWLEDGEGRAPH_NEO4J_BOOTSTRAP_SCHEMA"),
+            default=False,
+        )
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
@@ -44,41 +73,111 @@ class Neo4jKG(KnowledgeGraphProvider):
             password=self.password,
             database=self.database,
         )
+
+        if self.bootstrap_schema:
+            self._bootstrap_schema()
         
         if not self._verify_repo():
-            raise ValueError("Neo4j repo not found.")
+            raise ValueError(f"Neo4j repo not found for repo_id '{self.repo_id}'.")
+
+    @staticmethod
+    def _normalize_repo_id(repo_id: str) -> str:
+        """Normalize repo IDs so both forms are accepted: 'owner/repo' and 'repo://owner/repo'."""
+        normalized = (repo_id or "").strip()
+        if normalized.startswith("repo://"):
+            return normalized.removeprefix("repo://")
+        return normalized
+
+    @staticmethod
+    def _get_env_value(keys: Iterable[str]) -> Optional[str]:
+        for key in keys:
+            value = os.getenv(key)
+            if value is not None and value.strip() != "":
+                return value.strip()
+        return None
+
+    @classmethod
+    def _parse_bool_env(cls, keys: Iterable[str], default: bool = False) -> bool:
+        raw = cls._get_env_value(keys)
+        if raw is None:
+            return default
+
+        normalized = raw.lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+
+        logger.warning("Invalid boolean env value '%s' for keys %s. Using default '%s'.", raw, list(keys), default)
+        return default
+
+    @classmethod
+    def _parse_int_env(cls, keys: Iterable[str], default: int, min_value: int = 0) -> int:
+        raw = cls._get_env_value(keys)
+        if raw is None:
+            return default
+
+        try:
+            value = int(raw)
+        except ValueError:
+            logger.warning("Invalid int env value '%s' for keys %s. Using default '%s'.", raw, list(keys), default)
+            return default
+
+        return max(min_value, value)
+
+    @classmethod
+    def _parse_float_env(cls, keys: Iterable[str], default: float, min_value: float = 0.0) -> float:
+        raw = cls._get_env_value(keys)
+        if raw is None:
+            return default
+
+        try:
+            value = float(raw)
+        except ValueError:
+            logger.warning("Invalid float env value '%s' for keys %s. Using default '%s'.", raw, list(keys), default)
+            return default
+
+        return max(min_value, value)
         
         
     def _verify_repo(self) -> bool:
-        cypher = """MATCH (r:KGNode {kind: 'REPOSITORY', uri: $repository_id}) RETURN count(r) > 0 AS exists"""
-        repo_uri = "repo://" + self.repo_id
-        print("Repo URI: ", repo_uri)
-        rows = self.kg.query(cypher, {"repository_id": repo_uri}) or []
+        cypher = """
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.uri = $repo_uri OR r.name = $repo_id
+        RETURN count(r) > 0 AS exists
+        """
+        repo_uri = f"repo://{self.repo_id}"
+        rows = self.query(cypher, {"repo_uri": repo_uri, "repo_id": self.repo_id}) or []
         return rows[0]["exists"] if rows else False
+
+    def _bootstrap_schema(self) -> None:
+        for statement in self._SCHEMA_BOOTSTRAP_STATEMENTS:
+            try:
+                self.query(statement, {})
+            except Exception as exc:
+                logger.warning("Neo4j schema bootstrap statement failed: %s", exc)
         
     
     def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:
+        repo_prefix = f"repo://{self.repo_id}"
         if node_type:
             if limit:
-                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props LIMIT $limit""" 
+                query = """MATCH (n:KGNode) WHERE n.kind = $node_type AND n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props LIMIT $limit""" 
             else:
-                query = """Match (n:KGNode) where n.kind = $node_type RETURN properties(n) AS props""" 
+                query = """MATCH (n:KGNode) WHERE n.kind = $node_type AND n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props""" 
         else:
             if limit:
-                query = """Match (n:KGNode) RETURN properties(n) AS props LIMIT $limit"""
+                query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props LIMIT $limit"""
             else:
-                query = """Match (n:KGNode) RETURN properties(n) AS props"""
+                query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix RETURN properties(n) AS props"""
 
-        if node_type and limit:
-            params = {"node_type": node_type, "limit": limit}
-        elif node_type:
-            params = {"node_type": node_type}
-        elif limit:
-            params = {"limit": limit}
-        else:
-            params = None
+        params = {"repo_prefix": repo_prefix}
+        if node_type:
+            params["node_type"] = node_type
+        if limit:
+            params["limit"] = limit
 
-        rows = self.kg.query(query, params)
+        rows = self.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
     def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
@@ -93,14 +192,68 @@ class Neo4jKG(KnowledgeGraphProvider):
             MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
             RETURN properties(dst) AS dst_props
             """
-        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        rows = self.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]
 
     def kg_vector_search(self, query, top_k=5):
         pass
 
     def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
-        return self.kg.query(cypher, parameters)
+        params = parameters or {}
+        total_attempts = self.max_query_retries + 1
+
+        for attempt in range(1, total_attempts + 1):
+            try:
+                return self.kg.query(cypher, params)
+            except Exception as exc:
+                is_last_attempt = attempt >= total_attempts
+                if is_last_attempt or not self._is_retryable_query_error(exc):
+                    raise
+
+                sleep_seconds = self.retry_backoff_seconds * (2 ** (attempt - 1))
+                logger.warning(
+                    "Neo4j query failed with retryable error (attempt %d/%d): %s",
+                    attempt,
+                    total_attempts,
+                    exc,
+                )
+                if sleep_seconds > 0:
+                    time.sleep(sleep_seconds)
+
+        return []
+
+    @staticmethod
+    def _is_retryable_query_error(exc: Exception) -> bool:
+        exc_name = exc.__class__.__name__.lower()
+        message = str(exc).lower()
+
+        non_retryable_markers = (
+            "syntax",
+            "invalid input",
+            "parameter",
+            "type mismatch",
+            "invalid relationship",
+        )
+        if any(marker in message for marker in non_retryable_markers):
+            return False
+
+        retryable_name_markers = ("serviceunavailable", "sessionexpired", "transient")
+        if any(marker in exc_name for marker in retryable_name_markers):
+            return True
+
+        retryable_message_markers = (
+            "service unavailable",
+            "temporarily unavailable",
+            "connection reset",
+            "connection refused",
+            "connection closed",
+            "timed out",
+            "timeout",
+            "deadlock",
+            "unable to retrieve routing information",
+            "failed to obtain",
+        )
+        return any(marker in message for marker in retryable_message_markers)
 
     # =========================================================================
     # CommentAgent KG Queries
@@ -114,8 +267,10 @@ class Neo4jKG(KnowledgeGraphProvider):
         """
         kind_list = list(_COMMENTABLE_KINDS)
         cypher = """
-        MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE {file_path: $file_path})
-              -[:CONTAINS]->(n)
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.uri = $repo_uri OR r.name = $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE', file_path: $file_path})
+        MATCH (f)-[:CONTAINS]->(n:KGNode)
         WHERE n.kind IN $kind_list
         RETURN n.uri           AS uri,
                n.name          AS name,
@@ -124,25 +279,45 @@ class Neo4jKG(KnowledgeGraphProvider):
                n.language      AS language,
                n.code_snippet  AS code_snippet,
                n.code_hash     AS code_hash,
-               n.summary       AS summary,
-               n.metadata      AS metadata
-        ORDER BY n.metadata.start_line
+               n.summary_purpose AS summary_purpose,
+               n.summary_feature_domain AS summary_feature_domain,
+               n.summary_complexity_score AS summary_complexity_score,
+               n.metadata_json AS metadata_json
         """
-        rows = self.kg.query(cypher, {
-            "repository_id": self.repo_id,
+        rows = self.query(cypher, {
+            "repo_id": self.repo_id,
+            "repo_uri": f"repo://{self.repo_id}",
             "file_path": file_path,
             "kind_list": kind_list,
         }) or []
-        return rows
+
+        normalized_rows: List[Dict[str, Any]] = []
+        for row in rows:
+            entry = dict(row)
+            metadata = self._parse_metadata_json(row.get("metadata_json"), row.get("uri"))
+            entry["metadata"] = metadata
+            entry["summary"] = {
+                "purpose": row.get("summary_purpose") or "",
+                "feature_domain": row.get("summary_feature_domain") or "",
+                "complexity_score": row.get("summary_complexity_score"),
+            }
+            normalized_rows.append(entry)
+
+        normalized_rows.sort(key=lambda item: item.get("metadata", {}).get("start_line", 0))
+        return normalized_rows
 
     def get_file_content(self, file_path: str) -> str:
         """Retrieve the current file content from the KG."""
         cypher = """
-        MATCH (r:REPOSITORY {id: $repository_id})-[:CONTAINS]->(f:FILE {file_path: $file_path})
-        RETURN f.content AS content
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.uri = $repo_uri OR r.name = $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE', file_path: $file_path})
+        RETURN COALESCE(f.code_snippet, '') AS content
+        LIMIT 1
         """
-        rows = self.kg.query(cypher, {
-            "repository_id": self.repo_id,
+        rows = self.query(cypher, {
+            "repo_id": self.repo_id,
+            "repo_uri": f"repo://{self.repo_id}",
             "file_path": file_path,
         }) or []
         if rows and "content" in rows[0]:
@@ -153,37 +328,34 @@ class Neo4jKG(KnowledgeGraphProvider):
     # Internal helpers
     # =========================================================================
 
-    def _validate_rel_type(self, relation_type: str) -> str:
-        """Validate and return a safe relation type string for Cypher injection."""
-        # Only allow alphanumeric and underscores
-        cleaned = "".join(c for c in relation_type if c.isalnum() or c == "_")
-        if not cleaned:
-            raise ValueError(f"Invalid relation type: {relation_type}")
-        return cleaned
-
     async def execute_query(self, cypher: str, parameters: Optional[Dict[str, Any]] = None):
         """Async-friendly wrapper that reuses the sync Neo4jGraph client.
 
         LangGraph tools call ``await kg_client.execute_query(...)``; this makes
         the existing synchronous ``query`` compatible without changing callers.
         """
-        return await asyncio.to_thread(self.query, cypher, parameters or {})
+        query_task = asyncio.to_thread(self.query, cypher, parameters or {})
 
-    def kg_vector_search(self, query, top_k = 5):
-        pass
+        if self.query_timeout_seconds <= 0:
+            return await query_task
 
-    def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
-        return self.kg.query(cypher, parameters)
+        try:
+            return await asyncio.wait_for(query_task, timeout=self.query_timeout_seconds)
+        except asyncio.TimeoutError:
+            logger.error("Neo4j query timed out after %.2fs", self.query_timeout_seconds)
+            raise
+
+    def _parse_metadata_json(self, metadata_json: Any, uri: Optional[str]) -> Dict[str, Any]:
+        if isinstance(metadata_json, str) and metadata_json:
+            try:
+                return json.loads(metadata_json)
+            except json.JSONDecodeError as exc:
+                logger.warning("Malformed metadata_json for node '%s': %s", uri or "<unknown>", exc)
+        return {}
     
     def _props_to_node(self, props: Dict[str, Any]) -> Node:
         # props are neo4j node properties (flat)
-        metadata = {}
-        metadata_json = props.get("metadata_json")
-        if isinstance(metadata_json, str) and metadata_json:
-            try:
-                metadata = json.loads(metadata_json)
-            except Exception:
-                metadata = {}
+        metadata = self._parse_metadata_json(props.get("metadata_json"), props.get("uri"))
 
         summary_purpose = props.get("summary_purpose")
         summary = None
@@ -201,6 +373,7 @@ class Neo4jKG(KnowledgeGraphProvider):
         try:
             kind = NodeKind(kind_val) if kind_val is not None else NodeKind.MODULE
         except Exception:
+            logger.warning("Unknown node kind '%s' for uri '%s'. Falling back to MODULE.", kind_val, props.get("uri"))
             kind = NodeKind.MODULE
 
         return Node(
@@ -246,14 +419,14 @@ class Neo4jKG(KnowledgeGraphProvider):
         cypher = """
         // 1-hop: all direct neighbours (any kind)
         MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
-        RETURN properties(dst) AS dst_props, type(r) AS rel_type
+        RETURN DISTINCT properties(dst) AS dst_props, type(r) AS rel_type
 
         UNION
 
         // 2-hop: neighbours of CLASS nodes found at 1 hop
         MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
         WHERE mid.kind = 'CLASS'
-        RETURN properties(dst) AS dst_props, type(r2) AS rel_type
+        RETURN DISTINCT properties(dst) AS dst_props, type(r2) AS rel_type
         """
-        rows = self.kg.query(cypher, {"uri": node_uri}) or []
+        rows = self.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]

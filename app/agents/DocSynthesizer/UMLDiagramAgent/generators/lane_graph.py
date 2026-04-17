@@ -97,12 +97,13 @@ async def diagram_lane_node(
         logger.error("diagram_lane_node: lane produced no result_key — output discarded")
         return {}
 
-    if result_content:
-        logger.info("diagram_lane_node: lane '%s' done (%d chars)", result_key, len(result_content))
-    else:
+    if not result_content:
         logger.warning(
             "diagram_lane_node: lane '%s' produced no content — error: %s",
             result_key, result_error or "unknown",
         )
+        return {}
+
+    logger.info("diagram_lane_node: lane '%s' done (%d chars)", result_key, len(result_content))
 
     return {"diagram_content": {result_key: result_content}}

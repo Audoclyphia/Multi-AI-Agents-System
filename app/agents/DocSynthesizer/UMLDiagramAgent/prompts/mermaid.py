@@ -146,6 +146,8 @@ namespace ModuleName {
 _SEQUENCE_DIAGRAM_SYNTAX = """\
 ## Mermaid Syntax Reference -- Sequence Diagrams
 
+**CRITICAL READABILITY RULES: Limit the diagram to a maximum of 5-7 core participants. Group minor background utilities into a single generalized participant. Do NOT model trivial function calls (getters/setters). Restrict message labels to under 5 words to prevent visual clutter.**
+
 **Declaration:** `sequenceDiagram`
 
 **Participants:**
@@ -220,6 +222,8 @@ end
 
 _ARCHITECTURE_DIAGRAM_SYNTAX = """\
 ## Mermaid Syntax Reference -- Architecture Diagrams
+
+**CRITICAL ACCURACY RULES: Limit the diagram to 10-12 high-level bounded contexts. Only map explicitly provided core data flows. Do NOT fabricate missing services. Enforce strict Top-to-Bottom processing to minimize crossing edges.**
 
 You may use **either** the C4 model syntax or the `architecture-beta` syntax,
 whichever best fits the requested scope.

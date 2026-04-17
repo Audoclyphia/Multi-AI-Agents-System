@@ -260,7 +260,9 @@ async def run_quick_evaluation():
         "average_score": avg_score
     }
     
-    eval_path = output_dir / "evaluation_results.json"
+    prefix = os.environ.get("EVAL_OUTPUT_PREFIX", "")
+    fname = f"{prefix}_evaluation_results.json" if prefix else "evaluation_results.json"
+    eval_path = output_dir / fname
     with open(eval_path, "w") as f:
         json.dump(eval_results, f, indent=2)
     

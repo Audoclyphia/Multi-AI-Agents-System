@@ -38,6 +38,14 @@ python tests/run_tests.py --check
 
 ## Running Tests
 
+### Run Unified Comprehensive Evaluation + Benchmark Suite (Recommended)
+
+```bash
+python scripts/run_evaluation_suite.py --mode comprehensive --output-prefix latest
+```
+
+This orchestrates deterministic evaluation and benchmark lanes together (API/README/UML/comments/changelog) and writes merged reports for research reporting.
+
 ### Run All Tests
 
 ```bash
@@ -76,6 +84,20 @@ pytest tests/test_api_agent_ragas.py -v -s
 
 # Run specific test
 pytest tests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_login_endpoint_documentation -v
+```
+
+### Workflow Agent Benchmark Lanes
+
+Run comments-agent benchmark subset:
+
+```bash
+pytest tests/doc_synthesizer/test_unit.py -q --tb=short -k "TestInvokeComments or test_bug2_comment_agent_receives_file_changes"
+```
+
+Run changelog-agent benchmark subset:
+
+```bash
+pytest tests/orchestrator/test_unit.py -q --tb=short -k "TestRunChangelog or test_both_agents_called_for_update_with_commits or test_changelog_comes_from_changelog_content_key"
 ```
 
 ## Test Structure

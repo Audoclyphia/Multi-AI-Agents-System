@@ -1,0 +1,90 @@
+{
+  "seed": 42,
+  "trials": 200,
+  "regularization": 0.05,
+  "benchmark_targets": {
+    "orchestration_comments": 0.25,
+    "orchestration_changelog": 1.0
+  },
+  "baseline": {
+    "loss": 0.28125,
+    "prediction": {
+      "orchestration_comments": 1.0,
+      "orchestration_changelog": 1.0
+    },
+    "candidate": {
+      "category_weights": {
+        "api": 0.30434782608695654,
+        "readme": 0.2608695652173913,
+        "uml": 0.1739130434782609,
+        "orchestration": 0.13043478260869565,
+        "retrieval": 0.13043478260869565
+      },
+      "orchestration_metric_weights": {
+        "field_presence": 0.18,
+        "task_type_valid": 0.12,
+        "documentation_present": 0.2,
+        "doc_synth_status": 0.15,
+        "metadata_presence": 0.1,
+        "comments_agent_status": 0.15,
+        "changelog_agent_status": 0.1
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "best": {
+    "loss": 0.28125,
+    "prediction": {
+      "orchestration_comments": 1.0,
+      "orchestration_changelog": 1.0
+    },
+    "candidate": {
+      "category_weights": {
+        "api": 0.30434782608695654,
+        "readme": 0.2608695652173913,
+        "uml": 0.1739130434782609,
+        "orchestration": 0.13043478260869565,
+        "retrieval": 0.13043478260869565
+      },
+      "orchestration_metric_weights": {
+        "field_presence": 0.18,
+        "task_type_valid": 0.12,
+        "documentation_present": 0.2,
+        "doc_synth_status": 0.15,
+        "metadata_presence": 0.1,
+        "comments_agent_status": 0.15,
+        "changelog_agent_status": 0.1
+      },
+      "truthfulness_weights": {
+        "api": 0.12,
+        "readme": 0.1,
+        "uml": 0.15
+      },
+      "uml_hard_cap": 0.7,
+      "uml_soft_alpha": 0.2,
+      "uml_policy_mode": "hard_cap"
+    }
+  },
+  "improvement": 0.0,
+  "target_gaps": {
+    "orchestration_comments": -0.75,
+    "orchestration_changelog": 0.0
+  },
+  "diagnostics": {
+    "unresolved_target_gaps": {
+      "orchestration_comments": -0.75
+    },
+    "note": "Large unresolved gaps usually indicate mismatch between benchmark lane behavior and deterministic artifact signals available for calibration."
+  },
+  "source_reports": {
+    "comprehensive_report": "evals\\output\\self_review_improved_comprehensive_evaluation.json",
+    "multi_model_summary": null
+  }
+}

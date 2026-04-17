@@ -21,6 +21,12 @@ class DiagramType(str, Enum):
     ARCHITECTURE = "architecture"
     # USE_CASE = "use_case" # Might not be implemented
 
+
+class DiagramSyntax(str, Enum):
+    """Output rendering syntax.  Drives which DiagramPromptBuilder is selected."""
+    MERMAID = "mermaid"
+    PLANTUML = "plantuml"
+
 # ============================================================================
 # TypedDicts
 # ============================================================================
@@ -29,6 +35,7 @@ class DiagramType(str, Enum):
 class DiagramSpec(TypedDict, total=False):
     """Specification for a single diagram to be generated."""
     type: DiagramType
+    syntax: DiagramSyntax   # Rendering syntax: defaults to MERMAID when absent
     title: str
     description: str
     include_in_readme: bool # Default false for all, true for arch diagram
@@ -106,6 +113,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
     # ---- Input ----------------------------------------------------------
     repository_id: str
     task_id: str
+    user_id: Optional[str]  # User identifier for personalized memory
 
     # ---- Configuration ---------------------------------------------------
     config: DiagramsConfig  # holds a ``diagrams`` dict of DiagramSpec
@@ -156,6 +164,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
 class SpecificDiagramState(TypedDict, total=False):
     # ---- Inputs (set by fan_out_node) -----------------------------------
     repository_id: str
+    user_id: Optional[str]
     diagram_key: str
     spec: DiagramSpec
     shared_context: List[ContextChunk]
@@ -174,6 +183,7 @@ class SpecificDiagramState(TypedDict, total=False):
     diagram_content: str
     render_fix_attempts: int
     render_error: Optional[str]
+    render_error_history: List[str]
     # ---- Outputs --------------------------------------------------------
     result_key: str
     result_content: str

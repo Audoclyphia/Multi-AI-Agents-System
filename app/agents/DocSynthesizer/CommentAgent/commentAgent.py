@@ -11,7 +11,7 @@ the agent works exclusively with the provided input_node_uris.
 
 Workflow (with cluster batching):
 
-    initialize_repository → retrieve_memories → resolve_nodes_from_uris →
+    retrieve_memories → resolve_nodes_from_uris →
     collect_all_nodes → prepare_cluster_batches → generate_batch_comments (loop) →
     process_file (per file) → process_node → build_prompt → generate_comment →
     reflect → store_edit → ... → generate_batch_diff → apply_batch_diff → next file →
@@ -114,7 +114,7 @@ def _route_after_reflect(state: CommentAgentState) -> str:
 # Agent class
 # -----------------------------------------------------------------------
 
-class CommentAgent(BaseAgent):
+class CommentAgent(BaseAgent[CommentAgentState]):
     """Policy-based code comment generator agent.
 
     Accepts a list of node URIs, resolves them from the Knowledge Graph,
@@ -125,7 +125,6 @@ class CommentAgent(BaseAgent):
 
     def __init__(
         self,
-        agent_type: AgentType,
         llm: BaseChatModel,
         knowledge_graph: KnowledgeGraphProvider,
         store: Optional[Any] = None,
@@ -133,7 +132,7 @@ class CommentAgent(BaseAgent):
         self.knowledge_graph = knowledge_graph
         self.comment_tools = create_comment_tools(knowledge_graph)
         super().__init__(
-            agent_type=agent_type,
+            agent_type=AgentType.COMMENTS,
             llm=llm,
             store=store,
         )
@@ -219,90 +218,39 @@ class CommentAgent(BaseAgent):
     def _get_entry_point(self) -> str:
         return "retrieve_memories"
 
-    def _configure_edges(self, workflow: StateGraph) -> None:
-        # --- Linear chain: memories → resolve URIs ---
-        workflow.add_edge("retrieve_memories", "resolve_nodes_from_uris")
-
-        # --- Resolve URIs → collect or skip ---
-        workflow.add_conditional_edges(
-            "resolve_nodes_from_uris",
-            _route_after_resolve_uris,
-            {
-                "collect_all_nodes": "collect_all_nodes",
-                "handle_retries": "handle_retries",
-            },
-        )
-
-        # --- Collect nodes → prepare batches or skip ---
-        workflow.add_conditional_edges(
-            "collect_all_nodes",
-            _route_after_collect_nodes,
-            {
-                "prepare_cluster_batches": "prepare_cluster_batches",
-                "handle_retries": "handle_retries",
-            },
-        )
-
-        # --- Prepare batches → generate batch comments ---
-        workflow.add_edge("prepare_cluster_batches", "generate_batch_comments")
-
-        # --- Batch comment generation loop ---
-        workflow.add_conditional_edges(
-            "generate_batch_comments",
-            _route_after_generate_batch_comments,
-            {
-                "generate_batch_comments": "generate_batch_comments",
-                "process_file": "process_file",
-            },
-        )
-
-        # --- File loop ---
-        workflow.add_conditional_edges(
-            "process_file",
-            _route_after_process_file,
-            {
-                "process_node": "process_node",
-                "generate_batch_diff": "generate_batch_diff",
-                "handle_retries": "handle_retries",
-            },
-        )
-
-        # --- Node loop ---
-        workflow.add_conditional_edges(
-            "process_node",
-            _route_after_process_node,
-            {
-                "build_prompt": "build_prompt",
-                "generate_batch_diff": "generate_batch_diff",
-                "process_file": "process_file",
-            },
-        )
-
-        # --- Comment generation pipeline ---
-        workflow.add_edge("build_prompt", "generate_comment")
-        workflow.add_edge("generate_comment", "reflect")
-
-        # --- Reflect gate ---
-        workflow.add_conditional_edges(
-            "reflect",
-            _route_after_reflect,
-            {
-                "store_edit": "store_edit",
-                "build_prompt": "build_prompt",
-                "process_node": "process_node",
-            },
-        )
-
-        # --- Store edit → back to process_node ---
-        workflow.add_edge("store_edit", "process_node")
-
-        # --- Batch diff generation and application ---
-        workflow.add_edge("generate_batch_diff", "apply_batch_diff")
-        workflow.add_edge("apply_batch_diff", "process_file")
-
-        # --- Finalization ---
-        workflow.add_edge("handle_retries", "update_memories")
-        workflow.add_edge("update_memories", END)
+    def create_initial_state(self, **kwargs) -> CommentAgentState:
+        """Create initial state for BaseAgent abstraction."""
+        return {
+            "repository_id": self.knowledge_graph.repo_id,
+            "task_id": kwargs.get("task_id", ""),
+            "input_node_uris": kwargs.get("input_node_uris", []),
+            "config": kwargs.get("config", self._get_default_config()),
+            "memories": [],
+            "modified_files": [],
+            "current_file_index": 0,
+            "all_filtered_nodes": [],
+            "cluster_batches": [],
+            "current_batch_index": 0,
+            "batch_comments": {},
+            "nodes_to_retry": [],
+            "current_file_path": None,
+            "current_file_content": None,
+            "current_file_nodes": [],
+            "current_node_index": 0,
+            "current_node": None,
+            "current_prompt": None,
+            "generated_comment": None,
+            "current_retry_count": 0,
+            "last_failure_reason": None,
+            "current_style": None,
+            "formatted_comment": None,
+            "pending_edits": [],
+            "generated_diff": None,
+            "file_results": [],
+            "all_patches": [],
+            "current_step": "retrieve_memories",
+            "error": None,
+        }
 
     # ------------------------------------------------------------------
     # Public API
@@ -325,8 +273,10 @@ class CommentAgent(BaseAgent):
         Returns:
             Dict with file_results, all_patches, files_processed, total_comments.
         """
-        if config is None:
-            config = self._get_default_config()
+        merged_config = self._get_default_config()
+        if config:
+            merged_config.update(config)
+        config = merged_config
 
         # Inject runtime tools into config so nodes can access them via state["config"]
         config["llm"] = self.llm

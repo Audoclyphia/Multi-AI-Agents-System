@@ -1,0 +1,2269 @@
+{
+  "generated_at": "2026-04-15T12:43:25.516154+00:00",
+  "suite_version": "comprehensive-eval-v1",
+  "mode": "comprehensive",
+  "paths": {
+    "deterministic_report": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_deterministic_report.json",
+    "benchmark_report": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_benchmark_report.json",
+    "merged_report": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_comprehensive_evaluation.json",
+    "evaluation_tex": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\docs\\evaluation\\Evaluation.tex"
+  },
+  "model_spec": {
+    "llm_backend": "openrouter",
+    "openrouter_model": "google/gemini-2.5-flash-lite",
+    "openrouter_eval_model": "deepseek/deepseek-v3.2",
+    "ragas_model": null,
+    "local_hf_model": "Qwen/Qwen2.5-3B-Instruct",
+    "judge_models": null
+  },
+  "methodology": {
+    "tracks": {
+      "deterministic_runtime": {
+        "description": "Artifact-based deterministic scoring with category equations and rubric mapping.",
+        "uses_llm_judge": false
+      },
+      "benchmark_lanes": {
+        "description": "pytest benchmark lanes including RAGAS/LLM-as-judge (API/README/UML) and workflow benchmarks (comments/changelog).",
+        "uses_llm_judge": true
+      }
+    },
+    "terminology": [
+      "truthfulness existence-ratio",
+      "retrieval file/symbol/span hit rates",
+      "renderability gate",
+      "confidence proxy",
+      "lifecycle cohort analysis"
+    ]
+  },
+  "deterministic": {
+    "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m evals.run_evals --artifacts-root D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator --output D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_deterministic_report.json --root-only",
+    "status": "passed",
+    "return_code": 0,
+    "duration_seconds": 1.26,
+    "stdout_tail": "all average score: 0.8297\nCategory averages:\n  api: 0.9282\n  orchestration: 0.9500\n  readme: 0.7953\n  retrieval: 0.6775\n  uml: 0.8528\n\nPer-repository scores:\n  AbanobEssam19__Test_DanEvent: 0.8479 (rubric 4 - good)\n  AbanobEssam19__Test_DanEvent_update: 0.8344 (rubric 4 - good)\n  AbanobEssam19__Test_fuzzy_logic: 0.8111 (rubric 4 - good)\n  AbanobEssam19__Test_fuzzy_logic_update: 0.7919 (rubric 4 - good)\n  AbanobEssam19__Test_genetic_algorithm: 0.8359 (rubric 4 - good)\n  AbanobEssam19__Test_genetic_algorithm_update: 0.8168 (rubric 4 - good)\n  AbanobEssam19__Test_LMS: 0.8418 (rubric 4 - good)\n  AbanobEssam19__Test_LMS_update: 0.8280 (rubric 4 - good)\n  AbanobEssam19__Test_ml: 0.8222 (rubric 4 - good)\n  AbanobEssam19__Test_ml_update: 0.8027 (rubric 4 - good)\n  AbanobEssam19__Test_nn: 0.8716 (rubric 4 - good)\n  AbanobEssam19__Test_nn_update: 0.8526 (rubric 4 - good)\n\nSaved report: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_deterministic_report.json\n",
+    "stderr_tail": "",
+    "report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\latest_deterministic_report.json",
+    "report": {
+      "generated_at": "2026-04-15T12:20:15.170390+00:00",
+      "evaluation_track": "deterministic-runtime",
+      "artifacts_root": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator",
+      "discovery_scope": "root-only",
+      "category_weights": {
+        "api": 0.35,
+        "readme": 0.3,
+        "uml": 0.2,
+        "orchestration": 0.15,
+        "retrieval": 0.15
+      },
+      "metric_profile": {
+        "profile_name": "heuristic_baseline_v1",
+        "profile_version": "1.0",
+        "derivation": {
+          "method": "heuristic",
+          "source": "manual_design",
+          "notes": "Baseline profile preserved for backward compatibility; intended to be replaced by calibrated profiles."
+        },
+        "category_weights": {
+          "api": 0.35,
+          "readme": 0.3,
+          "uml": 0.2,
+          "orchestration": 0.15,
+          "retrieval": 0.15
+        },
+        "base_metric_weights": {
+          "api": {
+            "top_level_presence": 0.2,
+            "openapi_version_valid": 0.1,
+            "endpoint_coverage": 0.15,
+            "operation_density": 0.15,
+            "summary_ratio": 0.15,
+            "description_ratio": 0.1,
+            "responses_ratio": 0.15
+          },
+          "readme": {
+            "section_coverage": 0.45,
+            "code_block_presence": 0.15,
+            "heading_count_score": 0.15,
+            "readability_proxy": 0.15,
+            "length_score": 0.1
+          },
+          "uml": {
+            "syntax_ratio": 0.3,
+            "non_empty_ratio": 0.15,
+            "error_free_ratio": 0.15,
+            "relation_ratio": 0.1,
+            "svg_render_success_ratio": 0.3
+          },
+          "orchestration": {
+            "field_presence": 0.15,
+            "task_type_valid": 0.1,
+            "documentation_present": 0.15,
+            "cross_artifact_consistency": 0.15,
+            "doc_synth_status": 0.15,
+            "metadata_presence": 0.1,
+            "comments_agent_status": 0.1,
+            "changelog_agent_status": 0.1
+          },
+          "retrieval": {
+            "file_hit_rate": 0.3,
+            "symbol_hit_rate": 0.25,
+            "span_hit_rate": 0.25,
+            "coverage_ratio": 0.1,
+            "precision_ratio": 0.1
+          }
+        },
+        "truthfulness_weights": {
+          "api": 0.12,
+          "readme": 0.1,
+          "uml": 0.15
+        },
+        "uml_renderability_policy": {
+          "mode": "hard_cap",
+          "hard_cap": 0.7,
+          "soft_penalty_alpha": 0.2
+        }
+      },
+      "metric_profile_path": null,
+      "methodology": {
+        "version": "paper-aligned-v1",
+        "runtime_evaluator": "deterministic-file-based",
+        "runtime_uses_llm_judge": false,
+        "runtime_uses_ragas": false,
+        "separate_llm_benchmark_lane": "pytest tests/*ragas*.py",
+        "paper_alignment": {
+          "codewiki": "adopted-partial",
+          "docagent": "adopted-partial",
+          "prometheus": "adopted-partial",
+          "architecture_views_2603_21178": "adopted-partial",
+          "notebook_metrics_2602_08133": "adopted-partial"
+        },
+        "notes": "External benchmark numbers are references only and are not directly comparable to this evaluator."
+      },
+      "summary": {
+        "repo_count": 12,
+        "overall_average": 0.8297,
+        "category_averages": {
+          "api": 0.9282,
+          "readme": 0.7953,
+          "uml": 0.8528,
+          "orchestration": 0.95,
+          "retrieval": 0.6775
+        },
+        "cohorts": {
+          "initialize": {
+            "repo_count": 6,
+            "overall_average": 0.8384,
+            "category_averages": {
+              "api": 0.9282,
+              "readme": 0.7961,
+              "uml": 0.8528,
+              "orchestration": 1.0,
+              "retrieval": 0.6775
+            }
+          },
+          "update": {
+            "repo_count": 6,
+            "overall_average": 0.8211,
+            "category_averages": {
+              "api": 0.9282,
+              "readme": 0.7945,
+              "uml": 0.8528,
+              "orchestration": 0.9,
+              "retrieval": 0.6775
+            }
+          }
+        }
+      },
+      "repositories": [
+        {
+          "repo_name": "AbanobEssam19__Test_DanEvent",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_DanEvent",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 332,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 214,
+              "readme": 331,
+              "uml": 324
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8479,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "api",
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": true,
+              "score": 0.9132,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "top_level_presence": 1.0,
+                "openapi_version_valid": 1.0,
+                "endpoint_coverage": 1.0,
+                "operation_density": 1.0,
+                "summary_ratio": 1.0,
+                "description_ratio": 1.0,
+                "responses_ratio": 1.0,
+                "existence_ratio": 0.2763,
+                "entity_mentions": 76.0,
+                "entity_matches": 21.0,
+                "truthfulness_validated": 1.0,
+                "endpoint_count": 10.0,
+                "operation_count": 10.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low API truthfulness: many mentioned entities were not found in KG inventory."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8583,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.9035,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.357,
+                "length_score": 1.0,
+                "existence_ratio": 0.4509,
+                "entity_mentions": 173.0,
+                "entity_matches": 78.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1478.0,
+                "avg_sentence_len": 8.9576,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.7,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.94,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 0.8,
+                "svg_error_marker_count": 1.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 0.8,
+                "existence_ratio": 0.3125,
+                "entity_mentions": 112.0,
+                "entity_matches": 35.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 5.0,
+                "confidence_proxy": 0.4
+              },
+              "notes": [
+                "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_danevent_system_architecture.mmd.",
+                "Diagram 'diagram_class_services.mmd' has minimal structural depth (0 nodes, 0 edges).",
+                "UML score capped at 0.70 because at least one Mermaid diagram failed SVG render validation.",
+                "SVG render outputs contain error markers for 1/5 diagram(s).",
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 4.0,
+                "sub_agent_success_count": 4.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.72,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.9,
+                "symbol_hit_rate": 0.7,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_DanEvent_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_DanEvent_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 332,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 214,
+              "readme": 331,
+              "uml": 324
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8344,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "api",
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": true,
+              "score": 0.9132,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "top_level_presence": 1.0,
+                "openapi_version_valid": 1.0,
+                "endpoint_coverage": 1.0,
+                "operation_density": 1.0,
+                "summary_ratio": 1.0,
+                "description_ratio": 1.0,
+                "responses_ratio": 1.0,
+                "existence_ratio": 0.2763,
+                "entity_mentions": 76.0,
+                "entity_matches": 21.0,
+                "truthfulness_validated": 1.0,
+                "endpoint_count": 10.0,
+                "operation_count": 10.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low API truthfulness: many mentioned entities were not found in KG inventory."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8564,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.9023,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.349,
+                "length_score": 1.0,
+                "existence_ratio": 0.4432,
+                "entity_mentions": 176.0,
+                "entity_matches": 78.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1510.0,
+                "avg_sentence_len": 8.9881,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.7,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.94,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 0.8,
+                "svg_error_marker_count": 1.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 0.8,
+                "existence_ratio": 0.3125,
+                "entity_mentions": 112.0,
+                "entity_matches": 35.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 5.0,
+                "confidence_proxy": 0.4
+              },
+              "notes": [
+                "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_danevent_system_architecture.mmd.",
+                "Diagram 'diagram_class_services.mmd' has minimal structural depth (0 nodes, 0 edges).",
+                "UML score capped at 0.70 because at least one Mermaid diagram failed SVG render validation.",
+                "SVG render outputs contain error markers for 1/5 diagram(s).",
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 4.0,
+                "sub_agent_success_count": 4.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.72,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.9,
+                "symbol_hit_rate": 0.7,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_fuzzy_logic",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_fuzzy_logic",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 667,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 310,
+              "readme": 666,
+              "uml": 651
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8111,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.6796,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.6949,
+                "section_coverage": 0.5556,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.2995,
+                "length_score": 1.0,
+                "existence_ratio": 0.5414,
+                "entity_mentions": 133.0,
+                "entity_matches": 72.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1717.0,
+                "avg_sentence_len": 6.8406,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Missing README sections: architecture, project structure, contributing, license"
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9352,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.5682,
+                "entity_mentions": 88.0,
+                "entity_matches": 50.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 4.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.72,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.9,
+                "symbol_hit_rate": 0.7,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_fuzzy_logic_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_fuzzy_logic_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 667,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 310,
+              "readme": 666,
+              "uml": 651
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.7919,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.6784,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.6941,
+                "section_coverage": 0.5556,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.2939,
+                "length_score": 1.0,
+                "existence_ratio": 0.5368,
+                "entity_mentions": 136.0,
+                "entity_matches": 73.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1749.0,
+                "avg_sentence_len": 6.8858,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Missing README sections: architecture, project structure, contributing, license"
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9352,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.5682,
+                "entity_mentions": 88.0,
+                "entity_matches": 50.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 4.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.72,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.9,
+                "symbol_hit_rate": 0.7,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_genetic_algorithm",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_genetic_algorithm",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 356,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 171,
+              "readme": 355,
+              "uml": 345
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8359,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8328,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.8714,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.143,
+                "length_score": 1.0,
+                "existence_ratio": 0.4854,
+                "entity_mentions": 206.0,
+                "entity_matches": 100.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1986.0,
+                "avg_sentence_len": 6.0365,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.3333,
+                "entity_mentions": 189.0,
+                "entity_matches": 63.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.5925,
+              "rubric_level": 2,
+              "rubric_label": "weak",
+              "metrics": {
+                "file_hit_rate": 0.6,
+                "symbol_hit_rate": 0.55,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_genetic_algorithm_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_genetic_algorithm_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 356,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 171,
+              "readme": 355,
+              "uml": 345
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8168,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8318,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.8711,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.1407,
+                "length_score": 1.0,
+                "existence_ratio": 0.4785,
+                "entity_mentions": 209.0,
+                "entity_matches": 100.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 2018.0,
+                "avg_sentence_len": 6.0783,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.3333,
+                "entity_mentions": 189.0,
+                "entity_matches": 63.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.5925,
+              "rubric_level": 2,
+              "rubric_label": "weak",
+              "metrics": {
+                "file_hit_rate": 0.6,
+                "symbol_hit_rate": 0.55,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_LMS",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_LMS",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 455,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 301,
+              "readme": 454,
+              "uml": 425
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8418,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "api",
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": true,
+              "score": 0.9432,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "top_level_presence": 1.0,
+                "openapi_version_valid": 1.0,
+                "endpoint_coverage": 1.0,
+                "operation_density": 1.0,
+                "summary_ratio": 1.0,
+                "description_ratio": 1.0,
+                "responses_ratio": 1.0,
+                "existence_ratio": 0.5263,
+                "entity_mentions": 114.0,
+                "entity_matches": 60.0,
+                "truthfulness_validated": 1.0,
+                "endpoint_count": 24.0,
+                "operation_count": 24.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "readme": {
+              "available": true,
+              "score": 0.7022,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.7193,
+                "section_coverage": 0.5556,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.462,
+                "length_score": 1.0,
+                "existence_ratio": 0.5481,
+                "entity_mentions": 104.0,
+                "entity_matches": 57.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 683.0,
+                "avg_sentence_len": 8.0353,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Missing README sections: requirements, quick start, usage, architecture"
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9421,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.6138,
+                "entity_mentions": 145.0,
+                "entity_matches": 89.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 5.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 4.0,
+                "sub_agent_success_count": 4.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.5925,
+              "rubric_level": 2,
+              "rubric_label": "weak",
+              "metrics": {
+                "file_hit_rate": 0.6,
+                "symbol_hit_rate": 0.55,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_LMS_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_LMS_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 455,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 301,
+              "readme": 454,
+              "uml": 425
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.828,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "api",
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": true,
+              "score": 0.9432,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "top_level_presence": 1.0,
+                "openapi_version_valid": 1.0,
+                "endpoint_coverage": 1.0,
+                "operation_density": 1.0,
+                "summary_ratio": 1.0,
+                "description_ratio": 1.0,
+                "responses_ratio": 1.0,
+                "existence_ratio": 0.5263,
+                "entity_mentions": 114.0,
+                "entity_matches": 60.0,
+                "truthfulness_validated": 1.0,
+                "endpoint_count": 24.0,
+                "operation_count": 24.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "readme": {
+              "available": true,
+              "score": 0.6992,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.7161,
+                "section_coverage": 0.5556,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.4406,
+                "length_score": 1.0,
+                "existence_ratio": 0.5472,
+                "entity_mentions": 106.0,
+                "entity_matches": 58.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 715.0,
+                "avg_sentence_len": 8.125,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Missing README sections: requirements, quick start, usage, architecture"
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9421,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.6138,
+                "entity_mentions": 145.0,
+                "entity_matches": 89.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 5.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 4.0,
+                "sub_agent_success_count": 4.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.5925,
+              "rubric_level": 2,
+              "rubric_label": "weak",
+              "metrics": {
+                "file_hit_rate": 0.6,
+                "symbol_hit_rate": 0.55,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_ml",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_ml",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 215,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 119,
+              "readme": 214,
+              "uml": 198
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8222,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8445,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.8902,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.268,
+                "length_score": 1.0,
+                "existence_ratio": 0.4333,
+                "entity_mentions": 150.0,
+                "entity_matches": 65.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1165.0,
+                "avg_sentence_len": 8.9615,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.7,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.9,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 0.6667,
+                "svg_error_marker_count": 1.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.4615,
+                "entity_mentions": 78.0,
+                "entity_matches": 36.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 0.52
+              },
+              "notes": [
+                "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_ml_system_architecture.mmd.",
+                "UML score capped at 0.70 because at least one Mermaid diagram failed SVG render validation.",
+                "SVG render outputs contain error markers for 1/3 diagram(s).",
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.7625,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "file_hit_rate": 1.0,
+                "symbol_hit_rate": 0.75,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_ml_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_ml_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 215,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 119,
+              "readme": 214,
+              "uml": 198
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8027,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8426,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.889,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.2603,
+                "length_score": 1.0,
+                "existence_ratio": 0.4248,
+                "entity_mentions": 153.0,
+                "entity_matches": 65.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1197.0,
+                "avg_sentence_len": 9.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Low README truthfulness: many referenced entities were not found in KG inventory."
+              ]
+            },
+            "uml": {
+              "available": true,
+              "score": 0.7,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "base_score": 0.9,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 0.6667,
+                "svg_error_marker_count": 1.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.4615,
+                "entity_mentions": 78.0,
+                "entity_matches": 36.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 0.52
+              },
+              "notes": [
+                "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_ml_system_architecture.mmd.",
+                "UML score capped at 0.70 because at least one Mermaid diagram failed SVG render validation.",
+                "SVG render outputs contain error markers for 1/3 diagram(s).",
+                "Low UML truthfulness: many diagram entities were not found in KG inventory."
+              ]
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.7625,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "file_hit_rate": 1.0,
+                "symbol_hit_rate": 0.75,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_nn",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_nn",
+          "lifecycle_stage": "initialize",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 395,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 292,
+              "readme": 394,
+              "uml": 390
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "initialize",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8716,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8594,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.8959,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.3061,
+                "length_score": 1.0,
+                "existence_ratio": 0.5312,
+                "entity_mentions": 192.0,
+                "entity_matches": 102.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1826.0,
+                "avg_sentence_len": 5.8714,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9393,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.5956,
+                "entity_mentions": 136.0,
+                "entity_matches": 81.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 1.0,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 1.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.6775,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.8,
+                "symbol_hit_rate": 0.65,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        },
+        {
+          "repo_name": "AbanobEssam19__Test_nn_update",
+          "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_nn_update",
+          "lifecycle_stage": "update",
+          "experiment_batch": "root",
+          "optional_inputs": {
+            "kg_entity_count": 395,
+            "kg_entity_source": "file:kg_entities.json",
+            "kg_document_type_inventory_present": true,
+            "kg_entity_count_by_document_type": {
+              "api": 292,
+              "readme": 394,
+              "uml": 390
+            },
+            "kg_document_type_source": "file:kg_entities.json:document-type",
+            "retrieval_payload_present": true,
+            "retrieval_payload_source": "file:context_quality.json",
+            "lifecycle_stage": "update",
+            "experiment_batch": "root"
+          },
+          "overall": {
+            "score": 0.8526,
+            "rubric_level": 4,
+            "rubric_label": "good",
+            "included_categories": [
+              "readme",
+              "uml",
+              "orchestration",
+              "retrieval"
+            ]
+          },
+          "categories": {
+            "api": {
+              "available": false,
+              "score": 0.0,
+              "rubric_level": 1,
+              "rubric_label": "very_poor",
+              "metrics": {},
+              "notes": [
+                "API document is missing or unparsable."
+              ]
+            },
+            "readme": {
+              "available": true,
+              "score": 0.8587,
+              "rubric_level": 4,
+              "rubric_label": "good",
+              "metrics": {
+                "base_score": 0.8951,
+                "section_coverage": 1.0,
+                "code_block_presence": 1.0,
+                "heading_count_score": 1.0,
+                "readability_proxy": 0.3008,
+                "length_score": 1.0,
+                "existence_ratio": 0.5309,
+                "entity_mentions": 194.0,
+                "entity_matches": 103.0,
+                "truthfulness_validated": 1.0,
+                "word_count": 1858.0,
+                "avg_sentence_len": 5.9172,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "uml": {
+              "available": true,
+              "score": 0.9393,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "base_score": 1.0,
+                "syntax_ratio": 1.0,
+                "non_empty_ratio": 1.0,
+                "error_free_ratio": 1.0,
+                "relation_ratio": 1.0,
+                "svg_present_ratio": 1.0,
+                "svg_render_success_ratio": 1.0,
+                "svg_error_marker_count": 0.0,
+                "svg_missing_count": 0.0,
+                "structural_depth_ratio": 1.0,
+                "existence_ratio": 0.5956,
+                "entity_mentions": 136.0,
+                "entity_matches": 81.0,
+                "truthfulness_validated": 1.0,
+                "diagram_count": 3.0,
+                "confidence_proxy": 1.0
+              },
+              "notes": []
+            },
+            "orchestration": {
+              "available": true,
+              "score": 0.9,
+              "rubric_level": 5,
+              "rubric_label": "excellent",
+              "metrics": {
+                "field_presence": 1.0,
+                "task_type_valid": 1.0,
+                "documentation_present": 1.0,
+                "documentation_richness": 1.0,
+                "cross_artifact_consistency": 1.0,
+                "doc_synth_status": 1.0,
+                "metadata_presence": 1.0,
+                "sub_agent_count": 3.0,
+                "sub_agent_success_count": 3.0,
+                "sub_agent_diversity": 1.0,
+                "comments_agent_status": 1.0,
+                "changelog_agent_status": 0.0,
+                "confidence_proxy": 0.88
+              },
+              "notes": [
+                "Changelog agent status indicates degraded workflow quality."
+              ]
+            },
+            "retrieval": {
+              "available": true,
+              "score": 0.6775,
+              "rubric_level": 3,
+              "rubric_label": "acceptable",
+              "metrics": {
+                "file_hit_rate": 0.8,
+                "symbol_hit_rate": 0.65,
+                "span_hit_rate": 0.5,
+                "coverage_ratio": 0.5,
+                "precision_ratio": 1.0,
+                "is_heuristic_proxy": 1.0,
+                "confidence_proxy": 0.76
+              },
+              "notes": [
+                "Estimated retrieval metrics from context chunk records.",
+                "Retrieval scores are heuristic proxies (chunk-density), not true retrieval hit rates. True evaluation requires ground-truth relevant-file annotations."
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "load_error": null
+  },
+  "benchmarks": {
+    "generated_at": "2026-04-15T12:43:25.505225+00:00",
+    "suite_version": "comprehensive-eval-v1",
+    "mode": "comprehensive",
+    "model_spec": {
+      "llm_backend": "openrouter",
+      "openrouter_model": "google/gemini-2.5-flash-lite",
+      "openrouter_eval_model": "deepseek/deepseek-v3.2",
+      "ragas_model": null,
+      "local_hf_model": "Qwen/Qwen2.5-3B-Instruct",
+      "judge_models": null
+    },
+    "lanes": [
+      {
+        "lane": "api_ragas",
+        "track": "llm_benchmark",
+        "status": "passed",
+        "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_api_agent_ragas.py -q --tb=short",
+        "return_code": 0,
+        "duration_seconds": 485.18,
+        "summary": {
+          "passed": 12,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0,
+          "xfailed": 0,
+          "xpassed": 0
+        },
+        "artifacts": {
+          "evaluation_results_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\output\\latest_evaluation_results.json",
+          "evaluation_results": {
+            "generated_at": "2026-04-15T12:28:18.228575+00:00",
+            "endpoint": "/auth/login",
+            "scores": {
+              "completeness": 0.6,
+              "accuracy": 1.0,
+              "clarity": 1.0,
+              "openapi_compliance": 0.0
+            },
+            "average_score": 0.65,
+            "status": "success"
+          },
+          "load_error": null
+        },
+        "notes": [
+          "stdout_tail: s.collections' instead. Example: from ragas.metrics.collections import AspectCritic\n    from ragas.metrics import AspectCritic\n\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\test_api_agent_ragas.py:297: DeprecationWarning: Importing SemanticSimilarity from 'ragas.metrics' is deprecated and will be removed in v1.0. Please use 'ragas.metrics.collections' instead. Example: from ragas.metrics.collections import SemanticSimilarity\n    from ragas.metrics import SemanticSimilarity\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n12 passed, 108 warnings in 482.14s (0:08:02)\n"
+        ],
+        "target_mapping": {
+          "target_category": "api"
+        }
+      },
+      {
+        "lane": "readme_ragas",
+        "track": "llm_benchmark",
+        "status": "passed",
+        "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_readme_benchmark_fast.py -q --tb=short",
+        "return_code": 0,
+        "duration_seconds": 42.51,
+        "summary": {
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0,
+          "xfailed": 0,
+          "xpassed": 0
+        },
+        "artifacts": {
+          "ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\latest_ragas_evaluation_report.json",
+          "ragas_report": {
+            "completeness": {
+              "score": 1.0,
+              "type": "binary"
+            },
+            "project_relevance": {
+              "score": 0.0,
+              "type": "binary"
+            },
+            "readability": {
+              "score": 7.5,
+              "type": "numeric"
+            },
+            "metadata": {
+              "source_readme": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\generated_readme_ragas_eval.md"
+            }
+          },
+          "load_error": null
+        },
+        "notes": [
+          "stdout_tail: ure version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; llm = llm_factory('gpt-4o-mini', client=OpenAI(api_key='...'))\n    return LangchainLLMWrapper(langchain_llm)\n\ntests/test_readme_benchmark_fast.py::test_readme_fast_llm_benchmark\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\ragas\\utils.py:113: DeprecationWarning: LangchainLLMWrapper is deprecated and will be removed in a future version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; client = OpenAI(api_key='...'); llm = llm_factory('gpt-4o-mini', client=client)\n    return self.new_target(*args, **kwargs)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 2 warnings in 40.11s\n"
+        ],
+        "target_mapping": {
+          "target_category": "readme"
+        }
+      },
+      {
+        "lane": "uml_ragas",
+        "track": "llm_benchmark",
+        "status": "failed",
+        "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/uml_agent/test_ragas_eval.py -q --tb=short",
+        "return_code": 1,
+        "duration_seconds": 844.88,
+        "summary": {
+          "passed": 18,
+          "failed": 1,
+          "skipped": 0,
+          "errors": 0,
+          "xfailed": 5,
+          "xpassed": 0
+        },
+        "artifacts": {
+          "latest_ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\latest_20260415_142924_ragas_report.json",
+          "ragas_report": {
+            "timestamp": "20260415_142924",
+            "repository": "repo://AbanobEssam19/Test_LMS",
+            "llm_backend": "openrouter",
+            "diagram_types": [
+              "class",
+              "sequence",
+              "architecture"
+            ],
+            "metrics": {
+              "syntax_validity_class": {
+                "score": 1,
+                "type": "binary"
+              },
+              "grounding_class": {
+                "score": 1,
+                "type": "binary"
+              },
+              "completeness_class": {
+                "score": 1,
+                "type": "binary"
+              },
+              "syntax_validity_sequence": {
+                "score": 1,
+                "type": "binary"
+              },
+              "grounding_sequence": {
+                "score": 0,
+                "type": "binary"
+              },
+              "completeness_sequence": {
+                "score": 1,
+                "type": "binary"
+              },
+              "syntax_validity_architecture": {
+                "score": 0,
+                "type": "binary"
+              },
+              "grounding_architecture": {
+                "score": 0,
+                "type": "binary"
+              },
+              "completeness_architecture": {
+                "score": 1,
+                "type": "binary"
+              },
+              "readability_class": {
+                "score": 8.0,
+                "type": "numeric",
+                "reason": "8\n\nThe diagram is well-organized with clear namespace grouping and consistent labeling, making it easy to understand the system's layered architecture. However, the large number of classes and relatio"
+              },
+              "accuracy_class": {
+                "score": 7.0,
+                "type": "numeric",
+                "reason": "7\n\nThe diagram correctly identifies core components (controllers, services, repositories, models) and their relationships with reasonable accuracy for an LMS. However, it shows several issues: 1) `dao"
+              },
+              "readability_sequence": {
+                "score": 2.0,
+                "type": "numeric",
+                "reason": "2\n\nThe diagram is extremely dense with 40+ participants and repetitive patterns, making it visually overwhelming. Labels are clear but layout lacks grouping\u2014all participants are listed linearly withou"
+              },
+              "accuracy_sequence": {
+                "score": 3.0,
+                "type": "numeric",
+                "reason": "3\n\nThe diagram shows many endpoints and interactions but has significant technical inaccuracies: inconsistent naming (AuthControlller vs AuthController), missing return types and error handling, incor"
+              },
+              "readability_architecture": {
+                "score": 7.0,
+                "type": "numeric",
+                "reason": "7\n\nThe diagram has clear tier grouping and consistent labeling, but the dense layout of the Application and Data tiers makes it visually cluttered. The connections are logically grouped but become rep"
+              },
+              "accuracy_architecture": {
+                "score": 3.0,
+                "type": "numeric",
+                "reason": "3\n\nThe diagram shows a microservices architecture with separate services and repositories, but the repository structure suggests a monolithic Spring Boot application with packages organized by domain "
+              },
+              "rubric_class": {
+                "score": 5,
+                "type": "rubric_5"
+              },
+              "rubric_sequence": {
+                "score": 2,
+                "type": "rubric_5"
+              },
+              "rubric_architecture": {
+                "score": 3,
+                "type": "rubric_5"
+              }
+            },
+            "summary": {
+              "binary_pass_rate": "6/9",
+              "numeric_average": 5.0,
+              "rubric_average": 3.33,
+              "numeric_success_rate": "6/6",
+              "rubric_success_rate": "3/3",
+              "metric_error_count": 0,
+              "metric_errors": []
+            }
+          },
+          "load_error": null
+        },
+        "notes": [
+          "stdout_tail: agas_eval.py::TestEvaluationReport::test_full_report\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\uml_agent\\test_ragas_eval.py:698: DeprecationWarning: LangchainLLMWrapper is deprecated and will be removed in a future version. Use llm_factory instead: from openai import OpenAI; from ragas.llms import llm_factory; llm = llm_factory('gpt-4o-mini', client=OpenAI(api_key='...'))\n    scorer = RubricsScore(rubrics=_RUBRICS, llm=LangchainLLMWrapper(evaluator_llm))\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/uml_agent/test_ragas_eval.py::TestNumericScores::test_accuracy_score[sequence]\n1 failed, 18 passed, 5 xfailed, 50 warnings in 836.89s (0:13:56)\n"
+        ],
+        "target_mapping": {
+          "target_category": "uml"
+        }
+      },
+      {
+        "lane": "comments_agent_benchmark",
+        "track": "workflow_benchmark",
+        "status": "passed",
+        "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/doc_synthesizer/test_unit.py -q --tb=short -k TestInvokeComments or test_bug2_comment_agent_receives_file_changes",
+        "return_code": 0,
+        "duration_seconds": 9.54,
+        "summary": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0,
+          "xfailed": 0,
+          "xpassed": 0
+        },
+        "artifacts": {},
+        "notes": [
+          "stdout_tail: ....                                                                     [100%]\n4 passed, 45 deselected in 7.20s\n"
+        ],
+        "target_mapping": {
+          "target_category": "orchestration",
+          "orchestration_metric_key": "comments_agent_status",
+          "lifecycle_scope": "all"
+        }
+      },
+      {
+        "lane": "changelog_agent_benchmark",
+        "track": "workflow_benchmark",
+        "status": "passed",
+        "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/orchestrator/test_unit.py -q --tb=short -k TestRunChangelog or test_both_agents_called_for_update_with_commits or test_changelog_comes_from_changelog_content_key",
+        "return_code": 0,
+        "duration_seconds": 8.13,
+        "summary": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0,
+          "xfailed": 0,
+          "xpassed": 0
+        },
+        "artifacts": {},
+        "notes": [
+          "stdout_tail: estAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\ntests/orchestrator/test_unit.py::TestAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 40 deselected, 2 warnings in 5.71s\n"
+        ],
+        "target_mapping": {
+          "target_category": "orchestration",
+          "orchestration_metric_key": "changelog_agent_status",
+          "lifecycle_scope": "update"
+        }
+      }
+    ],
+    "summary": {
+      "lane_count": 5,
+      "status_counts": {
+        "passed": 4,
+        "failed": 1
+      },
+      "total_passed_tests": 40,
+      "total_failed_tests": 1,
+      "total_skipped_tests": 0,
+      "total_errors": 0,
+      "workflow_agents": {
+        "comments_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "changelog_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_pass_rate": 1.0
+      }
+    }
+  },
+  "cross_model_comparison": {
+    "scoring_formula": "0.50*workflow_combined + 0.20*strict_lane_pass_rate + 0.10*lane_health + 0.15*llm_weighted_quality + 0.05*speed_score - 0.05*timeout_penalty; timeout_penalty=llm_timeout_lanes/3",
+    "rows": [
+      {
+        "index": 0,
+        "model": "google/gemini-2.5-flash-lite",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 1.0,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 0.9583333333333334,
+        "llm_weighted_quality": 0.7833333333333334,
+        "llm_non_timeout_seconds": 612.36,
+        "llm_timeout_lanes": 1,
+        "speed_score": 1.0,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8758333333333335,
+        "rank": 1
+      },
+      {
+        "index": 2,
+        "model": "qwen/qwen-2.5-72b-instruct",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 1.0,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 0.9583333333333334,
+        "llm_weighted_quality": 0.7833333333333334,
+        "llm_non_timeout_seconds": 728.21,
+        "llm_timeout_lanes": 1,
+        "speed_score": 0.8409112755935787,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8678788971130124,
+        "rank": 2
+      },
+      {
+        "index": 1,
+        "model": "deepseek/deepseek-v3.2",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 0.9090909090909091,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 1.0,
+        "llm_weighted_quality": 0.7636363636363637,
+        "llm_non_timeout_seconds": 1145.5,
+        "llm_timeout_lanes": 1,
+        "speed_score": 0.534578786556089,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8496077272065923,
+        "rank": 3
+      }
+    ],
+    "recommended_model": "google/gemini-2.5-flash-lite",
+    "recommended_composite_score": 0.8758333333333335,
+    "is_tie": false,
+    "tied_top_models": [
+      "google/gemini-2.5-flash-lite"
+    ],
+    "insufficient_signal": false,
+    "source_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\archive\\multi_model_multi_model_benchmark_summary.json"
+  }
+}

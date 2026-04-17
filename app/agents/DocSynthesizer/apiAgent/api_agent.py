@@ -22,9 +22,10 @@ from .nodes import (
     output_node,
 )
 from .tools import create_api_agent_tools
+from app.agents.base.agent import BaseAgent
+from ....domain.enums.agent_type import AgentType
 
-
-class ApiDocumentationAgent:
+class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
     """
     Agent for generating API documentation for a single endpoint.
 
@@ -36,6 +37,9 @@ class ApiDocumentationAgent:
     def __init__(
         self,
         llm: BaseChatModel,
+        max_retries: int = 3,
+        checkpointer=None,
+        store=None,
         knowledge_graph: Optional[Any] = None,
         yaml_file_path: str = "api_documentation.yaml",
     ):
@@ -47,12 +51,32 @@ class ApiDocumentationAgent:
             knowledge_graph: Knowledge graph client (optional)
             yaml_file_path: Path to the YAML documentation file
         """
-        self.llm = llm
         self.knowledge_graph = knowledge_graph
-        self.tools = create_api_agent_tools(knowledge_graph, llm, yaml_file_path)
-        self.graph = self._build_graph()
-    
-    def _build_graph(self) -> StateGraph:
+        self.yaml_file_path = yaml_file_path
+        self._tool_registry: Dict[str, Any] = {}
+        super().__init__(
+            agent_type=AgentType.API_DOCUMENTER,
+            llm=llm,
+            max_retries=max_retries,
+            checkpointer=checkpointer,
+            store=store,
+        )
+        # Backward-compat for callers that accessed .graph directly.
+        self.graph = self._compiled_graph
+
+    # ------------------------------------------------------------------
+    # BaseAgent abstract method implementations
+    # ------------------------------------------------------------------
+
+    def _initialize_tools(self) -> List[Any]:
+        self._tool_registry = create_api_agent_tools(
+            self.knowledge_graph,
+            self.llm,
+            self.yaml_file_path,
+        )
+        return list(self._tool_registry.values())
+
+    def _build_workflow(self) -> StateGraph:
         """Build the 5-step workflow graph with regeneration loop."""
         
         workflow = StateGraph(ApiAgentState)
@@ -91,33 +115,39 @@ class ApiDocumentationAgent:
         
         workflow.add_edge("output", END)
         
-        return workflow.compile()
-    
-    async def document_endpoint(
-        self,
-        endpoint: str,
-        repository: str,
-        output_format: str = "openapi_json",
-        endpoint_operations: List[EndpointOperation] = None,
-        max_regenerations: int = 2,
-    ) -> AgentOutput:
-        """
-        Generate documentation for a single endpoint.
-        
-        Args:
-            endpoint: The endpoint path (e.g., "/auth/login")
-            repository: Repository identifier (e.g., "my-org/api-service")
-            output_format: Output format (openapi_json, openapi_yaml, markdown)
-            endpoint_operations: List of operations to perform (ADD, MODIFY, DELETE)
-            max_regenerations: Max number of regeneration attempts (default: 2)
-            
-        Returns:
-            AgentOutput with documentation and status
-        """
-        initial_state: ApiAgentState = {
+        return workflow
+
+    def _get_system_prompt(self) -> str:
+        # Nodes manage their own prompts; no global system prompt required.
+        return ""
+
+    async def _pre_process(self, state: ApiAgentState) -> ApiAgentState:
+        """Skip base system-prompt injection; ApiAgentState has no messages."""
+        return state
+
+    def _get_run_config(self) -> dict:
+        return {
+            "configurable": {
+                "kg_tool": self._tool_registry.get("kg_tool"),
+                "doc_generator": self._tool_registry.get("doc_generator"),
+                "formatter": self._tool_registry.get("formatter"),
+                "yaml_tool": self._tool_registry.get("yaml_tool"),
+                "store": self.store,
+            }
+        }
+
+    def create_initial_state(self, **kwargs) -> ApiAgentState:
+        endpoint = kwargs.get("endpoint", "")
+        repository = kwargs.get("repository", "")
+        output_format = kwargs.get("output_format", "openapi_json")
+        endpoint_operations = kwargs.get("endpoint_operations") or []
+        max_regenerations = kwargs.get("max_regenerations", 2)
+
+        return {
             "endpoint_path": endpoint,
             "repository_id": repository,
-            "endpoint_operations": endpoint_operations or [],
+            "user_id": kwargs.get("user_id"),
+            "endpoint_operations": endpoint_operations,
             "endpoint_data": [],
             "kg_query_success": False,
             "generated_docs": [],
@@ -135,17 +165,39 @@ class ApiDocumentationAgent:
             "errors": [],
             "start_time": time.time(),
         }
+    
+    async def document_endpoint(
+        self,
+        endpoint: str,
+        repository: str,
+        output_format: str = "openapi_json",
+        endpoint_operations: List[EndpointOperation] = None,
+        max_regenerations: int = 2,
+        user_id: Optional[str] = None,
+    ) -> AgentOutput:
+        """
+        Generate documentation for a single endpoint.
         
-        run_config = {
-            "configurable": {
-                "kg_tool": self.tools.get("kg_tool"),
-                "doc_generator": self.tools.get("doc_generator"),
-                "formatter": self.tools.get("formatter"),
-                "yaml_tool": self.tools.get("yaml_tool"),
-            }
-        }
-        
-        final_state = await self.graph.ainvoke(initial_state, run_config)
+        Args:
+            endpoint: The endpoint path (e.g., "/auth/login")
+            repository: Repository identifier (e.g., "my-org/api-service")
+            output_format: Output format (openapi_json, openapi_yaml, markdown)
+            endpoint_operations: List of operations to perform (ADD, MODIFY, DELETE)
+            max_regenerations: Max number of regeneration attempts (default: 2)
+            
+        Returns:
+            AgentOutput with documentation and status
+        """
+        initial_state = self.create_initial_state(
+            endpoint=endpoint,
+            repository=repository,
+            user_id=user_id,
+            output_format=output_format,
+            endpoint_operations=endpoint_operations,
+            max_regenerations=max_regenerations,
+        )
+
+        final_state = await self._compiled_graph.ainvoke(initial_state, self._get_run_config())
         
         return final_state.get("agent_output", {})
     
@@ -183,12 +235,14 @@ class ApiDocumentationAgent:
         """
         endpoint = request.get("endpoint", "")
         repository = request.get("repository", "")
+        user_id = request.get("user_id")
         output_format = request.get("output_format", "openapi_json")
         endpoint_operations = request.get("endpoint_operations", [])
         
         result = await self.document_endpoint(
             endpoint=endpoint,
             repository=repository,
+            user_id=user_id,
             output_format=output_format,
             endpoint_operations=endpoint_operations,
         )

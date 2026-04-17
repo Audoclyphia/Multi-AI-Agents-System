@@ -1,0 +1,278 @@
+{
+  "generated_at": "2026-04-14T15:22:59.248422+00:00",
+  "mode": "comprehensive",
+  "models": [
+    "google/gemini-2.5-flash-lite",
+    "deepseek/deepseek-v3.2",
+    "qwen/qwen-2.5-72b-instruct"
+  ],
+  "output_prefix_base": "multi_model",
+  "metric_profile": null,
+  "set_generator_model": true,
+  "results": [
+    {
+      "model": "google/gemini-2.5-flash-lite",
+      "output_prefix": "multi_model_google_gemini_2_5_flash_lite",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe scripts/run_evaluation_suite.py --mode comprehensive --artifacts-root D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator --output-prefix multi_model_google_gemini_2_5_flash_lite",
+      "return_code": 2,
+      "benchmark_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_google_gemini_2_5_flash_lite_benchmark_report.json",
+      "merged_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_google_gemini_2_5_flash_lite_comprehensive_evaluation.json",
+      "benchmark_summary": {
+        "lane_count": 5,
+        "status_counts": {
+          "passed": 3,
+          "timeout": 1,
+          "failed": 1
+        },
+        "total_passed_tests": 43,
+        "total_failed_tests": 1,
+        "total_skipped_tests": 0,
+        "total_errors": 0,
+        "workflow_agents": {
+          "comments_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 4,
+            "failed": 0,
+            "skipped": 0
+          },
+          "changelog_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 5,
+            "failed": 0,
+            "skipped": 0
+          },
+          "combined_pass_rate": 1.0
+        }
+      },
+      "benchmark_status_counts": {
+        "passed": 3,
+        "timeout": 1,
+        "failed": 1
+      },
+      "workflow_agents": {
+        "comments_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "changelog_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_pass_rate": 1.0
+      },
+      "stdout_tail": "Comprehensive evaluation suite finished.\nDeterministic report: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_google_gemini_2_5_flash_lite_deterministic_report.json\nBenchmark report:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_google_gemini_2_5_flash_lite_benchmark_report.json\nMerged report:        D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_google_gemini_2_5_flash_lite_comprehensive_evaluation.json\nEvaluation LaTeX:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\docs\\evaluation\\Evaluation.tex\nDeterministic status: passed\nBenchmark statuses:   {'passed': 3, 'timeout': 1, 'failed': 1}\n",
+      "stderr_tail": ""
+    },
+    {
+      "model": "deepseek/deepseek-v3.2",
+      "output_prefix": "multi_model_deepseek_deepseek_v3_2",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe scripts/run_evaluation_suite.py --mode comprehensive --artifacts-root D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator --output-prefix multi_model_deepseek_deepseek_v3_2",
+      "return_code": 2,
+      "benchmark_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_deepseek_deepseek_v3_2_benchmark_report.json",
+      "merged_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_deepseek_deepseek_v3_2_comprehensive_evaluation.json",
+      "benchmark_summary": {
+        "lane_count": 5,
+        "status_counts": {
+          "failed": 1,
+          "timeout": 1,
+          "passed": 3
+        },
+        "total_passed_tests": 43,
+        "total_failed_tests": 1,
+        "total_skipped_tests": 0,
+        "total_errors": 0,
+        "workflow_agents": {
+          "comments_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 4,
+            "failed": 0,
+            "skipped": 0
+          },
+          "changelog_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 5,
+            "failed": 0,
+            "skipped": 0
+          },
+          "combined_pass_rate": 1.0
+        }
+      },
+      "benchmark_status_counts": {
+        "failed": 1,
+        "timeout": 1,
+        "passed": 3
+      },
+      "workflow_agents": {
+        "comments_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "changelog_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_pass_rate": 1.0
+      },
+      "stdout_tail": "Comprehensive evaluation suite finished.\nDeterministic report: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_deepseek_deepseek_v3_2_deterministic_report.json\nBenchmark report:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_deepseek_deepseek_v3_2_benchmark_report.json\nMerged report:        D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_deepseek_deepseek_v3_2_comprehensive_evaluation.json\nEvaluation LaTeX:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\docs\\evaluation\\Evaluation.tex\nDeterministic status: passed\nBenchmark statuses:   {'failed': 1, 'timeout': 1, 'passed': 3}\n",
+      "stderr_tail": ""
+    },
+    {
+      "model": "qwen/qwen-2.5-72b-instruct",
+      "output_prefix": "multi_model_qwen_qwen_2_5_72b_instruct",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe scripts/run_evaluation_suite.py --mode comprehensive --artifacts-root D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator --output-prefix multi_model_qwen_qwen_2_5_72b_instruct",
+      "return_code": 2,
+      "benchmark_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_qwen_qwen_2_5_72b_instruct_benchmark_report.json",
+      "merged_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_qwen_qwen_2_5_72b_instruct_comprehensive_evaluation.json",
+      "benchmark_summary": {
+        "lane_count": 5,
+        "status_counts": {
+          "passed": 3,
+          "timeout": 1,
+          "failed": 1
+        },
+        "total_passed_tests": 43,
+        "total_failed_tests": 1,
+        "total_skipped_tests": 0,
+        "total_errors": 0,
+        "workflow_agents": {
+          "comments_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 4,
+            "failed": 0,
+            "skipped": 0
+          },
+          "changelog_agent": {
+            "status": "passed",
+            "pass_rate": 1.0,
+            "passed": 5,
+            "failed": 0,
+            "skipped": 0
+          },
+          "combined_pass_rate": 1.0
+        }
+      },
+      "benchmark_status_counts": {
+        "passed": 3,
+        "timeout": 1,
+        "failed": 1
+      },
+      "workflow_agents": {
+        "comments_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "changelog_agent": {
+          "status": "passed",
+          "pass_rate": 1.0,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_pass_rate": 1.0
+      },
+      "stdout_tail": "Comprehensive evaluation suite finished.\nDeterministic report: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_qwen_qwen_2_5_72b_instruct_deterministic_report.json\nBenchmark report:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_qwen_qwen_2_5_72b_instruct_benchmark_report.json\nMerged report:        D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\multi_model_qwen_qwen_2_5_72b_instruct_comprehensive_evaluation.json\nEvaluation LaTeX:     D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\docs\\evaluation\\Evaluation.tex\nDeterministic status: passed\nBenchmark statuses:   {'passed': 3, 'timeout': 1, 'failed': 1}\n",
+      "stderr_tail": ""
+    }
+  ],
+  "comparison": {
+    "scoring_formula": "0.50*workflow_combined + 0.20*strict_lane_pass_rate + 0.10*lane_health + 0.15*llm_weighted_quality + 0.05*speed_score - 0.05*timeout_penalty; timeout_penalty=llm_timeout_lanes/3",
+    "rows": [
+      {
+        "index": 0,
+        "model": "google/gemini-2.5-flash-lite",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 1.0,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 0.9583333333333334,
+        "llm_weighted_quality": 0.7833333333333334,
+        "llm_non_timeout_seconds": 612.36,
+        "llm_timeout_lanes": 1,
+        "speed_score": 1.0,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8758333333333335,
+        "rank": 1
+      },
+      {
+        "index": 2,
+        "model": "qwen/qwen-2.5-72b-instruct",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 1.0,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 0.9583333333333334,
+        "llm_weighted_quality": 0.7833333333333334,
+        "llm_non_timeout_seconds": 728.21,
+        "llm_timeout_lanes": 1,
+        "speed_score": 0.8409112755935787,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8678788971130124,
+        "rank": 2
+      },
+      {
+        "index": 1,
+        "model": "deepseek/deepseek-v3.2",
+        "return_code": 2,
+        "workflow_combined": 1.0,
+        "comments_pass_rate": 1.0,
+        "changelog_pass_rate": 1.0,
+        "strict_pass_rate": 0.75,
+        "lane_health": 0.75,
+        "passed_lanes": 3,
+        "failed_lanes": 1,
+        "skipped_lanes": 0,
+        "api_pass_rate": 0.9090909090909091,
+        "readme_pass_rate": 0.0,
+        "uml_pass_rate": 1.0,
+        "llm_weighted_quality": 0.7636363636363637,
+        "llm_non_timeout_seconds": 1145.5,
+        "llm_timeout_lanes": 1,
+        "speed_score": 0.534578786556089,
+        "timeout_penalty": 0.3333333333333333,
+        "composite_score": 0.8496077272065923,
+        "rank": 3
+      }
+    ],
+    "recommended_model": "google/gemini-2.5-flash-lite",
+    "recommended_composite_score": 0.8758333333333335,
+    "is_tie": false,
+    "tied_top_models": [
+      "google/gemini-2.5-flash-lite"
+    ],
+    "insufficient_signal": false
+  }
+}

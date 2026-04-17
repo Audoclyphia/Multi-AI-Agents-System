@@ -1,67 +1,62 @@
-"""orchestrator agent state."""
+"""Orchestrator state."""
 
-from typing import List, Dict, Any, Optional, Annotated
-from typing_extensions import TypedDict
+import operator
+from typing import Annotated, Any, Dict, List, Optional
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
+from typing_extensions import TypedDict
 
+class AgentStep(TypedDict, total=False):
+    agent_name: str
+    dependencies: List[str]
+    parameters: Dict[str, Any]
+
+class PlanOutput(TypedDict, total=False):
+    steps: List[AgentStep]
 
 class OrchestratorState(TypedDict, total=False):
     """
-    State for the orchestrator graph.
+    State for the top-level orchestrator graph.
 
-    Uses the ``add_messages`` reducer so every node can simply return
-    ``{"messages": [...]}`` and messages accumulate correctly.
+    The orchestrator fans out to DocSynthesizer and ChangelogComposer in
+    parallel, collects their results, and assembles the final output.
+
+    ``task_type`` drives which agents run:
+    - ``"initialize"`` — DocSynthesizer only (no commits yet).
+    - ``"update"``     — DocSynthesizer + ChangelogComposer in parallel
+                         (only when commit data is present in task_data).
     """
 
-    # Core conversation
+    # LangGraph message log (useful for tracing / debugging).
     messages: Annotated[list[AnyMessage], add_messages]
 
-    # Task identifiers (passed from intake layer)
+    # ---- Task info ----
     task_id: str
     repository_id: str
-    task_description: str
+    user_id: Optional[str]          # User identifier for personalized memory
+    task_type: str                  # "initialize" | "update"
 
-    # Agent tool execution tracking
-    agent_calls: List[Dict[str, Any]]
-    current_agent_call: Optional[Dict[str, Any]]
+    # Raw proto payload decoded to a plain dict.
+    # For update tasks this contains: commits, changed_files,
+    # file_contents, current_readme_files, repository metadata, etc.
+    task_data: Dict[str, Any]
 
-    # Results per-agent
-    agent_results: Dict[str, Any]
-    final_output: Optional[str]
+    # ---- Configuration ----
+    # Loaded from relational db based on repository_id
+    documentation_config: Dict[str, Any]
+    artifact_plan: List[Dict[str, Any]]
 
-    # Control flow
-    next_action: str  # call_agent | finish | error
-    selected_agent: Optional[str]
+    # ---- Execution plan (set by route_node) ----
+    agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]
+    plan: PlanOutput
 
-    # Iteration guard
-    iteration_count: int
-    max_iterations: int
+    # ---- Results (set by execute_node) ----
+    # agent_name -> {"status": "success"|"failed", "content": str, ...}
+    agent_results: Annotated[Dict[str, Any], operator.ior]
 
-    # Error propagation
+    # ---- Final output (set by assemble_node) ----
+    final_output: Optional[Dict[str, Any]]
+
+    # ---- Error propagation ----
     error: Optional[str]
-
-
-def create_initial_orchestrator_state(
-    task_id: str,
-    repository_id: str,
-    task_description: str = "Generate documentation",
-    max_iterations: int = 10,
-) -> OrchestratorState:
-    """Create a fresh orchestrator state dict."""
-    return OrchestratorState(
-        messages=[],
-        task_id=task_id,
-        repository_id=repository_id,
-        task_description=task_description,
-        agent_calls=[],
-        current_agent_call=None,
-        agent_results={},
-        final_output=None,
-        next_action="call_agent",
-        selected_agent=None,
-        iteration_count=0,
-        max_iterations=max_iterations,
-        error=None,
-    )

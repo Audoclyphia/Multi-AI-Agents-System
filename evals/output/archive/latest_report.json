@@ -1,0 +1,986 @@
+{
+  "generated_at": "2026-04-09T16:16:18.756591+00:00",
+  "artifacts_root": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator",
+  "discovery_scope": "root-only",
+  "category_weights": {
+    "api": 0.35,
+    "readme": 0.3,
+    "uml": 0.2,
+    "orchestration": 0.15,
+    "retrieval": 0.15
+  },
+  "methodology": {
+    "version": "paper-aligned-v1",
+    "paper_alignment": {
+      "codewiki": "adopted-partial",
+      "docagent": "adopted-partial",
+      "prometheus": "adopted-partial",
+      "architecture_views_2603_21178": "adopted-partial",
+      "notebook_metrics_2602_08133": "adopted-partial"
+    },
+    "notes": "External benchmark numbers are references only and are not directly comparable to this evaluator."
+  },
+  "summary": {
+    "repo_count": 7,
+    "overall_average": 0.8329,
+    "category_averages": {
+      "api": 0.916,
+      "readme": 0.8121,
+      "uml": 0.8267,
+      "orchestration": 1.0,
+      "retrieval": 0.654
+    },
+    "cohorts": {
+      "initialize": {
+        "repo_count": 6,
+        "overall_average": 0.8429,
+        "category_averages": {
+          "api": 0.9282,
+          "readme": 0.8107,
+          "uml": 0.8494,
+          "orchestration": 1.0,
+          "retrieval": 0.6775
+        }
+      },
+      "update": {
+        "repo_count": 1,
+        "overall_average": 0.7731,
+        "category_averages": {
+          "api": 0.8915,
+          "readme": 0.8201,
+          "uml": 0.69,
+          "retrieval": 0.5133
+        }
+      }
+    }
+  },
+  "repositories": [
+    {
+      "repo_name": "AbanobEssam19__Test_DanEvent",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_DanEvent",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 332,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 214,
+          "readme": 331,
+          "uml": 324
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8511,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "api",
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": true,
+          "score": 0.9132,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "top_level_presence": 1.0,
+            "openapi_version_valid": 1.0,
+            "endpoint_coverage": 1.0,
+            "operation_density": 1.0,
+            "summary_ratio": 1.0,
+            "description_ratio": 1.0,
+            "responses_ratio": 1.0,
+            "existence_ratio": 0.2763,
+            "entity_mentions": 76.0,
+            "entity_matches": 21.0,
+            "truthfulness_validated": 1.0,
+            "endpoint_count": 10.0,
+            "operation_count": 10.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low API truthfulness: many mentioned entities were not found in KG inventory."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.8773,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 0.9246,
+            "section_coverage": 1.0,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.4976,
+            "length_score": 1.0,
+            "existence_ratio": 0.4509,
+            "entity_mentions": 173.0,
+            "entity_matches": 78.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 1478.0,
+            "avg_sentence_len": 8.9576,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low README truthfulness: many referenced entities were not found in KG inventory."
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.69,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "base_score": 0.94,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 0.8,
+            "svg_error_marker_count": 1.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.3125,
+            "entity_mentions": 112.0,
+            "entity_matches": 35.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 5.0,
+            "confidence_proxy": 0.52
+          },
+          "notes": [
+            "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_danevent_system_architecture.mmd.",
+            "UML score capped below excellent because at least one Mermaid diagram failed SVG render validation.",
+            "SVG render outputs contain error markers for 1/5 diagram(s).",
+            "Low UML truthfulness: many diagram entities were not found in KG inventory."
+          ]
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.72,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "file_hit_rate": 0.9,
+            "symbol_hit_rate": 0.7,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_DanEvent_update",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_DanEvent_update",
+      "lifecycle_stage": "update",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 133,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 97,
+          "readme": 132,
+          "uml": 112
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "update",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.7731,
+        "rubric_level": 4,
+        "rubric_label": "good",
+        "included_categories": [
+          "api",
+          "readme",
+          "uml",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": true,
+          "score": 0.8915,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "top_level_presence": 1.0,
+            "openapi_version_valid": 1.0,
+            "endpoint_coverage": 1.0,
+            "operation_density": 1.0,
+            "summary_ratio": 1.0,
+            "description_ratio": 1.0,
+            "responses_ratio": 1.0,
+            "existence_ratio": 0.0959,
+            "entity_mentions": 73.0,
+            "entity_matches": 7.0,
+            "truthfulness_validated": 1.0,
+            "endpoint_count": 10.0,
+            "operation_count": 10.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low API truthfulness: many mentioned entities were not found in KG inventory."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.8201,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 0.8689,
+            "section_coverage": 0.8889,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.4595,
+            "length_score": 1.0,
+            "existence_ratio": 0.3804,
+            "entity_mentions": 92.0,
+            "entity_matches": 35.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 612.0,
+            "avg_sentence_len": 8.2703,
+            "confidence_proxy": 0.76
+          },
+          "notes": [
+            "Missing README sections: architecture",
+            "Low README truthfulness: many referenced entities were not found in KG inventory."
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.69,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "base_score": 0.925,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 0.75,
+            "svg_error_marker_count": 1.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.1327,
+            "entity_mentions": 113.0,
+            "entity_matches": 15.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 4.0,
+            "confidence_proxy": 0.52
+          },
+          "notes": [
+            "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_danevent_architecture.mmd.",
+            "UML score capped below excellent because at least one Mermaid diagram failed SVG render validation.",
+            "SVG render outputs contain error markers for 1/4 diagram(s).",
+            "Low UML truthfulness: many diagram entities were not found in KG inventory."
+          ]
+        },
+        "orchestration": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "Orchestrator result payload is missing."
+          ]
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.5133,
+          "rubric_level": 3,
+          "rubric_label": "acceptable",
+          "metrics": {
+            "file_hit_rate": 0.6,
+            "symbol_hit_rate": 0.4667,
+            "span_hit_rate": 0.3333,
+            "coverage_ratio": 0.3333,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_fuzzy_logic",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_fuzzy_logic",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 667,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 310,
+          "readme": 666,
+          "uml": 651
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8152,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "API document is missing or unparsable."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.6904,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "base_score": 0.707,
+            "section_coverage": 0.5556,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.38,
+            "length_score": 1.0,
+            "existence_ratio": 0.5414,
+            "entity_mentions": 133.0,
+            "entity_matches": 72.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 1717.0,
+            "avg_sentence_len": 6.8406,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Missing README sections: architecture, project structure, contributing, license"
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.9352,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 1.0,
+            "svg_error_marker_count": 0.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.5682,
+            "entity_mentions": 88.0,
+            "entity_matches": 50.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 4.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.72,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "file_hit_rate": 0.9,
+            "symbol_hit_rate": 0.7,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_genetic_algorithm",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_genetic_algorithm",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 356,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 171,
+          "readme": 355,
+          "uml": 345
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8456,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "API document is missing or unparsable."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.8588,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 0.9003,
+            "section_coverage": 1.0,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.3354,
+            "length_score": 1.0,
+            "existence_ratio": 0.4854,
+            "entity_mentions": 206.0,
+            "entity_matches": 100.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 1986.0,
+            "avg_sentence_len": 6.0365,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low README truthfulness: many referenced entities were not found in KG inventory."
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.9,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 1.0,
+            "svg_error_marker_count": 0.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.3333,
+            "entity_mentions": 189.0,
+            "entity_matches": 63.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 3.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low UML truthfulness: many diagram entities were not found in KG inventory."
+          ]
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.5925,
+          "rubric_level": 3,
+          "rubric_label": "acceptable",
+          "metrics": {
+            "file_hit_rate": 0.6,
+            "symbol_hit_rate": 0.55,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_LMS",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_LMS",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 455,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 301,
+          "readme": 454,
+          "uml": 425
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8413,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "api",
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": true,
+          "score": 0.9432,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "top_level_presence": 1.0,
+            "openapi_version_valid": 1.0,
+            "endpoint_coverage": 1.0,
+            "operation_density": 1.0,
+            "summary_ratio": 1.0,
+            "description_ratio": 1.0,
+            "responses_ratio": 1.0,
+            "existence_ratio": 0.5263,
+            "entity_mentions": 114.0,
+            "entity_matches": 60.0,
+            "truthfulness_validated": 1.0,
+            "endpoint_count": 24.0,
+            "operation_count": 24.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "readme": {
+          "available": true,
+          "score": 0.7001,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "base_score": 0.717,
+            "section_coverage": 0.5556,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.4464,
+            "length_score": 1.0,
+            "existence_ratio": 0.5481,
+            "entity_mentions": 104.0,
+            "entity_matches": 57.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 683.0,
+            "avg_sentence_len": 8.0353,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Missing README sections: requirements, quick start, usage, architecture"
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.9421,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 1.0,
+            "svg_error_marker_count": 0.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.6138,
+            "entity_mentions": 145.0,
+            "entity_matches": 89.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 5.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.5925,
+          "rubric_level": 3,
+          "rubric_label": "acceptable",
+          "metrics": {
+            "file_hit_rate": 0.6,
+            "symbol_hit_rate": 0.55,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_ml",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_ml",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 215,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 119,
+          "readme": 214,
+          "uml": 198
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8313,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "API document is missing or unparsable."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.8755,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 0.9247,
+            "section_coverage": 1.0,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.4979,
+            "length_score": 1.0,
+            "existence_ratio": 0.4333,
+            "entity_mentions": 150.0,
+            "entity_matches": 65.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 1165.0,
+            "avg_sentence_len": 8.9615,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Low README truthfulness: many referenced entities were not found in KG inventory."
+          ]
+        },
+        "uml": {
+          "available": true,
+          "score": 0.69,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "base_score": 0.9,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 0.6667,
+            "svg_error_marker_count": 1.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.4615,
+            "entity_mentions": 78.0,
+            "entity_matches": 36.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 3.0,
+            "confidence_proxy": 0.52
+          },
+          "notes": [
+            "Rendered SVG has render-error markers for diagram_architecture_abanobessam19_test_ml_system_architecture.mmd.",
+            "UML score capped below excellent because at least one Mermaid diagram failed SVG render validation.",
+            "SVG render outputs contain error markers for 1/3 diagram(s).",
+            "Low UML truthfulness: many diagram entities were not found in KG inventory."
+          ]
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.7625,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "file_hit_rate": 1.0,
+            "symbol_hit_rate": 0.75,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    },
+    {
+      "repo_name": "AbanobEssam19__Test_nn",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\AbanobEssam19__Test_nn",
+      "lifecycle_stage": "initialize",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 395,
+        "kg_entity_source": "file:kg_entities.json",
+        "kg_document_type_inventory_present": true,
+        "kg_entity_count_by_document_type": {
+          "api": 292,
+          "readme": 394,
+          "uml": 390
+        },
+        "kg_document_type_source": "file:kg_entities.json:document-type",
+        "retrieval_payload_present": true,
+        "retrieval_payload_source": "file:context_quality.json",
+        "lifecycle_stage": "initialize",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.8727,
+        "rubric_level": 5,
+        "rubric_label": "excellent",
+        "included_categories": [
+          "readme",
+          "uml",
+          "orchestration",
+          "retrieval"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "API document is missing or unparsable."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.8622,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 0.8989,
+            "section_coverage": 1.0,
+            "code_block_presence": 1.0,
+            "heading_count_score": 1.0,
+            "readability_proxy": 0.3262,
+            "length_score": 1.0,
+            "existence_ratio": 0.5312,
+            "entity_mentions": 192.0,
+            "entity_matches": 102.0,
+            "truthfulness_validated": 1.0,
+            "word_count": 1826.0,
+            "avg_sentence_len": 5.8714,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "uml": {
+          "available": true,
+          "score": 0.9393,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "base_score": 1.0,
+            "syntax_ratio": 1.0,
+            "non_empty_ratio": 1.0,
+            "error_free_ratio": 1.0,
+            "relation_ratio": 1.0,
+            "svg_present_ratio": 1.0,
+            "svg_render_success_ratio": 1.0,
+            "svg_error_marker_count": 0.0,
+            "svg_missing_count": 0.0,
+            "existence_ratio": 0.5956,
+            "entity_mentions": 136.0,
+            "entity_matches": 81.0,
+            "truthfulness_validated": 1.0,
+            "diagram_count": 3.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "orchestration": {
+          "available": true,
+          "score": 1.0,
+          "rubric_level": 5,
+          "rubric_label": "excellent",
+          "metrics": {
+            "field_presence": 1.0,
+            "task_type_valid": 1.0,
+            "documentation_present": 1.0,
+            "doc_synth_status": 1.0,
+            "metadata_presence": 1.0,
+            "confidence_proxy": 1.0
+          },
+          "notes": []
+        },
+        "retrieval": {
+          "available": true,
+          "score": 0.6775,
+          "rubric_level": 4,
+          "rubric_label": "good",
+          "metrics": {
+            "file_hit_rate": 0.8,
+            "symbol_hit_rate": 0.65,
+            "span_hit_rate": 0.5,
+            "coverage_ratio": 0.5,
+            "precision_ratio": 1.0,
+            "confidence_proxy": 0.88
+          },
+          "notes": [
+            "Estimated retrieval metrics from context chunk records."
+          ]
+        }
+      }
+    }
+  ]
+}

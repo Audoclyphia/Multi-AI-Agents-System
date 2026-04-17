@@ -26,6 +26,11 @@ from .state import (
     ReflectionIssue,
 )
 from .tools import KnowledgeGraphTool, OutputFormatterTool, DocumentationGeneratorTool, YAMLFileTool
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories_hierarchical,
+    write_memories_hierarchical,
+    build_hierarchical_memory_context,
+)
 
 
 # ============================================================================
@@ -111,24 +116,46 @@ async def query_knowledge_graph_node(
     
     start_time = time.time()
     
-    
     endpoint_data = kg_tool.get_endpoints_data()
     
+    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
+    ops = state.get("endpoint_operations", [])
+    kg_endpoints = {ep.get("endpoint") for ep in endpoint_data}
+    
+    for op in ops:
+        raw_op = op.get("operation")
+        op_val = getattr(raw_op, "value", raw_op)
+        if str(op_val).lower() in ["add", "modify"]:
+            ep_path = op.get("endpoint") or ""
+            if ep_path and ep_path not in kg_endpoints:
+                endpoint_data.append({
+                    "uri": op.get("uri") or f"mock_uri_{ep_path}",
+                    "endpoint": ep_path,
+                    "summary": op.get("summary") or "",
+                    "codeSnippets": op.get("code_snippets") or op.get("codeSnippets") or "",
+                    "method": op.get("method") or ""
+                })
+                kg_endpoints.add(ep_path)
+
     # Query KG for related context nodes for all endpoints
     kg = kg_tool.get_kg()
     kg_context_nodes = {}  # Dict mapping uri -> list of context nodes
     for ep in endpoint_data:
         uri = ep["uri"]
         kg_context_nodes[uri] = []  # Initialize list for this endpoint
-        context_nodes = kg.get_api_context(uri)
-        # Convert Node objects to dicts for the prompt
-        for node in context_nodes:
-            kg_context_nodes[uri].append({
-                "name": node.name,
-                "kind": node.kind.value if hasattr(node.kind, 'value') else str(node.kind),
-                "summary": node.summary.purpose if node.summary else "",
-                "code_snippet": node.code_snippet or "",
-            })
+        if kg:
+            try:
+                context_nodes = kg.get_api_context(uri)
+                # Convert Node objects to dicts for the prompt
+                for node in context_nodes:
+                    kg_context_nodes[uri].append({
+                        "name": node.name,
+                        "kind": node.kind.value if hasattr(node.kind, 'value') else str(node.kind),
+                        "summary": node.summary.purpose if node.summary else "",
+                        "code_snippet": node.code_snippet or "",
+                    })
+            except Exception:
+                pass
     
     return {
         "endpoint_data": endpoint_data,
@@ -191,6 +218,28 @@ async def llm_processing_node(
         all_generated_docs = []
         endpoints_to_process = endpoint_data_list
     
+    # ── Memory: load past good endpoint docs and reflector failures ──────
+    store = configurable.get("store")
+    repo_id = state.get("repository_id", "")
+    user_id = state.get("user_id")
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+        store,
+        "api",
+        repo_id,
+        user_id,
+        limit_global_good=2,
+        limit_global_bad=2,
+        limit_repo_good=3,
+        limit_repo_bad=2,
+    )
+    api_memory_ctx = build_hierarchical_memory_context(
+        global_good,
+        global_bad,
+        repo_good,
+        repo_bad,
+        user_prefs,
+    )
+
     for endpoint_data in endpoints_to_process:
         uri = endpoint_data.get("uri", "")
         endpoint = endpoint_data.get("endpoint", "")
@@ -211,7 +260,8 @@ async def llm_processing_node(
                 enhanced_summary, 
                 code_snippets, 
                 method,
-                context_nodes=endpoint_context
+                context_nodes=endpoint_context,
+                memory_context=api_memory_ctx,
             )
             all_generated_docs.append({
                 "endpoint": endpoint,
@@ -316,7 +366,7 @@ async def reflector_node(
                 })
         
         # Check 4: Summary relevance (simple check - summary should contain key words from KG summary)
-        kg_summary = kg_data.get("summary", "").lower()
+        kg_summary = (kg_data.get("summary") or "").lower()
         gen_summary = docs.get("summary", "").lower()
         gen_description = docs.get("description", "").lower()
         
@@ -374,6 +424,43 @@ async def reflector_node(
         "needs_regeneration": needs_regeneration
     }
     
+    # ── Memory: collect reflection outcomes ──────────────────────────────
+    store = (config or {}).get("configurable", {}).get("store")
+    repo_id = state.get("repository_id", "")
+    import re as _re
+    memory_entries = []
+    for doc_item in generated_docs_list:
+        ep = doc_item.get("endpoint", "")
+        doc = doc_item.get("documentation", {})
+        ep_issues = [i for i in issues if i.get("endpoint") == ep and i.get("severity") == "error"]
+        pattern = _re.sub(r"/[0-9]+", "/{id}", ep)
+        if not ep_issues:
+            memory_entries.append({
+                "type": "good_endpoint",
+                "endpoint_pattern": pattern,
+                "method": doc.get("method", ""),
+                "doc_preview": f"{doc.get('method','')} {ep} — {doc.get('summary','')}  params:{[p.get('name') for p in doc.get('parameters',[])]}",
+            })
+        else:
+            for issue in ep_issues:
+                memory_entries.append({
+                    "type": "reflection_fix",
+                    "endpoint_pattern": pattern,
+                    "issue_type": issue.get("issue_type", ""),
+                    "field": issue.get("field", ""),
+                    "error": issue.get("message", "")[:200],
+                    "fix_applied": f"expected={issue.get('expected','')}",
+                })
+    if memory_entries:
+        write_memories_hierarchical(
+            store,
+            "api",
+            repo_id,
+            memory_entries,
+            scope="repo",
+            user_id=state.get("user_id"),
+        )
+
     # Log reflection results
     if issues:
         error_count = sum(1 for i in issues if i.get("severity") == "error")

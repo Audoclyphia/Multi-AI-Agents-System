@@ -1,0 +1,786 @@
+"""DocSynthesizer — unit tests.
+
+All tests use mocked sub-agents (no LLM calls, no network).
+Tests target:
+  - Node functions in isolation (plan, execute, bind, assemble)
+  - Per-agent invokers (_invoke_readme, _invoke_diagrams, etc.)
+  - Helper utilities (build_placeholders, _should_run_agent)
+  - Public API (generate / update)
+
+Run:
+    pytest tests/doc_synthesizer/test_unit.py -v
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from typing import Any, Dict
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from tests.doc_synthesizer.conftest import (
+    _base_state,
+    make_mock_readme_agent,
+    make_mock_diagrams_agent,
+    make_mock_api_agent,
+    make_mock_comments_agent,
+)
+
+# Standalone node functions and helpers (live in nodes.py after migration)
+from app.agents.DocSynthesizer.nodes import (
+    build_placeholders,
+    _should_run_agent,
+    plan_node,
+    fan_out_agents,
+    agent_lane_node,
+    bind_diagrams_node,
+    assemble_node,
+)
+from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+
+
+# ===========================================================================
+# 1.  Utility helpers
+# ===========================================================================
+
+class TestBuildPlaceholders:
+    def test_basic_slugs(self):
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        specs = [
+            DiagramSpec(diagram_type="sequence", label="Auth Flow", description=""),
+            DiagramSpec(diagram_type="class", label="Domain Models", description=""),
+        ]
+        placeholders = build_placeholders(specs)
+        assert len(placeholders) == 2
+        keys = [p["key"] for p in placeholders]
+        assert keys[0] == "sequence_auth_flow"
+        assert keys[1] == "class_domain_models"
+
+    def test_duplicate_types_get_numeric_suffix(self):
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        specs = [
+            DiagramSpec(diagram_type="class", label="Core", description=""),
+            DiagramSpec(diagram_type="class", label="Core", description=""),
+        ]
+        placeholders = build_placeholders(specs)
+        assert placeholders[0]["key"] == "class_core"
+        assert placeholders[1]["key"] == "class_core_2"
+
+    def test_markdown_ref_uses_path(self):
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        specs = [DiagramSpec(diagram_type="architecture", label="Overview", description="")]
+        ph = build_placeholders(specs)[0]
+        assert ph["path"].endswith(".svg")
+        assert ph["path"] in ph["markdown"]
+
+    def test_custom_docs_dir(self):
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        specs = [DiagramSpec(diagram_type="flowchart", label="Flow", description="")]
+        ph = build_placeholders(specs, docs_dir="assets")[0]
+        assert ph["path"].startswith("assets/")
+
+
+# ===========================================================================
+# 2.  _should_run_agent
+# ===========================================================================
+
+class TestShouldRunAgent:
+    def test_api_skipped_when_no_api(self):
+        result = _should_run_agent("api", {"has_api": False})
+        assert result is False
+
+    def test_api_allowed_when_has_api(self):
+        result = _should_run_agent("api", {"has_api": True})
+        assert result is True
+
+    def test_api_defaults_true_when_unknown(self):
+        # If has_api key is missing, default to True (don't skip API docs)
+        result = _should_run_agent("api", {})
+        assert result is True
+
+    def test_other_agents_always_run(self):
+        for name in ("readme", "diagrams", "comments"):
+            assert _should_run_agent(name, {"has_api": False}) is True
+
+    def test_unknown_agent_always_runs(self):
+        # Future agents not yet in the rules default to True
+        assert _should_run_agent("qa_verifier", {}) is True
+
+
+# ===========================================================================
+# 3.  _plan_node
+# ===========================================================================
+
+class TestPlanNode:
+    def _config(self, doc_synthesizer) -> dict:
+        return {
+            "configurable": {
+                "sub_agents": doc_synthesizer.sub_agents,
+                "canonical_order": DocSynthesizerAgent._CANONICAL_ORDER,
+            }
+        }
+
+    async def test_all_agents_planned_for_api_repo(self, doc_synthesizer, state_init):
+        result = await plan_node(state_init, self._config(doc_synthesizer))
+        assert "readme" in result["planned_agents"]
+        assert "diagrams" in result["planned_agents"]
+        assert "api" in result["planned_agents"]
+        assert "comments" in result["planned_agents"]
+
+    async def test_api_skipped_for_no_api_repo(self, doc_synthesizer, state_no_api):
+        result = await plan_node(state_no_api, self._config(doc_synthesizer))
+        assert "api" not in result["planned_agents"]
+        assert "readme" in result["planned_agents"]
+
+    async def test_unregistered_agent_not_planned(self):
+        """An agent in CANONICAL_ORDER but not in sub_agents is skipped."""
+        llm = MagicMock()
+        llm.ainvoke = AsyncMock(return_value=MagicMock(content="[]"))
+        agent = DocSynthesizerAgent(
+            llm=llm,
+            sub_agents={"readme": make_mock_readme_agent()},
+        )
+        config = {
+            "configurable": {
+                "sub_agents": agent.sub_agents,
+                "canonical_order": DocSynthesizerAgent._CANONICAL_ORDER,
+            }
+        }
+        result = await plan_node(_base_state(), config)
+        assert result["planned_agents"] == ["readme"]
+
+    async def test_placeholders_injected_when_specs_provided(self, doc_synthesizer):
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        state = _base_state()
+        state["diagram_specs"] = [
+            DiagramSpec(diagram_type="architecture", label="Overview", description=""),
+        ]
+        result = await plan_node(state, self._config(doc_synthesizer))
+        assert len(result["diagram_placeholders"]) == 1
+        # Injected into readme's agent config
+        readme_cfg = result["agent_configs"].get("readme", {})
+        assert "diagram_placeholders" in readme_cfg
+
+    async def test_no_placeholders_without_both_readme_and_diagrams(self):
+        """Placeholders only created when BOTH readme and diagrams are planned."""
+        from app.agents.DocSynthesizer.state import DiagramSpec
+        llm = MagicMock()
+        llm.ainvoke = AsyncMock(return_value=MagicMock(content="[]"))
+        agent = DocSynthesizerAgent(
+            llm=llm,
+            sub_agents={"readme": make_mock_readme_agent()},
+        )
+        config = {
+            "configurable": {
+                "sub_agents": agent.sub_agents,
+                "canonical_order": DocSynthesizerAgent._CANONICAL_ORDER,
+            }
+        }
+        state = _base_state()
+        state["diagram_specs"] = [DiagramSpec(diagram_type="class", label="Core", description="")]
+        result = await plan_node(state, config)
+        assert result["diagram_placeholders"] == []
+
+
+# ===========================================================================
+# 4.  Per-agent invokers
+# ===========================================================================
+
+class TestInvokeReadme:
+    async def test_calls_generate_for_initialize(self, doc_synthesizer, state_init):
+        state_init["planned_agents"] = ["readme"]
+        readme = doc_synthesizer.sub_agents["readme"]
+        result = await doc_synthesizer._invoke_readme(readme, state_init)
+        assert result["content"]
+        readme.generate.assert_awaited_once()
+
+    async def test_calls_update_for_update_task(self, doc_synthesizer, state_update):
+        state_update["planned_agents"] = ["readme"]
+        readme = doc_synthesizer.sub_agents["readme"]
+        result = await doc_synthesizer._invoke_readme(readme, state_update)
+        assert result["content"]
+        readme.update.assert_awaited_once()
+        # Existing docs are passed to update
+        call_args = readme.update.call_args
+        assert "Old README" in str(call_args)
+
+    async def test_changed_files_extracted_from_state(self, doc_synthesizer, state_update):
+        readme = doc_synthesizer.sub_agents["readme"]
+        await doc_synthesizer._invoke_readme(readme, state_update)
+        call_args = readme.update.call_args
+        # Second positional or keyword arg should be the existing readme
+        args, kwargs = call_args
+        # Check changed files were passed (3rd positional or 'changed_files' kwarg)
+        all_args = list(args) + list(kwargs.values())
+        paths = ["src/auth.py", "src/models.py"]
+        assert any(p in str(a) for p in paths for a in all_args)
+
+
+class TestInvokeDiagrams:
+    async def test_returns_content_and_diagrams_dict(self, doc_synthesizer, state_init):
+        diagrams = doc_synthesizer.sub_agents["diagrams"]
+        result = await doc_synthesizer._invoke_diagrams(diagrams, state_init)
+        assert result["content"]
+        # Content should be a JSON string
+        parsed = json.loads(result["content"])
+        assert isinstance(parsed, dict)
+        assert "diagrams" in result
+        assert isinstance(result["diagrams"], dict)
+
+    async def test_calls_update_in_update_mode(self, doc_synthesizer, state_update):
+        from unittest.mock import AsyncMock as AM, MagicMock as MM
+        from app.agents.base.agent import AgentResult
+        diagrams_mock = MM()
+        diagrams_mock.update = AM(return_value=AgentResult(
+            content='{"arch": "graph LR\\n  A-->B"}',
+            metadata={"diagrams_generated": ["arch"]},
+            status="success",
+        ))
+        state_update["existing_docs"]["diagrams"] = '{"arch": "old"}'
+        result = await doc_synthesizer._invoke_diagrams(diagrams_mock, state_update)
+        diagrams_mock.update.assert_awaited_once()
+
+    async def test_handles_json_string_existing_diagram(self, doc_synthesizer, state_update):
+        """existing_docs["diagrams"] may be a JSON string — should be parsed."""
+        from unittest.mock import AsyncMock as AM, MagicMock as MM
+        from app.agents.base.agent import AgentResult
+        diagrams_mock = MM()
+        diagrams_mock.update = AM(return_value=AgentResult(
+            content='{"arch": "graph LR\\n  A-->B"}',
+            metadata={"diagrams_generated": ["arch"]},
+            status="success",
+        ))
+        state_update["existing_docs"]["diagrams"] = '{"arch": "old content"}'
+        await doc_synthesizer._invoke_diagrams(diagrams_mock, state_update)
+        _, kwargs = diagrams_mock.update.call_args
+        # The existing_diagram_content argument should be a dict, not a string
+        existing = diagrams_mock.update.call_args[0][2]  # 3rd positional
+        assert isinstance(existing, dict)
+
+
+class TestInvokeApi:
+    async def test_calls_handle_orchestrator_request(self, doc_synthesizer, state_init):
+        api = doc_synthesizer.sub_agents["api"]
+        result = await doc_synthesizer._invoke_api(api, state_init)
+        api.handle_orchestrator_request.assert_awaited_once()
+        assert "content" in result
+
+    async def test_result_serialised_to_json_string(self, doc_synthesizer, state_init):
+        api = doc_synthesizer.sub_agents["api"]
+        result = await doc_synthesizer._invoke_api(api, state_init)
+        content = result["content"]
+        # Content is a markdown-fenced JSON block for documentation purposes
+        assert "```json" in content or "```" in content or "{" in content
+
+
+class TestInvokeComments:
+    async def test_skips_without_node_uris(self, doc_synthesizer, state_init):
+        """CommentAgent must not be called when input_node_uris is absent."""
+        comments = doc_synthesizer.sub_agents["comments"]
+        comments.generate.reset_mock()
+        result = await doc_synthesizer._invoke_comments(comments, state_init)
+        assert result["content"] == ""
+        comments.generate.assert_not_awaited()
+
+    async def test_calls_generate_with_node_uris(self, doc_synthesizer, state_init):
+        state_init["agent_configs"]["comments"] = {
+            "input_node_uris": ["uri:file:src/main.py", "uri:func:main"]
+        }
+        comments = doc_synthesizer.sub_agents["comments"]
+        comments.generate.reset_mock()
+        result = await doc_synthesizer._invoke_comments(comments, state_init)
+        comments.generate.assert_awaited_once()
+        assert "2 files" in result["content"] or "files" in result["content"]
+
+    async def test_content_is_summary_string(self, doc_synthesizer, state_init):
+        state_init["agent_configs"]["comments"] = {
+            "input_node_uris": ["uri:file:src/main.py"]
+        }
+        result = await doc_synthesizer._invoke_comments(
+            doc_synthesizer.sub_agents["comments"], state_init
+        )
+        assert isinstance(result["content"], str)
+        assert "comments" in result["content"].lower()
+
+
+# ===========================================================================
+# 5.  _run_single_agent dispatch
+# ===========================================================================
+
+class TestRunSingleAgent:
+    async def test_dispatches_to_registered_invoker(self, doc_synthesizer, state_init):
+        """readme triggers _invoke_readme, not the generic fallback."""
+        readme = doc_synthesizer.sub_agents["readme"]
+        readme.generate.reset_mock()
+        await doc_synthesizer._run_single_agent("readme", readme, state_init)
+        readme.generate.assert_awaited_once()
+
+    async def test_generic_fallback_for_unknown_name(self, doc_synthesizer, state_init):
+        """An unrecognised name falls back to agent.generate(repo_id, task_id)."""
+        unknown_agent = MagicMock()
+        unknown_agent.generate = AsyncMock(return_value="fallback content")
+        result = await doc_synthesizer._run_single_agent("future_agent", unknown_agent, state_init)
+        unknown_agent.generate.assert_awaited_once()
+        assert result["content"] == "fallback content"
+
+
+# ===========================================================================
+# 6.  Parallel fan-out: fan_out_agents + agent_lane_node
+# ===========================================================================
+
+def _lane_config(agent_instance) -> dict:
+    return {
+        "configurable": {
+            "sub_agents": agent_instance.sub_agents,
+            "run_single_agent": agent_instance._run_single_agent,
+        }
+    }
+
+def _make_lane_state(base: dict, name: str) -> dict:
+    from app.agents.DocSynthesizer.state import AgentLaneState
+    return AgentLaneState(
+        agent_name=name,
+        repository_id=base.get("repository_id", ""),
+        task_id=base.get("task_id", ""),
+        task_type=base.get("task_type", "initialize"),
+        agent_configs=base.get("agent_configs") or {},
+        existing_docs=base.get("existing_docs") or {},
+        file_changes=base.get("file_changes") or [],
+        diagram_specs=base.get("diagram_specs") or [],
+    )
+
+
+class TestFanOutAndAgentLane:
+    async def test_fan_out_returns_one_send_per_planned_agent(self, doc_synthesizer, state_init):
+        from langgraph.types import Send
+        state_init["planned_agents"] = ["readme", "diagrams"]
+        sends = fan_out_agents(state_init)
+        assert isinstance(sends, list)
+        assert len(sends) == 2
+        assert all(isinstance(s, Send) for s in sends)
+        assert {s.node for s in sends} == {"agent_lane"}
+
+    async def test_fan_out_falls_back_to_bind_diagrams_when_empty(self, state_init):
+        state_init["planned_agents"] = []
+        result = fan_out_agents(state_init)
+        assert result == "bind_diagrams"
+
+    async def test_all_planned_agents_run(self, doc_synthesizer, state_init):
+        state_init["planned_agents"] = ["readme", "diagrams", "comments"]
+        state_init["agent_configs"]["comments"] = {"input_node_uris": ["uri:file:f.py"]}
+        config = _lane_config(doc_synthesizer)
+
+        results = await asyncio.gather(
+            agent_lane_node(_make_lane_state(state_init, "readme"), config),
+            agent_lane_node(_make_lane_state(state_init, "diagrams"), config),
+            agent_lane_node(_make_lane_state(state_init, "comments"), config),
+        )
+        merged = {}
+        for r in results:
+            merged.update(r.get("sub_agent_results", {}))
+
+        assert "readme" in merged
+        assert "diagrams" in merged
+        assert "comments" in merged
+
+    async def test_error_is_captured_not_raised(self, mock_llm):
+        """A crashing sub-agent must not propagate the exception."""
+        failing_readme = MagicMock()
+        failing_readme.generate = AsyncMock(side_effect=RuntimeError("KG timeout"))
+
+        agent = DocSynthesizerAgent(
+            llm=mock_llm,
+            sub_agents={"readme": failing_readme},
+        )
+        lane_state = _make_lane_state(_base_state(), "readme")
+        lane_state["planned_agents"] = ["readme"]
+
+        result = await agent_lane_node(lane_state, _lane_config(agent))
+        assert result["sub_agent_results"]["readme"]["status"] == "failed"
+        assert "KG timeout" in result["sub_agent_results"]["readme"]["error"]
+
+    async def test_agents_run_concurrently(self, mock_llm):
+        """Two slow agent lanes should finish in ~max(t1,t2), not t1+t2."""
+        DELAY = 0.3
+
+        async def slow_generate(repo_id, task_id, config=None):
+            await asyncio.sleep(DELAY)
+            return "content"
+
+        readme = MagicMock()
+        readme.generate = slow_generate
+        diagrams = make_mock_diagrams_agent(delay=DELAY)
+
+        agent = DocSynthesizerAgent(
+            llm=mock_llm,
+            sub_agents={"readme": readme, "diagrams": diagrams},
+        )
+        base = _base_state()
+        base["planned_agents"] = ["readme", "diagrams"]
+        config = _lane_config(agent)
+
+        t0 = time.perf_counter()
+        await asyncio.gather(
+            agent_lane_node(_make_lane_state(base, "readme"), config),
+            agent_lane_node(_make_lane_state(base, "diagrams"), config),
+        )
+        elapsed = time.perf_counter() - t0
+
+        # Should finish near DELAY (parallel), not 2*DELAY (sequential)
+        assert elapsed < DELAY * 1.8, (
+            f"Agents appear sequential: took {elapsed:.3f}s "
+            f"(expected < {DELAY * 1.8:.3f}s for parallel execution)"
+        )
+
+    async def test_succeeding_agents_not_blocked_by_failing_one(self, mock_llm):
+        """A failing agent lane must not block the others from completing."""
+        readme = make_mock_readme_agent()
+        failing = MagicMock()
+        failing.generate = AsyncMock(side_effect=ValueError("bad"))
+
+        agent = DocSynthesizerAgent(
+            llm=mock_llm,
+            sub_agents={"readme": readme, "diagrams": failing},
+        )
+        base = _base_state()
+        base["planned_agents"] = ["readme", "diagrams"]
+        config = _lane_config(agent)
+
+        results = await asyncio.gather(
+            agent_lane_node(_make_lane_state(base, "readme"), config),
+            agent_lane_node(_make_lane_state(base, "diagrams"), config),
+        )
+        merged = {}
+        for r in results:
+            merged.update(r.get("sub_agent_results", {}))
+
+        assert merged["readme"]["status"] == "success"
+        assert merged["diagrams"]["status"] == "failed"
+
+
+# ===========================================================================
+# 7.  _bind_diagrams_node
+# ===========================================================================
+
+class TestBindDiagrams:
+    async def test_patches_placeholder_path(self, doc_synthesizer):
+        state = _base_state()
+        state["documentation_sections"] = {
+            "readme": "# Repo\n\n![Overview](docs/architecture_overview.svg)\n"
+        }
+        state["diagram_placeholders"] = [{
+            "key": "architecture_overview",
+            "markdown": "![Overview](docs/architecture_overview.svg)",
+            "path": "docs/architecture_overview.svg",
+        }]
+        # Actual generated path differs from placeholder
+        state["generated_diagrams"] = {"architecture_overview": "docs/generated/arch.svg"}
+
+        result = await bind_diagrams_node(state, {})
+        assert "docs/generated/arch.svg" in result["documentation_sections"]["readme"]
+        assert "docs/architecture_overview.svg" not in result["documentation_sections"]["readme"]
+
+    async def test_no_change_when_paths_match(self, doc_synthesizer):
+        state = _base_state()
+        state["documentation_sections"] = {"readme": "![A](docs/arch.svg)"}
+        state["diagram_placeholders"] = [
+            {"key": "arch", "markdown": "![A](docs/arch.svg)", "path": "docs/arch.svg"}
+        ]
+        state["generated_diagrams"] = {"arch": "docs/arch.svg"}  # same path
+        result = await bind_diagrams_node(state, {})
+        assert result == {}  # no update needed
+
+    async def test_empty_state_returns_empty(self, doc_synthesizer):
+        state = _base_state()  # no sections, no diagrams
+        result = await bind_diagrams_node(state, {})
+        assert result == {}
+
+
+# ===========================================================================
+# 8.  _assemble_node
+# ===========================================================================
+
+class TestAssembleNode:
+    _config = {"configurable": {"canonical_order": DocSynthesizerAgent._CANONICAL_ORDER}}
+
+    async def test_sections_joined_in_canonical_order(self, doc_synthesizer):
+        state = _base_state()
+        state["documentation_sections"] = {
+            "api":     "## API\n\ncontent",
+            "readme":  "# Title\n\ncontent",
+            "comments": "<!-- comments -->",
+        }
+        state["sub_agent_results"] = {
+            "readme":  {"status": "success"},
+            "api":     {"status": "success"},
+            "comments": {"status": "success"},
+        }
+        result = await assemble_node(state, self._config)
+        final = result["final_documentation"]
+        # readme comes before api in CANONICAL_ORDER
+        assert final.index("# Title") < final.index("## API")
+
+    async def test_success_and_failure_counts(self, doc_synthesizer):
+        state = _base_state()
+        state["documentation_sections"] = {"readme": "content"}
+        state["sub_agent_results"] = {
+            "readme":  {"status": "success"},
+            "diagrams": {"status": "failed"},
+        }
+        result = await assemble_node(state, self._config)
+        assert "readme" in result["metadata"]["agents_succeeded"]
+        assert "diagrams" in result["metadata"]["agents_failed"]
+
+    async def test_empty_sections_skipped(self, doc_synthesizer):
+        state = _base_state()
+        state["documentation_sections"] = {"readme": "# Doc", "api": ""}
+        state["sub_agent_results"] = {}
+        result = await assemble_node(state, self._config)
+        assert "# Doc" in result["final_documentation"]
+        # Empty API section not in output
+        assert result["final_documentation"].strip() == "# Doc"
+
+
+# ===========================================================================
+# 9.  Public API (generate / update) — end-to-end with mocks
+# ===========================================================================
+
+class TestPublicAPI:
+    async def test_generate_returns_non_empty_string(self, doc_synthesizer):
+        content = await doc_synthesizer.generate(
+            repository_id="repo://test/repo",
+            task_id="api-test-generate",
+            repository_context={"has_api": True, "language": "Python"},
+        )
+        assert isinstance(content, str)
+        assert len(content) > 0
+
+    async def test_update_returns_non_empty_string(self, doc_synthesizer):
+        content = await doc_synthesizer.update(
+            repository_id="repo://test/repo",
+            task_id="api-test-update",
+            existing_docs={"readme": "# Old README"},
+            file_changes=[{"path": "src/changed.py"}],
+        )
+        assert isinstance(content, str)
+        assert len(content) > 0
+
+    async def test_generate_uses_initialize_task_type(self, doc_synthesizer, mock_sub_agents):
+        """generate() must call sub-agent.generate(), not update()."""
+        readme = mock_sub_agents["readme"]
+        readme.generate.reset_mock()
+        readme.update.reset_mock()
+        await doc_synthesizer.generate("repo://test/repo", "task-gen")
+        readme.generate.assert_awaited()
+        readme.update.assert_not_awaited()
+
+    async def test_update_uses_update_task_type(self, doc_synthesizer, mock_sub_agents):
+        """update() must call sub-agent.update(), not generate()."""
+        readme = mock_sub_agents["readme"]
+        readme.generate.reset_mock()
+        readme.update.reset_mock()
+        await doc_synthesizer.update(
+            "repo://test/repo", "task-upd",
+            existing_docs={"readme": "# Old"},
+        )
+        readme.update.assert_awaited()
+        readme.generate.assert_not_awaited()
+
+
+# ===========================================================================
+# 10.  Bug regression tests
+# ===========================================================================
+
+class TestBugRegressions:
+    """Tests that verify specific bugs stay fixed."""
+
+    async def test_bug1_diagrams_json_not_leaked_into_readme(self, doc_synthesizer):
+        """Bug 1: assemble_node must not concatenate diagrams JSON into final_documentation.
+
+        Before fix: final_documentation = "# README\n\n{\"arch\": \"...\"}"
+        After fix:  final_documentation contains documentation text only, diagrams JSON excluded
+        """
+        state = _base_state()
+        state["documentation_sections"] = {
+            "readme": "# My Project\n\nAwesome repo.",
+            "diagrams": '{"architecture_overview": "graph LR\\n  A-->B", "class_model": "classDiagram\\n..."}',
+            "api": "## API Reference\n\nEndpoints documented.",
+            "comments": "metadata artifact",  # also excluded
+        }
+        state["sub_agent_results"] = {
+            "readme": {"status": "success"},
+            "diagrams": {"status": "success"},
+            "api": {"status": "success"},
+            "comments": {"status": "success"},
+        }
+
+        config = {"configurable": {"canonical_order": DocSynthesizerAgent._CANONICAL_ORDER}}
+        result = await assemble_node(state, config)
+
+        final = result["final_documentation"]
+
+        # CRITICAL: final_documentation must contain documentation sections (readme, api)
+        assert "# My Project" in final
+        assert "Awesome repo" in final
+        assert "## API Reference" in final
+        assert "Endpoints documented" in final
+
+        # CRITICAL: diagrams JSON and comments artifacts must NOT appear in final_documentation
+        assert "architecture_overview" not in final
+        assert "graph LR" not in final
+        assert '{"architecture_overview"' not in final
+        assert "metadata artifact" not in final
+
+        # Diagrams and comments stay in metadata for separate handling
+        assert "diagrams" in result["metadata"]["documentation_sections"]
+        assert "architecture_overview" in result["metadata"]["documentation_sections"]["diagrams"]
+        assert "comments" in result["metadata"]["documentation_sections"]
+
+    async def test_bug2_comment_agent_receives_file_changes(self, doc_synthesizer):
+        """Bug 2: On UPDATE tasks with file_changes but no explicit input_node_uris,
+        the comment agent invoker must derive node URIs from file_changes via KG query.
+
+        Before fix: comment agent returns empty content because input_node_uris was empty
+        After fix:  invoker queries KG to convert filenames to node URIs
+        """
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        state_update = _base_state("update")
+        # Proto field is "filename", not "path"
+        state_update["file_changes"] = [
+            {"filename": "src/auth.py", "status": "MODIFIED"},
+            {"filename": "src/models.py", "status": "MODIFIED"},
+        ]
+        # No explicit input_node_uris provided
+        state_update["agent_configs"] = {}
+
+        # Mock KG query to return node URIs for the changed files
+        mock_kg_rows = [
+            {"uri": "repo://test/repo/src/auth.py#login"},
+            {"uri": "repo://test/repo/src/auth.py#logout"},
+            {"uri": "repo://test/repo/src/models.py#User"},
+        ]
+
+        # Patch Neo4jKG at the import location inside _invoke_comments
+        with patch("app.infrastructure.knowledge_graph.neo4j.Neo4jKG") as MockKG:
+            mock_kg_instance = MagicMock()
+            mock_kg_instance.execute_query = AsyncMock(return_value=mock_kg_rows)
+            MockKG.return_value = mock_kg_instance
+
+            comments_mock = MagicMock()
+            comments_mock.generate = AsyncMock(return_value={
+                "file_results": [{"file_path": "src/auth.py"}],
+                "all_patches": [{"node_uri": "repo://test/repo/src/auth.py#login"}],
+                "files_processed": 2,
+                "total_comments": 3,
+            })
+
+            result = await doc_synthesizer._invoke_comments(comments_mock, state_update)
+
+            # CRITICAL: comment agent must have been called with node URIs
+            comments_mock.generate.assert_awaited_once()
+            call_kwargs = comments_mock.generate.call_args.kwargs
+            node_uris = call_kwargs.get("input_node_uris", [])
+
+            # Must have derived URIs from the KG query
+            assert len(node_uris) == 3
+            assert "repo://test/repo/src/auth.py#login" in node_uris
+            assert "repo://test/repo/src/models.py#User" in node_uris
+
+            # Result must contain summary, not empty content
+            assert result["content"] != ""
+            assert "3 comments" in result["content"] or "comments" in result["content"]
+
+
+# ===========================================================================
+# 11.  File changes field format compatibility tests
+# ===========================================================================
+
+class TestFileChangesFieldCompatibility:
+    """Tests that verify both 'filename' (proto) and 'path' (legacy) fields work in file_changes."""
+
+    async def test_readme_invoker_accepts_filename_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme accepts file_changes with 'filename' field (proto format)."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"filename": "src/main.py", "status": "MODIFIED"},
+            {"filename": "src/utils.py", "status": "ADDED"},
+        ]
+        state["existing_docs"] = {"readme": "# Old README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]  # 4th positional arg is changed_files
+        assert changed_files is not None
+        assert "src/main.py" in changed_files
+        assert "src/utils.py" in changed_files
+
+    async def test_readme_invoker_accepts_path_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme accepts file_changes with 'path' field (legacy format)."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"path": "src/main.py", "status": "MODIFIED"},
+            {"path": "tests/test_main.py", "status": "ADDED"},
+        ]
+        state["existing_docs"] = {"readme": "# Old README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]
+        assert changed_files is not None
+        assert "src/main.py" in changed_files
+        assert "tests/test_main.py" in changed_files
+
+    async def test_readme_invoker_accepts_mixed_fields(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_readme handles mixed filename and path fields."""
+        readme = mock_sub_agents["readme"]
+        readme.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"filename": "src/main.py"},  # proto format
+            {"path": "src/config.py"},    # legacy format
+        ]
+        state["existing_docs"] = {"readme": "# README"}
+
+        await doc_synthesizer._invoke_readme(readme, state)
+
+        readme.update.assert_awaited()
+        call_args = readme.update.call_args[0]
+        changed_files = call_args[3]
+        assert len(changed_files) == 2
+        assert "src/main.py" in changed_files
+        assert "src/config.py" in changed_files
+
+    async def test_diagrams_invoker_accepts_path_field(self, doc_synthesizer, mock_sub_agents):
+        """_invoke_diagrams accepts file_changes with 'path' field (legacy format)."""
+        diagrams = mock_sub_agents["diagrams"]
+        diagrams.update.reset_mock()
+
+        state = _base_state("update")
+        state["file_changes"] = [
+            {"path": "src/auth.py"},
+        ]
+        state["existing_docs"] = {"diagrams": "{}"}
+
+        await doc_synthesizer._invoke_diagrams(diagrams, state)
+
+        diagrams.update.assert_awaited()
+        call_args = diagrams.update.call_args[0]
+        changed_files = call_args[3]
+        assert changed_files is not None
+        assert "src/auth.py" in changed_files
+

@@ -313,6 +313,7 @@ def build_generation_prompt(
     spec: DiagramSpec,
     repository_context: Dict[str, Any],
     context_data: Optional[List[Dict[str, Any]]] = None,
+    memory_context: str = "",
 ) -> str:
     """Build the user-message prompt for single-pass diagram generation.
 
@@ -410,10 +411,16 @@ def build_generation_prompt(
         f"{_build_type_constraints(diagram_type)}\n"
     )
 
+    memory_block = (
+        f"\n\n---\n\n## Past Learnings for This Repository\n\n{memory_context}"
+        if memory_context else ""
+    )
+
     return (
         f"{spec_block}\n"
         f"{context_block}"
-        f"{raw_block}\n\n"
+        f"{raw_block}"
+        f"{memory_block}\n\n"
         f"{constraints_block}\n"
         "---\n\n"
         f"Generate the **{diagram_type}** diagram now.  Output only the "
@@ -427,6 +434,7 @@ def build_update_generation_prompt(
     repository_context: Dict[str, Any],
     context_data: List[Dict[str, Any]],
     existing_content: str,
+    memory_context: str = "",
 ) -> str:
     """Build a generation prompt that asks the LLM to *update* an existing diagram.
 
@@ -437,6 +445,7 @@ def build_update_generation_prompt(
         spec=spec,
         repository_context=repository_context,
         context_data=context_data,
+        memory_context=memory_context,
     )
 
     diagram_type = spec["type"]

@@ -1,0 +1,73 @@
+{
+  "profile_name": "calibrated_proxy_v1",
+  "profile_version": "2.0",
+  "derivation": {
+    "method": "proxy_alignment_random_search",
+    "source": "benchmark_lane_artifacts_no_human_labels",
+    "notes": "Calibrated via proxy alignment against benchmark-lane targets with regularization. seed=42, trials=200, regularization=0.05."
+  },
+  "category_weights": {
+    "api": 0.30434782608695654,
+    "readme": 0.2608695652173913,
+    "uml": 0.1739130434782609,
+    "orchestration": 0.13043478260869565,
+    "retrieval": 0.13043478260869565
+  },
+  "categories": {
+    "api": {
+      "base_metric_weights": {
+        "top_level_presence": 0.2,
+        "openapi_version_valid": 0.1,
+        "endpoint_coverage": 0.15,
+        "operation_density": 0.15,
+        "summary_ratio": 0.15,
+        "description_ratio": 0.1,
+        "responses_ratio": 0.15
+      },
+      "truthfulness_weight": 0.12
+    },
+    "readme": {
+      "base_metric_weights": {
+        "section_coverage": 0.45,
+        "code_block_presence": 0.15,
+        "heading_count_score": 0.15,
+        "readability_proxy": 0.15,
+        "length_score": 0.1
+      },
+      "truthfulness_weight": 0.1
+    },
+    "uml": {
+      "base_metric_weights": {
+        "syntax_ratio": 0.3,
+        "non_empty_ratio": 0.15,
+        "error_free_ratio": 0.15,
+        "relation_ratio": 0.1,
+        "svg_render_success_ratio": 0.3
+      },
+      "truthfulness_weight": 0.15,
+      "renderability_policy": {
+        "mode": "hard_cap",
+        "hard_cap": 0.7,
+        "soft_penalty_alpha": 0.2
+      }
+    },
+    "orchestration": {
+      "base_metric_weights": {
+        "field_presence": 0.25,
+        "task_type_valid": 0.15,
+        "documentation_present": 0.25,
+        "doc_synth_status": 0.2,
+        "metadata_presence": 0.15
+      }
+    },
+    "retrieval": {
+      "base_metric_weights": {
+        "file_hit_rate": 0.3,
+        "symbol_hit_rate": 0.25,
+        "span_hit_rate": 0.25,
+        "coverage_ratio": 0.1,
+        "precision_ratio": 0.1
+      }
+    }
+  }
+}

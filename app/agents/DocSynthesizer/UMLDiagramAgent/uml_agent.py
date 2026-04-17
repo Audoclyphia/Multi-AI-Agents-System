@@ -28,6 +28,7 @@ from .state import (
 )
 from .nodes import shared_bulk_retrieval_node, triage_node, fan_out_node
 from .generators.lane_graph import diagram_lane_node
+from .generators import get_prompt_builder
 from .tools import create_diagram_tools
 from .prompts import build_system_prompt
 
@@ -110,6 +111,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id"),
             "config": config,
             "messages": [],
             "retrieved_context": [],
@@ -146,6 +148,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "metadata": {
                 "retrieval_rounds": final_state.get("retrieval_rounds", 0),
                 "context_chunks": len(final_state.get("retrieved_context", [])),
+                "context_chunks_data": final_state.get("retrieved_context", []),
                 "diagrams_generated": list(diagram_content.keys()),
                 "update_mode": final_state.get("update_mode", False),
             },
@@ -165,12 +168,17 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "tags": ["uml-agent", "langgraph", "doc-synthesizer"],
             "metadata": {
                 "agent": "UMLDiagramAgent",
-                "workflow": "shared_bulk_retrieval → fan_out → diagram_lane(×N)",
+                "workflow": "shared_bulk_retrieval → fan_out → diagram_lane(xN)",
             },
             # ── Node-level runtime objects ─────────────────────────
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
+                "store": self.store,
+                # prompt_builder is resolved per-lane inside each node via
+                # get_prompt_builder(spec) — reads spec.syntax to pick the
+                # right builder (MermaidGenerator / PlantUMLGenerator).
+                # NOT set here so that per-diagram syntax selection works.
             },
         }
         if hasattr(self, "_tracer") and self._tracer is not None:
@@ -182,7 +190,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
 
         Graph:
             shared_bulk_retrieval
-                → fan_out_node (Send × N)
+                → fan_out_node (Send x N)
                     → diagram_lane (compiled lane subgraph, runs once per spec)
                         → END
 
@@ -225,6 +233,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         repository_id: str,
         task_id: str,
         config: Optional[DiagramsConfig] = None,
+        user_id: Optional[str] = None,
     ) -> AgentResult:
         """Generate UML diagrams for a repository.
 
@@ -247,6 +256,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config or {"diagrams": {}},
         )
         return await self.execute(initial_state=state)
@@ -259,6 +269,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         changed_files: Optional[List[str]] = None,
         changed_node_uris: Optional[List[str]] = None,
         config: Optional[DiagramsConfig] = None,
+        user_id: Optional[str] = None,
     ) -> AgentResult:
         """Update existing UML diagrams based on new context.
 
@@ -289,6 +300,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config or {"diagrams": {}},
             existing_diagram_content=existing_diagram_content,
             changed_files=changed_files,

@@ -23,9 +23,10 @@ class RabbitMQSettings(BaseSettings):
         default="amqp://localhost",
         validation_alias=AliasChoices("RABBITMQ_URL"),
     )
-    task_queue: str = Field(default="ai_doc_tasks")
-    result_queue: str = Field(default="ai_doc_results")
+    input_queue: str = Field(default="audoc_generation")
+    output_queue: str = Field(default="audoc_results")
     prefetch_count: int = Field(default=1)
+    retry_delay_seconds: int = Field(default=5)
 
     model_config = SettingsConfigDict(
         env_prefix="RABBITMQ_",
@@ -43,7 +44,7 @@ class LLMSettings(BaseSettings):
         description="LLM provider: openrouter",
     )
     model_name: str = Field(
-        default="deepseek-ai/DeepSeek-V3.1-Terminus",
+        default="google/gemini-2.5-flash-lite",
         validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME"),
     )
     temperature: float = Field(default=0.7)
@@ -110,6 +111,38 @@ class KnowledgeGraphSettings(BaseSettings):
     neo4j_database: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("NEO4J_DATABASE", "KNOWLEDGEGRAPH_NEO4J_DATABASE"),
+    )
+    neo4j_query_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=AliasChoices(
+            "NEO4J_QUERY_TIMEOUT_SECONDS",
+            "KNOWLEDGEGRAPH_NEO4J_QUERY_TIMEOUT_SECONDS",
+        ),
+        description="Timeout for async Neo4j query calls. Use 0 to disable timeout.",
+    )
+    neo4j_max_query_retries: int = Field(
+        default=2,
+        validation_alias=AliasChoices(
+            "NEO4J_MAX_QUERY_RETRIES",
+            "KNOWLEDGEGRAPH_NEO4J_MAX_QUERY_RETRIES",
+        ),
+        description="Number of retries for transient Neo4j query errors.",
+    )
+    neo4j_query_retry_backoff_seconds: float = Field(
+        default=0.25,
+        validation_alias=AliasChoices(
+            "NEO4J_QUERY_RETRY_BACKOFF_SECONDS",
+            "KNOWLEDGEGRAPH_NEO4J_QUERY_RETRY_BACKOFF_SECONDS",
+        ),
+        description="Base backoff delay between Neo4j retry attempts.",
+    )
+    neo4j_bootstrap_schema: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "NEO4J_BOOTSTRAP_SCHEMA",
+            "KNOWLEDGEGRAPH_NEO4J_BOOTSTRAP_SCHEMA",
+        ),
+        description="When enabled, attempts idempotent KG index/constraint bootstrap on startup.",
     )
     aura_instanceid: Optional[str] = Field(
         default=None,
@@ -230,7 +263,9 @@ def _apply_langsmith_env(s: Settings) -> None:
             os.environ[key] = value
 
     lc = s.langchain
-    _set("LANGCHAIN_TRACING_V2", str(lc.tracing_v2).lower())
+    # Only set tracing if not explicitly disabled (e.g., by pytest)
+    if "LANGCHAIN_TRACING_V2" not in os.environ:
+        _set("LANGCHAIN_TRACING_V2", str(lc.tracing_v2).lower())
     if lc.api_key:
         _set("LANGCHAIN_API_KEY", lc.api_key)
     _set("LANGCHAIN_PROJECT", lc.project)

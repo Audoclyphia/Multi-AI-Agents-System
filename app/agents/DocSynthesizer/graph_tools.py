@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from threading import Lock
 from typing import Any, Dict, List, Optional
 
 from app.infrastructure.knowledge_graph import queries as kg_queries
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 _MAX_RESULT_ROWS = 60
 _MAX_SEMANTIC_RESULTS = 15
+_EMBED_MODEL_CACHE: Dict[str, Any] = {}
+_EMBED_MODEL_CACHE_LOCK = Lock()
 
 
 class KGContext:
@@ -55,9 +59,17 @@ class KGContext:
             model_name = get_settings().llm.embedding_model_name
             if not model_name:
                 return None
-            from langchain_huggingface import HuggingFaceEmbeddings
-            logger.info("KGContext: loading default embed model '%s'", model_name)
-            return HuggingFaceEmbeddings(model_name=model_name)
+            with _EMBED_MODEL_CACHE_LOCK:
+                cached_model = _EMBED_MODEL_CACHE.get(model_name)
+                if cached_model is not None:
+                    return cached_model
+
+                from sentence_transformers import SentenceTransformer
+
+                logger.info("KGContext: loading default embed model '%s'", model_name)
+                loaded_model = SentenceTransformer(model_name)
+                _EMBED_MODEL_CACHE[model_name] = loaded_model
+                return loaded_model
         except Exception as exc:  # noqa: BLE001
             logger.debug("KGContext: could not load default embed model: %s", exc)
             return None
@@ -121,9 +133,10 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         CONTAINS, IMPORTS, USES, DEPENDS_ON edges; counting nodes;
         aggregating properties; etc.
 
-        IMPORTANT GUIDELINES:
-        - All code nodes use label `KGNode` with a `kind` property
-          (e.g., kind:'FILE', kind:'CLASS', kind:'FUNCTION').
+        IMPORTANT GUIDELINES (FAILURE TO FOLLOW WILL CAUSE ERRORS):
+        - All code nodes MUST use the generic label `KGNode` with a `kind` property.
+        - NEVER use labels like `:REPOSITORY` or `:FILE`. Instead, use `(n:KGNode {kind:'FILE'})`, `(r:KGNode {kind:'REPOSITORY'})`, etc.
+        - NEVER use expressions like `(n:KGNode {kind:'FILE'})` inside a WHERE clause context that expects boolean expressions (e.g. `WHERE (f:KGNode {kind: 'FILE'}) AND ...`). Instead, specify labels and properties inside the `MATCH` pattern or check properties like `WHERE f.kind = 'FILE'`.
         - Always scope queries to the target repository using:
           MATCH (r:KGNode {kind:'REPOSITORY'})
           WHERE r.id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id

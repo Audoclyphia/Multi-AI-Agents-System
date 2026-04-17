@@ -18,6 +18,8 @@ class Repository:
     size: int = 0
     forks_count: int = 0
     stargazers_count: int = 0
+    watchers_count: int = 0
+    open_issues_count: int = 0
     
     @property
     def identifier(self) -> str:

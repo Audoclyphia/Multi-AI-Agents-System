@@ -1,16 +1,10 @@
 {
     "configurations": [
         {
-            "name": "Python Debugger: FastAPI",
+            "name": "Python Debugger: Module",
             "type": "debugpy",
             "request": "launch",
-            "module": "uvicorn",
-            "args": [
-                "app.main:app",
-                "--reload",
-                
-            ],
-            "jinja": true
+            "module": "app.main"
         }
     ]
 }

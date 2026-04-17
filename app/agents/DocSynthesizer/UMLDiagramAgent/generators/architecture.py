@@ -252,7 +252,7 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
         calls.append(
             ("scoped_components", "cypher_query", {
                 "query": kg_queries.scoped_architecture_components(),
-                "params": json.dumps({"repo_id": repo_id, "scope_name": scope, "limit": 20}),
+                "params": json.dumps({"repo_id": repo_id, "scope_path": scope, "limit": 20}),
             }),
         )
     return calls

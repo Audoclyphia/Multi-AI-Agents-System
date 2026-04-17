@@ -1,195 +1,1064 @@
-﻿"""
+"""
 Orchestrator workflow nodes.
 
-Pure async functions that operate on ``OrchestratorState``.
+Graph (active): planner -> scheduler -> execute -> scheduler -> ... -> assemble -> END
+
+- route_node    — deterministic: decides which agents to run.
+- execute_node  — fans out to all planned agents concurrently.
+- assemble_node — collects results into the final output dict.
+
+The two private helpers (_run_doc_synthesizer, _run_changelog) are the
+only places that know each sub-agent's specific invocation API.  Adding
+or changing a sub-agent means editing only the corresponding helper.
 """
 
 from __future__ import annotations
 
+import asyncio
+from copy import deepcopy
+from datetime import datetime, timezone
 import json
 import logging
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, List, Optional
 
-from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables.config import RunnableConfig
+from .state import OrchestratorState
+from ..DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+from ..changelogComposer.changelog_agent import ChangelogComposerAgent
+from ...infrastructure.persistence.relational_db.repository_store import RepositoryStore
+from ...infrastructure.persistence.relational_db.document_store import DocumentStore
+import hashlib
+
 from langchain_core.messages import (
-    AIMessage,
+    # AIMessage,
     HumanMessage,
     SystemMessage,
-    ToolMessage,
+    # ToolMessage,
 )
-
-from .state import OrchestratorState
 
 logger = logging.getLogger(__name__)
 
-# -----------------------------------------------------------------------
-# System prompt
-# -----------------------------------------------------------------------
+_README_TOP_LEVEL_KEYS = {
+    "audience",
+    "goal",
+    "verbosity",
+    "tone",
+    "include_badges",
+    "custom_badges",
+    "sections",
+    "project_scope",
+    "mode",
+    "markdown",
+}
 
-ORCHESTRATOR_SYSTEM_PROMPT = """You are the Documentation Orchestrator Agent.
-
-## Your Role
-- You DECIDE which agent tool to call.
-- You DO NOT generate documentation yourself.
-- Each agent will query the knowledge graph for the context it needs.
-
-## Available Tools
-{tool_descriptions}
-
-## Task
-Repository: {repository_id}
-Task: {task_description}
-
-## Instructions
-1. Analyse what documentation is needed.
-2. Call the appropriate agent tool (doc_synthesizer, changelog_composer).
-3. Review results and decide if more tools are needed.
-4. Call 'finish' when all documentation is complete.
-
-Choose wisely which agent to call first based on the task."""
+_DOC_TYPE_BY_BASENAME = {
+    "readme.md": "README",
+    "contributing.md": "CONTRIBUTING_GUIDE",
+    "architecture.md": "ARCHITECTURE",
+    "security.md": "SECURITY",
+    "deployment.md": "DEPLOYMENT_GUIDE",
+    "troubleshooting.md": "TROUBLESHOOTING",
+    "changelog.md": "CHANGELOG",
+}
 
 
-# -----------------------------------------------------------------------
-# Node functions
-# -----------------------------------------------------------------------
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
-async def orchestrator_node(
-    state: OrchestratorState,
-    config: Dict[str, Any],
-) -> Dict[str, Any]:
-    """LLM decides which tool to call next."""
-    llm_with_tools: BaseChatModel = config["configurable"]["llm_with_tools"]
-    tools = config["configurable"]["tools"]
 
-    iteration = state.get("iteration_count", 0) + 1
-    logger.info("orchestrator_node: iteration %d", iteration)
+def _boolish(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on", "enabled"}
+    return bool(value)
 
-    messages = list(state.get("messages") or [])
 
-    # First iteration -> inject system + human kick-off
-    if not messages:
-        tool_descriptions = "\n".join(
-            f"- {t.name}: {t.description}" for t in tools
-        )
-        system = ORCHESTRATOR_SYSTEM_PROMPT.format(
-            tool_descriptions=tool_descriptions,
-            repository_id=state.get("repository_id", "unknown"),
-            task_description=state.get("task_description", "Generate documentation"),
-        )
-        messages = [
-            SystemMessage(content=system),
-            HumanMessage(content="Analyse the task and call the appropriate agent tool."),
-        ]
-
-    response: AIMessage = await llm_with_tools.ainvoke(messages)
-    new_messages = messages + [response]
-
-    if response.tool_calls:
-        tc = response.tool_calls[0]
-        return {
-            "messages": new_messages,
-            "selected_agent": tc["name"],
-            "current_agent_call": {
-                "id": tc.get("id", f"call_{iteration}"),
-                "name": tc["name"],
-                "arguments": tc["args"],
-                "status": "pending",
-            },
-            "next_action": "call_agent",
-            "iteration_count": iteration,
-        }
-
-    # No tool call -> finish
+def _default_documentation_config() -> Dict[str, Any]:
     return {
-        "messages": new_messages,
-        "next_action": "finish",
-        "iteration_count": iteration,
+        "format": "MARKDOWN",
+        "doc_types": ["README", "API_REFERENCE"],
+        "artifact_policy": {
+            "full_project_mode": False,
+            "initialize_infer_baseline": True,
+            "update_allow_additive_inference": True,
+        },
+        "artifact_plan": [],
+        "inference_metadata": {
+            "baseline_initialized": False,
+            "inference_version": 1,
+        },
     }
 
 
-async def _execute_tool(tool_fn, args: Dict[str, Any]) -> Dict[str, Any]:
-    """Execute tool and normalize result."""
-    result = await tool_fn.ainvoke(args)
-    return result if isinstance(result, dict) else {"status": "success", "content": result}
+def _safe_get_documentation_config(repository_id: Optional[str]) -> Dict[str, Any]:
+    if not repository_id:
+        return _default_documentation_config()
+    try:
+        return RepositoryStore.get_repository_config(repository_id)
+    except Exception as exc:
+        logger.warning("Failed to load repository config for %s: %s", repository_id, exc)
+        return _default_documentation_config()
 
 
-async def execute_agent_tool_node(
-    state: OrchestratorState,
-    config: Dict[str, Any],
+def _is_full_project_mode(documentation_config: Dict[str, Any]) -> bool:
+    policy = documentation_config.get("artifact_policy") or {}
+    if _boolish(policy.get("full_project_mode")):
+        return True
+    if _boolish(documentation_config.get("full_project_documentation")):
+        return True
+
+    mode = str(documentation_config.get("documentation_mode", "")).strip().lower()
+    return mode in {"full_project", "full-project", "full"}
+
+
+def _slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug or "module"
+
+
+def _sections_for_doc_type(doc_type: str) -> List[str]:
+    defaults: Dict[str, List[str]] = {
+        "README": [
+            "title_description",
+            "features",
+            "requirements",
+            "installation",
+            "usage",
+            "license",
+        ],
+        "CONTRIBUTING_GUIDE": [
+            "contributing",
+            "development",
+            "testing",
+            "requirements",
+        ],
+        "ARCHITECTURE": [
+            "project_overview",
+            "architecture",
+            "project_structure",
+            "development",
+        ],
+        "SECURITY": [
+            "configuration",
+            "development",
+            "testing",
+        ],
+        "DEPLOYMENT_GUIDE": [
+            "requirements",
+            "installation",
+            "configuration",
+            "usage",
+        ],
+        "TROUBLESHOOTING": [
+            "usage",
+            "configuration",
+            "testing",
+        ],
+        "MODULE_GUIDE": [
+            "project_overview",
+            "features",
+            "usage",
+            "development",
+            "testing",
+        ],
+    }
+    return defaults.get(doc_type, defaults["README"])
+
+
+def _infer_feature_modules(repo_context: Dict[str, Any]) -> List[str]:
+    names: List[str] = []
+
+    for feature in repo_context.get("key_features") or []:
+        if not isinstance(feature, str):
+            continue
+        raw = feature.split(":", 1)[0].strip()
+        if len(raw) < 3:
+            continue
+        if raw.lower() in {"unknown", "general", "misc", "cluster"}:
+            continue
+        names.append(raw)
+
+    for comp in repo_context.get("core_components") or []:
+        if not isinstance(comp, dict):
+            continue
+        raw = str(comp.get("name") or "").strip()
+        if len(raw) >= 3:
+            names.append(raw)
+
+    deduped: List[str] = []
+    seen = set()
+    for name in names:
+        key = name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(name)
+        if len(deduped) >= 5:
+            break
+    return deduped
+
+
+def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    project_types = {str(x).lower() for x in (repo_context.get("project_types") or [])}
+    tech_stack = [str(x).lower() for x in (repo_context.get("tech_stack") or [])]
+    has_api = _boolish(repo_context.get("has_api")) or "api" in project_types
+    has_tests = _boolish(repo_context.get("has_tests"))
+    has_infra = "infrastructure" in project_types or any(
+        marker in " ".join(tech_stack)
+        for marker in ("docker", "kubernetes", "helm", "terraform")
+    )
+    has_security_signal = any(
+        marker in " ".join(tech_stack)
+        for marker in ("auth", "oauth", "jwt", "security", "keycloak")
+    )
+
+    artifacts: List[Dict[str, Any]] = [
+        {
+            "doc_type": "README",
+            "file_path": "README.md",
+            "title": "README",
+            "owner_agent": "readme",
+            "required": True,
+            "priority": "high",
+            "rationale": "Primary entry-point documentation.",
+            "sections": _sections_for_doc_type("README"),
+        }
+    ]
+
+    if has_api or has_tests:
+        artifacts.append(
+            {
+                "doc_type": "CONTRIBUTING_GUIDE",
+                "file_path": "CONTRIBUTING.md",
+                "title": "Contributing Guide",
+                "owner_agent": "readme",
+                "required": True,
+                "priority": "high",
+                "rationale": "Repository has API/test surface and benefits from contributor workflow guidance.",
+                "sections": _sections_for_doc_type("CONTRIBUTING_GUIDE"),
+            }
+        )
+
+    if has_api or len(repo_context.get("core_components") or []) > 3:
+        artifacts.append(
+            {
+                "doc_type": "ARCHITECTURE",
+                "file_path": "docs/ARCHITECTURE.md",
+                "title": "Architecture Guide",
+                "owner_agent": "readme",
+                "required": True,
+                "priority": "high",
+                "rationale": "Cross-module architecture context is needed for maintainability.",
+                "sections": _sections_for_doc_type("ARCHITECTURE"),
+            }
+        )
+
+    if has_security_signal:
+        artifacts.append(
+            {
+                "doc_type": "SECURITY",
+                "file_path": "docs/SECURITY.md",
+                "title": "Security Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Security/auth signals were detected in the stack.",
+                "sections": _sections_for_doc_type("SECURITY"),
+            }
+        )
+
+    if has_infra:
+        artifacts.append(
+            {
+                "doc_type": "DEPLOYMENT_GUIDE",
+                "file_path": "docs/DEPLOYMENT.md",
+                "title": "Deployment Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Infrastructure/deployment tech was detected.",
+                "sections": _sections_for_doc_type("DEPLOYMENT_GUIDE"),
+            }
+        )
+
+    if has_tests or has_api or has_infra:
+        artifacts.append(
+            {
+                "doc_type": "TROUBLESHOOTING",
+                "file_path": "docs/TROUBLESHOOTING.md",
+                "title": "Troubleshooting",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Operational complexity indicates need for troubleshooting guidance.",
+                "sections": _sections_for_doc_type("TROUBLESHOOTING"),
+            }
+        )
+
+    for module_name in _infer_feature_modules(repo_context):
+        slug = _slugify(module_name)
+        artifacts.append(
+            {
+                "doc_type": "MODULE_GUIDE",
+                "file_path": f"docs/modules/{slug}.md",
+                "title": f"{module_name} Module Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "low",
+                "rationale": "Feature/module signal detected in repository context.",
+                "sections": _sections_for_doc_type("MODULE_GUIDE"),
+            }
+        )
+
+    return artifacts
+
+
+def _dedupe_artifacts(artifacts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    deduped: List[Dict[str, Any]] = []
+    seen_paths = set()
+    for artifact in artifacts:
+        path = str(artifact.get("file_path") or "").strip().lower()
+        if not path or path in seen_paths:
+            continue
+        seen_paths.add(path)
+        deduped.append(artifact)
+
+    # Keep README first when present.
+    deduped.sort(key=lambda a: 0 if str(a.get("file_path", "")).lower() == "readme.md" else 1)
+    return deduped
+
+
+def _artifact_to_markdown_output(artifact: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "filePath": artifact.get("file_path"),
+        "title": artifact.get("title"),
+        "sections": artifact.get("sections") or _sections_for_doc_type(str(artifact.get("doc_type", "README"))),
+    }
+
+
+def _merge_markdown_outputs(
+    existing_outputs: List[Dict[str, Any]],
+    inferred_outputs: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    by_path: Dict[str, Dict[str, Any]] = {}
+
+    for item in inferred_outputs:
+        file_path = str(item.get("filePath") or item.get("file_path") or "").strip()
+        if not file_path:
+            continue
+        by_path[file_path.lower()] = dict(item)
+
+    # User-provided entries override inferred defaults.
+    for item in existing_outputs:
+        file_path = str(item.get("filePath") or item.get("file_path") or "").strip()
+        if not file_path:
+            continue
+        by_path[file_path.lower()] = dict(item)
+
+    merged = list(by_path.values())
+    merged.sort(
+        key=lambda item: 0
+        if str(item.get("filePath") or item.get("file_path") or "").strip().lower() == "readme.md"
+        else 1
+    )
+    return merged
+
+
+def _apply_artifact_plan_to_config(
+    documentation_config: Dict[str, Any],
+    artifact_plan: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Execute the tool selected by the orchestrator LLM."""
-    current_call = state.get("current_agent_call")
-    if not current_call:
-        return {"error": "No agent tool selected", "next_action": "error"}
+    if not artifact_plan:
+        return documentation_config
 
-    tool_name = current_call["name"]
-    tool_id = current_call["id"]
-    logger.info("execute_agent_tool_node: running '%s'", tool_name)
+    updated = deepcopy(documentation_config)
+    readme_cfg = dict(updated.get("readme") or {})
+    existing_outputs = readme_cfg.get("markdown") if isinstance(readme_cfg.get("markdown"), list) else []
 
-    tool_map = {t.name: t for t in config["configurable"]["tools"]}
-    tool_fn = tool_map.get(tool_name)
-    
-    if tool_fn is None:
-        result = {"status": "failed", "error": f"Tool '{tool_name}' not found"}
-    else:
+    inferred_outputs = [
+        _artifact_to_markdown_output(artifact)
+        for artifact in artifact_plan
+        if artifact.get("owner_agent", "readme") == "readme"
+    ]
+
+    if inferred_outputs:
+        readme_cfg["markdown"] = _merge_markdown_outputs(existing_outputs, inferred_outputs)
+        updated["readme"] = readme_cfg
+
+    configured_doc_types = [str(x) for x in (updated.get("doc_types") or [])]
+    inferred_doc_types = [str(a.get("doc_type")) for a in artifact_plan if a.get("doc_type")]
+    merged_doc_types = []
+    seen = set()
+    for doc_type in [*configured_doc_types, *inferred_doc_types]:
+        if doc_type in seen:
+            continue
+        seen.add(doc_type)
+        merged_doc_types.append(doc_type)
+    updated["doc_types"] = merged_doc_types
+    return updated
+
+
+def _prepare_lifecycle_artifact_plan(
+    repository_id: Optional[str],
+    task_type: str,
+    documentation_config: Dict[str, Any],
+    repo_context: Dict[str, Any],
+) -> tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    updated_config = deepcopy(documentation_config)
+    updated_config.setdefault("artifact_policy", {})
+    updated_config.setdefault("artifact_plan", [])
+    updated_config.setdefault("inference_metadata", {})
+
+    artifact_policy = updated_config["artifact_policy"]
+    metadata = updated_config["inference_metadata"]
+    artifact_plan = _dedupe_artifacts(list(updated_config.get("artifact_plan") or []))
+
+    full_project_mode = _is_full_project_mode(updated_config)
+    config_changed = False
+
+    if full_project_mode:
+        infer_on_initialize = _boolish(
+            artifact_policy.get("initialize_infer_baseline", True)
+        )
+        allow_additive = _boolish(
+            artifact_policy.get("update_allow_additive_inference", True)
+        )
+
+        baseline_initialized = _boolish(metadata.get("baseline_initialized")) and bool(artifact_plan)
+        inferred_now = _infer_artifact_plan(repo_context)
+
+        if task_type == "initialize" and infer_on_initialize and not baseline_initialized:
+            artifact_plan = _dedupe_artifacts(inferred_now)
+            metadata.update(
+                {
+                    "baseline_initialized": True,
+                    "baseline_inferred_at": _now_iso(),
+                    "inference_version": int(metadata.get("inference_version") or 1),
+                    "artifact_count": len(artifact_plan),
+                }
+            )
+            config_changed = True
+
+        if task_type == "update" and allow_additive:
+            existing_paths = {
+                str(a.get("file_path") or "").strip().lower()
+                for a in artifact_plan
+                if a.get("file_path")
+            }
+            additions = [
+                a for a in inferred_now
+                if str(a.get("file_path") or "").strip().lower() not in existing_paths
+            ]
+            if additions:
+                artifact_plan = _dedupe_artifacts([*artifact_plan, *additions])
+                metadata.update(
+                    {
+                        "last_additive_update_at": _now_iso(),
+                        "last_additive_artifacts": [a.get("file_path") for a in additions],
+                        "artifact_count": len(artifact_plan),
+                    }
+                )
+                config_changed = True
+
+    if artifact_plan:
+        updated_config["artifact_plan"] = artifact_plan
+        updated_config["inference_metadata"] = metadata
+        updated_config = _apply_artifact_plan_to_config(updated_config, artifact_plan)
+
+    if config_changed and repository_id:
         try:
-            args = {**current_call["arguments"], "repository_id": state.get("repository_id"), "task_id": state.get("task_id")}
-            result = await _execute_tool(tool_fn, args)
+            RepositoryStore.upsert_repository_config(repository_id, updated_config)
         except Exception as exc:
-            logger.error("Tool execution failed: %s", exc)
-            result = {"status": "failed", "error": str(exc)}
+            logger.warning(
+                "Failed to persist inferred artifact plan for %s: %s",
+                repository_id,
+                exc,
+            )
 
-    agent_calls = list(state.get("agent_calls") or [])
-    agent_calls.append({"id": tool_id, "name": tool_name, "result": result})
+    return updated_config, artifact_plan
 
-    agent_results = dict(state.get("agent_results") or {})
-    agent_results[tool_name] = result
 
-    next_action = "finish" if tool_name == "finish" else "call_agent"
-    response = {
-        "messages": [ToolMessage(content=json.dumps(result, default=str), tool_call_id=tool_id)],
-        "agent_calls": agent_calls,
-        "agent_results": agent_results,
-        "current_agent_call": None,
-        "next_action": next_action,
+def _fallback_plan(task_type: str, task_data: Dict[str, Any]) -> Dict[str, Any]:
+    steps = [{"agent_name": "doc_synthesizer", "dependencies": [], "parameters": {}}]
+    if task_type == "update" and task_data.get("commits"):
+        steps.append(
+            {
+                "agent_name": "changelog",
+                "dependencies": ["doc_synthesizer"],
+                "parameters": {},
+            }
+        )
+    return {"steps": steps}
+
+
+def _extract_agent_configs(documentation_config: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract only sub-agent-specific config slices for DocSynthesizer."""
+    source = deepcopy(documentation_config)
+    configs: Dict[str, Any] = {}
+
+    readme_cfg = dict(source.get("readme") or {})
+    for key in _README_TOP_LEVEL_KEYS:
+        if key in source and key not in readme_cfg:
+            readme_cfg[key] = source[key]
+    if readme_cfg:
+        configs["readme"] = readme_cfg
+
+    for agent_key in ("api", "comments", "diagrams"):
+        if isinstance(source.get(agent_key), dict):
+            configs[agent_key] = dict(source[agent_key])
+
+    return configs
+
+
+def _infer_doc_type_for_path(file_path: str) -> str:
+    normalized = file_path.replace("\\", "/").strip().lower()
+    basename = normalized.rsplit("/", 1)[-1]
+    if normalized.startswith("docs/modules/") and normalized.endswith(".md"):
+        return "MODULE_GUIDE"
+    return _DOC_TYPE_BY_BASENAME.get(basename, "README")
+
+
+def _extract_readme_outputs_by_path(doc_metadata: Dict[str, Any]) -> Dict[str, str]:
+    by_path: Dict[str, str] = {}
+
+    if not isinstance(doc_metadata, dict):
+        return by_path
+
+    sub_results = doc_metadata.get("sub_agent_results") or {}
+    readme_result = sub_results.get("readme") if isinstance(sub_results, dict) else {}
+
+    outputs = None
+    if isinstance(readme_result, dict):
+        outputs = readme_result.get("readme_outputs")
+        if not isinstance(outputs, list):
+            nested_meta = readme_result.get("metadata")
+            if isinstance(nested_meta, dict):
+                outputs = nested_meta.get("readme_outputs")
+
+    if not isinstance(outputs, list):
+        outputs = doc_metadata.get("readme_outputs")
+
+    if not isinstance(outputs, list):
+        return by_path
+
+    for output in outputs:
+        if not isinstance(output, dict):
+            continue
+        file_path = str(output.get("file_path") or output.get("filePath") or "").strip()
+        content = output.get("content")
+        if not file_path or not isinstance(content, str) or not content.strip():
+            continue
+        by_path[file_path.replace("\\", "/").lower()] = content
+
+    return by_path
+
+
+def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[str, str]]:
+    documents: List[Dict[str, str]] = []
+    seen = set()
+
+    results = state.get("agent_results") or {}
+    artifact_plan = state.get("artifact_plan") or []
+
+    doc_synth_result = results.get("doc_synthesizer") or {}
+    doc_metadata = doc_synth_result.get("metadata") if isinstance(doc_synth_result, dict) else {}
+    doc_metadata = doc_metadata if isinstance(doc_metadata, dict) else {}
+
+    sections = doc_metadata.get("documentation_sections") or {}
+    sections = sections if isinstance(sections, dict) else {}
+
+    readme_main = sections.get("readme")
+    if not isinstance(readme_main, str) or not readme_main.strip():
+        readme_main = doc_synth_result.get("content", "") if isinstance(doc_synth_result, dict) else ""
+
+    readme_outputs = _extract_readme_outputs_by_path(doc_metadata)
+    if isinstance(readme_main, str) and readme_main.strip() and "readme.md" not in readme_outputs:
+        readme_outputs["readme.md"] = readme_main
+
+    def _append_document(doc_type: str, file_path: str, content: str) -> None:
+        normalized_path = file_path.replace("\\", "/").strip()
+        if not normalized_path or not isinstance(content, str) or not content.strip():
+            return
+        key = (doc_type, normalized_path.lower())
+        if key in seen:
+            return
+        seen.add(key)
+        documents.append(
+            {
+                "doc_type": doc_type,
+                "file_path": normalized_path,
+                "content": content,
+            }
+        )
+
+    for artifact in artifact_plan:
+        if not isinstance(artifact, dict):
+            continue
+        file_path = str(artifact.get("file_path") or "").strip()
+        if not file_path:
+            continue
+        content = readme_outputs.get(file_path.replace("\\", "/").lower())
+        if not isinstance(content, str) or not content.strip():
+            continue
+        doc_type = str(artifact.get("doc_type") or _infer_doc_type_for_path(file_path))
+        _append_document(doc_type, file_path, content)
+
+    for normalized_path, content in readme_outputs.items():
+        _append_document(_infer_doc_type_for_path(normalized_path), normalized_path, content)
+
+    changelog_result = results.get("changelog") or {}
+    changelog_content = ""
+    if isinstance(changelog_result, dict):
+        changelog_content = str(
+            changelog_result.get("changelog_content") or changelog_result.get("content") or ""
+        )
+    if changelog_content.strip():
+        _append_document("CHANGELOG", "CHANGELOG.md", changelog_content)
+
+    return documents
+
+
+def _persist_documents(
+    repository_id: Optional[str],
+    output_format: str,
+    documents: List[Dict[str, str]],
+) -> None:
+    if not repository_id:
+        return
+
+    for document in documents:
+        doc_type = document.get("doc_type")
+        file_path = document.get("file_path")
+        content = document.get("content")
+        if not doc_type or not file_path or not isinstance(content, str) or not content:
+            continue
+
+        try:
+            content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            latest = DocumentStore.get_latest_generated_document(
+                repository_id=repository_id,
+                doc_type=doc_type,
+                file_path=file_path,
+            )
+            if isinstance(latest, dict) and latest.get("content_hash") == content_hash:
+                continue
+
+            DocumentStore.save_generated_document(
+                repository_id=repository_id,
+                doc_type=doc_type,
+                output_format=output_format,
+                file_path=file_path,
+                content_hash=content_hash,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to persist generated document (%s:%s): %s",
+                doc_type,
+                file_path,
+                exc,
+            )
+
+# ---------------------------------------------------------------------------
+# planner_node
+# ---------------------------------------------------------------------------
+async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """
+    Plan the execution of the agents based on the task type and available data.
+    """
+    llm = config["configurable"]["llm"]
+
+    # 1. Fetch Repository Metadata
+    repo_id = state.get("repository_id")
+    task_data = state.get("task_data", {})
+    repo_context = (
+        task_data.get("repository_context")
+        or _proto_repo_to_context(task_data.get("repository"))
+        or {}
+    )
+
+    # 1.1 Load persisted documentation configuration in the active planner path
+    documentation_config = deepcopy(state.get("documentation_config") or {})
+    if not documentation_config:
+        documentation_config = _safe_get_documentation_config(repo_id)
+    
+    # 2. Determine Task Type
+    task_type = state.get("task_type", "initialize")
+
+    documentation_config, artifact_plan = _prepare_lifecycle_artifact_plan(
+        repository_id=repo_id,
+        task_type=task_type,
+        documentation_config=documentation_config,
+        repo_context=repo_context,
+    )
+
+    # Extract existing docs if update
+    existing_docs = _extract_existing_docs(task_data) if task_type == "update" else {}
+
+    # 3. Build Prompt
+    from .prompts import build_plan_prompt, PLAN_SYSTEM_PROMPT
+    task_id = state.get("task_id", "")
+    user_prompt = build_plan_prompt(task_type, task_id, repo_id, repo_context, existing_docs, task_data)
+
+    # 4. Call LLM
+    messages = [
+        SystemMessage(content=PLAN_SYSTEM_PROMPT),
+        HumanMessage(content=user_prompt)
+    ]
+    try:
+        response = await llm.ainvoke(messages)
+        plan_json = json.loads(response.content)
+        if not isinstance(plan_json, dict) or not isinstance(plan_json.get("steps"), list):
+            raise ValueError("Planner LLM returned an invalid plan shape")
+    except Exception as exc:
+        logger.warning("Planner fallback activated for %s: %s", repo_id, exc)
+        plan_json = _fallback_plan(task_type, task_data)
+
+    return {
+        "plan": plan_json,
+        "documentation_config": documentation_config,
+        "artifact_plan": artifact_plan,
     }
+
+# ---------------------------------------------------------------------------
+# scheduler_node
+# ---------------------------------------------------------------------------
+
+async def scheduler_node(state: OrchestratorState) -> Dict[str, Any]:
+    """
+    Evaluate the plan and current results to determine which agents to execute next.
+    Pops steps from the plan whose dependencies have been completed.
+    """
+    plan_steps = state.get("plan", {}).get("steps", [])
+    if not plan_steps:
+        return {"agents_to_run": [], "plan": {"steps": []}}
+
+    # Determine which agents have already successfully run or failed
+    agents_ran = set(state.get("agent_results", {}).keys())
+    next_steps = []
+    remaining_steps = []
+
+    for step in plan_steps:
+        deps = step.get("dependencies", [])
+        if all(d in agents_ran for d in deps):
+            next_steps.append(step)
+        else:
+            remaining_steps.append(step)
+            
+    agents_to_run = [s.get("agent_name") for s in next_steps if s.get("agent_name")]
+
+    logger.info(
+        "Scheduler: remaining_steps=%d, agents_ran=%s -> agents_to_run=%s",
+        len(remaining_steps), agents_ran, agents_to_run
+    )
+
+    return {
+        "agents_to_run": agents_to_run,
+        "plan": {"steps": remaining_steps}
+    }
+# ---------------------------------------------------------------------------
+
+async def route_node(state: OrchestratorState) -> Dict[str, Any]:
+    """Decide which agents to run based on task type and available data.
+
+    Rules:
+    - Always run ``doc_synthesizer`` (both initialize and update tasks).
+    - Run ``changelog`` only on ``update`` tasks that carry commit data.
+    """
+    task_type = state.get("task_type", "initialize")
+    task_data = state.get("task_data") or {}
+    repository_id = state.get("repository_id")
     
-    if tool_name == "finish":
-        response["final_output"] = result.get("final_output", "")
-    
-    return response
+    # Fetch DB configuration
+    documentation_config = state.get("documentation_config", {})
+    if not documentation_config and repository_id:
+        documentation_config = _safe_get_documentation_config(repository_id)
+
+    agents_to_run: List[str] = ["doc_synthesizer"]
+
+    if task_type == "update" and task_data.get("commits"):
+        agents_to_run.append("changelog")
+
+    logger.info(
+        "Orchestrator: task_type=%s → agents_to_run=%s",
+        task_type, agents_to_run,
+    )
+    return {"agents_to_run": agents_to_run, "documentation_config": documentation_config}
 
 
-def _extract_final_output(agent_results: Dict[str, Any]) -> str:
-    """Extract final output from agent results."""
-    if "finish" in agent_results:
-        return agent_results["finish"].get("final_output", "")
-    
-    outputs = [r.get("content", "") for name, r in agent_results.items() if name != "finish" and r.get("status") == "success"]
-    return "\n\n---\n\n".join(outputs)
+# ---------------------------------------------------------------------------
+# execute_node  (fan-out)
+# ---------------------------------------------------------------------------
 
-
-async def aggregate_results_node(
+async def execute_node(
     state: OrchestratorState,
-    config: Dict[str, Any],
+    config: RunnableConfig,
 ) -> Dict[str, Any]:
-    """Aggregate final results from all agent calls."""
-    logger.info("aggregate_results_node: finalising")
-    return {"final_output": _extract_final_output(state.get("agent_results") or {}), "next_action": "complete"}
+    """Fan-out: run all planned agents concurrently and collect results."""
+    agents_to_run = state.get("agents_to_run") or []
+    doc_agent = config["configurable"].get("doc_synthesizer")
+    changelog_agent = config["configurable"].get("changelog_agent")
+
+    logger.info("ExecuteNode: agents_to_run=%s", agents_to_run)
+    # Collect tasks
+    tasks: Dict[str, Any] = {}
+    if "doc_synthesizer" in agents_to_run and doc_agent:
+        logger.info("ExecuteNode: Scheduling doc_synthesizer")
+        tasks["doc_synthesizer"] = _run_doc_synthesizer(doc_agent, state)
+    
+    if "changelog" in agents_to_run and changelog_agent:
+        logger.info("ExecuteNode: Scheduling changelog")
+        tasks["changelog"] = _run_changelog(changelog_agent, state)
+    
+    if "qa_verifier" in agents_to_run:
+         pass # tasks["qa_verifier"] = ... 
+
+    if not tasks:
+        logger.warning("ExecuteNode: No agents registered to run (available: %s)", agents_to_run)
+        return {"agent_results": {}, "error": "No agents registered to run"}
+
+    # 4. Run concurrently
+    logger.info("ExecuteNode: Running %d tasks concurrently", len(tasks))
+    keys = list(tasks.keys())
+    raw_results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    logger.info("ExecuteNode: All tasks completed")
+
+    agent_results: Dict[str, Any] = {}
+    for name, raw in zip(tasks.keys(), raw_results):
+        if isinstance(raw, BaseException):
+            logger.error("Orchestrator: agent '%s' raised: %s", name, raw, exc_info=raw)
+            agent_results[name] = {"status": "failed", "error": str(raw), "content": ""}
+        else:
+            agent_results[name] = raw
+
+    return {"agent_results": agent_results}
 
 
-# -----------------------------------------------------------------------
-# Routing function
-# -----------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# assemble_node
+# ---------------------------------------------------------------------------
 
-def should_continue(state: OrchestratorState) -> str:
-    """Conditional edge: route to next node."""
-    if state.get("iteration_count", 0) >= state.get("max_iterations", 10):
-        return "aggregate"
-    if state.get("error") or state.get("next_action") == "error":
-        return "aggregate"
-    if state.get("next_action") == "call_agent" and state.get("selected_agent"):
-        return "execute_tool"
-    if state.get("next_action") == "finish":
-        return "aggregate"
-    return "orchestrator"
+async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
+    """Build the final output dict from all agent results and persist to Relational DB."""
+    logger.info("Orchestrator: assembling final output")
+    results = state.get("agent_results") or {}
+    repository_id = state.get("repository_id")
+    config = state.get("documentation_config", {})
+    output_format = config.get("format", "MARKDOWN")
+
+    documentation_content = results.get("doc_synthesizer", {}).get("content", "")
+    changelog_content = results.get("changelog", {}).get("changelog_content", "")
+
+    documents_to_persist = _collect_documents_for_persistence(state)
+    _persist_documents(
+        repository_id=repository_id,
+        output_format=output_format,
+        documents=documents_to_persist,
+    )
+
+    final: Dict[str, Any] = {
+        "task_id": state.get("task_id"),
+        "repository_id": repository_id,
+        "task_type": state.get("task_type"),
+        "agents_ran": list(results.keys()),
+        "agents_succeeded": [
+            n for n, r in results.items()
+            if r.get("status") in ("success", "skipped", "complete")
+        ],
+        "agents_failed": [
+            n for n, r in results.items()
+            if r.get("status") in ("failed", "error")
+        ],
+        # Primary doc output (README, diagrams, API docs, comments)
+        "documentation": documentation_content,
+        # Changelog text (key depends on agent output schema)
+        "changelog": changelog_content,
+        # Pass through full per-agent dicts for callers that need details
+        "agent_results": results,
+    }
+
+    return {"final_output": final}
+
+
+# ---------------------------------------------------------------------------
+# Private helpers — one per sub-agent
+# ---------------------------------------------------------------------------
+
+async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorState) -> Dict[str, Any]:
+    """Invoke the DocSynthesizer for either initialize or update mode."""
+    task_type = state.get("task_type", "initialize")
+    repo_id = state["repository_id"]
+    task_id = state["task_id"]
+    task_data = state.get("task_data") or {}
+
+    # Extract repo context so DocSynthesizer can plan diagrams without LLM
+    repository_context: Optional[Dict[str, Any]] = (
+        task_data.get("repository_context")
+        or _proto_repo_to_context(task_data.get("repository"))
+    )
+
+    # Extract db configs passed down via planner/route path.
+    config = deepcopy(state.get("documentation_config", {}) or {})
+    diagram_specs_data = config.get("uml", [])
+    if not isinstance(diagram_specs_data, list):
+        diagram_specs_data = []
+    agent_configs = _extract_agent_configs(config)
+
+    # Allow runtime task payload to override/extend per-agent settings.
+    runtime_agent_configs = task_data.get("agent_configs")
+    if isinstance(runtime_agent_configs, dict):
+        for agent_name, override in runtime_agent_configs.items():
+            if not isinstance(override, dict):
+                continue
+            merged = deepcopy(agent_configs.get(agent_name) or {})
+            nested_override = override.get("config")
+            if isinstance(merged.get("config"), dict) and isinstance(nested_override, dict):
+                nested = dict(merged.get("config") or {})
+                nested.update(nested_override)
+                merged["config"] = nested
+                shallow_override = dict(override)
+                shallow_override.pop("config", None)
+                merged.update(shallow_override)
+            else:
+                merged.update(override)
+            agent_configs[agent_name] = merged
+
+    # Assuming diagram_specs_data is a list of Dict. It might ideally be converted to list of DiagramSpec TypedDict.
+    # DocSynthesizerAgent can often handle dicts directly if typeddicts are not strict at runtime.
+    diagram_specs = diagram_specs_data
+
+    try:
+        if task_type == "update":
+            existing_docs = _extract_existing_docs(task_data)
+            file_changes = task_data.get("changed_files") or []
+            agent_result = await agent.execute(
+                repository_id=repo_id,
+                task_id=task_id,
+                user_id=state.get("user_id"),
+                task_type="update",
+                existing_docs=existing_docs,
+                file_changes=file_changes,
+                repository_context=repository_context,
+                agent_configs=agent_configs,
+                diagram_specs=diagram_specs,
+            )
+        else:
+            file_changes = task_data.get("changed_files") or []
+            agent_result = await agent.execute(
+                repository_id=repo_id,
+                task_id=task_id,
+                user_id=state.get("user_id"),
+                task_type="initialize",
+                repository_context=repository_context,
+                agent_configs=agent_configs,
+                diagram_specs=diagram_specs,
+                file_changes=file_changes
+            )
+
+        content = agent_result.content
+        metadata = agent_result.metadata
+        
+        logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
+        return {"status": "success", "content": content or "", "metadata": metadata}
+
+    except Exception as exc:
+        logger.error("Orchestrator: doc_synthesizer failed: %s", exc, exc_info=True)
+        return {"status": "failed", "content": "", "metadata": {}, "error": str(exc)}
+
+
+async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState) -> Dict[str, Any]:
+    """Invoke the ChangelogComposer for an update task."""
+    task_data = state.get("task_data") or {}
+    config = state.get("documentation_config", {})
+    changelog_config = config.get("changelog", {})
+
+    try:
+        result = await agent.execute(
+            task_data=task_data,
+            repository_id=state["repository_id"],
+            task_id=state["task_id"],
+            user_id=state.get("user_id"),
+            format_style=changelog_config.get("format_style", "keepachangelog"),
+        )
+
+        # result is an AgentOutput TypedDict from the changelog agent
+        if isinstance(result, dict):
+            status = result.get("status", "success")
+            changelog_text = result.get("changelog_content", "")
+            logger.info("Orchestrator: changelog finished with status=%s", status)
+            return {
+                "status": status,
+                "content": changelog_text,
+                "changelog_content": changelog_text,
+                "entries_added": result.get("entries_added", 0),
+                "entries_skipped": result.get("entries_skipped", 0),
+            }
+
+        return {"status": "success", "content": str(result), "changelog_content": str(result)}
+
+    except Exception as exc:
+        logger.error("Orchestrator: changelog failed: %s", exc, exc_info=True)
+        return {"status": "failed", "content": "", "updated_changelog": "", "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# Extraction helpers
+# ---------------------------------------------------------------------------
+
+def _extract_existing_docs(task_data: Dict[str, Any]) -> Dict[str, str]:
+    """Pull the current doc content from the task payload for update mode.
+
+    Proto message ``UpdateTask`` contains ``current_readme_files`` — a list
+    of ``{file_path: str, content: str}`` dicts.  We join them into a single
+    string under the ``"readme"`` key.
+    """
+    existing: Dict[str, str] = {}
+
+    # TODO: Make sure the diagrams, & api docs are correct
+    # README files extraction
+    readme_files = task_data.get("current_readme_files") or []
+    if readme_files:
+        parts = [f.get("content", "") for f in readme_files if f.get("content")]
+        if parts:
+            existing["readme"] = "\n\n".join(parts)
+
+    # Diagrams Extraction
+    diagram_files = task_data.get("current_diagram_files") or []
+    for diagram in diagram_files:
+        filename = diagram.get("file_path", "unknown_diagram")
+        content = diagram.get("content", "")
+        if content:
+            existing[filename] = content
+    
+    # API Docs (yaml or json file)
+    api_doc_files = task_data.get("current_api_doc_files") or []
+    for api_doc in api_doc_files:
+        filename = api_doc.get("file_path", "unknown_api_doc")
+        content = api_doc.get("content", "")
+        if content:
+            existing[filename] = content
+
+    return existing
+
+
+def _proto_repo_to_context(repo: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Convert a proto ``Repository`` dict to a ``RepositoryContext``-shaped dict.
+
+    The DocSynthesizer accepts ``repository_context`` for diagram planning.
+    If no repository dict is in the task payload this returns None and
+    the DocSynthesizer's LLM fallback handles it.
+    """
+    if not repo:
+        return None
+    return {
+        "name": repo.get("name", ""),
+        "full_name": repo.get("full_name", repo.get("name", "")),
+        "description": repo.get("description", ""),
+        "language": repo.get("language", ""),
+        "tech_stack": repo.get("tech_stack") or [],
+        "has_api": repo.get("has_api", True),
+        "has_cli": repo.get("has_cli", False),
+        "has_tests": repo.get("has_tests", False),
+        "project_types": repo.get("project_types") or [],
+    }

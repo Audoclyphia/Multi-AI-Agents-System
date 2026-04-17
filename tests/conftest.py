@@ -18,20 +18,26 @@ from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / ".env")
 
 
-@pytest.fixture(scope="session")
+def pytest_configure(config):
+    """Disable LangSmith tracing for non-smoke tests."""
+    if not config.getoption("-m") or "smoke" not in config.getoption("-m"):
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
+
+@pytest.fixture(scope="function")
 def openrouter_config():
     """Fixture providing OpenRouter configuration."""
     from tests.ragas_llm_setup import OpenRouterConfig
     return OpenRouterConfig()
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="function")
 def evaluation_llm(openrouter_config):
     """Fixture providing the evaluation LLM for Ragas metrics."""
     return openrouter_config.get_eval_llm()
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="function")
 def agent_llm(openrouter_config):
     """Fixture providing the LangChain LLM for API Agent."""
     return openrouter_config.get_agent_llm()

@@ -1,0 +1,743 @@
+"""Artifact loaders and derivation helpers for deterministic evaluation.
+
+This module discovers repository artifact folders and loads normalized payloads
+for README/API/UML/orchestrator/KG/retrieval inputs consumed by eval metrics.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Set
+
+_JSON_FENCE_PATTERN = re.compile(
+    r"```(?:json|yaml|yml)?\\s*(\{.*\})\\s*```",
+    re.IGNORECASE | re.DOTALL,
+)
+_REPO_URI_PATTERN = re.compile(r"repo://[A-Za-z0-9_./:#-]+", re.IGNORECASE)
+_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{1,}")
+_CAMEL_CASE_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[0-9]|$)|[A-Z]?[a-z]+|[0-9]+")
+
+_URI_ENTITY_STOPWORDS = {
+    "repo",
+    "src",
+    "main",
+    "line",
+    "anonymous",
+    "callback",
+    "arg",
+    "class",
+    "function",
+    "endpoint",
+    "java",
+    "js",
+    "ts",
+    "py",
+    "git",
+}
+
+_DOCUMENT_TYPES = ("readme", "api", "uml")
+_ENTITY_VALUE_KEYS = {
+    "entity",
+    "entities",
+    "name",
+    "names",
+    "node",
+    "nodes",
+    "symbol",
+    "symbols",
+    "label",
+    "labels",
+    "id",
+    "ids",
+    "qualified_name",
+    "qualified_names",
+    "items",
+    "records",
+    "file_path",
+    "module",
+    "kind",
+    "cluster_name",
+    "operationid",
+    "tags",
+}
+_GENERIC_ENTITY_STOPWORDS = _URI_ENTITY_STOPWORDS | {
+    "source",
+    "query",
+    "data",
+    "rows",
+    "row",
+    "purpose",
+    "feature",
+    "domain",
+    "language",
+    "relevant",
+    "sections",
+    "repo_id",
+    "json",
+    "true",
+    "false",
+    "null",
+    "http",
+    "https",
+}
+
+
+@dataclass
+class RepoArtifacts:
+    """Container for generated artifacts for one repository run."""
+
+    repo_name: str
+    repo_dir: Path
+    readme_text: str
+    api_document: Optional[Dict[str, Any]]
+    diagram_sources: Dict[str, str]
+    diagram_renders: Dict[str, str]
+    orchestrator_result: Optional[Dict[str, Any]]
+    knowledge_graph_entities: Optional[Set[str]]
+    knowledge_graph_entities_by_document_type: Optional[Dict[str, Set[str]]]
+    retrieval_context_quality: Optional[Dict[str, Any]]
+    knowledge_graph_source: Optional[str] = None
+    knowledge_graph_document_type_source: Optional[str] = None
+    retrieval_context_source: Optional[str] = None
+    lifecycle_stage: str = "unknown"
+    experiment_batch: Optional[str] = None
+
+    @property
+    def has_any_payload(self) -> bool:
+        """Return True when at least one artifact payload is available."""
+        return bool(
+            self.readme_text
+            or self.api_document
+            or self.diagram_sources
+            or self.diagram_renders
+            or self.orchestrator_result
+            or self.knowledge_graph_entities
+            or self.knowledge_graph_entities_by_document_type
+            or self.retrieval_context_quality
+        )
+
+    @property
+    def content_fingerprint(self) -> str:
+        """Compute a content-based fingerprint for duplicate detection.
+
+        Uses SHA-256 of concatenated README text, API document JSON, and
+        diagram source content. Two artifact folders with identical generated
+        content will produce the same fingerprint regardless of folder name.
+        """
+        hasher = hashlib.sha256()
+        hasher.update((self.readme_text or "").encode("utf-8"))
+        if self.api_document:
+            hasher.update(json.dumps(self.api_document, sort_keys=True).encode("utf-8"))
+        for name in sorted(self.diagram_sources.keys()):
+            hasher.update(name.encode("utf-8"))
+            hasher.update(self.diagram_sources[name].encode("utf-8"))
+        return hasher.hexdigest()
+
+
+def default_artifacts_root(project_root: Path) -> Path:
+    """Return the default location for orchestrator smoke artifacts."""
+    return project_root / "tests" / "artifacts" / "orchestrator"
+
+
+def discover_artifact_repositories(
+    artifacts_root: Path,
+    repo_name_filter: Optional[str] = None,
+    max_repos: Optional[int] = None,
+    include_experiments: bool = True,
+) -> List[RepoArtifacts]:
+    """Discover repository folders and load known artifact types.
+
+    Duplicate detection: if two artifact folders produce the same content
+    fingerprint (identical README + API + UML), only the first one is included.
+    This prevents inflating repo_count when init and update folders contain
+    identical generated artifacts.
+    """
+    results: List[RepoArtifacts] = []
+    seen_fingerprints: Dict[str, str] = {}  # fingerprint -> first repo_name
+    if not artifacts_root.exists() or not artifacts_root.is_dir():
+        return results
+
+    normalized_filter = (repo_name_filter or "").strip().lower()
+
+    for repo_dir in _iter_candidate_repo_dirs(
+        artifacts_root,
+        include_experiments=include_experiments,
+    ):
+        repo_name = repo_dir.name
+        if normalized_filter and normalized_filter not in repo_name.lower():
+            continue
+
+        artifacts = load_repo_artifacts(repo_dir)
+        if not artifacts.has_any_payload:
+            continue
+
+        # Duplicate detection: skip artifacts with identical content to a
+        # previously seen folder. This catches the common case where an
+        # _update folder is a copy of the _init folder with no real changes.
+        fingerprint = artifacts.content_fingerprint
+        if fingerprint in seen_fingerprints:
+            first_name = seen_fingerprints[fingerprint]
+            print(
+                f"  [dedup] Skipping '{repo_name}': identical content to "
+                f"'{first_name}' (fingerprint match)"
+            )
+            continue
+        seen_fingerprints[fingerprint] = repo_name
+
+        results.append(artifacts)
+        if max_repos is not None and len(results) >= max_repos:
+            break
+
+    return results
+
+
+def _iter_candidate_repo_dirs(
+    artifacts_root: Path,
+    include_experiments: bool,
+) -> List[Path]:
+    """Enumerate direct repo dirs plus optional experiments/* nested repos."""
+    candidates: List[Path] = []
+    for path in sorted(p for p in artifacts_root.iterdir() if p.is_dir()):
+        if path.name.lower() != "experiments":
+            candidates.append(path)
+            continue
+
+        if not include_experiments:
+            continue
+
+        for batch_dir in sorted(p for p in path.iterdir() if p.is_dir()):
+            nested = [p for p in sorted(batch_dir.iterdir()) if p.is_dir()]
+            if nested:
+                candidates.extend(nested)
+
+    return candidates
+
+
+def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
+    """Load README, API docs, UML diagrams, and orchestration result if present."""
+    readme_text = ""
+    for candidate in ("README.md", "readme.md"):
+        path = repo_dir / candidate
+        if path.exists():
+            readme_text = _read_text(path)
+            break
+
+    api_document = None
+    for candidate in (
+        "api_documentation.json",
+        "api_documentation.yaml",
+        "openapi.json",
+        "openapi.yaml",
+    ):
+        path = repo_dir / candidate
+        if path.exists():
+            api_document = _read_json_like_document(path)
+            if api_document is not None:
+                break
+
+    diagram_sources: Dict[str, str] = {}
+    for path in sorted(repo_dir.glob("*.mmd")):
+        diagram_sources[path.name] = _read_text(path)
+
+    diagram_renders: Dict[str, str] = {}
+    for path in sorted(repo_dir.glob("*.svg")):
+        diagram_renders[path.name] = _read_text(path)
+
+    orchestrator_result = None
+    for candidate in ("orch_init_full_result.json", "orchestrator_output.json"):
+        path = repo_dir / candidate
+        if path.exists():
+            orchestrator_result = _read_json_like_document(path)
+            if orchestrator_result is not None:
+                break
+
+    lifecycle_stage = _infer_lifecycle_stage(repo_dir.name, orchestrator_result)
+    experiment_batch = _infer_experiment_batch(repo_dir)
+
+    knowledge_graph_entities: Optional[Set[str]] = None
+    knowledge_graph_entities_by_document_type: Optional[Dict[str, Set[str]]] = None
+    knowledge_graph_source: Optional[str] = None
+    knowledge_graph_document_type_source: Optional[str] = None
+    for candidate in (
+        "kg_entities.json",
+        "knowledge_graph_entities.json",
+        "graph_entities.json",
+    ):
+        path = repo_dir / candidate
+        if path.exists():
+            entity_payload = _read_json_document(path)
+            extracted = _extract_entity_inventory(entity_payload)
+            entities_by_document_type = _extract_document_type_entity_inventory(entity_payload)
+            if extracted:
+                knowledge_graph_entities = extracted
+                knowledge_graph_source = f"file:{candidate}"
+            if entities_by_document_type:
+                knowledge_graph_entities_by_document_type = entities_by_document_type
+                knowledge_graph_document_type_source = f"file:{candidate}:document-type"
+            if knowledge_graph_entities is not None or knowledge_graph_entities_by_document_type is not None:
+                break
+
+    # NOTE: The previous fallback that derived KG entities from repo:// URIs inside
+    # the orchestrator output has been removed. That approach was circular — the
+    # output being evaluated became its own ground truth, making truthfulness
+    # checks tautological. Truthfulness can only be validated when an external
+    # kg_entities.json (produced by the indexing pipeline from source code) is
+    # present. Without it, truthfulness_validated=0.0 and score uses base_score
+    # only, which is the correct behavior.
+
+    retrieval_context_quality = None
+    retrieval_context_source: Optional[str] = None
+    for candidate in (
+        "context_quality.json",
+        "retrieval_quality.json",
+        "context_retrieval_quality.json",
+    ):
+        path = repo_dir / candidate
+        if path.exists():
+            retrieval_context_quality = _read_json_like_document(path)
+            if retrieval_context_quality is not None:
+                retrieval_context_source = f"file:{candidate}"
+                break
+
+    if retrieval_context_quality is None and isinstance(orchestrator_result, dict):
+        derived_retrieval_quality = _derive_retrieval_context_quality_from_orchestrator(orchestrator_result)
+        if derived_retrieval_quality is not None:
+            retrieval_context_quality = derived_retrieval_quality
+            retrieval_context_source = "derived:orchestrator_readme_metadata"
+
+    return RepoArtifacts(
+        repo_name=repo_dir.name,
+        repo_dir=repo_dir,
+        readme_text=readme_text,
+        api_document=api_document,
+        diagram_sources=diagram_sources,
+        diagram_renders=diagram_renders,
+        orchestrator_result=orchestrator_result,
+        knowledge_graph_entities=knowledge_graph_entities,
+        knowledge_graph_entities_by_document_type=knowledge_graph_entities_by_document_type,
+        retrieval_context_quality=retrieval_context_quality,
+        knowledge_graph_source=knowledge_graph_source,
+        knowledge_graph_document_type_source=knowledge_graph_document_type_source,
+        retrieval_context_source=retrieval_context_source,
+        lifecycle_stage=lifecycle_stage,
+        experiment_batch=experiment_batch,
+    )
+
+
+def _derive_knowledge_graph_entities_from_orchestrator(payload: Mapping[str, Any]) -> Set[str]:
+    """DEPRECATED: Was deriving KG entities from orchestrator output URIs.
+
+    This function previously extracted entities from repo:// URIs found inside
+    orchestrator output payloads and used them as ground truth for truthfulness
+    validation. This created a circular evaluation where the output validated
+    itself. The function is preserved for backward compatibility but now
+    always returns an empty set.
+    """
+    # Intentionally returns empty to prevent circular truthfulness evaluation.
+    # KG entities must come from an external source (kg_entities.json) produced
+    # by the indexing pipeline from the actual source code.
+    return set()
+
+
+def _infer_lifecycle_stage(repo_name: str, orchestrator_result: Optional[Mapping[str, Any]]) -> str:
+    """Infer lifecycle stage (initialize/update/unknown) from name and payload."""
+    name = str(repo_name or "").strip().lower()
+
+    if isinstance(orchestrator_result, Mapping):
+        task_type = str(orchestrator_result.get("task_type", "")).strip().lower()
+        if task_type in {"initialize", "update"}:
+            return task_type
+        if task_type in {"regenerate", "refix"}:
+            return "update"
+
+    if "_update" in name or name.endswith("update"):
+        return "update"
+    if "_regen" in name or "regenerate" in name:
+        return "update"
+    if "_refix" in name or "refix" in name:
+        return "update"
+    if "_init" in name or "initialize" in name:
+        return "initialize"
+
+    return "unknown"
+
+
+def _infer_experiment_batch(repo_dir: Path) -> Optional[str]:
+    """Infer experiment batch identifier from repository directory path."""
+    parts = list(repo_dir.parts)
+    lower_parts = [p.lower() for p in parts]
+    for idx, part in enumerate(lower_parts):
+        if part == "experiments" and idx + 1 < len(parts):
+            return parts[idx + 1]
+    return None
+
+
+def _derive_retrieval_context_quality_from_orchestrator(
+    payload: Mapping[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Derive retrieval-quality proxy metrics from readme-agent metadata traces.
+
+    IMPORTANT: These are heuristic density proxies, NOT true retrieval hit rates.
+    True hit rates require ground-truth annotations of relevant files/symbols
+    for each query. These proxies estimate retrieval quality from chunk counts
+    and section coverage — they are useful for trend analysis but should not be
+    reported as precision/recall in a research paper.
+    """
+    metadata = _lookup_nested_mapping(
+        payload,
+        (
+            "agent_results",
+            "doc_synthesizer",
+            "metadata",
+            "sub_agent_results",
+            "readme",
+            "metadata",
+        ),
+    )
+    if metadata is None:
+        return None
+
+    retrieval_rounds = _coerce_non_negative_number(metadata.get("retrieval_rounds"))
+    context_chunks = _coerce_non_negative_number(metadata.get("context_chunks"))
+    planned_sections = _count_collection_items(metadata.get("planned_sections"))
+    readme_outputs = _count_collection_items(metadata.get("readme_outputs"))
+
+    if (
+        retrieval_rounds == 0.0
+        and context_chunks == 0.0
+        and planned_sections == 0.0
+        and readme_outputs == 0.0
+    ):
+        return None
+
+    if planned_sections > 0.0:
+        coverage_ratio = _clamp01(context_chunks / planned_sections)
+    else:
+        coverage_ratio = _clamp01(context_chunks / 10.0)
+
+    file_hit_rate = _clamp01(context_chunks / 10.0)
+    span_hit_rate = coverage_ratio
+    symbol_hit_rate = _clamp01(0.5 * file_hit_rate + 0.5 * span_hit_rate)
+
+    if context_chunks > 0.0 and retrieval_rounds > 0.0:
+        precision_ratio = 1.0
+    elif context_chunks > 0.0:
+        precision_ratio = 0.5
+    else:
+        precision_ratio = 0.0
+
+    return {
+        "file_hit_rate": round(file_hit_rate, 4),
+        "symbol_hit_rate": round(symbol_hit_rate, 4),
+        "span_hit_rate": round(span_hit_rate, 4),
+        "coverage_ratio": round(coverage_ratio, 4),
+        "precision_ratio": round(precision_ratio, 4),
+        "_is_heuristic_proxy": True,
+        "_limitations": (
+            "These are chunk-density heuristic proxies, not true retrieval hit rates. "
+            "file_hit_rate=clamp(chunks/10), span_hit_rate=coverage_ratio, "
+            "symbol_hit_rate=avg(file,span). True evaluation requires ground-truth "
+            "relevant-file annotations per query."
+        ),
+        "_derived_from": "orchestrator.agent_results.doc_synthesizer.metadata.sub_agent_results.readme.metadata",
+        "_derivation_inputs": {
+            "retrieval_rounds": round(retrieval_rounds, 4),
+            "context_chunks": round(context_chunks, 4),
+            "planned_sections": round(planned_sections, 4),
+            "readme_outputs": round(readme_outputs, 4),
+        },
+    }
+
+
+def _extract_repo_uris(value: Any) -> Set[str]:
+    """Extract all repo:// URI strings from nested payload structures."""
+    uris: Set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, Mapping):
+            for item in node.values():
+                walk(item)
+            return
+
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+            return
+
+        if isinstance(node, str):
+            for match in _REPO_URI_PATTERN.findall(node):
+                uris.add(match)
+
+    walk(value)
+    return uris
+
+
+def _extract_entities_from_repo_uri(uri: str) -> Set[str]:
+    """Extract normalized identifier tokens from repo:// URI strings."""
+    entities: Set[str] = set()
+
+    for raw in _IDENTIFIER_PATTERN.findall(uri):
+        normalized = raw.strip().lower()
+        if len(normalized) >= 2 and normalized not in _URI_ENTITY_STOPWORDS:
+            entities.add(normalized)
+
+        for part in _CAMEL_CASE_PATTERN.findall(raw):
+            candidate = part.strip().lower()
+            if len(candidate) >= 2 and candidate not in _URI_ENTITY_STOPWORDS:
+                entities.add(candidate)
+
+    return entities
+
+
+def _lookup_nested_mapping(payload: Mapping[str, Any], path: tuple[str, ...]) -> Optional[Dict[str, Any]]:
+    """Resolve nested mapping path and return dict value when present."""
+    current: Any = payload
+    for part in path:
+        if not isinstance(current, Mapping) or part not in current:
+            return None
+        current = current[part]
+
+    if isinstance(current, dict):
+        return current
+    return None
+
+
+def _coerce_non_negative_number(value: Any) -> float:
+    """Coerce value into non-negative float (including bool/string inputs)."""
+    if isinstance(value, bool):
+        return 1.0 if value else 0.0
+    if isinstance(value, (int, float)):
+        return max(0.0, float(value))
+    if isinstance(value, str):
+        try:
+            return max(0.0, float(value.strip()))
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
+def _count_collection_items(value: Any) -> float:
+    """Return count-like float from list length or numeric scalar payload."""
+    if isinstance(value, list):
+        return float(len(value))
+
+    numeric = _coerce_non_negative_number(value)
+    return float(int(numeric)) if numeric > 0.0 else 0.0
+
+
+def _clamp01(value: float) -> float:
+    """Clamp numeric value to [0, 1] range."""
+    if value < 0.0:
+        return 0.0
+    if value > 1.0:
+        return 1.0
+    return value
+
+
+def _read_text(path: Path) -> str:
+    """Read UTF-8 text file with permissive fallback on decode errors."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def _read_json_like_document(path: Path) -> Optional[Dict[str, Any]]:
+    """Read JSON document and enforce object root type."""
+    parsed = _read_json_document(path)
+    if isinstance(parsed, dict):
+        return parsed
+    return None
+
+
+def _read_json_document(path: Path) -> Any:
+    """Read and parse a JSON object embedded in plain or fenced text files."""
+    raw = _read_text(path)
+    candidate = _extract_json_candidate(raw)
+    if not candidate:
+        return None
+
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+
+    return parsed
+
+
+def _extract_entity_inventory(payload: Any) -> Set[str]:
+    """Extract normalized entity inventory tokens from arbitrary JSON payloads."""
+    entities: Set[str] = set()
+
+    def walk(value: Any, parent_key: str = "") -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                key_norm = str(key).strip().lower()
+                if isinstance(item, (dict, list, str)):
+                    walk(item, key_norm)
+                elif key_norm in _ENTITY_VALUE_KEYS:
+                    normalized = _normalize_entity_token(str(item))
+                    if normalized:
+                        entities.add(normalized)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, parent_key)
+        elif isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return
+
+            json_candidate = _extract_json_candidate(text)
+            if json_candidate:
+                try:
+                    parsed = json.loads(json_candidate)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None:
+                    walk(parsed, parent_key)
+                    return
+
+            for uri in _REPO_URI_PATTERN.findall(text):
+                entities.update(_extract_entities_from_repo_uri(uri))
+
+            for raw in _IDENTIFIER_PATTERN.findall(text):
+                normalized = _normalize_entity_token(raw)
+                if not normalized:
+                    continue
+                if parent_key and parent_key not in _ENTITY_VALUE_KEYS and normalized in _GENERIC_ENTITY_STOPWORDS:
+                    continue
+                entities.add(normalized)
+
+    walk(payload)
+    return entities
+
+
+def _extract_document_type_entity_inventory(payload: Any) -> Optional[Dict[str, Set[str]]]:
+    """Build per-document-type KG entity inventories from payload structure."""
+    if not isinstance(payload, Mapping):
+        return None
+
+    explicit_by_document_type = payload.get("entities_by_document_type")
+    if not isinstance(explicit_by_document_type, Mapping):
+        # Backward compatibility with older artifact format.
+        explicit_by_document_type = payload.get("entities_by_doc")
+
+    if isinstance(explicit_by_document_type, Mapping):
+        explicit_entities_by_document_type: Dict[str, Set[str]] = {}
+        for document_type in _DOCUMENT_TYPES:
+            if document_type not in explicit_by_document_type:
+                continue
+            extracted = _extract_entity_inventory(explicit_by_document_type.get(document_type))
+            if extracted:
+                explicit_entities_by_document_type[document_type] = extracted
+        if explicit_entities_by_document_type:
+            return explicit_entities_by_document_type
+
+    entries = payload.get("entities")
+    if not isinstance(entries, list):
+        return None
+
+    entities_by_document_type: Dict[str, Set[str]] = {
+        document_type: set() for document_type in _DOCUMENT_TYPES
+    }
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+
+        document_types = _infer_document_types(entry)
+        entry_entities = _extract_entity_inventory(entry.get("data"))
+        if not entry_entities:
+            entry_entities = _extract_entity_inventory(entry)
+
+        for document_type in document_types:
+            entities_by_document_type[document_type].update(entry_entities)
+
+    compact_entities = {
+        document_type: values
+        for document_type, values in entities_by_document_type.items()
+        if values
+    }
+    return compact_entities or None
+
+
+def _infer_document_types(entry: Mapping[str, Any]) -> Set[str]:
+    """Infer document type tags (api/readme/uml) from KG chunk metadata."""
+    document_types: Set[str] = set()
+
+    source = str(entry.get("source", "")).strip().lower()
+    query = str(entry.get("query", "")).strip().lower()
+    joined = f"{source} {query}"
+
+    sections = entry.get("relevant_sections")
+    if isinstance(sections, list):
+        for section in sections:
+            section_text = str(section).strip().lower()
+            if not section_text:
+                continue
+            if any(tok in section_text for tok in ("architecture", "diagram", "sequence", "class")):
+                document_types.add("uml")
+            if any(tok in section_text for tok in ("api", "endpoint", "route", "openapi")):
+                document_types.add("api")
+            if any(
+                tok in section_text
+                for tok in (
+                    "title",
+                    "description",
+                    "features",
+                    "requirements",
+                    "installation",
+                    "quickstart",
+                    "usage",
+                    "project_structure",
+                    "contributing",
+                    "license",
+                )
+            ):
+                document_types.add("readme")
+
+    if any(tok in joined for tok in ("openapi", "endpoint", "route", "http", "/api")):
+        document_types.add("api")
+    if any(tok in joined for tok in ("class", "sequence", "diagram", "cluster", "module_hierarchy")):
+        document_types.add("uml")
+    if any(tok in joined for tok in ("repository_overview", "semantic_search", "readme", "cluster_summaries")):
+        document_types.add("readme")
+
+    if not document_types:
+        document_types.update(_DOCUMENT_TYPES)
+
+    return document_types
+
+
+def _normalize_entity_token(value: str) -> Optional[str]:
+    """Normalize candidate entity token and drop low-signal stopwords."""
+    token = re.sub(r"[^a-z0-9_]+", "", str(value or "").strip().lower())
+    if len(token) < 2:
+        return None
+    if token in _GENERIC_ENTITY_STOPWORDS:
+        return None
+    return token
+
+
+def _extract_json_candidate(raw: str) -> Optional[str]:
+    """Extract JSON object substring from raw/fenced text payload."""
+    text = raw.strip()
+    if not text:
+        return None
+
+    fenced = _JSON_FENCE_PATTERN.search(text)
+    if fenced:
+        return fenced.group(1).strip()
+
+    if text.startswith("{") and text.endswith("}"):
+        return text
+
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        return text[start : end + 1]
+
+    return None

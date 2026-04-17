@@ -23,6 +23,7 @@ from .state import (
     Tone,
     BadgeStyle,
     ALL_AVAILABLE_SECTIONS,
+    MarkdownOutputConfig,
 )
 from .nodes import (
     agentic_retrieval_node,
@@ -107,6 +108,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
     def create_initial_state(self, **kwargs) -> ReadmeAgentState:
         """Build the initial ``ReadmeAgentState`` from ``execute()`` kwargs."""
         config = {**self._get_default_config(), **(kwargs.get("config") or {})}
+        config = self._normalize_config(config)
 
         # Infer mode from inputs when not explicitly set
         existing_readme = kwargs.get("existing_readme") or None
@@ -117,6 +119,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id"),
             "config": config,
             "current_step": "agentic_retrieval",
             # Agentic retrieval state
@@ -128,10 +131,12 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "planned_sections": [],
             "sections": [],
             "readme_content": "",
+            "readme_outputs": [],
             "retry_count": 0,
             # Update mode
             "existing_readme": existing_readme,
             "changed_files": changed_files,
+            "markdown_outputs": self._normalize_markdown_outputs(config),
         }
 
     async def _pre_process(self, state: ReadmeAgentState) -> ReadmeAgentState:
@@ -153,7 +158,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
                 "context_chunks": len(
                     final_state.get("retrieved_context", [])
                 ),
+                "context_chunks_data": final_state.get("retrieved_context", []),
                 "planned_sections": final_state.get("planned_sections", []),
+                "readme_outputs": final_state.get("readme_outputs", []),
             },
             "intermediate_steps": [],
         }
@@ -164,6 +171,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
+                "store": self.store,
             }
         }
 
@@ -231,6 +239,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         repository_id: str,
         task_id: str,
         config: Optional[ReadmeConfig] = None,
+        user_id: Optional[str] = None,
     ) -> str:
         """Generate README for a repository.
 
@@ -251,6 +260,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=config,
         )
         result: AgentResult = await self.execute(initial_state=state)
@@ -263,6 +273,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         existing_readme: str,
         changed_files: Optional[List[str]] = None,
         config: Optional[ReadmeConfig] = None,
+        user_id: Optional[str] = None,
     ) -> str:
         """Update an existing README based on new context.
 
@@ -294,6 +305,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            user_id=user_id,
             config=merged_config,
             existing_readme=existing_readme,
             changed_files=changed_files,
@@ -313,6 +325,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "sections": ALL_AVAILABLE_SECTIONS,
             "project_scope": False,
             "mode": "generate",
+            "markdown": None,
         }
 
     @staticmethod
@@ -326,6 +339,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         sections: Optional[list] = None,
         project_scope: bool = False,
         mode: str = "generate",
+        markdown: Optional[List[MarkdownOutputConfig]] = None,
     ) -> ReadmeConfig:
         """Helper to create a README configuration dict."""
         return {
@@ -338,4 +352,122 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "sections": sections or ALL_AVAILABLE_SECTIONS,
             "project_scope": project_scope,
             "mode": mode,
+            "markdown": markdown,
         }
+
+    # ------------------------------------------------------------------
+    # Config normalization
+    # ------------------------------------------------------------------
+
+    def _normalize_config(self, config: Dict[str, Any]) -> ReadmeConfig:
+        normalized = dict(config)
+        normalized["audience"] = self._normalize_enum(normalized.get("audience"), Audience, Audience.DEVELOPERS)
+        normalized["goal"] = self._normalize_enum(normalized.get("goal"), Goal, Goal.GET_STARTED_FAST)
+        normalized["verbosity"] = self._normalize_enum(normalized.get("verbosity"), Verbosity, Verbosity.STANDARD)
+        normalized["tone"] = self._normalize_enum(normalized.get("tone"), Tone, Tone.FRIENDLY)
+        normalized["include_badges"] = self._normalize_badge_style(normalized.get("include_badges"))
+        if normalized.get("sections") is None:
+            normalized["sections"] = ALL_AVAILABLE_SECTIONS
+        return normalized  # type: ignore[return-value]
+
+    def _normalize_markdown_outputs(self, config: Dict[str, Any]) -> List[MarkdownOutputConfig]:
+        outputs = config.get("markdown") or []
+        if not isinstance(outputs, list):
+            return []
+
+        normalized: List[MarkdownOutputConfig] = []
+        for raw in outputs:
+            if not isinstance(raw, dict):
+                continue
+            file_path = raw.get("filePath") or raw.get("file_path")
+            if not file_path:
+                continue
+            sections = raw.get("sections")
+            normalized_sections = self._normalize_sections(sections) if sections else None
+            include_badges = None
+            if "includeBadges" in raw or "include_badges" in raw:
+                include_badges = self._normalize_badge_style(
+                    raw.get("includeBadges") if "includeBadges" in raw else raw.get("include_badges")
+                )
+            tone = self._normalize_enum(raw.get("tone"), Tone, None)
+
+            normalized.append({
+                "file_path": file_path,
+                "title": raw.get("title"),
+                "tone": tone,
+                "sections": normalized_sections,
+                "include_badges": include_badges,
+                "include_folder_structure": raw.get("includeFolderStructure")
+                if "includeFolderStructure" in raw else raw.get("include_folder_structure"),
+                "image_path": raw.get("imagePath") if "imagePath" in raw else raw.get("image_path"),
+            })
+
+        return normalized
+
+    def _normalize_enum(self, value: Any, enum_cls: Any, default: Any) -> Any:
+        if value is None:
+            return default
+        if isinstance(value, enum_cls):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            for member in enum_cls:
+                if member.value == lowered:
+                    return member
+            # Friendly synonyms
+            if enum_cls is Tone:
+                if "friendly" in lowered:
+                    return Tone.FRIENDLY
+                if "formal" in lowered:
+                    return Tone.FORMAL
+                if "neutral" in lowered:
+                    return Tone.NEUTRAL
+            return default
+        return default
+
+    def _normalize_badge_style(self, value: Any) -> BadgeStyle:
+        if isinstance(value, BadgeStyle):
+            return value
+        if isinstance(value, bool):
+            return BadgeStyle.DETECTED if value else BadgeStyle.NONE
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            for member in BadgeStyle:
+                if member.value == lowered:
+                    return member
+        return BadgeStyle.DETECTED
+
+    def _normalize_sections(self, sections: Any) -> Optional[List[str]]:
+        if not isinstance(sections, list):
+            return None
+        mapping = {
+            "overview": "title_description",
+            "title": "title_description",
+            "description": "title_description",
+            "project_overview": "project_overview",
+            "features": "features",
+            "requirements": "requirements",
+            "installation": "installation",
+            "quickstart": "quickstart",
+            "usage": "usage",
+            "configuration": "configuration",
+            "api": "api",
+            "cli": "cli_reference",
+            "cli_reference": "cli_reference",
+            "architecture": "architecture",
+            "project_structure": "project_structure",
+            "development": "development",
+            "testing": "testing",
+            "contributing": "contributing",
+            "license": "license",
+        }
+        normalized: List[str] = []
+        for item in sections:
+            if not isinstance(item, str):
+                continue
+            key = item.strip().lower().replace(" ", "_")
+            key = key.replace("-", "_")
+            mapped = mapping.get(key, key)
+            if mapped in ALL_AVAILABLE_SECTIONS and mapped not in normalized:
+                normalized.append(mapped)
+        return normalized or None

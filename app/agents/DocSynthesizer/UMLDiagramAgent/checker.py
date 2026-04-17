@@ -194,28 +194,40 @@ def _check_kroki(raw: str, dtype: str = "") -> tuple[bool, str]:
         },
     )
     import ssl
+    import time
     context = ssl.create_default_context()
-    try:
-        with urllib.request.urlopen(req, timeout=10, context=context) as resp:
-            if resp.status == 200:
-                return True, ""
-            # Unlikely path (2xx with non-200 is still success)
-            return True, ""
-    except urllib.error.HTTPError as exc:
+    
+    max_retries = 3
+    base_delay = 2.0
+    
+    for attempt in range(max_retries + 1):
         try:
-            err_body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            err_body = str(exc)
-        msg = f"Kroki HTTP {exc.code}: {err_body}"
-        return False, msg[:800]
-    except urllib.error.URLError as exc:
-        # Network unreachable, DNS fail, timeout — fall back to structural check
-        # preserving the original diagram type so type-specific rules still run.
-        logger.debug("Kroki unreachable (%s) — falling back to structural check", exc.reason)
-        return _check_structural(raw, dtype)
-    except Exception as exc:
-        logger.debug("Kroki check unexpected error: %s", exc)
-        return True, ""
+            with urllib.request.urlopen(req, timeout=10, context=context) as resp:
+                if resp.status == 200:
+                    return True, ""
+                # Unlikely path (2xx with non-200 is still success)
+                return True, ""
+        except urllib.error.HTTPError as exc:
+            if exc.code in {429, 502, 503, 504} and attempt < max_retries:
+                time.sleep(base_delay * (2 ** attempt))
+                continue
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                err_body = str(exc)
+            msg = f"Kroki HTTP {exc.code}: {err_body}"
+            return False, msg[:800]
+        except urllib.error.URLError as exc:
+            if attempt < max_retries:
+                time.sleep(base_delay * (2 ** attempt))
+                continue
+            # Network unreachable, DNS fail, timeout — fall back to structural check
+            # preserving the original diagram type so type-specific rules still run.
+            logger.debug("Kroki unreachable (%s) — falling back to structural check", exc.reason)
+            return _check_structural(raw, dtype)
+        except Exception as exc:
+            logger.debug("Kroki check unexpected error: %s", exc)
+            return True, ""
 
 
 # ── Backend 3: Structural (pure Python regex) ─────────────────────────

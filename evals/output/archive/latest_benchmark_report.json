@@ -1,0 +1,255 @@
+{
+  "generated_at": "2026-04-14T00:50:56.622221+00:00",
+  "suite_version": "comprehensive-eval-v1",
+  "mode": "comprehensive",
+  "model_spec": {
+    "llm_backend": "openrouter",
+    "openrouter_model": "google/gemini-2.5-flash-lite",
+    "openrouter_eval_model": "deepseek/deepseek-v3.2",
+    "ragas_model": null,
+    "local_hf_model": "Qwen/Qwen2.5-3B-Instruct",
+    "judge_models": null
+  },
+  "lanes": [
+    {
+      "lane": "api_ragas",
+      "track": "llm_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_api_agent_ragas.py -q --tb=short",
+      "return_code": 0,
+      "duration_seconds": 148.59,
+      "summary": {
+        "passed": 11,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "evaluation_results_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\output\\evaluation_results.json",
+        "evaluation_results": {
+          "endpoint": "/auth/login",
+          "scores": {
+            "completeness": 0.8,
+            "accuracy": 1.0,
+            "clarity": 1.0,
+            "openapi_compliance": 1.0
+          },
+          "average_score": 0.95
+        },
+        "load_error": null
+      },
+      "notes": [
+        "stdout_tail: cs.collections' instead. Example: from ragas.metrics.collections import AspectCritic\n    from ragas.metrics import AspectCritic\n\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\ntests/test_api_agent_ragas.py::TestApiAgentWithRagas::test_documentation_with_reference\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\test_api_agent_ragas.py:294: DeprecationWarning: Importing SemanticSimilarity from 'ragas.metrics' is deprecated and will be removed in v1.0. Please use 'ragas.metrics.collections' instead. Example: from ragas.metrics.collections import SemanticSimilarity\n    from ragas.metrics import SemanticSimilarity\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n11 passed, 98 warnings in 145.26s (0:02:25)\n"
+      ],
+      "target_mapping": {
+        "target_category": "api"
+      }
+    },
+    {
+      "lane": "readme_ragas",
+      "track": "llm_benchmark",
+      "status": "timeout",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/test_readme_agent_ragas.py -q --tb=short",
+      "return_code": 124,
+      "duration_seconds": 2400.04,
+      "summary": {
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\ragas_evaluation_report.json",
+        "ragas_report": null,
+        "load_error": "File not found: D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\ragas_evaluation_report.json"
+      },
+      "notes": [
+        "stdout_tail: "
+      ],
+      "target_mapping": {
+        "target_category": "readme"
+      }
+    },
+    {
+      "lane": "uml_ragas",
+      "track": "llm_benchmark",
+      "status": "failed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/uml_agent/test_ragas_eval.py -q --tb=short",
+      "return_code": 1,
+      "duration_seconds": 521.05,
+      "summary": {
+        "passed": 15,
+        "failed": 9,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {
+        "latest_ragas_report_path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\uml\\20260414_024242_ragas_report.json",
+        "ragas_report": {
+          "timestamp": "20260414_024242",
+          "repository": "repo://AbanobEssam19/Test_LMS",
+          "llm_backend": "openrouter",
+          "diagram_types": [
+            "sequence",
+            "architecture"
+          ],
+          "metrics": {
+            "syntax_validity_sequence": {
+              "score": 1,
+              "type": "binary"
+            },
+            "grounding_sequence": {
+              "score": 1,
+              "type": "binary"
+            },
+            "completeness_sequence": {
+              "score": 1,
+              "type": "binary"
+            },
+            "syntax_validity_architecture": {
+              "score": 1,
+              "type": "binary"
+            },
+            "grounding_architecture": {
+              "score": 1,
+              "type": "binary"
+            },
+            "completeness_architecture": {
+              "score": 1,
+              "type": "binary"
+            },
+            "readability_sequence": {
+              "score": 2.0,
+              "type": "numeric",
+              "reason": "2\n\nThe diagram is extremely dense with 40+ participants, making it visually overwhelming and nearly impossible to follow. The labels are clear but repetitive (e.g., Service/ServiceImpl pairs). There i"
+            },
+            "accuracy_sequence": {
+              "score": 3.0,
+              "type": "numeric",
+              "reason": "3\n\nThe diagram shows a comprehensive but highly generic and likely inaccurate representation. It includes all major components but makes strong assumptions about implementation details that may not ma"
+            },
+            "readability_architecture": {
+              "score": 7.0,
+              "type": "numeric",
+              "reason": "7\n\nThe diagram has clear layer grouping and consistent naming, but the dense, parallel connections create visual clutter and make specific relationships hard to trace. The layout is logical (top-down "
+            },
+            "accuracy_architecture": {
+              "score": 7.0,
+              "type": "numeric",
+              "reason": "7\n\nThe diagram correctly identifies the layered architecture (presentation, business logic, persistence, data) and maps most components appropriately based on typical Spring Boot patterns. However, th"
+            },
+            "rubric_sequence": {
+              "score": 5,
+              "type": "rubric_5"
+            },
+            "rubric_architecture": {
+              "score": 3,
+              "type": "rubric_5"
+            }
+          },
+          "summary": {
+            "binary_pass_rate": "6/6",
+            "numeric_average": 4.75,
+            "rubric_average": 4.0,
+            "numeric_success_rate": "4/4",
+            "rubric_success_rate": "2/2",
+            "metric_error_count": 0,
+            "metric_errors": []
+          }
+        },
+        "load_error": null
+      },
+      "notes": [
+        "stdout_tail: _not_empty[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestStructuralValidation::test_contains_type_keywords[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestAspectCritics::test_syntax_validity[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestAspectCritics::test_grounding[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestAspectCritics::test_grounding[architecture]\nFAILED tests/uml_agent/test_ragas_eval.py::TestRubricScores::test_rubric_score[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestNumericScores::test_readability_score[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestNumericScores::test_accuracy_score[class]\nFAILED tests/uml_agent/test_ragas_eval.py::TestNumericScores::test_accuracy_score[sequence]\n9 failed, 15 passed, 42 warnings in 494.79s (0:08:14)\n"
+      ],
+      "target_mapping": {
+        "target_category": "uml"
+      }
+    },
+    {
+      "lane": "comments_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/doc_synthesizer/test_unit.py -q --tb=short -k TestInvokeComments or test_bug2_comment_agent_receives_file_changes",
+      "return_code": 0,
+      "duration_seconds": 7.29,
+      "summary": {
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail: ....                                                                     [100%]\n4 passed, 45 deselected in 5.35s\n"
+      ],
+      "target_mapping": {
+        "target_category": "orchestration",
+        "orchestration_metric_key": "comments_agent_status",
+        "lifecycle_scope": "all"
+      }
+    },
+    {
+      "lane": "changelog_agent_benchmark",
+      "track": "workflow_benchmark",
+      "status": "passed",
+      "command": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Scripts\\python.exe -m pytest tests/orchestrator/test_unit.py -q --tb=short -k TestRunChangelog or test_both_agents_called_for_update_with_commits or test_changelog_comes_from_changelog_content_key",
+      "return_code": 0,
+      "duration_seconds": 6.84,
+      "summary": {
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "xfailed": 0,
+        "xpassed": 0
+      },
+      "artifacts": {},
+      "notes": [
+        "stdout_tail: estAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\ntests/orchestrator/test_unit.py::TestAssembleNode::test_changelog_comes_from_changelog_content_key\n  D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\venv\\Lib\\site-packages\\supabase\\_sync\\client.py:309: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.\n    return SyncPostgrestClient(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 40 deselected, 2 warnings in 4.90s\n"
+      ],
+      "target_mapping": {
+        "target_category": "orchestration",
+        "orchestration_metric_key": "changelog_agent_status",
+        "lifecycle_scope": "update"
+      }
+    }
+  ],
+  "summary": {
+    "lane_count": 5,
+    "status_counts": {
+      "passed": 3,
+      "timeout": 1,
+      "failed": 1
+    },
+    "total_passed_tests": 35,
+    "total_failed_tests": 9,
+    "total_skipped_tests": 0,
+    "total_errors": 0,
+    "workflow_agents": {
+      "comments_agent": {
+        "status": "passed",
+        "pass_rate": 1.0,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "changelog_agent": {
+        "status": "passed",
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "combined_pass_rate": 1.0
+    }
+  }
+}

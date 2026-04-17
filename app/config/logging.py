@@ -1,12 +1,26 @@
 import logging
 import logging.config
 import os
+import sys
 from typing import Dict, Any
 from app.config.settings import get_settings
 
 
+def _configure_utf8_streams() -> None:
+    """Force UTF-8 stdout/stderr so Unicode log messages render on Windows."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                # Best effort: if a stream cannot be reconfigured, logging still proceeds.
+                pass
+
+
 def setup_logging() -> None:
     """Configure logging based on settings."""
+    _configure_utf8_streams()
     settings = get_settings()
     
     # Ensure logs directory exists
@@ -34,6 +48,7 @@ def setup_logging() -> None:
                 "level": settings.log_level,
                 "formatter": "detailed",
                 "filename": "logs/app.log",
+                "encoding": "utf-8",
                 "maxBytes": 10485760,  # 10MB
                 "backupCount": 5,
             },
@@ -42,6 +57,7 @@ def setup_logging() -> None:
             "app": {
                 "level": settings.log_level,
                 "handlers": ["console", "file"],
+                "propagate": False,
             },
         },
     }

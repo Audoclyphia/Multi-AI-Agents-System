@@ -83,6 +83,26 @@ def changed_files_detail() -> str:
     """
 
 
+def changed_files_neighbors() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.uri = $repo_id OR r.name = $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
+    WHERE f.file_path IN $file_paths
+    OPTIONAL MATCH (f)-[rel]-(n:KGNode)
+    RETURN f.file_path AS file_path,
+           [neighbor IN collect(DISTINCT CASE
+               WHEN n IS NOT NULL AND n.kind <> 'REPOSITORY' THEN {
+                   name: n.name,
+                   kind: n.kind,
+                   file_path: n.file_path,
+                   purpose: n.summary_purpose,
+                   rel: type(rel)
+               }
+           END) WHERE neighbor IS NOT NULL][0..20] AS neighbors
+    """
+
+
 # ---------------------------------------------------------------------------
 # UML diagram helpers
 # ---------------------------------------------------------------------------
@@ -679,8 +699,8 @@ def semantic_vector_query(kind_filter: str) -> str:
     return f"""
     CALL db.index.vector.queryNodes($index_name, $top_k, $query_vec)
     YIELD node AS n, score
-    WHERE (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
-        AND (r.name = $repo_id OR r.uri = $repo_id)
+    MATCH (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
+    WHERE (r.name = $repo_id OR r.uri = $repo_id)
         {kind_filter}
     RETURN n.kind AS kind, n.name AS name,
         n.file_path AS file_path,

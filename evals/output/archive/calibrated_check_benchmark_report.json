@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-04-12T23:37:06.679844+00:00",
+  "suite_version": "comprehensive-eval-v1",
+  "mode": "deterministic-only",
+  "model_spec": {
+    "llm_backend": "openrouter",
+    "openrouter_model": null,
+    "openrouter_eval_model": null,
+    "ragas_model": null,
+    "local_hf_model": null,
+    "judge_models": null
+  },
+  "lanes": [],
+  "summary": {
+    "lane_count": 0,
+    "status_counts": {},
+    "total_passed_tests": 0,
+    "total_failed_tests": 0,
+    "total_skipped_tests": 0,
+    "total_errors": 0
+  }
+}
