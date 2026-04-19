@@ -2,7 +2,7 @@
 
 LLM is used for:
 1. Evaluating if a commit is worth logging
-2. Categorizing commits (Added, Changed, Fixed, etc.)
+2. Categorizing commits into one or more groups (Added, Changed, Removed)
 3. Generating human-readable descriptions
 4. Checking for semantic duplicates
 """
@@ -11,10 +11,13 @@ SYSTEM_PROMPT = """You are an expert changelog writer following the Keep a Chang
 
 Your task is to analyze commits and generate clear, user-focused changelog entries.
 
-Categories (in order of precedence):
+Supported categories:
 - Added: New features
 - Changed: Changes in existing functionality
 - Removed: Removed features
+
+A single commit may contain multiple change groups. When asked to categorize,
+return all applicable groups rather than forcing a single category.
 
 Guidelines:
 - Write for end-users, not developers
@@ -33,25 +36,30 @@ Always respond with valid JSON matching the exact schema requested."""
 
 def build_worth_evaluation_prompt(
     commit_message: str,
-    file_changes: list,
     kg_context: dict,
     memory_context: str = "",
 ) -> str:
     """Build prompt to evaluate if a commit is worth logging."""
     
-    files_info = "\n".join([
-        f"- {f.get('filename', 'unknown')} ({f.get('status', 'MODIFIED')}): "
-        f"+{f.get('additions', 0)}/-{f.get('deletions', 0)} lines"
-        for f in file_changes[:10]  # Limit to 10 files
-    ])
+    added = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'ADDED']
+    modified = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'MODIFIED']
+    deleted = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'DELETED']
+
+    files_info = ""
+    if added:
+        files_info += "ADDED:\n" + "\n".join([f"- {uri}" for uri in added[:10]]) + "\n"
+    if modified:
+        files_info += "MODIFIED:\n" + "\n".join([f"- {uri}" for uri in modified[:10]]) + "\n"
+    if deleted:
+        files_info += "DELETED:\n" + "\n".join([f"- {uri}" for uri in deleted[:10]]) + "\n"
     
     context_info = ""
     if kg_context:
         context_items = []
         for path, ctx in list(kg_context.items())[:5]:
             purpose = ctx.get('summary_purpose', 'No description')
-            domain = ctx.get('feature_domain', 'Unknown')
-            context_items.append(f"- {path}: {purpose} (Domain: {domain})")
+            kind = ctx.get('kind', 'Unknown')
+            context_items.append(f"- {path} ({kind}): {purpose}")
         context_info = "\n".join(context_items)
     
     memory_block = f"\nPAST EXPERIENCE FOR THIS REPOSITORY:\n{memory_context}\n" if memory_context else ""
@@ -61,7 +69,7 @@ def build_worth_evaluation_prompt(
 COMMIT MESSAGE:
 {commit_message}
 
-FILES CHANGED:
+CHANGES:
 {files_info if files_info else "No file information available"}
 
 CODE CONTEXT (from Knowledge Graph):
@@ -96,21 +104,21 @@ Respond with this exact JSON:
 
 def build_categorization_prompt(
     commit_message: str,
-    file_changes: list,
     kg_context: dict
 ) -> str:
     """Build prompt to categorize a commit."""
     
-    files_info = "\n".join([
-        f"- {f.get('filename', 'unknown')} ({f.get('status', 'MODIFIED')})"
-        for f in file_changes[:10]
-    ])
-    
-    affected_domains = set()
-    if kg_context:
-        for ctx in kg_context.values():
-            if ctx.get('feature_domain'):
-                affected_domains.add(ctx['feature_domain'])
+    added = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'ADDED']
+    modified = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'MODIFIED']
+    deleted = [f.get('uri', 'unknown') for f in kg_context.values() if f.get('status') == 'DELETED']
+
+    files_info = ""
+    if added:
+        files_info += "ADDED:\n" + "\n".join([f"- {uri}" for uri in added[:10]]) + "\n"
+    if modified:
+        files_info += "MODIFIED:\n" + "\n".join([f"- {uri}" for uri in modified[:10]]) + "\n"
+    if deleted:
+        files_info += "DELETED:\n" + "\n".join([f"- {uri}" for uri in deleted[:10]]) + "\n"
     
     return f"""Identify ALL distinct types of changes present in this commit.
 
@@ -121,11 +129,8 @@ Return a separate group for each distinct change type you detect.
 COMMIT MESSAGE:
 {commit_message}
 
-FILES CHANGED:
+CHANGES:
 {files_info if files_info else "No file information available"}
-
-AFFECTED DOMAINS:
-{', '.join(affected_domains) if affected_domains else "Unknown"}
 
 Categories:
 - Added: New features for the user
@@ -158,7 +163,6 @@ Respond with this exact JSON (one or more groups):
 def build_description_prompt(
     commit_message: str,
     category: str,
-    file_changes: list,
     kg_context: dict,
     affected_areas: list,
     memory_context: str = "",
@@ -172,14 +176,21 @@ def build_description_prompt(
             if ctx.get('summary_purpose'):
                 purposes.append(ctx['summary_purpose'])
     
-    files_summary = ", ".join([
-        f.get('filename', '').split('/')[-1] 
-        for f in file_changes[:5]
-    ])
+    added = [f.get('uri', 'unknown').split('/')[-1] for f in kg_context.values() if f.get('status') == 'ADDED']
+    modified = [f.get('uri', 'unknown').split('/')[-1] for f in kg_context.values() if f.get('status') == 'MODIFIED']
+    deleted = [f.get('uri', 'unknown').split('/')[-1] for f in kg_context.values() if f.get('status') == 'DELETED']
+
+    files_summary = ""
+    if added:
+        files_summary += f"Added: {', '.join(added[:3])}. "
+    if modified:
+        files_summary += f"Modified: {', '.join(modified[:3])}. "
+    if deleted:
+        files_summary += f"Deleted: {', '.join(deleted[:3])}."
     
     memory_block = f"\nGOOD DESCRIPTION EXAMPLES FROM THIS REPOSITORY:\n{memory_context}\n" if memory_context else ""
 
-    return f"""Generate a clear, user-friendly changelog description for this commit.
+    return f"""Generate a clear, user-friendly changelog description for ONE change group in this commit.
 {memory_block}
 COMMIT MESSAGE:
 {commit_message}
@@ -187,10 +198,15 @@ COMMIT MESSAGE:
 CATEGORY: {category}
 AFFECTED AREAS: {', '.join(affected_areas) if affected_areas else 'General'}
 
-FILES CHANGED: {files_summary if files_summary else 'Multiple files'}
+CHANGES: {files_summary if files_summary else 'Multiple changes'}
 
 CODE PURPOSE (from analysis):
 {chr(10).join(purposes[:3]) if purposes else 'No additional context'}
+
+Important:
+- Describe only the provided CATEGORY/group, not the entire commit.
+- If the commit contains multiple types of changes, keep this description scoped
+    to this single group.
 
 Requirements:
 1. Write for end-users, not developers
@@ -202,8 +218,8 @@ Requirements:
 
 Example good descriptions:
 - "Add dark mode toggle to user preferences"
-- "Fix login failing when password contains special characters"
-- "Improve search performance for large datasets"
+- "Update profile settings behavior for avatar uploads"
+- "Remove legacy onboarding endpoint"
 
 Respond with this exact JSON:
 {{
@@ -281,7 +297,7 @@ EXISTING CHANGELOG (to append to):
 
 Format requirements for {format_style}:
 {"- Follow keepachangelog.com format" if format_style == "keepachangelog" else ""}
-{"- Group by category (Added, Changed, Fixed, etc.)" if format_style == "keepachangelog" else ""}
+{"- Group by category (Added, Changed, Removed)" if format_style == "keepachangelog" else ""}
 {"- Use conventional commit style" if format_style == "conventional" else ""}
 {"- Use simple bullet list format" if format_style == "simple" else ""}
 
