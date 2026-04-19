@@ -22,7 +22,7 @@ import numpy as np
 
 from .state import KGNodeData, CommentConfig, CommentPatch, CommentStyle
 from app.infrastructure.knowledge_graph.neo4j import KnowledgeGraphProvider
-
+from app.infrastructure.knowledge_graph import queries
 logger = logging.getLogger(__name__)
 
 
@@ -59,18 +59,7 @@ class CommentKGTool:
                 "kind": "REPOSITORY",
             }
 
-        query = """
-        MATCH (r:KGNode {kind: 'REPOSITORY', uri: $repo_uri})
-        RETURN r.uri AS uri,
-               r.name AS name,
-               r.kind AS kind,
-               r.language AS language,
-               r.file_path AS file_path,
-               r.code_hash AS code_hash,
-               r.summary_purpose AS summary_purpose,
-               r.summary_feature_domain AS summary_feature_domain,
-               r.metadata_json AS metadata_json
-        """
+        query = queries.comment_get_repository()
         try:
             result = self.kg_client.query(
                 query, {"repo_uri": f"repo://{repository_id}"}
@@ -98,23 +87,7 @@ class CommentKGTool:
         Schema: Node label, BELONGS_TO relation to FILE and CLUSTER nodes.
         """
 
-        query = """
-        MATCH (n:KGNode {uri: $uri})
-        WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'ENDPOINT', 'FILE']
-        OPTIONAL MATCH (n)<-[:CONTAINS]-(f:KGNode {kind: 'FILE'})
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
-        RETURN n.uri AS uri,
-               n.name AS name,
-               n.kind AS kind,
-               n.language AS language,
-               n.code_snippet AS code_snippet,
-               n.code_hash AS code_hash,
-               n.file_path AS file_path,
-               n.summary_purpose AS summary_purpose,
-               n.summary_feature_domain AS summary_feature_domain,
-               n.summary_complexity_score AS summary_complexity_score,
-               n.metadata_json AS metadata_json
-        """
+        query = queries.comment_get_node_by_uri()
         try:
             result = self.kg_client.query(query, {"uri": uri})
             if result and len(result) > 0:
@@ -144,25 +117,7 @@ class CommentKGTool:
         if not uris:
             return []
 
-        query = """
-        UNWIND $uris AS target_uri
-        MATCH (n:KGNode {uri: target_uri})
-        WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
-        RETURN n.uri AS uri,
-               n.name AS name,
-               n.kind AS kind,
-               n.language AS language,
-               n.code_snippet AS code_snippet,
-               n.code_hash AS code_hash,
-               COALESCE(f.file_path, n.file_path) AS file_path,
-               n.summary_purpose AS summary_purpose,
-               n.summary_feature_domain AS summary_feature_domain,
-               n.summary_complexity_score AS summary_complexity_score,
-               n.metadata_json AS metadata_json,
-               c.uri AS cluster_id
-        """
+        query = queries.comment_get_nodes_by_uris()
         try:
             result = self.kg_client.query(query, {"uris": uris})
             nodes = []
@@ -224,24 +179,7 @@ class CommentKGTool:
         if self.kg_client is None:
             rows = self._get_mock_data(repository_id).get("rows", [])
         else:
-            query = """
-            MATCH (n:KGNode)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE', file_path: $file_path})
-            WHERE n.uri STARTS WITH $repo_prefix
-              AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-            OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
-            RETURN n.uri AS uri,
-                   n.name AS name,
-                   n.kind AS kind,
-                   n.language AS language,
-                   n.code_snippet AS code_snippet,
-                   n.code_hash AS code_hash,
-                   f.file_path AS file_path,
-                   n.summary_purpose AS summary_purpose,
-                   n.summary_feature_domain AS summary_feature_domain,
-                   n.summary_complexity_score AS summary_complexity_score,
-                   n.metadata_json AS metadata_json,
-                   c.uri AS cluster_id
-            """
+            query = queries.comment_get_modified_files()
             try:
                 result = self.kg_client.query(
                     query,
@@ -275,11 +213,7 @@ class CommentKGTool:
         if self.kg_client is None:
             return self._get_mock_data(repository_id).get("content", "")
 
-        query = """
-        MATCH (f:KGNode {kind: 'FILE', file_path: $file_path})
-        WHERE f.uri STARTS WITH $repo_prefix
-        RETURN f.code_snippet AS content
-        """
+        query = queries.comment_get_nodes_for_file()
         try:
             result = self.kg_client.query(
                 query,
