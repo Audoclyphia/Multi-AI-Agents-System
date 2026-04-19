@@ -2,7 +2,7 @@
 Standalone runner for CommentAgent with live Neo4j KG.
 
 Usage (from workspace root):
-    python run_comment_agent.py
+    python tests/run_comment_agent.py
 
 Edit the INPUT section below before running.
 """
@@ -12,12 +12,14 @@ from pathlib import Path
 # ── path setup ────────────────────────────────────────────────────────────────
 # 'app/' must be on sys.path because infrastructure modules use bare imports
 # like `from domain.enums...` (no 'app.' prefix).
-APP_DIR = Path(__file__).parent / "app"
-sys.path.insert(0, str(APP_DIR))
+PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
-# Load .env before any settings/Neo4j imports so os.getenv() picks them up.
 from dotenv import load_dotenv
-load_dotenv(APP_DIR / ".env")
+load_dotenv(PROJECT_ROOT / "app" / ".env")
+
+
+# 
 
 # ── imports ───────────────────────────────────────────────────────────────────
 import asyncio
@@ -106,7 +108,6 @@ async def main() -> None:
     store = {}  # simple dict store — keys are namespaces, values are lists of memory entries
 
     agent = CommentAgent(
-        agent_type=AgentType.COMMENTS,
         llm=llm,
         knowledge_graph=kg,
         store=store,

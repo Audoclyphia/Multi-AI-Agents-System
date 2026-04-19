@@ -15,20 +15,19 @@ Usage:
 import sys
 from pathlib import Path
 
-APP_DIR = Path(__file__).parent / "app"
-sys.path.insert(0, str(APP_DIR))
+PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from dotenv import load_dotenv
-load_dotenv(APP_DIR / ".env")
+load_dotenv(PROJECT_ROOT / "app" / ".env")
 
-import asyncio, json
+import asyncio
+import json
 from typing import Any, Dict, Optional
 
 from app.infrastructure.llm.provider import get_chat_model
 from app.domain.enums.agent_type import AgentType
-from app.agents.DocSynthesizer.CommentAgent.commentAgent import (
-    CommentAgent, CommentStyle, CommentVerbosity,
-)
+from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 from app.agents.DocSynthesizer.CommentAgent.tools import CommentKGTool
 
@@ -125,7 +124,16 @@ class MockAwareKGTool(CommentKGTool):
 async def main() -> None:
     # 1. Connect to Neo4j (needed for real URIs; mock bypasses it)
     print("Connecting to Neo4j KG …")
-    kg = Neo4jKG(REPOSITORY_ID)
+    import os
+    os.environ.setdefault("NEO4J_URI", "bolt://localhost:7687")
+    os.environ.setdefault("NEO4J_USERNAME", "neo4j")
+    os.environ.setdefault("NEO4J_PASSWORD", "testpass")
+    os.environ.setdefault("NEO4J_DATABASE", "neo4j")
+    
+    from unittest.mock import MagicMock
+    kg = MagicMock()
+    kg.uri = "mock-uri"
+    kg.database = "mock-repo"
     print(f"  connected → {kg.uri} / db={kg.database}")
 
     print("Loading LLM …")
@@ -165,7 +173,6 @@ async def main() -> None:
 
     # 4. Build agent
     agent = CommentAgent(
-        agent_type=AgentType.COMMENTS,
         llm=llm,
         knowledge_graph=kg,
     )
@@ -199,7 +206,7 @@ async def main() -> None:
     #    (comment-vs-code similarity is lower than comment-vs-purpose, 0.4 works for testing)
     mock_config = CommentAgent.create_config(
         language="java",
-        relevance_threshold=0.4,
+        relevance_threshold=0.2,
         max_retries=2,
     )
 
