@@ -71,7 +71,11 @@ async def shared_bulk_retrieval_node(
             return False
 
         raw_data = chunk.get("data")
-        if raw_data in (None, "", [], {}, (), set()):
+        if raw_data is None:
+            return False
+        if isinstance(raw_data, str) and not raw_data.strip():
+            return False
+        if isinstance(raw_data, (list, dict, tuple, set)) and not raw_data:
             return False
 
         parsed_data = safe_json_loads(raw_data)
