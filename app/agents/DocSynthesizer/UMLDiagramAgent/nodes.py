@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Set
 
 from langgraph.types import Send
 from langchain_core.runnables import RunnableConfig
 
 from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..state import ContextChunk
+from ..context_utils import find_context_chunk
 from ..tool_utils import invoke_tool, build_tool_map
 from .state import (
     UMLDiagramAgentState,
@@ -43,11 +44,6 @@ def _get_tracer(config: RunnableConfig) -> PipelineTracer | None:
 # 1.  Shared Bulk Retrieval  (deterministic — 0 LLM calls)
 # ======================================================================
 
-# Only the queries that EVERY diagram type benefits from.
-_SHARED_BULK_QUERIES: List[tuple] = [
-    ("module_hierarchy", kg_queries.module_hierarchy()),
-]
-
 async def shared_bulk_retrieval_node(
     state: UMLDiagramAgentState,
     config: RunnableConfig,
@@ -57,10 +53,9 @@ async def shared_bulk_retrieval_node(
     Collects:
     - Repository overview  (name, langs, deps, entry points)
     - Cluster summaries    (feature domains)
-    - Module hierarchy     (top-level structure)
     - Changed-files context (when in update mode)
 
-    Total LLM calls: 0.  Total Cypher queries: 3-5.
+    Total LLM calls: 0.  Total Cypher queries: 2-3.
     """
     tools: List = config.get("configurable", {}).get("tools", [])
     tool_map = build_tool_map(tools)
@@ -70,12 +65,28 @@ async def shared_bulk_retrieval_node(
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
 
+    has_overview = find_context_chunk(
+        context_chunks,
+        source="get_repository_overview",
+        query="get_repository_overview(repo_id)",
+    ) is not None
+    has_clusters = find_context_chunk(
+        context_chunks,
+        source="get_cluster_summaries",
+        query="get_cluster_summaries(repo_id)",
+    ) is not None
+    has_changed_detail = find_context_chunk(
+        context_chunks,
+        source="relational",
+        query="batch:changed_files_detail",
+    ) is not None
+
     if tracer:
         tracer.record("shared_retrieval", "info", "Starting shared bulk retrieval",
                        data={"repo_id": repo_id, "tools_available": list(tool_map.keys())})
 
     # 1. Repository overview
-    if "get_repository_overview" in tool_map:
+    if not has_overview and "get_repository_overview" in tool_map:
         if tracer:
             tracer.tool_call("shared_retrieval", "get_repository_overview", {"repo_id": repo_id})
         raw = await invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
@@ -101,7 +112,7 @@ async def shared_bulk_retrieval_node(
             })
 
     # 2. Cluster summaries
-    if "get_cluster_summaries" in tool_map:
+    if not has_clusters and "get_cluster_summaries" in tool_map:
         if tracer:
             tracer.tool_call("shared_retrieval", "get_cluster_summaries", {"repo_id": repo_id})
         raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
@@ -123,29 +134,9 @@ async def shared_bulk_retrieval_node(
             if key_features:
                 repository_context["key_features"] = key_features[:25]
 
-    # 3. Shared bulk Cypher (module hierarchy only)
-    if "cypher_query" in tool_map:
-        for label, cypher in _SHARED_BULK_QUERIES:
-            params_json = json.dumps({"repo_id": repo_id})
-            if tracer:
-                tracer.tool_call("shared_retrieval", "cypher_query",
-                                 {"query": cypher.strip()[:200], "params": params_json, "_label": label})
-            raw = await invoke_tool(
-                tool_map, "cypher_query",
-                {"query": cypher.strip(), "params": params_json},
-            )
-            if tracer:
-                tracer.tool_result("shared_retrieval", f"cypher_query:{label}", raw)
-            context_chunks.append(ContextChunk(
-                source="relational",
-                query=f"batch:{label}",
-                data=raw,
-                relevant_sections=[],
-            ))
-
-    # 4. Update mode: fetch details about changed files
+    # 3. Update mode: fetch details about changed files
     changed_files = state.get("changed_files") or []
-    if changed_files and "cypher_query" in tool_map:
+    if changed_files and not has_changed_detail and "cypher_query" in tool_map:
         changed_cypher = kg_queries.changed_files_detail()
         params_json = json.dumps({"repo_id": repo_id, "file_paths": changed_files})
         if tracer:

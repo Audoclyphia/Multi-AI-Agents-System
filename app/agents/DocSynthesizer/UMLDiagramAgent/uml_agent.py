@@ -2,7 +2,7 @@
 
 Architecture:
 1. shared_bulk_retrieval — deterministic (0 LLM calls): repository overview,
-   cluster summaries, module hierarchy.
+    cluster summaries, and changed-file detail in update mode.
 2. fan_out_node          — routing function; issues one Send() per diagram spec.
 3. diagram_lane          — compiled per-diagram subgraph (runs N times in
    parallel, one per spec):
@@ -28,7 +28,6 @@ from .state import (
 )
 from .nodes import shared_bulk_retrieval_node, triage_node, fan_out_node
 from .generators.lane_graph import diagram_lane_node
-from .generators import get_prompt_builder
 from .tools import create_diagram_tools
 from .prompts import build_system_prompt
 
@@ -114,10 +113,10 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "user_id": kwargs.get("user_id"),
             "config": config,
             "messages": [],
-            "retrieved_context": [],
+            "retrieved_context": kwargs.get("retrieved_context") or [],
             "retrieval_rounds": 0,
             "context_sufficient": False,
-            "repository_context": {},
+            "repository_context": kwargs.get("repository_context") or {},
             "current_step": "shared_retrieval",
             "diagram_content": {},
             "diagram_files": {},
@@ -234,6 +233,8 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         task_id: str,
         config: Optional[DiagramsConfig] = None,
         user_id: Optional[str] = None,
+        retrieved_context: Optional[List[Dict[str, Any]]] = None,
+        repository_context: Optional[Dict[str, Any]] = None,
     ) -> AgentResult:
         """Generate UML diagrams for a repository.
 
@@ -258,6 +259,8 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             task_id=task_id,
             user_id=user_id,
             config=config or {"diagrams": {}},
+            retrieved_context=retrieved_context,
+            repository_context=repository_context,
         )
         return await self.execute(initial_state=state)
 
@@ -270,6 +273,8 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         changed_node_uris: Optional[List[str]] = None,
         config: Optional[DiagramsConfig] = None,
         user_id: Optional[str] = None,
+        retrieved_context: Optional[List[Dict[str, Any]]] = None,
+        repository_context: Optional[Dict[str, Any]] = None,
     ) -> AgentResult:
         """Update existing UML diagrams based on new context.
 
@@ -305,6 +310,8 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             existing_diagram_content=existing_diagram_content,
             changed_files=changed_files,
             changed_node_uris=changed_node_uris,
+            retrieved_context=retrieved_context,
+            repository_context=repository_context,
         )
         return await self.execute(initial_state=state)
 

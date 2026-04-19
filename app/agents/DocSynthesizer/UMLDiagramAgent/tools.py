@@ -66,9 +66,12 @@ def create_diagram_tools(
 
     @tool
     async def get_call_chain(
-        node_uri: str,
+        node_uri: str = "",
+        repo_id: str = "",
+        function_name: str = "",
         direction: str = "outbound",
         depth: int = 3,
+        limit: int = 40,
     ) -> str:
         """Explore function/method call chains for sequence diagram generation.
 
@@ -77,26 +80,50 @@ def create_diagram_tools(
         result row includes the owning CLASS or FILE of both caller and callee
         so they can be used as Mermaid ``participant`` labels.
 
-        Obtain ``node_uri`` from previous tool results — the ``uri`` /
-        ``target_uri`` columns returned by ``get_class_relationships`` or
-        ``semantic_search`` contain valid values.
+        Accepts either:
+        - ``node_uri`` directly, or
+        - ``repo_id`` + ``function_name`` and resolves the function URI first.
 
         Args:
             node_uri:  URI of the entry-point FUNCTION or ENDPOINT.
+            repo_id: Repository ID when resolving URI from function name.
+            function_name: Scope/function hint used to resolve URI.
             direction: Traversal direction — ``"outbound"`` (default, functions
                        called by node), ``"inbound"`` (callers of node), or
                        ``"both"``.
             depth:     Max USES hops from the starting node (default 3, max 3).
+            limit:     Max direct edges returned (default 40, max 80).
         """
 
         depth = max(1, min(depth, 3))
+        limit = max(1, min(limit, 80))
+
+        if direction == "out":
+            direction = "outbound"
+        elif direction == "in":
+            direction = "inbound"
 
         if direction not in {"outbound", "inbound", "both"}:
             direction = "outbound"
 
+        if not node_uri and repo_id and function_name:
+            resolved = await ctx.execute(
+                kg_queries.resolve_function_uri(),
+                {"repo_id": repo_id, "function_name": function_name},
+            )
+            if resolved:
+                node_uri = str(resolved[0].get("uri") or "")
+
+        if not node_uri:
+            return json.dumps({
+                "note": "No function URI resolved for call-chain retrieval.",
+                "repo_id": repo_id,
+                "function_name": function_name,
+            })
+
         q = kg_queries.call_chain(direction, depth)
 
-        rows = await ctx.execute(q, {"node_uri": node_uri})
+        rows = await ctx.execute(q, {"node_uri": node_uri, "limit": limit})
         # Group rows by caller identity so each caller entry lists its callees.
         rows = pivot_rows(rows, ["from_func", "from_class", "from_file"], "callees")
         return truncate_rows(rows, text_limit=500)

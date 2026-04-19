@@ -6,6 +6,7 @@ correctly through the compiled LangGraph.
 """
 
 import asyncio
+import json
 import os
 import sys
 from typing import Any, Dict, List, Optional
@@ -43,6 +44,7 @@ from app.agents.DocSynthesizer.readmeAgent.nodes import (
     grounded_validation_node,
 )
 from app.agents.base.agent import AgentResult
+from app.infrastructure.knowledge_graph import queries as kg_queries
 
 
 # ============================================================================
@@ -223,6 +225,19 @@ def _mock_chunks(
     ]
 
 
+class _ToolStub:
+    """Minimal async tool stub compatible with invoke_tool/build_tool_map."""
+
+    def __init__(self, name: str, responder):
+        self.name = name
+        self._responder = responder
+        self.calls: List[Dict[str, Any]] = []
+
+    async def ainvoke(self, args: Dict[str, Any]):
+        self.calls.append(dict(args))
+        return self._responder(args)
+
+
 @pytest.fixture
 def fake_llm() -> FakeLLM:
     return FakeLLM()
@@ -279,6 +294,127 @@ class TestAgenticRetrievalNode:
         result = await agentic_retrieval_node(state, _run_config())
 
         assert result["retrieval_rounds"] == 1
+
+    @pytest.mark.asyncio
+    async def test_skips_shared_fetches_when_context_preloaded(self):
+        """Preloaded overview/clusters should suppress duplicate shared tool calls."""
+        preloaded_overview = {
+            "name": "my-project",
+            "languages": ["Python"],
+            "files": ["src/main.py"],
+            "entry_points": ["src/main.py"],
+            "entry_point_details": [{"file_path": "src/main.py", "name": "main"}],
+        }
+        state: ReadmeAgentState = {
+            "repository_id": "repo-1",
+            "task_id": "t-1",
+            "config": _default_config(),
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [
+                {
+                    "source": "get_repository_overview",
+                    "query": "get_repository_overview(repo_id)",
+                    "data": json.dumps(preloaded_overview),
+                    "relevant_sections": [],
+                },
+                {
+                    "source": "get_cluster_summaries",
+                    "query": "get_cluster_summaries(repo_id)",
+                    "data": json.dumps([{"cluster_name": "core", "purpose": "core"}]),
+                    "relevant_sections": [],
+                },
+            ],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
+        }
+
+        overview_tool = _ToolStub("get_repository_overview", lambda _a: json.dumps({"name": "unexpected"}))
+        clusters_tool = _ToolStub("get_cluster_summaries", lambda _a: json.dumps([{"cluster_name": "unexpected"}]))
+        cypher_tool = _ToolStub("cypher_query", lambda _a: json.dumps([]))
+
+        result = await agentic_retrieval_node(
+            state,
+            {
+                "configurable": {
+                    "llm": None,
+                    "tools": [overview_tool, clusters_tool, cypher_tool],
+                }
+            },
+        )
+
+        assert overview_tool.calls == []
+        assert clusters_tool.calls == []
+        assert result["current_step"] == "verify_context"
+
+    @pytest.mark.asyncio
+    async def test_merges_entry_point_snippets_into_overview(self):
+        """Entry-point snippets are merged into overview and not duplicated as a standalone chunk."""
+        state: ReadmeAgentState = {
+            "repository_id": "repo-1",
+            "task_id": "t-1",
+            "config": _default_config(),
+            "current_step": "agentic_retrieval",
+            "messages": [],
+            "retrieved_context": [
+                {
+                    "source": "get_repository_overview",
+                    "query": "get_repository_overview(repo_id)",
+                    "data": json.dumps(
+                        {
+                            "name": "my-project",
+                            "languages": ["Python"],
+                            "files": ["src/main.py"],
+                            "entry_points": ["src/main.py"],
+                        }
+                    ),
+                    "relevant_sections": [],
+                }
+            ],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
+        }
+
+        def _cypher_responder(args: Dict[str, Any]) -> str:
+            query = (args.get("query") or "").strip()
+            if query == kg_queries.entry_points_and_snippets().strip():
+                return json.dumps(
+                    [
+                        {
+                            "file_path": "src/main.py",
+                            "name": "main",
+                            "kind": "FILE",
+                            "purpose": "application entry",
+                            "code_snippet": "def main(): pass",
+                        }
+                    ]
+                )
+            return json.dumps([])
+
+        cypher_tool = _ToolStub("cypher_query", _cypher_responder)
+
+        result = await agentic_retrieval_node(
+            state,
+            {
+                "configurable": {
+                    "llm": None,
+                    "tools": [cypher_tool],
+                }
+            },
+        )
+
+        queries = [chunk.get("query") for chunk in result["retrieved_context"]]
+        assert "batch:entry_points_and_snippets" not in queries
+
+        overview_chunk = next(
+            c
+            for c in result["retrieved_context"]
+            if c.get("source") == "get_repository_overview"
+            and c.get("query") == "get_repository_overview(repo_id)"
+        )
+        overview_data = json.loads(overview_chunk["data"])
+        assert overview_data["entry_points"] == ["src/main.py"]
+        assert overview_data["entry_point_details"][0]["file_path"] == "src/main.py"
 
 
 class TestVerifyContextNode:

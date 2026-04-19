@@ -187,13 +187,16 @@ def context_chunks_to_repository_context(
             if cluster_name and purpose:
                 all_features.append(f"{cluster_name}: {purpose}")
 
-            # API / CLI / Test signals
+            # API / CLI / Test signals (supports both absolute and relative paths)
             fp_lower = (rec.get("file_path") or rec.get("path") or "").lower()
-            if "/api/" in fp_lower or "/routes/" in fp_lower:
+            fp_norm = fp_lower.replace("\\", "/")
+            path_parts = [p for p in fp_norm.split("/") if p]
+
+            if "api" in path_parts or "routes" in path_parts:
                 ctx["has_api"] = True
-            if "/cli/" in fp_lower or "/__main__" in fp_lower:
+            if "cli" in path_parts or fp_norm.endswith("/__main__.py"):
                 ctx["has_cli"] = True
-            if "/test/" in fp_lower or "/tests/" in fp_lower:
+            if "test" in path_parts or "tests" in path_parts:
                 ctx["has_tests"] = True
 
     # Deduplicate

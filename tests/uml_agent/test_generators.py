@@ -12,6 +12,7 @@ import pytest
 from app.agents.DocSynthesizer.UMLDiagramAgent.state import DiagramType, KGChangeSet
 from app.agents.DocSynthesizer.UMLDiagramAgent.generators import STRATEGY_REGISTRY
 from app.agents.DocSynthesizer.state import ContextChunk
+from app.infrastructure.knowledge_graph import queries as kg_queries
 
 from .conftest import make_spec, make_changeset, REPO_ID, ALL_TYPES
 
@@ -66,12 +67,35 @@ class TestRetrievalCalls:
         tool_names = [c[1] for c in calls]
         assert "get_class_relationships" not in tool_names
 
+    def test_class_includes_module_hierarchy_query(self):
+        calls = STRATEGY_REGISTRY[DiagramType.CLASS].get_retrieval_calls(
+            REPO_ID, make_spec(DiagramType.CLASS),
+        )
+        labels = [c[0] for c in calls]
+        assert "module_hierarchy" in labels
+
     def test_sequence_specific_scope_adds_call_chain(self):
         calls = STRATEGY_REGISTRY[DiagramType.SEQUENCE].get_retrieval_calls(
             REPO_ID, make_spec(DiagramType.SEQUENCE, scope="process_request"),
         )
         tool_names = [c[1] for c in calls]
         assert "get_call_chain" in tool_names
+
+    def test_sequence_scope_uses_repo_name_resolution_contract(self):
+        calls = STRATEGY_REGISTRY[DiagramType.SEQUENCE].get_retrieval_calls(
+            REPO_ID, make_spec(DiagramType.SEQUENCE, scope="process_request"),
+        )
+        by_label = {label: (tool, args) for label, tool, args in calls}
+
+        scope_tool, scope_args = by_label["scope_function_body"]
+        assert scope_tool == "cypher_query"
+        assert scope_args["query"].strip() == kg_queries.function_body_by_name().strip()
+
+        chain_tool, chain_args = by_label["call_chain"]
+        assert chain_tool == "get_call_chain"
+        assert chain_args["repo_id"] == REPO_ID
+        assert chain_args["function_name"] == "process_request"
+        assert chain_args["direction"] == "outbound"
 
     def test_sequence_whole_repo_no_call_chain(self):
         calls = STRATEGY_REGISTRY[DiagramType.SEQUENCE].get_retrieval_calls(
@@ -86,6 +110,13 @@ class TestRetrievalCalls:
         )
         tool_names = [c[1] for c in calls]
         assert "get_architecture_components" in tool_names
+
+    def test_architecture_includes_module_hierarchy_query(self):
+        calls = STRATEGY_REGISTRY[DiagramType.ARCHITECTURE].get_retrieval_calls(
+            REPO_ID, make_spec(DiagramType.ARCHITECTURE),
+        )
+        labels = [c[0] for c in calls]
+        assert "module_hierarchy" in labels
 
     def test_architecture_named_subsystem_adds_scoped_query(self):
         """A non-conceptual scope (e.g. 'messaging layer') should trigger

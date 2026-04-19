@@ -33,6 +33,7 @@ from tests.doc_synthesizer.conftest import (
 from app.agents.DocSynthesizer.nodes import (
     build_placeholders,
     _should_run_agent,
+    shared_retrieval_node,
     plan_node,
     fan_out_agents,
     agent_lane_node,
@@ -185,6 +186,44 @@ class TestPlanNode:
         assert result["diagram_placeholders"] == []
 
 
+class TestSharedRetrievalNode:
+    async def test_noop_when_foundational_context_already_preloaded(self):
+        state = _base_state()
+        state["retrieved_context"] = [
+            {
+                "source": "get_repository_overview",
+                "query": "get_repository_overview(repo_id)",
+                "data": json.dumps({"name": "repo", "languages": ["Python"]}),
+                "relevant_sections": [],
+            },
+            {
+                "source": "get_cluster_summaries",
+                "query": "get_cluster_summaries(repo_id)",
+                "data": json.dumps([{"cluster_name": "core", "purpose": "core"}]),
+                "relevant_sections": [],
+            },
+            {
+                "source": "relational",
+                "query": "batch:module_hierarchy",
+                "data": json.dumps([{"module": "src", "submodules": []}]),
+                "relevant_sections": [],
+            },
+            {
+                "source": "relational",
+                "query": "batch:changed_files_detail",
+                "data": json.dumps([]),
+                "relevant_sections": [],
+            },
+        ]
+        state["file_changes"] = [{"filename": "src/main.py"}]
+
+        with patch("app.infrastructure.knowledge_graph.neo4j.Neo4jKG") as neo4j_cls:
+            result = await shared_retrieval_node(state, {})
+
+        assert result == {}
+        neo4j_cls.assert_not_called()
+
+
 # ===========================================================================
 # 4.  Per-agent invokers
 # ===========================================================================
@@ -259,6 +298,32 @@ class TestInvokeDiagrams:
         # The existing_diagram_content argument should be a dict, not a string
         existing = diagrams_mock.update.call_args[0][2]  # 3rd positional
         assert isinstance(existing, dict)
+
+    async def test_passes_preloaded_context_when_supported(self, doc_synthesizer, state_init):
+        from app.agents.base.agent import AgentResult
+
+        diagrams_mock = MagicMock()
+        diagrams_mock.generate = AsyncMock(return_value=AgentResult(
+            content='{"arch": "graph LR\\n  A-->B"}',
+            metadata={"diagrams_generated": ["arch"]},
+            status="success",
+        ))
+
+        state_init["retrieved_context"] = [
+            {
+                "source": "get_repository_overview",
+                "query": "get_repository_overview(repo_id)",
+                "data": "{}",
+                "relevant_sections": [],
+            }
+        ]
+        state_init["repository_context"] = {"name": "test-repo", "language": "Python"}
+
+        await doc_synthesizer._invoke_diagrams(diagrams_mock, state_init)
+
+        kwargs = diagrams_mock.generate.call_args.kwargs
+        assert kwargs["retrieved_context"] == state_init["retrieved_context"]
+        assert kwargs["repository_context"] == state_init["repository_context"]
 
 
 class TestInvokeApi:
@@ -362,6 +427,24 @@ class TestFanOutAndAgentLane:
         assert len(sends) == 2
         assert all(isinstance(s, Send) for s in sends)
         assert {s.node for s in sends} == {"agent_lane"}
+
+    async def test_fan_out_carries_shared_context_into_lane_state(self, state_init):
+        state_init["planned_agents"] = ["readme"]
+        state_init["repository_context"] = {"name": "repo-x", "language": "Python"}
+        state_init["retrieved_context"] = [
+            {
+                "source": "get_repository_overview",
+                "query": "get_repository_overview(repo_id)",
+                "data": "{}",
+                "relevant_sections": [],
+            }
+        ]
+
+        sends = fan_out_agents(state_init)
+        assert len(sends) == 1
+        lane_arg = sends[0].arg
+        assert lane_arg["repository_context"] == state_init["repository_context"]
+        assert lane_arg["retrieved_context"] == state_init["retrieved_context"]
 
     async def test_fan_out_falls_back_to_bind_diagrams_when_empty(self, state_init):
         state_init["planned_agents"] = []

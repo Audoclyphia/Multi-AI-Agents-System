@@ -4,7 +4,7 @@ in parallel.
 
 Workflow (StateGraph):
 
-    analyse -> plan -> fan_out_agents -> agent_lane (xN) -> bind_diagrams -> assemble -> END
+    shared_retrieval -> analyse -> plan -> fan_out_agents -> agent_lane (xN) -> bind_diagrams -> assemble -> END
 
 Future QAVerifier slot (not yet implemented):
 
@@ -34,6 +34,7 @@ Key design decisions
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -41,11 +42,11 @@ from typing import Any, Dict, List, Optional
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
-from .state import DiagramPlaceholder, DiagramSpec, DocSynthesizerState
+from .state import DiagramSpec, DocSynthesizerState
 from ...domain.enums.agent_type import AgentType
 from ..base.agent import BaseAgent, AgentResult
 from .nodes import (
-    analyse_node, plan_node, fan_out_agents, agent_lane_node,
+    shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
 )
 
@@ -127,6 +128,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "user_id": kwargs.get("user_id"),  # Optional user for personalized memory
             "task_type": kwargs.get("task_type", "initialize"),
             "repository_context": kwargs.get("repository_context") or {},
+            "retrieved_context": kwargs.get("retrieved_context") or [],
             "file_changes": kwargs.get("file_changes") or [],
             # Populated by _plan_node
             "planned_agents": [],
@@ -185,13 +187,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     def _build_workflow(self) -> StateGraph:
         wf = StateGraph(DocSynthesizerState)
 
+        wf.add_node("shared_retrieval", shared_retrieval_node)
         wf.add_node("analyse", analyse_node)
         wf.add_node("plan", plan_node)
         wf.add_node("agent_lane", agent_lane_node)
         wf.add_node("bind_diagrams", bind_diagrams_node)
         wf.add_node("assemble", assemble_node)
 
-        wf.set_entry_point("analyse")
+        wf.set_entry_point("shared_retrieval")
+        wf.add_edge("shared_retrieval", "analyse")
         wf.add_edge("analyse", "plan")
         wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])
         wf.add_edge("agent_lane", "bind_diagrams")
@@ -263,6 +267,52 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
         return {"diagrams": diagrams}
 
+    @staticmethod
+    def _supports_preloaded_context_kwargs(callable_obj: Any) -> bool:
+        """Return True when callable supports retrieved/repository preloaded kwargs."""
+        target = callable_obj
+        seen: set[int] = set()
+
+        # Unwrap common proxy callables (including unittest.mock wrappers)
+        # without importing test-only modules into runtime code.
+        while callable(target):
+            target_id = id(target)
+            if target_id in seen:
+                break
+            seen.add(target_id)
+
+            side_effect = getattr(target, "side_effect", None)
+            if callable(side_effect):
+                target = side_effect
+                continue
+
+            wrapped = getattr(target, "_mock_wraps", None)
+            if callable(wrapped):
+                target = wrapped
+                continue
+
+            break
+
+        try:
+            params = inspect.signature(target).parameters.values()
+        except (TypeError, ValueError):
+            # Plain mock/proxy callables can fail signature introspection but
+            # still accept arbitrary kwargs.
+            if callable(target) and (
+                hasattr(target, "mock_calls")
+                or hasattr(target, "assert_called_with")
+                or hasattr(target, "_mock_children")
+            ):
+                return True
+            return False
+
+        has_var_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
+        if has_var_kwargs:
+            return True
+
+        names = {p.name for p in params}
+        return "retrieved_context" in names and "repository_context" in names
+
     async def _invoke_readme(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the README agent."""
         repo_id = state["repository_id"]
@@ -270,6 +320,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         user_id = state.get("user_id")
         config = (state.get("agent_configs") or {}).get("readme")
         task_type = state.get("task_type", "initialize")
+        preloaded_context = list(state.get("retrieved_context") or [])
+        preloaded_repo_ctx = dict(state.get("repository_context") or {})
 
         cls = agent.__class__
         is_native_readme_agent = (
@@ -289,6 +341,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "repository_id": repo_id,
                 "task_id": task_id,
                 "config": dict(config or {}),
+                "retrieved_context": preloaded_context,
+                "repository_context": preloaded_repo_ctx,
             }
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
@@ -360,6 +414,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
+        preloaded_kwargs: Dict[str, Any] = {}
+        if state.get("retrieved_context"):
+            preloaded_kwargs["retrieved_context"] = list(state.get("retrieved_context") or [])
+        if state.get("repository_context"):
+            preloaded_kwargs["repository_context"] = dict(state.get("repository_context") or {})
 
         caller_config = (state.get("agent_configs") or {}).get("diagrams")
         if caller_config:
@@ -382,6 +441,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 for f in (state.get("file_changes") or [])
                 if f.get("filename") or f.get("path")
             ]
+            extra = (
+                preloaded_kwargs
+                if preloaded_kwargs and self._supports_preloaded_context_kwargs(agent.update)
+                else {}
+            )
             if user_id is not None:
                 result = await agent.update(
                     repo_id,
@@ -390,6 +454,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     changed or None,
                     config=config,
                     user_id=user_id,
+                    **extra,
                 )
             else:
                 result = await agent.update(
@@ -398,12 +463,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     raw_existing,
                     changed or None,
                     config=config,
+                    **extra,
                 )
         else:
+            extra = (
+                preloaded_kwargs
+                if preloaded_kwargs and self._supports_preloaded_context_kwargs(agent.generate)
+                else {}
+            )
             if user_id is not None:
-                result = await agent.generate(repo_id, task_id, config, user_id=user_id)
+                result = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    user_id=user_id,
+                    **extra,
+                )
             else:
-                result = await agent.generate(repo_id, task_id, config)
+                result = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    **extra,
+                )
 
         # UMLDiagramAgent returns AgentResult; extract content and diagram paths
         content = result.content if hasattr(result, "content") else json.dumps(result)

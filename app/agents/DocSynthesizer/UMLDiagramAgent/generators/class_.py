@@ -124,6 +124,10 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
             "query": kg_queries.classes_and_interfaces(),
             "params": json.dumps({"repo_id": repo_id}),
         }),
+        ("module_hierarchy", "cypher_query", {
+            "query": kg_queries.module_hierarchy(),
+            "params": json.dumps({"repo_id": repo_id}),
+        }),
         # Methods (FUNCTION children) + class code fragments (field declarations).
         # This is the primary source for +method() / -field: Type entries.
         ("class_members", "cypher_query", {

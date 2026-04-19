@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_RESULT_ROWS = 60
 _MAX_SEMANTIC_RESULTS = 15
+_MAX_OVERVIEW_FILES = 200
 _EMBED_MODEL_CACHE: Dict[str, Any] = {}
 _EMBED_MODEL_CACHE_LOCK = Lock()
 
@@ -323,14 +324,50 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         if not rows:
             return json.dumps({"note": "No repository found for this ID."})
 
-        record = rows[0]
+        record = dict(rows[0])
 
         core = await ctx.execute(kg_queries.core_components(), {"repo_id": repo_id})
 
         entries = await ctx.execute(kg_queries.entry_points(), {"repo_id": repo_id})
+        detail_rows = await ctx.execute(kg_queries.entry_points_and_snippets(), {"repo_id": repo_id})
+
+        files = [
+            str(path).replace("\\", "/")
+            for path in (record.get("files") or [])
+            if path
+        ]
+        files = list(dict.fromkeys(files))
+        if len(files) > _MAX_OVERVIEW_FILES:
+            files = files[:_MAX_OVERVIEW_FILES]
+
+        merged_entry_points: Dict[str, Dict[str, Any]] = {}
+        for path in entries[0].get("entry_points", []) if entries else []:
+            normalized = str(path).replace("\\", "/").strip()
+            if normalized:
+                merged_entry_points[normalized] = {"file_path": normalized}
+
+        for row in detail_rows or []:
+            path = str(row.get("file_path") or row.get("path") or "").replace("\\", "/").strip()
+            if not path:
+                continue
+            item = dict(merged_entry_points.get(path) or {"file_path": path})
+            for key in ("name", "kind", "purpose", "feature_domain", "code_snippet"):
+                value = row.get(key)
+                if value:
+                    item[key] = value
+            merged_entry_points[path] = item
+
+        entry_paths = sorted(merged_entry_points.keys())
+        entry_details = [merged_entry_points[path] for path in entry_paths]
 
         record["core_components"] = core
-        record["entry_points"] = entries[0].get("entry_points", []) if entries else []
+        record["entry_points"] = entry_paths
+        record["entry_point_details"] = entry_details
+        record["files"] = files
+        record["files_omitted_count"] = max(
+            0,
+            int(record.get("file_count") or 0) - len(files),
+        )
         return json.dumps(record, indent=2, default=str)
 
     @tool

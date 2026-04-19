@@ -13,6 +13,11 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Send
 
+from .context_utils import (
+    extract_rows as _extract_rows,
+    find_context_chunk as _find_context_chunk,
+    merge_entry_point_details as _merge_entry_point_details,
+)
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 
 logger = logging.getLogger(__name__)
@@ -58,6 +63,171 @@ def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List
         placeholders.append({"key": key, "markdown": f"![{label}]({path})", "path": path})
 
     return placeholders
+
+
+def _build_repository_context_from_overview(
+    existing: Dict[str, Any],
+    overview: Dict[str, Any],
+    repo_id: str,
+) -> Dict[str, Any]:
+    ctx = dict(existing or {})
+    languages = [lang for lang in (overview.get("languages") or []) if lang]
+    deps = [dep for dep in (overview.get("deps") or []) if dep]
+
+    if overview.get("name") and not ctx.get("name"):
+        ctx["name"] = overview.get("name")
+    if repo_id and not ctx.get("name"):
+        ctx["name"] = repo_id.rsplit("/", 1)[-1]
+
+    if languages and not ctx.get("language"):
+        ctx["language"] = languages[0]
+    if languages and not ctx.get("main_languages"):
+        ctx["main_languages"] = languages
+
+    if deps and not ctx.get("tech_stack"):
+        ctx["tech_stack"] = deps
+
+    if overview.get("entry_points") and not ctx.get("entry_points"):
+        ctx["entry_points"] = list(overview.get("entry_points") or [])
+
+    if overview.get("files") and not ctx.get("files"):
+        ctx["files"] = list(overview.get("files") or [])
+
+    return ctx
+
+
+async def shared_retrieval_node(
+    state: DocSynthesizerState,
+    config: RunnableConfig,
+) -> Dict[str, Any]:
+    """Fetch foundational KG context once and share it across all sub-agents."""
+    repo_id = state.get("repository_id", "")
+    if not repo_id:
+        return {}
+
+    context_chunks: List[Dict[str, Any]] = list(state.get("retrieved_context") or [])
+    repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
+
+    need_overview = _find_context_chunk(
+        context_chunks, source="get_repository_overview", query="get_repository_overview(repo_id)"
+    ) is None
+    need_clusters = _find_context_chunk(
+        context_chunks, source="get_cluster_summaries", query="get_cluster_summaries(repo_id)"
+    ) is None
+    need_modules = _find_context_chunk(
+        context_chunks, source="relational", query="batch:module_hierarchy"
+    ) is None
+
+    changed_files = [
+        f.get("filename") or f.get("path", "")
+        for f in (state.get("file_changes") or [])
+        if f.get("filename") or f.get("path")
+    ]
+    need_changed_detail = bool(changed_files) and _find_context_chunk(
+        context_chunks, source="relational", query="batch:changed_files_detail"
+    ) is None
+
+    if not any([need_overview, need_clusters, need_modules, need_changed_detail]):
+        return {}
+
+    try:
+        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+        from app.infrastructure.knowledge_graph import queries as kg_queries
+
+        kg = Neo4jKG(repo_id.removeprefix("repo://"))
+
+        if need_overview:
+            overview_rows = await kg.execute_query(
+                kg_queries.repository_overview(), {"repo_id": repo_id}
+            )
+            if overview_rows:
+                overview = dict(overview_rows[0])
+                core_rows = await kg.execute_query(kg_queries.core_components(), {"repo_id": repo_id})
+                entry_rows = await kg.execute_query(kg_queries.entry_points(), {"repo_id": repo_id})
+                detail_rows = await kg.execute_query(
+                    kg_queries.entry_points_and_snippets(), {"repo_id": repo_id}
+                )
+                entry_points = entry_rows[0].get("entry_points", []) if entry_rows else []
+                merged_paths, merged_details = _merge_entry_point_details(entry_points, detail_rows)
+
+                overview["core_components"] = core_rows or []
+                overview["entry_points"] = merged_paths
+                overview["entry_point_details"] = merged_details
+                overview["files_omitted_count"] = max(
+                    0,
+                    int(overview.get("file_count") or 0) - len(overview.get("files") or []),
+                )
+
+                repository_context = _build_repository_context_from_overview(
+                    repository_context,
+                    overview,
+                    repo_id,
+                )
+
+                context_chunks.append(
+                    {
+                        "source": "get_repository_overview",
+                        "query": "get_repository_overview(repo_id)",
+                        "data": json.dumps(overview, default=str),
+                        "relevant_sections": ["title_description", "architecture", "project_structure"],
+                    }
+                )
+
+        if need_clusters:
+            cluster_rows = await kg.execute_query(kg_queries.cluster_summaries(), {"repo_id": repo_id})
+            if not cluster_rows:
+                cluster_rows = await kg.execute_query(
+                    kg_queries.cluster_summaries_fallback(), {"repo_id": repo_id}
+                )
+            if cluster_rows:
+                features = [
+                    row.get("feature_domain") or row.get("purpose")
+                    for row in cluster_rows
+                    if isinstance(row, dict) and (row.get("feature_domain") or row.get("purpose"))
+                ]
+                if features and not repository_context.get("key_features"):
+                    repository_context["key_features"] = features[:25]
+                context_chunks.append(
+                    {
+                        "source": "get_cluster_summaries",
+                        "query": "get_cluster_summaries(repo_id)",
+                        "data": json.dumps(cluster_rows, default=str),
+                        "relevant_sections": ["features", "architecture"],
+                    }
+                )
+
+        if need_modules:
+            module_rows = await kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
+            if module_rows:
+                context_chunks.append(
+                    {
+                        "source": "relational",
+                        "query": "batch:module_hierarchy",
+                        "data": json.dumps(module_rows, default=str),
+                        "relevant_sections": ["architecture", "project_structure"],
+                    }
+                )
+
+        if need_changed_detail:
+            changed_rows = await kg.execute_query(
+                kg_queries.changed_files_detail(),
+                {"repo_id": repo_id, "file_paths": changed_files[:50]},
+            )
+            context_chunks.append(
+                {
+                    "source": "relational",
+                    "query": "batch:changed_files_detail",
+                    "data": json.dumps(changed_rows, default=str),
+                    "relevant_sections": ["architecture", "project_structure"],
+                }
+            )
+    except Exception as exc:
+        logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
+
+    return {
+        "repository_context": repository_context,
+        "retrieved_context": context_chunks,
+    }
 
 
 _ANALYSE_DIAGRAMS_PROMPT = """\
@@ -136,56 +306,92 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
     clusters_text = "(not available)"
     modules_text = "(not available)"
     repo_id = state.get("repository_id", "")
-    # KG baseline — filled in from the graph when caller omits repository_context
+    shared_chunks = list(state.get("retrieved_context") or [])
+
+    overview_chunk = _find_context_chunk(
+        shared_chunks,
+        source="get_repository_overview",
+        query="get_repository_overview(repo_id)",
+    )
+    cluster_chunk = _find_context_chunk(
+        shared_chunks,
+        source="get_cluster_summaries",
+        query="get_cluster_summaries(repo_id)",
+    )
+    module_chunk = _find_context_chunk(
+        shared_chunks,
+        source="relational",
+        query="batch:module_hierarchy",
+    )
+
+    overview_rows = _extract_rows(overview_chunk.get("data")) if overview_chunk else []
+    cluster_rows = _extract_rows(cluster_chunk.get("data")) if cluster_chunk else []
+    module_rows = _extract_rows(module_chunk.get("data")) if module_chunk else []
+
+    # KG baseline — filled from shared retrieval first, with query fallback only when missing.
     kg_repo_ctx: Dict[str, Any] = {}
-    if repo_id:
+    if overview_rows:
+        ov = overview_rows[0]
+        languages = [lang for lang in (ov.get("languages") or []) if lang]
+        kg_repo_ctx = {
+            "name": ov.get("name") or repo_id.rsplit("/", 1)[-1],
+            "language": languages[0] if languages else "unknown",
+            "tech_stack": list(ov.get("deps") or []),
+        }
+
+    if repo_id and (not overview_rows or not cluster_rows or not module_rows):
         try:
             from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
             from app.infrastructure.knowledge_graph import queries as kg_queries
 
-            # Neo4jKG expects the path without the "repo://" scheme prefix.
             kg = Neo4jKG(repo_id.removeprefix("repo://"))
 
-            # Basic repo metadata (name, languages, external deps)
-            overview_rows = await kg.execute_query(
-                kg_queries.repository_overview(), {"repo_id": repo_id}
-            )
-            if overview_rows:
-                ov = overview_rows[0]
-                languages = [l for l in (ov.get("languages") or []) if l]
-                kg_repo_ctx = {
-                    "name": ov.get("name") or repo_id.rsplit("/", 1)[-1],
-                    "language": languages[0] if languages else "unknown",
-                    "tech_stack": list(ov.get("deps") or []),
-                }
+            if not overview_rows:
+                overview_rows = await kg.execute_query(
+                    kg_queries.repository_overview(), {"repo_id": repo_id}
+                )
+                if overview_rows:
+                    ov = overview_rows[0]
+                    languages = [lang for lang in (ov.get("languages") or []) if lang]
+                    kg_repo_ctx = {
+                        "name": ov.get("name") or repo_id.rsplit("/", 1)[-1],
+                        "language": languages[0] if languages else "unknown",
+                        "tech_stack": list(ov.get("deps") or []),
+                    }
 
-            cluster_rows = await kg.execute_query(
-                kg_queries.cluster_summaries(), {"repo_id": repo_id}
-            )
-            module_rows = await kg.execute_query(
-                kg_queries.module_hierarchy(), {"repo_id": repo_id}
-            )
-
-            if cluster_rows:
-                clusters_text = "\n".join(
-                    f"  - {row.get('feature_domain') or row.get('cluster_name', '?')}: "
-                    f"{row.get('purpose') or ''}"
-                    for row in cluster_rows
+            if not cluster_rows:
+                cluster_rows = await kg.execute_query(
+                    kg_queries.cluster_summaries(), {"repo_id": repo_id}
                 )
 
-            if module_rows:
-                lines = []
-                for row in module_rows:
-                    mod = row.get("module", "?")
-                    subs = row.get("submodules") or []
-                    if subs:
-                        lines.append(f"  - {mod} (submodules: {', '.join(subs)})")
-                    else:
-                        lines.append(f"  - {mod}")
-                modules_text = "\n".join(lines)
-
+            if not module_rows:
+                module_rows = await kg.execute_query(
+                    kg_queries.module_hierarchy(), {"repo_id": repo_id}
+                )
         except Exception as exc:
             logger.warning("DocSynthesizer: failed to fetch KG context for analysis: %s", exc)
+
+    if cluster_rows:
+        clusters_text = "\n".join(
+            f"  - {row.get('feature_domain') or row.get('cluster_name', '?')}: "
+            f"{row.get('purpose') or ''}"
+            for row in cluster_rows
+            if isinstance(row, dict)
+        )
+
+    if module_rows:
+        lines = []
+        for row in module_rows:
+            if not isinstance(row, dict):
+                continue
+            mod = row.get("module", "?")
+            subs = row.get("submodules") or []
+            if subs:
+                lines.append(f"  - {mod} (submodules: {', '.join(subs)})")
+            else:
+                lines.append(f"  - {mod}")
+        if lines:
+            modules_text = "\n".join(lines)
 
     # Merge: KG data is the baseline; caller-supplied context wins on every key.
     repo_ctx = {**kg_repo_ctx, **(state.get("repository_context") or {})}
@@ -314,6 +520,8 @@ def fan_out_agents(
                 task_id=state.get("task_id", ""),
                 user_id=state.get("user_id"),
                 task_type=state.get("task_type", "initialize"),
+                repository_context=state.get("repository_context") or {},
+                retrieved_context=state.get("retrieved_context") or [],
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},
                 file_changes=state.get("file_changes") or [],
