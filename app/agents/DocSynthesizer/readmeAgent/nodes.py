@@ -233,8 +233,22 @@ async def agentic_retrieval_node(
     if not is_delta_update and "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             chunk_query = f"batch:{label}"
-            if _find_context_chunk(context_chunks, source="relational", query=chunk_query):
-                continue
+            existing_chunk = _find_context_chunk(
+                context_chunks, source="relational", query=chunk_query
+            )
+            if existing_chunk:
+                existing_data = existing_chunk.data
+                has_non_empty_data = existing_data not in (None, "", [], {}, (), set())
+                is_error_payload = (
+                    isinstance(existing_data, dict)
+                    and (
+                        bool(existing_data.get("error"))
+                        or bool(existing_data.get("errors"))
+                        or existing_data.get("status") == "error"
+                    )
+                )
+                if has_non_empty_data and not is_error_payload:
+                    continue
 
             if label == "entry_points_and_snippets" and _overview_has_entry_point_details(context_chunks):
                 continue
