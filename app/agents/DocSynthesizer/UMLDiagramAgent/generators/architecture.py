@@ -242,6 +242,10 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
             "repo_id": repo_id,
             "limit": 30,
         }),
+        ("module_hierarchy", "cypher_query", {
+            "query": kg_queries.module_hierarchy(),
+            "params": json.dumps({"repo_id": repo_id}),
+        }),
         ("file_summaries", "cypher_query", {
             "query": kg_queries.file_summaries(),
             "params": json.dumps({"repo_id": repo_id}),

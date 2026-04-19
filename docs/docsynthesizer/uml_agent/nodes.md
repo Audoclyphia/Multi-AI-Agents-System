@@ -32,7 +32,7 @@ async def shared_bulk_retrieval_node(
 
 **LLM calls: 0. Always runs regardless of diagram type or count.**
 
-Runs four deterministic retrieval steps:
+Runs three deterministic retrieval steps:
 
 ### Step 1 — Repository Overview
 
@@ -52,18 +52,7 @@ Calls `get_cluster_summaries(repo_id=...)`.
 
 Extracts `feature_domain` or `purpose` from each cluster dict, up to 25 entries, and stores them as `repository_context["key_features"]`.
 
-### Step 3 — Module Hierarchy (Cypher)
-
-Runs the `module_hierarchy()` Cypher query via the `cypher_query` tool.
-
-This is the only entry from `_SHARED_BULK_QUERIES`:
-```python
-_SHARED_BULK_QUERIES = [
-    ("module_hierarchy", kg_queries.module_hierarchy()),
-]
-```
-
-### Step 4 — Changed Files Detail (update mode only)
+### Step 3 — Changed Files Detail (update mode only)
 
 When `state["changed_files"]` is non-empty, runs `changed_files_detail()` Cypher query with `params={"repo_id": ..., "file_paths": [...]}`.
 

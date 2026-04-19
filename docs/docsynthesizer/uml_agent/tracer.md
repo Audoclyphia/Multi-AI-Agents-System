@@ -182,12 +182,12 @@ A typical `class` diagram trace (events in order):
 [shared_retrieval] tool_result   TOOL ← get_repository_overview
 [shared_retrieval] tool_call     TOOL → get_cluster_summaries
 [shared_retrieval] tool_result   TOOL ← get_cluster_summaries
-[shared_retrieval] tool_call     TOOL → cypher_query  (_label: module_hierarchy)
-[shared_retrieval] tool_result   TOOL ← cypher_query:module_hierarchy
-[shared_retrieval] info          Shared retrieval complete: 3 chunks
+[shared_retrieval] info          Shared retrieval complete: 2 chunks
 
 [type_retrieval]   tool_call     TOOL → cypher_query  (_label: classes_and_interfaces)
 [type_retrieval]   tool_result   TOOL ← cypher_query:classes_and_interfaces
+[type_retrieval]   tool_call     TOOL → cypher_query  (_label: module_hierarchy)
+[type_retrieval]   tool_result   TOOL ← cypher_query:module_hierarchy
 [type_retrieval]   tool_call     TOOL → cypher_query  (_label: class_members)
 [type_retrieval]   tool_result   TOOL ← cypher_query:class_members
 

@@ -16,7 +16,7 @@ from typing import Optional
 def classes_and_interfaces() -> str:
     return """
     MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)
-    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id)
       AND n.kind IN ['CLASS', 'INTERFACE']
     OPTIONAL MATCH (n)-[r2:INHERITS|IMPLEMENTS]->(parent:KGNode)
     RETURN n.name        AS name,
@@ -32,7 +32,7 @@ def classes_and_interfaces() -> str:
 def module_hierarchy() -> str:
     return """
     MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS]->(m:KGNode {kind:'MODULE'})
-    WHERE r.uri = $repo_id OR r.name = $repo_id
+    WHERE r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id
     OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})
     RETURN m.name AS module, collect(DISTINCT sub.name) AS submodules
     """
@@ -41,12 +41,13 @@ def module_hierarchy() -> str:
 def entry_points_and_snippets() -> str:
     return """
     MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)
-    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id)
       AND n.kind IN ['CLASS', 'FILE']
       AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'
            OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'
            OR n.file_path CONTAINS 'main')
-    RETURN n.name       AS name,
+    RETURN n.uri        AS uri,
+           n.name       AS name,
            n.kind       AS kind,
            n.file_path  AS file_path,
            n.code_snippet AS code_snippet,
@@ -58,7 +59,7 @@ def entry_points_and_snippets() -> str:
 def file_summaries() -> str:
     return """
     MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..2]->(f:KGNode {kind:'FILE'})
-    WHERE (r.uri = $repo_id OR r.name = $repo_id)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id)
     RETURN f.file_path      AS file_path,
            f.language       AS language,
            f.summary_purpose AS purpose,
@@ -70,7 +71,7 @@ def file_summaries() -> str:
 def changed_files_detail() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.uri = $repo_id OR r.name = $repo_id
+    WHERE r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
     WHERE f.file_path IN $file_paths
     OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)
@@ -86,7 +87,7 @@ def changed_files_detail() -> str:
 def changed_files_neighbors() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.uri = $repo_id OR r.name = $repo_id
+    WHERE r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
     WHERE f.file_path IN $file_paths
     OPTIONAL MATCH (f)-[rel]-(n:KGNode)
@@ -414,6 +415,7 @@ def call_chain(direction: str = "outbound", depth: int = 3) -> str:
     Cypher parameters
     -----------------
     $node_uri : str – URI of the entry-point FUNCTION or ENDPOINT.
+    $limit    : int – maximum number of direct call edges to return.
 
     Returns columns
     ---------------
@@ -466,6 +468,78 @@ def call_chain(direction: str = "outbound", depth: int = 3) -> str:
            callee.file_path    AS to_file,
            callee.summary_purpose AS to_summary
     ORDER BY from_file, from_func, to_func
+    LIMIT $limit
+    """
+
+
+def resolve_function_uri() -> str:
+    """Resolve a function or endpoint name to a URI within one repository.
+
+    Cypher parameters
+    -----------------
+    $repo_id       : str – repository identifier.
+    $function_name : str – function name or scope string.
+
+    Returns columns
+    ---------------
+    uri       – stable URI for downstream call-chain / function-body queries
+    name      – function name
+    file_path – source file
+    """
+    return """
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)
+        WHERE fn.kind IN ['FUNCTION', 'ENDPOINT']
+            AND (
+                    toLower(fn.name) = toLower($function_name)
+                    OR toLower(fn.file_path) CONTAINS toLower($function_name)
+                    OR toLower(coalesce(fn.summary_purpose, '')) CONTAINS toLower($function_name)
+            )
+        RETURN fn.uri AS uri,
+               fn.name AS name,
+               fn.file_path AS file_path
+        ORDER BY
+            CASE WHEN toLower(fn.name) = toLower($function_name) THEN 0 ELSE 1 END,
+            fn.name
+        LIMIT 1
+    """
+
+
+def function_body_by_name() -> str:
+    """Fetch function body by repository + function name/scope hint.
+
+    Cypher parameters
+    -----------------
+    $repo_id       : str – repository identifier.
+    $function_name : str – function name or scope hint.
+    """
+    return """
+        MATCH (r:KGNode {kind: 'REPOSITORY'})
+        WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
+        MATCH (r)-[:CONTAINS*1..3]->(fn:KGNode)
+        WHERE fn.kind IN ['FUNCTION', 'ENDPOINT']
+            AND (
+                    toLower(fn.name) = toLower($function_name)
+                    OR toLower(fn.file_path) CONTAINS toLower($function_name)
+                    OR toLower(coalesce(fn.summary_purpose, '')) CONTAINS toLower($function_name)
+            )
+        OPTIONAL MATCH (parent:KGNode)-[:CONTAINS]->(fn)
+        WHERE parent.kind IN ['CLASS', 'FILE']
+        RETURN fn.uri           AS uri,
+               fn.name          AS name,
+               fn.kind          AS kind,
+               fn.file_path     AS file_path,
+               fn.language      AS language,
+               fn.code_snippet  AS code,
+               fn.metadata_json AS metadata,
+               fn.summary_purpose AS summary,
+               parent.name      AS parent_name,
+               parent.kind      AS parent_kind
+        ORDER BY
+            CASE WHEN toLower(fn.name) = toLower($function_name) THEN 0 ELSE 1 END,
+            fn.name
+        LIMIT 1
     """
 
 
@@ -571,12 +645,11 @@ def node_code_snippets() -> str:
 def cluster_summaries() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS*1..3]->(c:KGNode {kind: 'CLUSTER'})
     RETURN c.name                    AS cluster_name,
            c.summary_purpose         AS purpose,
-           c.summary_feature_domain  AS feature_domain,
-           c.metadata_json           AS metadata
+           c.summary_feature_domain  AS feature_domain
     ORDER BY c.name
     """
 
@@ -584,13 +657,12 @@ def cluster_summaries() -> str:
 def cluster_summaries_fallback() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (c:KGNode {kind: 'CLUSTER'})
     WHERE c.uri STARTS WITH r.uri
     RETURN c.name                    AS cluster_name,
            c.summary_purpose         AS purpose,
-           c.summary_feature_domain  AS feature_domain,
-           c.metadata_json           AS metadata
+           c.summary_feature_domain  AS feature_domain
     ORDER BY c.name
     """
 
@@ -598,19 +670,37 @@ def cluster_summaries_fallback() -> str:
 def repository_overview() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
-    OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-    WITH r,
-         collect(DISTINCT f.file_path) AS files,
-         collect(DISTINCT f.language)  AS languages
-    OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
-                   -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
-    WHERE dep.kind = 'MODULE'
-       AND NOT (r)-[:CONTAINS]->(dep)
-    WITH r, files, languages, collect(DISTINCT dep.name) AS deps
+        WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
+
+        CALL {
+            WITH r
+            OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
+            RETURN count(DISTINCT f) AS file_count,
+                         collect(DISTINCT f.language) AS languages
+        }
+
+        CALL {
+            WITH r
+            OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
+            WITH DISTINCT f.file_path AS file_path
+            WHERE file_path IS NOT NULL
+            ORDER BY file_path
+            LIMIT 200
+            RETURN collect(file_path) AS files
+        }
+
+        CALL {
+            WITH r
+            OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
+                                         -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
+            WHERE dep.kind = 'MODULE'
+                 AND NOT (r)-[:CONTAINS]->(dep)
+            RETURN collect(DISTINCT dep.name) AS deps
+        }
+
     RETURN r.name        AS name,
            r.uri         AS uri,
-           size(files)   AS file_count,
+                     file_count,
            files,
            [l IN languages WHERE l IS NOT NULL] AS languages,
            deps
@@ -620,7 +710,7 @@ def repository_overview() -> str:
 def core_components() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS]->(f1:KGNode {kind: 'FILE'})
           -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(f2:KGNode {kind: 'FILE'})
           <-[:CONTAINS]-(r)
@@ -633,7 +723,7 @@ def core_components() -> str:
 def entry_points() -> str:
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
     OPTIONAL MATCH (f)-[:CONTAINS]->(fn:KGNode)
     WHERE fn.kind = 'FUNCTION'
@@ -652,7 +742,7 @@ def file_details(include_code: bool = False) -> str:
     code_field = ", f.code_snippet AS code_snippet" if include_code else ""
     return f"""
     MATCH (r:KGNode {{kind: 'REPOSITORY'}})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS]->(f:KGNode {{kind: 'FILE'}})
     WHERE f.file_path = $file_path OR f.name = $file_path
     OPTIONAL MATCH (f)-[:CONTAINS]->(child:KGNode)
@@ -674,7 +764,7 @@ def explore_node_neighbourhood(depth: int, node_kind: str = "") -> str:
     kind_clause = f"AND n.kind = '{node_kind.upper()}'" if node_kind.strip() else ""
     return f"""
     MATCH (r:KGNode {{kind: 'REPOSITORY'}})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
     WHERE (n.name = $node_name OR n.file_path = $node_name) {kind_clause}
     WITH n LIMIT 1
@@ -700,7 +790,7 @@ def semantic_vector_query(kind_filter: str) -> str:
     CALL db.index.vector.queryNodes($index_name, $top_k, $query_vec)
     YIELD node AS n, score
     MATCH (n)<-[:CONTAINS*1..3]-(r:KGNode {{kind:'REPOSITORY'}})
-    WHERE (r.name = $repo_id OR r.uri = $repo_id)
+    WHERE (r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id)
         {kind_filter}
     RETURN n.kind AS kind, n.name AS name,
         n.file_path AS file_path,
@@ -716,7 +806,7 @@ def semantic_bruteforce_query(kind_filter: str) -> str:
     """Brute-force cosine similarity when no vector index exists."""
     return f"""
     MATCH (r:KGNode {{kind:'REPOSITORY'}})
-    WHERE r.name = $repo_id OR r.uri = $repo_id
+    WHERE r.name = $repo_id OR r.uri = $repo_id OR r.uri = 'repo://' + $repo_id
     MATCH (r)-[:CONTAINS*1..3]->(n:KGNode)
     WHERE n.text_embedding IS NOT NULL {kind_filter}
     WITH n,

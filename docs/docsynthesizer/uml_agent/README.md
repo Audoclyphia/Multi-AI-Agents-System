@@ -26,7 +26,7 @@ The UML Diagram Agent is a LangGraph-based sub-agent inside the DocSynthesizer s
 
 The agent implements **Option C (Hybrid Architecture)**:
 
-1. **Shared bulk retrieval** — one deterministic pass that fetches repository overview, cluster summaries, and module hierarchy with **zero LLM calls**.
+1. **Shared bulk retrieval** — one deterministic pass that fetches repository overview and cluster summaries, plus changed-file detail in update mode, with **zero LLM calls**.
 2. **Triage** — in delta-update mode, resolves `changed_node_uris` → `KGChangeSet` and classifies which diagrams are affected. Unaffected diagrams pass through unchanged. In full-generate mode this is a no-op.
 3. **Fan-out generation** — `fan_out_node` dispatches one `Send("diagram_lane", ...)` per affected diagram; LangGraph runs all lanes **in parallel**. Each lane executes its own type-specific retrieval → gap-fill → generation → validation → sanitization → render-check pipeline.
 

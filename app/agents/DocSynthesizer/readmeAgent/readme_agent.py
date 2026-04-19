@@ -124,9 +124,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "current_step": "agentic_retrieval",
             # Agentic retrieval state
             "messages": [],
-            "retrieved_context": [],
+            "retrieved_context": kwargs.get("retrieved_context") or [],
             "retrieval_rounds": 0,
             "context_sufficient": False,
+            "repository_context": kwargs.get("repository_context") or {},
             # Generation state
             "planned_sections": [],
             "sections": [],

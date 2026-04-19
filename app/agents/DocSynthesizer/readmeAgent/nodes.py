@@ -49,6 +49,12 @@ from .context_processing import (
     context_chunks_to_repository_context,
     enrich_with_project_scope,
 )
+from ..context_utils import (
+    extract_rows as _extract_rows,
+    find_context_chunk as _find_context_chunk,
+    merge_entry_point_details as _merge_entry_point_details,
+    safe_json_loads as _safe_json_loads,
+)
 from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..tool_utils import invoke_tool, build_tool_map
 from .prompts import (
@@ -95,9 +101,50 @@ def _parse_json_payload(text: str) -> Dict[str, Any]:
     except Exception:
         return {}
 
+
+def _overview_has_entry_point_details(chunks: List[ContextChunk]) -> bool:
+    overview_chunk = _find_context_chunk(
+        chunks,
+        source="get_repository_overview",
+        query="get_repository_overview(repo_id)",
+    )
+    if not overview_chunk:
+        return False
+    overview = _safe_json_loads(overview_chunk.get("data"))
+    if not isinstance(overview, dict):
+        return False
+    return bool(overview.get("entry_point_details"))
+
+
+def _merge_entry_points_into_overview(
+    chunks: List[ContextChunk],
+    entry_points_with_snippets_raw: Any,
+) -> bool:
+    """Merge path-only and snippet-rich entry-point sources into one deduped overview chunk."""
+    overview_chunk = _find_context_chunk(
+        chunks,
+        source="get_repository_overview",
+        query="get_repository_overview(repo_id)",
+    )
+    if not overview_chunk:
+        return False
+
+    overview = _safe_json_loads(overview_chunk.get("data"))
+    if not isinstance(overview, dict):
+        return False
+
+    merged_paths, merged_details = _merge_entry_point_details(
+        overview.get("entry_points") or [],
+        _extract_rows(entry_points_with_snippets_raw),
+    )
+    overview["entry_points"] = merged_paths
+    overview["entry_point_details"] = merged_details
+    overview_chunk["data"] = json.dumps(overview, default=str)
+    return True
+
 # --------------------------------------------------------------------------- #
 # Pre-defined Cypher queries executed in Phase 1 (deterministic).             #
-# Each entry is (label, cypher, params_factory).                              #
+# Each entry is (label, cypher).                                               #
 # --------------------------------------------------------------------------- #
 
 _BULK_QUERIES: List[tuple] = [
@@ -139,12 +186,30 @@ async def agentic_retrieval_node(
         readme_config.get("mode") == "update" and state.get("changed_files")
     )
 
+    def _has_usable_preloaded_chunk(source: str, query: str) -> bool:
+        chunk = _find_context_chunk(context_chunks, source=source, query=query)
+        if chunk is None:
+            return False
+        data = getattr(chunk, "data", None)
+        if isinstance(data, dict) and "error" in data:
+            return False
+        return True
+
+    has_overview = _has_usable_preloaded_chunk(
+        source="get_repository_overview",
+        query="get_repository_overview(repo_id)",
+    )
+    has_clusters = _has_usable_preloaded_chunk(
+        source="get_cluster_summaries",
+        query="get_cluster_summaries(repo_id)",
+    )
+
     # ------------------------------------------------------------------ #
     # Phase 1: deterministic bulk retrieval (no LLM)                      #
     # ------------------------------------------------------------------ #
 
     # 1a. Repository overview
-    if "get_repository_overview" in tool_map:
+    if not has_overview and "get_repository_overview" in tool_map:
         raw = await invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_repository_overview",
@@ -155,7 +220,7 @@ async def agentic_retrieval_node(
         ))
 
     # 1b. Cluster summaries (skip in delta-only update mode)
-    if not is_delta_update and "get_cluster_summaries" in tool_map:
+    if not is_delta_update and not has_clusters and "get_cluster_summaries" in tool_map:
         raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_cluster_summaries",
@@ -167,14 +232,40 @@ async def agentic_retrieval_node(
     # 1c. Batch Cypher queries (skip in delta-only update mode)
     if not is_delta_update and "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
+            chunk_query = f"batch:{label}"
+            existing_chunk = _find_context_chunk(
+                context_chunks, source="relational", query=chunk_query
+            )
+            if existing_chunk:
+                existing_data = existing_chunk.data
+                has_non_empty_data = existing_data not in (None, "", [], {}, (), set())
+                is_error_payload = (
+                    isinstance(existing_data, dict)
+                    and (
+                        bool(existing_data.get("error"))
+                        or bool(existing_data.get("errors"))
+                        or existing_data.get("status") == "error"
+                    )
+                )
+                if has_non_empty_data and not is_error_payload:
+                    continue
+
+            if label == "entry_points_and_snippets" and _overview_has_entry_point_details(context_chunks):
+                continue
+
             params_json = json.dumps({"repo_id": repo_id})
             raw = await invoke_tool(
                 tool_map, "cypher_query",
                 {"query": cypher.strip(), "params": params_json},
             )
+
+            if label == "entry_points_and_snippets":
+                if _merge_entry_points_into_overview(context_chunks, raw):
+                    continue
+
             context_chunks.append(ContextChunk(
                 source="relational",
-                query=f"batch:{label}",
+                query=chunk_query,
                 data=raw,
                 relevant_sections=[],
             ))
@@ -190,35 +281,37 @@ async def agentic_retrieval_node(
     changed_files = state.get("changed_files")
     if changed_files and "cypher_query" in tool_map:
         file_subset = changed_files[:50]
-        raw = await invoke_tool(
-            tool_map,
-            "cypher_query",
-            {
-                "query": kg_queries.changed_files_detail(),
-                "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
-            },
-        )
-        context_chunks.append(ContextChunk(
-            source="relational",
-            query="batch:changed_files_detail",
-            data=raw,
-            relevant_sections=[],
-        ))
+        if not _find_context_chunk(context_chunks, source="relational", query="batch:changed_files_detail"):
+            raw = await invoke_tool(
+                tool_map,
+                "cypher_query",
+                {
+                    "query": kg_queries.changed_files_detail(),
+                    "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
+                },
+            )
+            context_chunks.append(ContextChunk(
+                source="relational",
+                query="batch:changed_files_detail",
+                data=raw,
+                relevant_sections=[],
+            ))
 
-        neighbors_raw = await invoke_tool(
-            tool_map,
-            "cypher_query",
-            {
-                "query": kg_queries.changed_files_neighbors(),
-                "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
-            },
-        )
-        context_chunks.append(ContextChunk(
-            source="relational",
-            query="batch:changed_files_neighbors",
-            data=neighbors_raw,
-            relevant_sections=[],
-        ))
+        if not _find_context_chunk(context_chunks, source="relational", query="batch:changed_files_neighbors"):
+            neighbors_raw = await invoke_tool(
+                tool_map,
+                "cypher_query",
+                {
+                    "query": kg_queries.changed_files_neighbors(),
+                    "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
+                },
+            )
+            context_chunks.append(ContextChunk(
+                source="relational",
+                query="batch:changed_files_neighbors",
+                data=neighbors_raw,
+                relevant_sections=[],
+            ))
 
         logger.info(
             "Changed-files retrieval: %d files queried",
@@ -227,9 +320,9 @@ async def agentic_retrieval_node(
 
     # ------------------------------------------------------------------ #
     # Phase 2: optional LLM gap-fill (≤ _MAX_GAP_FILL_ROUNDS LLM calls)  #
-    #                                                                     #
-    # Wrapped in try/except — if the model doesn't support tool-calling   #
-    # or the provider returns a bad response, we fall back gracefully     #
+    #                                                                    #
+    # Wrapped in try/except — if the model doesn't support tool-calling  #
+    # or the provider returns a bad response, we fall back gracefully    #
     # to the Phase-1 context which is already sufficient in most cases.  #
     # ------------------------------------------------------------------ #
 
@@ -611,7 +704,7 @@ async def generate_sections_node(
         except Exception as e:
             logger.exception("README generation failed")
             parts = [
-                f"## {s.replace('_', ' ').title()}\n\nError: {e}"
+                f"## {s.replace('_', ' ').title()}\n\nError generating README: {e}"
                 for s in sections
             ]
             readme_content = "\n\n".join(parts)

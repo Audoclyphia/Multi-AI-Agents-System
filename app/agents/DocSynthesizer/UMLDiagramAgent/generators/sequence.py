@@ -71,7 +71,7 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
         # single-row query (LIMIT 1) — cost is negligible, benefit is large.
         calls.append(
             ("scope_function_body", "cypher_query", {
-                "query": kg_queries.function_body(),
+                "query": kg_queries.function_body_by_name(),
                 "params": json.dumps({"repo_id": repo_id, "function_name": scope}),
             }),
         )
@@ -79,7 +79,7 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
             ("call_chain", "get_call_chain", {
                 "repo_id": repo_id,
                 "function_name": scope,
-                "direction": "out",
+                "direction": "outbound",
                 "depth": 3,
                 "limit": 40,
             }),

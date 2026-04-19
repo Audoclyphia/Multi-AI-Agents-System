@@ -137,16 +137,15 @@ stateDiagram-v2
 
 ## `shared_bulk_retrieval_node`
 
-**LLM calls: 0. Cypher queries: 3–5.**
+**LLM calls: 0. Cypher queries: 2–3.**
 
-Always runs the following tool calls in sequence:
+Runs the following retrieval calls (missing chunks only):
 
 | Step | Tool | What it fetches |
 |---|---|---|
 | 1 | `get_repository_overview` | name, languages, deps, entry points, core components |
 | 2 | `get_cluster_summaries` | feature domain cluster list → `key_features` |
-| 3 | `cypher_query` (module hierarchy) | `MODULE` nodes and parent–child containment |
-| 4 *(update mode only)* | `cypher_query` (changed files detail) | nodes representing changed files for targeted updates |
+| 3 *(update mode only)* | `cypher_query` (changed files detail) | nodes representing changed files for targeted updates |
 
 Results are accumulated into:
 - `state["retrieved_context"]` — list of `ContextChunk` dicts

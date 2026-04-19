@@ -7,6 +7,8 @@ Covers:
 - diagram_lane_node — per-diagram generation pipeline (each diagram type)
 """
 
+import json
+
 import pytest
 
 from app.agents.DocSynthesizer.UMLDiagramAgent.state import (
@@ -62,6 +64,37 @@ class TestSharedBulkRetrieval:
         state["retrieval_rounds"] = 2
         result = await shared_bulk_retrieval_node(state, run_config)
         assert result["retrieval_rounds"] == 3
+
+    async def test_retries_preloaded_error_chunks(self, run_config, fake_kg):
+        state = make_state(
+            DiagramType.CLASS,
+            update_mode=True,
+            changed_files=["src/main.py"],
+        )
+        state["retrieved_context"] = [
+            {
+                "source": "get_repository_overview",
+                "query": "get_repository_overview(repo_id)",
+                "data": json.dumps({"error": "overview failed"}),
+                "relevant_sections": [],
+            },
+            {
+                "source": "get_cluster_summaries",
+                "query": "get_cluster_summaries(repo_id)",
+                "data": json.dumps({"error": "clusters failed"}),
+                "relevant_sections": [],
+            },
+            {
+                "source": "relational",
+                "query": "batch:changed_files_detail",
+                "data": json.dumps({"status": "error", "message": "query failed"}),
+                "relevant_sections": [],
+            },
+        ]
+
+        await shared_bulk_retrieval_node(state, run_config)
+
+        assert len(fake_kg.calls) >= 3
 
 
 # ── Triage node ──────────────────────────────────────────────────────
@@ -279,4 +312,3 @@ class TestDiagramLane:
         assert "diagram_content" in result
         assert "sequence_diagram" in result["diagram_content"]
         assert len(result["diagram_content"]["sequence_diagram"]) > 20
-
