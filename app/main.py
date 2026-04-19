@@ -85,34 +85,18 @@ class WorkflowRuntime:
 
     @staticmethod
     def _build_task_data(task: DocumentationTask) -> Dict[str, Any]:
-        changed_files: List[Dict[str, Any]] = []
-        for change in task.file_changes:
-            changed_files.append(
-                {
-                    "filename": change.filename,
-                    "status": change.status.value,
-                    "additions": change.additions,
-                    "deletions": change.deletions,
-                    "patch": change.patch,
-                    "previous_filename": change.previous_filename,
-                }
-            )
+        commits: List[Dict[str, Any]] = []
+        commit_messages = list(task.commit_message or [])
+        commit_shas = task.config.get("commit_sha") or []
 
-        commits = [{"message": msg} for msg in task.commit_message]
+        if not isinstance(commit_shas, list):
+            commit_shas = []
 
-        repository_context = {
-            "name": task.repository.name,
-            "full_name": task.repository.full_name,
-            "description": task.repository.description or "",
-            "language": task.repository.language or "",
-            "topics": task.repository.topics,
-            "has_api": True,
-        }
-
-        modified_paths = [
-            c.filename for c in task.file_changes if c.status == FileChangeStatus.MODIFIED
-        ]
-
+        for i, message in enumerate(commit_messages):
+            commit_entry: Dict[str, Any] = {"message": message}
+            if i < len(commit_shas) and commit_shas[i]:
+                commit_entry["sha"] = commit_shas[i]
+            commits.append(commit_entry)
         return {
             "repository": {
                 "name": task.repository.name,
@@ -125,25 +109,15 @@ class WorkflowRuntime:
                 "clone_url": task.repository.clone_url,
                 "html_url": task.repository.html_url,
             },
-            "repository_context": repository_context,
-            "changed_files": changed_files,
             "commits": commits,
+            "added": task.config.get("added", []),
+            "modified": task.config.get("modified_nodes", []),
+            "deleted": task.config.get("deleted_nodes", []),
             "current_readme_files": task.config.get("current_readme_files", []),
             "current_diagram_files": task.config.get("current_diagram_files", []),
             "current_api_doc_files": task.config.get("current_api_doc_files", []),
+            "current_change_log_file": task.config.get("current_change_log_file", ""),
             "agent_configs": task.config.get("agent_configs", {}),
-            "file_contents": {
-                path: {
-                    "path": content.path,
-                    "content": content.content,
-                    "encoding": content.encoding,
-                    "size": content.size,
-                    "sha": content.sha,
-                }
-                for path, content in task.file_contents.items()
-            },
-            "modified_file_paths": modified_paths,
-            "task_result": task.config,
         }
 
     @staticmethod
