@@ -108,24 +108,43 @@ async def shared_retrieval_node(
     context_chunks: List[Dict[str, Any]] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
 
-    need_overview = _find_context_chunk(
-        context_chunks, source="get_repository_overview", query="get_repository_overview(repo_id)"
-    ) is None
-    need_clusters = _find_context_chunk(
-        context_chunks, source="get_cluster_summaries", query="get_cluster_summaries(repo_id)"
-    ) is None
-    need_modules = _find_context_chunk(
-        context_chunks, source="relational", query="batch:module_hierarchy"
-    ) is None
+    def _has_usable_context_chunk(*, source: str, query: str) -> bool:
+        chunk = _find_context_chunk(context_chunks, source=source, query=query)
+        if chunk is None:
+            return False
+
+        raw_data = chunk.get("data")
+        if not isinstance(raw_data, str) or not raw_data.strip():
+            return False
+
+        try:
+            parsed_data = json.loads(raw_data)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return False
+
+        if isinstance(parsed_data, dict) and parsed_data.get("error"):
+            return False
+
+        return True
+
+    need_overview = not _has_usable_context_chunk(
+        source="get_repository_overview", query="get_repository_overview(repo_id)"
+    )
+    need_clusters = not _has_usable_context_chunk(
+        source="get_cluster_summaries", query="get_cluster_summaries(repo_id)"
+    )
+    need_modules = not _has_usable_context_chunk(
+        source="relational", query="batch:module_hierarchy"
+    )
 
     changed_files = [
         f.get("filename") or f.get("path", "")
         for f in (state.get("file_changes") or [])
         if f.get("filename") or f.get("path")
     ]
-    need_changed_detail = bool(changed_files) and _find_context_chunk(
-        context_chunks, source="relational", query="batch:changed_files_detail"
-    ) is None
+    need_changed_detail = bool(changed_files) and not _has_usable_context_chunk(
+        source="relational", query="batch:changed_files_detail"
+    )
 
     if not any([need_overview, need_clusters, need_modules, need_changed_detail]):
         return {}
