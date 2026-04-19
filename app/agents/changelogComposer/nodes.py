@@ -11,6 +11,7 @@ Workflow Steps:
 """
 
 from typing import Dict, Any, Optional, List
+from app.domain.enums.KG_Schema.node import Node
 import time
 
 from langchain_core.runnables import RunnableConfig
@@ -18,12 +19,12 @@ from langchain_core.runnables import RunnableConfig
 from .state import (
     ChangelogAgentState,
     CommitData,
-    FileChangeData,
     ProcessedCommit,
     CommitChangeGroup,
     ChangelogEntry,
     AgentOutput,
     FormatStyle,
+    KGNodeContext
 )
 from app.agents.DocSynthesizer.memory_manager import (
     read_memories_hierarchical,
@@ -65,11 +66,13 @@ async def fetch_commit_node(
     if commit_fetcher is None:
         commit_fetcher = CommitFetcherTool()
     
-    commit, file_changes = commit_fetcher.extract_commit(task_data)
+    commit, added, modified, deleted = commit_fetcher.extract_commit(task_data)
     
     return {
         "commit": commit,
-        "file_changes": file_changes,
+        "added": added,
+        "modified": modified,
+        "deleted": deleted,
         "commit_fetched": commit is not None,
         "current_step": "query_kg" if commit else "output",
         "start_time": start_time,
@@ -86,19 +89,18 @@ async def query_kg_node(
     config: Optional[RunnableConfig] = None
 ) -> Dict[str, Any]:
     """
-    STEP 2: Query Knowledge Graph for context about changed files.
-    
-    Uses file paths to construct URIs and query for:
-    - Summary/purpose of the code
-    - Feature domains affected
-    - Related nodes
+    STEP 2: Query Knowledge Graph for context about changed nodes.
     """
     config = config or {}
     configurable = config.get("configurable", {})
     kg_query: KnowledgeGraphQueryTool = configurable.get("kg_query")
     
-    file_changes = state.get("file_changes", [])
-    repository_id = state.get("repository_id", "")
+    added = state.get("added") or []
+    modified = state.get("modified") or []
+    deleted = state.get("deleted") or []
+    task_data = configurable.get("task_data", {})
+    repo = task_data.get("repository", {})
+    repository_id = repo.get("full_name", "")
     errors = state.get("errors", [])
     
     if kg_query is None:
@@ -108,37 +110,53 @@ async def query_kg_node(
             "current_step": "evaluate_worth",
             "errors": errors + ["Knowledge Graph tool not available"],
         }
+        
+    nodes_uris: List[str] = []
     
-    # Extract file paths from changes
-    files_for_kg = [
-        f for f in file_changes
-        if f.get("filename") and f.get("status", "").upper() in ("ADDED", "MODIFIED")
-    ]
-    file_paths = [f["filename"] for f in files_for_kg]
+    nodes_uris.extend(added)
+    nodes_uris.extend([node.uri for node in modified])
     
     try:
-        kg_context = kg_query.get_context_for_files(file_paths, repository_id)
+        fetched_nodes: Dict[str, Node] = kg_query.get_context_for_nodes(nodes_uris, repository_id) if nodes_uris else {}
 
-        # Update summaries for ADDED/MODIFIED from KG query result.
-        # DELETED files keep summary from file_changes payload.
-        updated_file_changes: List[FileChangeData] = []
-        for change in file_changes:
-            status = change.get("status", "").upper()
-            filename = change.get("filename", "")
-            if status in ("ADDED", "MODIFIED") and filename in kg_context:
-                new_summary = kg_context[filename].get("summary_purpose", "")
-                updated_file_changes.append(FileChangeData(
-                    filename=filename,
-                    status=status,
-                    summary_purpose=new_summary or change.get("summary_purpose", ""),
-                    old_summary=change.get("old_summary"),
-                ))
-            else:
-                updated_file_changes.append(change)
+        kg_context: Dict[str, KGNodeContext] = {}
+        
+        for uri in added:
+            node = fetched_nodes.get(uri)
+            summary_purpose = node.summary.purpose if (node and node.summary) else ""
+            kg_context[uri] = KGNodeContext(
+                uri=uri,
+                name=node.name if node else uri.split("/")[-1],
+                kind=node.kind.value if node else "FILE",
+                summary_purpose=summary_purpose,
+                status="ADDED",
+            )
+            
+        for node in modified:
+            new_node = fetched_nodes.get(node.uri)
+            new_summary = new_node.summary.purpose if (new_node and new_node.summary) else ""
+            old_summary = node.summary.purpose if node.summary else None
+            kg_context[node.uri] = KGNodeContext(
+                uri=node.uri,
+                name=new_node.name if new_node else node.name,
+                kind=(new_node.kind.value if new_node else node.kind.value),
+                summary_purpose=new_summary,
+                status="MODIFIED",
+                old_summary=old_summary,
+            )
+        
+        for node in deleted:
+            summary_purpose = node.summary.purpose if node.summary else ""
+            kg_context[node.uri] = KGNodeContext(
+                uri=node.uri,
+                name=node.name,
+                kind=node.kind.value,
+                summary_purpose=summary_purpose,
+                status="DELETED",
+            )
         
         return {
             "kg_context": kg_context,
-            "file_changes": updated_file_changes,
             "kg_query_success": len(kg_context) > 0,
             "current_step": "evaluate_worth",
         }
@@ -162,14 +180,13 @@ async def evaluate_worth_node(
     """
     STEP 3: Evaluate if the commit is worth adding to changelog.
     
-    Uses LLM to analyze commit message, file changes, and KG context.
+    Uses LLM to analyze commit message and KG context.
     """
     config = config or {}
     configurable = config.get("configurable", {})
     evaluator: ChangeEvaluatorTool = configurable.get("evaluator")
     
     commit = state.get("commit")
-    file_changes = state.get("file_changes", [])
     kg_context = state.get("kg_context", {})
     errors = state.get("errors", [])
     
@@ -212,7 +229,8 @@ async def evaluate_worth_node(
 
     try:
         result = await evaluator.evaluate_worth(
-            commit, file_changes, kg_context,
+            commit,
+            kg_context,
             memory_context=eval_memory_ctx,
         )
         
@@ -260,7 +278,6 @@ async def categorize_commit_node(
     categorizer: CommitCategorizerTool = configurable.get("categorizer")
     
     evaluated_commit = state.get("evaluated_commit")
-    file_changes = state.get("file_changes", [])
     kg_context = state.get("kg_context", {})
     errors = state.get("errors", [])
     
@@ -281,7 +298,7 @@ async def categorize_commit_node(
             message=evaluated_commit["message"],
         )
 
-        result = await categorizer.categorize(commit_data, file_changes, kg_context)
+        result = await categorizer.categorize(commit_data, kg_context)
 
         # result now contains "change_groups": [{category, affected_areas, reasoning}, ...]
         change_groups: List[CommitChangeGroup] = [
@@ -337,7 +354,6 @@ async def generate_description_node(
     description_generator: DescriptionGeneratorTool = configurable.get("description_generator")
     
     categorized_commit = state.get("categorized_commit")
-    file_changes = state.get("file_changes", [])
     kg_context = state.get("kg_context", {})
     errors = state.get("errors", [])
     
@@ -386,7 +402,6 @@ async def generate_description_node(
         described_groups = await description_generator.generate_descriptions_for_groups(
             commit_data,
             list(change_groups),
-            file_changes,
             kg_context,
             memory_context=desc_memory_ctx,
         )

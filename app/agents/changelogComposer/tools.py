@@ -15,10 +15,7 @@ from datetime import datetime
 
 from .state import (
     CommitData,
-    FileChangeData,
     KGNodeContext,
-    ProcessedCommit,
-    CommitChangeGroup,
     ChangelogEntry,
     ChangeCategory,
     FormatStyle,
@@ -27,13 +24,26 @@ from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
 from app.domain.enums.KG_Schema.node import Node, NodeKind
 
 
+def _serialize_kg_context_for_prompt(
+    kg_context: Dict[str, KGNodeContext],
+) -> Dict[str, Dict[str, Any]]:
+    """Normalize KG context for prompt builders expecting filename/status keys."""
+    serialized: Dict[str, Dict[str, Any]] = {}
+    for uri, context in kg_context.items():
+        normalized = dict(context)
+        normalized.setdefault("filename", normalized.get("name") or uri)
+        normalized.setdefault("status", "MODIFIED")
+        serialized[uri] = normalized
+    return serialized
+
+
 class CommitFetcherTool:
     """Extract commit data from task payload (GitHub webhook data)."""
     
     def extract_commit(
         self, 
         task_data: Dict[str, Any]
-    ) -> tuple[Optional[CommitData], List[FileChangeData]]:
+    ) -> tuple[Optional[CommitData], List[str], List[Node], List[Node]]:
         """
         Extract the last/latest commit and file changes from task payload.
         
@@ -41,41 +51,45 @@ class CommitFetcherTool:
         the protobuf message structure. We only process the last commit.
         
         Returns:
-            Tuple of (commit, file_changes_list)
+            Tuple of (commit, added_uris, modified_nodes, deleted_nodes)
         """
         commit: Optional[CommitData] = None
-        file_changes: List[FileChangeData] = []
-        
-        # Extract from update_task (standard webhook flow)
-        update_task = task_data.get("update_task", {})
         
         # Get the last commit only
-        raw_commits = update_task.get("commits", [])
+        raw_commits = task_data.get("commits", [])
         if raw_commits:
             # Take the last commit (most recent)
             raw_commit = raw_commits[-1] if isinstance(raw_commits, list) else raw_commits
             if isinstance(raw_commit, dict):
                 commit = CommitData(
-                    sha=raw_commit.get("sha", ""),
-                    message=raw_commit.get("message", ""),
+                    sha=str(raw_commit.get("sha") or ""),
+                    message=str(raw_commit.get("message") or ""),
                 )
-        
-        # Process file changes
-        raw_changes = update_task.get("changed_files", [])
-        for change in raw_changes:
-            if isinstance(change, dict):
-                status = str(change.get("status", "MODIFIED")).upper()
-                filename = change.get("filename", "")
-                old_summary = change.get("old_summary")
+            else:
+                commit = CommitData(
+                    sha="",
+                    message=str(raw_commit),
+                )
 
-                file_changes.append(FileChangeData(
-                    filename=filename,
-                    status=status,
-                    summary_purpose=change.get("summary_purpose", ""),
-                    old_summary=old_summary,
-                ))
-        
-        return commit, file_changes
+        added = list(task_data.get("added") or [])
+        modified_nodes = self._coerce_nodes(task_data.get("modified") or [])
+        deleted_nodes = self._coerce_nodes(task_data.get("deleted") or [])
+
+        return commit, added, modified_nodes, deleted_nodes
+
+    def _coerce_nodes(self, raw_nodes: List[Any]) -> List[Node]:
+        """Convert mapper-provided node payloads into Node models."""
+        nodes: List[Node] = []
+        for raw_node in raw_nodes:
+            if isinstance(raw_node, Node):
+                nodes.append(raw_node)
+                continue
+            if isinstance(raw_node, dict):
+                try:
+                    nodes.append(Node.model_validate(raw_node))
+                except Exception:
+                    continue
+        return nodes
 
     def _extract_author(self, commit: Dict) -> str:
         """Extract author name from commit data."""
@@ -91,71 +105,15 @@ class KnowledgeGraphQueryTool:
     def __init__(self, kg_client: KnowledgeGraphProvider):
         self.kg_client = kg_client
     
-    def get_context_for_files(
+    def get_context_for_nodes(
         self,
-        file_paths: List[str],
+        nodes_uris: List[str],
         repository_id: str,
-    ) -> Dict[str, KGNodeContext]:
+    ) -> Dict[str, Node]:
         """
-        Query KG for context about changed files.
-        
-        Args:
-            file_paths: List of file paths that changed
-            repository_id: Repository identifier for URI construction
-            
-        Returns:
-            Dict mapping file_path -> KGNodeContext
+        Query KG for context about added + changed nodes
         """
-        context: Dict[str, KGNodeContext] = {}
-        
-        for file_path in file_paths:
-            try:
-                # Construct URI pattern for the file
-                # URI format: repo://<repo_id>/<file_path>#<signature>
-                uri_pattern = f"repo://{repository_id}/{file_path}"
-                
-                # Query for nodes related to this file
-                nodes = self._query_file_nodes(uri_pattern, file_path)
-                
-                if nodes:
-                    # Aggregate context from all related nodes
-                    context[file_path] = self._aggregate_node_context(
-                        nodes, file_path
-                    )
-            except Exception:
-                # Continue with other files if one fails
-                continue
-        
-        return context
-    
-    def _query_file_nodes(
-        self, 
-        uri_pattern: str,
-        file_path: str
-    ) -> List[Node]:
-        """Query KG for nodes matching file path."""
-        try:
-            # Query by file_path property
-            cypher = """
-            MATCH (n:KGNode)
-            WHERE n.file_path = $file_path OR n.uri CONTAINS $uri_pattern
-            RETURN properties(n) AS props
-            LIMIT 10
-            """
-            results = self.kg_client.query(
-                cypher, 
-                {"file_path": file_path, "uri_pattern": uri_pattern}
-            )
-            
-            nodes = []
-            for row in results or []:
-                props = row.get("props", {})
-                if props:
-                    nodes.append(self._props_to_node(props))
-            
-            return nodes
-        except Exception:
-            return []
+        return self.kg_client.get_nodes_details(nodes_uris, repository_id)
     
     def _props_to_node(self, props: Dict) -> Node:
         """Convert Neo4j properties to Node object."""
@@ -218,8 +176,8 @@ class ChangeEvaluatorTool:
     async def evaluate_worth(
         self,
         commit: CommitData,
-        file_changes: List[FileChangeData],
         kg_context: Dict[str, KGNodeContext],
+        memory_context: str = "",
     ) -> Dict[str, Any]:
         """
         Evaluate if a commit is worth adding to changelog.
@@ -229,13 +187,6 @@ class ChangeEvaluatorTool:
         """
         from .prompts import SYSTEM_PROMPT, build_worth_evaluation_prompt
         
-        # Quick heuristic checks first
-        if self._is_obviously_not_worth(commit, file_changes):
-            return {
-                "is_worth_logging": False,
-                "reason": "Merge commit or documentation-only change",
-                "confidence": 0.95
-            }
         
         if self.llm is None:
             # Default to logging without LLM
@@ -245,10 +196,11 @@ class ChangeEvaluatorTool:
                 "confidence": 0.5
             }
         
+        prompt_context = _serialize_kg_context_for_prompt(kg_context)
         prompt = build_worth_evaluation_prompt(
             commit["message"],
-            [dict(f) for f in file_changes],
-            {k: dict(v) for k, v in kg_context.items()}
+            prompt_context,
+            memory_context,
         )
         
         messages = [
@@ -262,32 +214,20 @@ class ChangeEvaluatorTool:
             "reason": "Could not parse response",
             "confidence": 0.5
         })
-    
-    def _is_obviously_not_worth(
-        self, 
-        commit: CommitData, 
-        file_changes: List[FileChangeData]
-    ) -> bool:
-        """Quick heuristic check for commits not worth logging."""
-        message = commit.get("message", "").lower()
-        
-        # Merge commits
-        if message.startswith("merge"):
-            return True
-        
-        # Revert of revert
-        if "revert" in message and "revert" in message[message.index("revert")+6:]:
-            return True
-        
-        # Only documentation/test changes
-        all_docs_or_tests = all(
-            f.get("filename", "").endswith((".md", ".txt", ".rst")) or
-            "test" in f.get("filename", "").lower() or
-            f.get("filename", "").startswith("docs/")
-            for f in file_changes
-        ) if file_changes else False
-        
-        return all_docs_or_tests
+
+    def _is_docs_or_test_node(self, node_ctx: KGNodeContext) -> bool:
+        """Return True when node likely represents docs/tests only."""
+        identifier = f"{node_ctx.get('uri', '')} {node_ctx.get('name', '')}".lower()
+        return (
+            identifier.endswith((".md", ".txt", ".rst"))
+            or "/docs/" in identifier
+            or identifier.startswith("docs/")
+            or "/test" in identifier
+            or "\\test" in identifier
+            or "tests/" in identifier
+            or identifier.endswith("_test.py")
+            or identifier.endswith("_test.ts")
+        )
     
     def _parse_json_response(
         self, 
@@ -314,7 +254,6 @@ class CommitCategorizerTool:
     async def categorize(
         self,
         commit: CommitData,
-        file_changes: List[FileChangeData],
         kg_context: Dict[str, KGNodeContext],
     ) -> Dict[str, Any]:
         """
@@ -332,7 +271,7 @@ class CommitCategorizerTool:
         from .prompts import SYSTEM_PROMPT, build_categorization_prompt
 
         # Try heuristic categorization first
-        heuristic_result = self._heuristic_categorize(commit, file_changes)
+        heuristic_result = self._heuristic_categorize(commit, kg_context)
         if heuristic_result and self.llm is None:
             return heuristic_result
 
@@ -347,10 +286,10 @@ class CommitCategorizerTool:
                 ]
             }
 
+        prompt_context = _serialize_kg_context_for_prompt(kg_context)
         prompt = build_categorization_prompt(
             commit["message"],
-            [dict(f) for f in file_changes],
-            {k: dict(v) for k, v in kg_context.items()}
+            prompt_context,
         )
 
         messages = [
@@ -385,7 +324,7 @@ class CommitCategorizerTool:
     def _heuristic_categorize(
         self,
         commit: CommitData,
-        file_changes: List[FileChangeData]
+        kg_context: Dict[str, KGNodeContext],
     ) -> Optional[Dict]:
         """Quick heuristic categorization that returns multiple change groups.
 
@@ -421,9 +360,10 @@ class CommitCategorizerTool:
                 primary_category = ChangeCategory.REMOVED
 
         # ── 3. Build groups from file statuses ───────────────────────────────
-        added_files    = [f for f in file_changes if f.get("status", "").upper() == "ADDED"]
-        deleted_files  = [f for f in file_changes if f.get("status", "").upper() == "DELETED"]
-        modified_files = [f for f in file_changes if f.get("status", "").upper() == "MODIFIED"]
+        nodes = list(kg_context.values())
+        added_files = [n for n in nodes if str(n.get("status", "")).upper() == "ADDED"]
+        deleted_files = [n for n in nodes if str(n.get("status", "")).upper() == "DELETED"]
+        modified_files = [n for n in nodes if str(n.get("status", "")).upper() == "MODIFIED"]
 
         groups: List[Dict] = []
         seen_categories: set = set()
@@ -479,10 +419,10 @@ class DescriptionGeneratorTool:
     async def generate_descriptions_for_groups(
         self,
         commit: CommitData,
-        change_groups: List[Dict],
-        file_changes: List[FileChangeData],
+        change_groups: List[Dict[str, Any]],
         kg_context: Dict[str, KGNodeContext],
-    ) -> List[Dict]:
+        memory_context: str = "",
+    ) -> List[Dict[str, Any]]:
         """Generate a description for every change group in a commit.
 
         Each group gets its own call to ``generate_description`` so that the
@@ -491,63 +431,102 @@ class DescriptionGeneratorTool:
         Returns:
             The same list of groups with a ``description`` key added to each.
         """
-        result: List[Dict] = []
+        result: List[Dict[str, Any]] = []
         for group in change_groups:
             category = group.get("category", "Changed")
-            group_files = self._filter_files_for_category(file_changes, category)
+            group_context = self._filter_context_for_category(kg_context, category)
             description = await self.generate_description(
                 commit,
                 category,
-                group_files,
-                kg_context,
+                group_context,
                 group.get("affected_areas", []),
+                memory_context=memory_context,
             )
             result.append({**group, "description": description})
         return result
 
-    def _filter_files_for_category(self, file_changes: List[FileChangeData], category: str) -> List[FileChangeData]:
-        """Return files relevant to the given change category."""
+    def _filter_context_for_category(
+        self,
+        kg_context: Dict[str, KGNodeContext],
+        category: str,
+    ) -> Dict[str, KGNodeContext]:
+        """Return KG context relevant to the given change category."""
         cat = category.lower()
-        if cat == "added":
-            return [f for f in file_changes if f.get("status", "").upper() == "ADDED"]
-        if cat == "removed":
-            return [f for f in file_changes if f.get("status", "").upper() == "DELETED"]
-        if cat == "changed":
-            return [f for f in file_changes if f.get("status", "").upper() == "MODIFIED"]
-        return file_changes
+        status_map = {
+            "added": "ADDED",
+            "removed": "DELETED",
+            "changed": "MODIFIED",
+        }
+        target_status = status_map.get(cat)
+        if target_status is None:
+            return dict(kg_context)
 
-    def _summary_based_description(self, category: str, file_changes: List[FileChangeData]) -> Optional[str]:
-        """Build deterministic descriptions from provided and KG-derived summaries."""
-        if not file_changes:
+        return {
+            uri: ctx
+            for uri, ctx in kg_context.items()
+            if str(ctx.get("status", "")).upper() == target_status
+        }
+
+    def _node_label(self, node_context: KGNodeContext) -> str:
+        """Best effort short label for a node."""
+        name = (node_context.get("name") or "").strip()
+        if name:
+            return name
+
+        uri = (node_context.get("uri") or "").strip()
+        if not uri:
+            return "updated component"
+
+        normalized = uri.replace("\\", "/")
+        return normalized.split("/")[-1] or normalized
+
+    def _summary_based_description(
+        self,
+        category: str,
+        kg_context: Dict[str, KGNodeContext],
+    ) -> Optional[str]:
+        """Build deterministic descriptions from KG summaries."""
+        if not kg_context:
             return None
 
+        node_contexts = list(kg_context.values())
+
         cat = category.lower()
 
         if cat == "added":
-            summaries = [f.get("summary_purpose", "").strip() for f in file_changes if f.get("summary_purpose")]
+            summaries = [
+                node.get("summary_purpose", "").strip()
+                for node in node_contexts
+                if node.get("summary_purpose")
+            ]
             if summaries:
                 return f"Add {summaries[0].rstrip('.')}"
-            return f"Add new functionality in {file_changes[0].get('filename', 'updated files')}"
+            return f"Add new functionality in {self._node_label(node_contexts[0])}"
 
         if cat == "removed":
-            summaries = [f.get("summary_purpose", "").strip() for f in file_changes if f.get("summary_purpose")]
+            summaries = [
+                node.get("summary_purpose", "").strip()
+                for node in node_contexts
+                if node.get("summary_purpose")
+            ]
             if summaries:
                 return f"Remove {summaries[0].rstrip('.')}"
-            return f"Remove deprecated functionality from {file_changes[0].get('filename', 'updated files')}"
+            return f"Remove deprecated functionality from {self._node_label(node_contexts[0])}"
 
         if cat == "changed":
             diffs: List[str] = []
-            for f in file_changes:
-                old_summary = (f.get("old_summary") or "").strip()
-                new_summary = (f.get("summary_purpose") or "").strip()
+            for node in node_contexts:
+                old_summary = (node.get("old_summary") or "").strip()
+                new_summary = (node.get("summary_purpose") or "").strip()
+                label = self._node_label(node)
                 if old_summary and new_summary and old_summary != new_summary:
-                    diffs.append(f"{f.get('filename', 'file')}: from '{old_summary.rstrip('.')}' to '{new_summary.rstrip('.')}'")
+                    diffs.append(f"{label}: from '{old_summary.rstrip('.')}' to '{new_summary.rstrip('.')}'")
                 elif new_summary:
-                    diffs.append(f"{f.get('filename', 'file')}: {new_summary.rstrip('.')}")
+                    diffs.append(f"{label}: {new_summary.rstrip('.')}")
 
             if diffs:
                 return f"Update behavior in {diffs[0]}"
-            return f"Update existing functionality in {file_changes[0].get('filename', 'updated files')}"
+            return f"Update existing functionality in {self._node_label(node_contexts[0])}"
 
         return None
 
@@ -555,9 +534,9 @@ class DescriptionGeneratorTool:
         self,
         commit: CommitData,
         category: str,
-        file_changes: List[FileChangeData],
         kg_context: Dict[str, KGNodeContext],
         affected_areas: List[str],
+        memory_context: str = "",
     ) -> str:
         """
         Generate a user-friendly changelog description.
@@ -567,7 +546,7 @@ class DescriptionGeneratorTool:
         """
         from .prompts import SYSTEM_PROMPT, build_description_prompt
 
-        summary_description = self._summary_based_description(category, file_changes)
+        summary_description = self._summary_based_description(category, kg_context)
         if summary_description:
             return summary_description
         
@@ -575,12 +554,13 @@ class DescriptionGeneratorTool:
             # Clean up commit message as description
             return self._clean_commit_message(commit["message"])
         
+        prompt_context = _serialize_kg_context_for_prompt(kg_context)
         prompt = build_description_prompt(
             commit["message"],
             category,
-            [dict(f) for f in file_changes],
-            {k: dict(v) for k, v in kg_context.items()},
-            affected_areas
+            prompt_context,
+            affected_areas,
+            memory_context,
         )
         
         messages = [

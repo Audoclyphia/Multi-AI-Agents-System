@@ -39,3 +39,7 @@ class KnowledgeGraphProvider(ABC):
     @abstractmethod
     def get_api_context(self, node_uri: str) -> List[Node]:
         pass
+    
+    @abstractmethod
+    def get_nodes_details(self, nodes_uri: List[str], repo_id: str) -> Dict[str, Node]:
+        pass

@@ -430,3 +430,31 @@ class Neo4jKG(KnowledgeGraphProvider):
         """
         rows = self.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]
+
+    def get_nodes_details(self, nodes_uri: List[str], repo_id: str) -> Dict[str, Node]:
+        """Return detailed node objects for the given URIs, scoped to a repository."""
+        if not nodes_uri:
+            return {}
+
+        cypher = """
+        MATCH (n:KGNode)
+        WHERE n.uri IN $nodes_uri
+          AND n.repo_id = $repo_id
+        RETURN n.uri AS uri,
+               properties(n) AS props
+        """
+
+        rows = self.query(cypher, {
+            "nodes_uri": nodes_uri,
+            "repo_id": repo_id,
+        }) or []
+
+        details: Dict[str, Node] = {}
+        for row in rows:
+            uri = row.get("uri")
+            props = row.get("props") or {}
+            if not uri or not props:
+                continue
+            details[uri] = self._props_to_node(props)
+
+        return details

@@ -12,6 +12,7 @@ Workflow:
 
 from typing import TypedDict, Optional, List, Dict, Any
 from enum import Enum
+from app.domain.enums.KG_Schema.node import Node
 
 
 class ChangeCategory(str, Enum):
@@ -46,12 +47,6 @@ class CommitData(TypedDict):
 # DATA FROM KNOWLEDGE GRAPH
 # ============================================================================
 
-class FileChangeData(TypedDict):
-    """File change data from GitHub."""
-    filename: str               # File path
-    status: str                 # ADDED, MODIFIED, DELETED
-    summary_purpose: str        # Summary from KG (if available)
-    old_summary: Optional[str]  # For modified files, previous summary from KG
 
 class KGNodeContext(TypedDict, total=False):
     """Context retrieved from Knowledge Graph for a file."""
@@ -59,6 +54,8 @@ class KGNodeContext(TypedDict, total=False):
     name: str                   # Symbol/file name
     kind: str                   # FILE, FUNCTION, CLASS, etc.
     summary_purpose: str        # What this code does
+    status: str                 # ADDED, MODIFIED, DELETED
+    old_summary: Optional[str]  # Previous summary (for modified nodes)
    
 
 
@@ -130,11 +127,13 @@ class ChangelogAgentState(TypedDict, total=False):
     
     # Step 1: Fetch Commit (from task payload - last commit only)
     commit: Optional[CommitData]       # Single latest commit
-    file_changes: List[FileChangeData]
+    added: Optional[List[str]]
+    modified: Optional[List[Node]]
+    deleted: Optional[List[Node]]
     commit_fetched: bool
     
     # Step 2: Query KG
-    kg_context: Dict[str, KGNodeContext]  # file_path -> context
+    kg_context: Dict[str, KGNodeContext]
     kg_query_success: bool
     
     # Step 3: Evaluate Worth
