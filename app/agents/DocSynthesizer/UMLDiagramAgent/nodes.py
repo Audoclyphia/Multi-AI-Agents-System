@@ -65,21 +65,37 @@ async def shared_bulk_retrieval_node(
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
 
-    has_overview = find_context_chunk(
-        context_chunks,
+    def _has_usable_preloaded_chunk(*, source: str, query: str) -> bool:
+        chunk = find_context_chunk(context_chunks, source=source, query=query)
+        if chunk is None:
+            return False
+
+        raw_data = chunk.get("data")
+        if raw_data in (None, "", [], {}, (), set()):
+            return False
+
+        parsed_data = safe_json_loads(raw_data)
+        if isinstance(parsed_data, dict):
+            if (
+                bool(parsed_data.get("error"))
+                or bool(parsed_data.get("errors"))
+                or parsed_data.get("status") == "error"
+            ):
+                return False
+        return True
+
+    has_overview = _has_usable_preloaded_chunk(
         source="get_repository_overview",
         query="get_repository_overview(repo_id)",
-    ) is not None
-    has_clusters = find_context_chunk(
-        context_chunks,
+    )
+    has_clusters = _has_usable_preloaded_chunk(
         source="get_cluster_summaries",
         query="get_cluster_summaries(repo_id)",
-    ) is not None
-    has_changed_detail = find_context_chunk(
-        context_chunks,
+    )
+    has_changed_detail = _has_usable_preloaded_chunk(
         source="relational",
         query="batch:changed_files_detail",
-    ) is not None
+    )
 
     if tracer:
         tracer.record("shared_retrieval", "info", "Starting shared bulk retrieval",
