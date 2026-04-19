@@ -186,16 +186,23 @@ async def agentic_retrieval_node(
         readme_config.get("mode") == "update" and state.get("changed_files")
     )
 
-    has_overview = _find_context_chunk(
-        context_chunks,
+    def _has_usable_preloaded_chunk(source: str, query: str) -> bool:
+        chunk = _find_context_chunk(context_chunks, source=source, query=query)
+        if chunk is None:
+            return False
+        data = getattr(chunk, "data", None)
+        if isinstance(data, dict) and "error" in data:
+            return False
+        return True
+
+    has_overview = _has_usable_preloaded_chunk(
         source="get_repository_overview",
         query="get_repository_overview(repo_id)",
-    ) is not None
-    has_clusters = _find_context_chunk(
-        context_chunks,
+    )
+    has_clusters = _has_usable_preloaded_chunk(
         source="get_cluster_summaries",
         query="get_cluster_summaries(repo_id)",
-    ) is not None
+    )
 
     # ------------------------------------------------------------------ #
     # Phase 1: deterministic bulk retrieval (no LLM)                      #
