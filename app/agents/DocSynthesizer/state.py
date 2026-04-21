@@ -55,6 +55,9 @@ class RepositoryContext(TypedDict, total=False):
     dependencies: List[str]
     core_components: List[Dict[str, Any]]
     key_features: List[str]
+    outbound_calls: List[str]
+    inbound_contracts: List[str]
+    cross_repo_integrations: List[str]
     has_cli: bool
     has_api: bool
     has_tests: bool
@@ -97,21 +100,25 @@ KG_SCHEMA: KGSchemaInfo = {
         "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS_ON",
     ],
     "properties_by_kind": {
-        "REPOSITORY": ["name", "uri", "file_path", "metadata_json", "created_at", "updated_at"],
-        "MODULE":     ["name", "uri", "file_path", "metadata_json", "created_at", "updated_at"],
-        "FILE":       ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "CLASS":      ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "INTERFACE":  ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "FUNCTION":   ["name", "uri", "file_path", "language", "code_snippet", "code_hash",
-                       "summary_purpose", "summary_feature_domain", "text_embedding",
-                       "metadata_json", "created_at", "updated_at"],
-        "CLUSTER":    ["name", "uri", "centroid", "summary_purpose", "summary_feature_domain",
+        "REPOSITORY": ["name", "uri", "repo_id", "project_id", "file_path", "metadata_json", "created_at", "updated_at"],
+        "MODULE":     ["name", "uri", "repo_id", "project_id", "file_path", "metadata_json", "created_at", "updated_at"],
+        "FILE":       ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "CLASS":      ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "INTERFACE":  ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "FUNCTION":   ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "CLUSTER":    ["name", "uri", "repo_id", "project_id", "centroid", "summary_purpose", "summary_feature_domain",
                        "metadata_json", "created_at", "updated_at"],
     },
     "has_vector_index": True,

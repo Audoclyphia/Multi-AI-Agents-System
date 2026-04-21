@@ -185,9 +185,27 @@ def create_diagram_tools(
         # text_limit=None: return full code_snippet values without additional clipping.
         return truncate_rows(rows, text_limit=None)
 
+    @tool
+    async def get_function_logic(
+        node_uri: str,
+    ) -> str:
+        """Fetch all enclosed FUNCTION implementations for a given FILE or CLASS URI.
+        
+        Since FILE and CLASS nodes only contain structural outlines (signatures and attributes),
+        use this tool when you need to see the actual execution logic (e.g., inside methods for Sequence Diagrams).
+        
+        Args:
+            node_uri: The URI of the FILE or CLASS node.
+        """
+        q = kg_queries.get_function_implementations()
+        
+        rows = await ctx.execute(q, {"uri": node_uri})
+        return truncate_rows(rows, text_limit=None)
+
     return tools + [
         get_class_relationships,
         get_call_chain,
         get_architecture_components,
         get_node_code_snippets,
+        get_function_logic,
     ]

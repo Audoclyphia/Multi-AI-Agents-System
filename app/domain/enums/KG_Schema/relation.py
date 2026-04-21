@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 @dataclass
 class Relation:
@@ -12,16 +12,6 @@ class Relation:
 class UnClearRelation:
     src: str  # stable_uri
     node_name: str
-    dst: str
+    dist: str
     type: str  # e.g., "USES", "INHERITS"
-
-    @property
-    def dist(self) -> str:
-        """
-        Backwards-compatible alias for the 'dst' field.
-        """
-        return self.dst
-
-    @dist.setter
-    def dist(self, value: str) -> None:
-        self.dst = value
+    line_num: Optional[int] = None

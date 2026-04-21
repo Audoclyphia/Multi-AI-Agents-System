@@ -38,6 +38,20 @@ def module_hierarchy() -> str:
     """
 
 
+def get_function_implementations() -> str:
+    """
+    Fetch all enclosed FUNCTION implementations for a given FILE or CLASS URI.
+    """
+    return """
+    MATCH (n:KGNode {uri: $uri})
+    WHERE (n.kind IN ['FILE', 'CLASS'])
+    MATCH (n)-[:CONTAINS*1..2]->(f:KGNode {kind: 'FUNCTION'})
+    RETURN f.name AS name,
+           f.code_snippet AS implementation,
+           f.summary_purpose AS purpose
+    """
+
+
 def entry_points_and_snippets() -> str:
     return """
     MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..3]->(n:KGNode)
@@ -46,11 +60,13 @@ def entry_points_and_snippets() -> str:
       AND (n.name CONTAINS 'Main' OR n.name CONTAINS 'App'
            OR n.name CONTAINS 'main' OR n.name CONTAINS 'index'
            OR n.file_path CONTAINS 'main')
+    OPTIONAL MATCH (n)-[:CONTAINS*1..2]->(f:KGNode {kind:'FUNCTION'})
+    WITH n, collect(f.code_snippet) AS function_snippets
     RETURN n.uri        AS uri,
            n.name       AS name,
            n.kind       AS kind,
            n.file_path  AS file_path,
-           n.code_snippet AS code_snippet,
+           n.code_snippet + '\\n\\n' + reduce(s = '', snippet IN function_snippets | s + snippet + '\\n\\n') AS code_snippet,
            n.summary_purpose AS purpose
     LIMIT 8
     """
@@ -63,7 +79,10 @@ def file_summaries() -> str:
     RETURN f.file_path      AS file_path,
            f.language       AS language,
            f.summary_purpose AS purpose,
-           f.summary_feature_domain AS feature_domain
+           f.summary_feature_domain AS feature_domain,
+           f.summary_is_cross_repo_candidate AS is_cross_repo_candidate,
+           f.summary_outbound_calls AS outbound_calls,
+           f.summary_inbound_contracts AS inbound_contracts
     LIMIT 60
     """
 
@@ -169,6 +188,9 @@ def architecture_components() -> str:
            n.file_path              AS file_path,
            n.summary_purpose        AS summary,
            n.summary_feature_domain AS feature_domain,
+           n.summary_is_cross_repo_candidate AS is_cross_repo_candidate,
+           n.summary_outbound_calls AS outbound_calls,
+           n.summary_inbound_contracts AS inbound_contracts,
            degree,
            edges
     ORDER BY degree DESC
@@ -227,6 +249,9 @@ def scoped_architecture_components() -> str:
            n.file_path              AS file_path,
            n.summary_purpose        AS summary,
            n.summary_feature_domain AS feature_domain,
+           n.summary_is_cross_repo_candidate AS is_cross_repo_candidate,
+           n.summary_outbound_calls AS outbound_calls,
+           n.summary_inbound_contracts AS inbound_contracts,
            degree,
            edges
     ORDER BY degree DESC
@@ -239,11 +264,8 @@ def scoped_architecture_components() -> str:
 
 def class_members() -> str:
     """
-    Return every CLASS and INTERFACE in a repository with all their directly
-    contained FUNCTION / ENDPOINT members.
-
-    The `metadata_json` field on each member is a JSON string; parse it client-
-    side to extract parameters, start_line / end_line, http_method, url.
+    Return every CLASS and INTERFACE in a repository with mixed FILE+CLASS snippet
+    fusion, plus all their directly contained FUNCTION / ENDPOINT methods.
 
     Cypher parameters
     -----------------
@@ -256,8 +278,9 @@ def class_members() -> str:
     kind         – CLASS | INTERFACE
     file_path    – source file
     summary      – LLM purpose summary
-    class_meta   – metadata_json of the class itself (start/end lines)
-    members      – list of {name, kind, uri, summary, metadata} dicts
+    class_meta   – metadata_json of the class itself
+    methods      – list of {name, purpose, kind, uri, metadata} dicts
+    code_fragment– combined structural codebase for context (file imports + class definition)
     """
     return """
     MATCH (r:KGNode {kind: 'REPOSITORY'})
@@ -269,18 +292,27 @@ def class_members() -> str:
     MATCH (r)-[:CONTAINS*1..]->(cls:KGNode)
     WHERE cls.kind IN ['CLASS', 'INTERFACE']
 
+    // Grab parent file to borrow its structural imports/header
+    OPTIONAL MATCH (file:KGNode {kind: 'FILE'})-[:CONTAINS*1..2]->(cls)
+
     // Direct members only (one CONTAINS hop)
     OPTIONAL MATCH (cls)-[:CONTAINS]->(member:KGNode)
     WHERE member.kind IN ['FUNCTION', 'ENDPOINT']
 
-    WITH cls,
+    WITH cls, file, coalesce(file.code_snippet, '') AS file_code,
          collect({
              name:     member.name,
+             purpose:  member.summary_purpose,
              kind:     member.kind,
              uri:      member.uri,
-             summary:  member.summary_purpose,
              metadata: member.metadata_json
-         }) AS members
+         }) AS methods
+
+    // Use only class code if file isn't found
+    WITH cls, methods,
+         CASE WHEN file_code <> '' 
+              THEN left(file_code, 400) + '\\n... [class snippet] ...\\n' + coalesce(cls.code_snippet, '')
+              ELSE coalesce(cls.code_snippet, '') END AS code_fragment
 
     RETURN cls.uri           AS uri,
            cls.name          AS class_name,
@@ -288,7 +320,8 @@ def class_members() -> str:
            cls.file_path     AS file_path,
            cls.summary_purpose AS summary,
            cls.metadata_json AS class_meta,
-           members
+           methods,
+           left(code_fragment, 1500) AS code_fragment
     ORDER BY cls.file_path, cls.name
     """
 

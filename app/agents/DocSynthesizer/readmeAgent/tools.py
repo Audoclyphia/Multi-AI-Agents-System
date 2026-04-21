@@ -13,6 +13,10 @@ from typing import Any, Dict, List, Optional
 from app.agents.DocSynthesizer.graph_tools import KGContext, build_common_kg_tools
 
 
+from langchain_core.tools import tool
+from app.infrastructure.knowledge_graph import queries as kg_queries
+from app.agents.DocSynthesizer.tool_utils import truncate_rows
+
 def create_readme_tools(
     kg_client: Optional[Any] = None,
     embed_model: Optional[Any] = None,
@@ -21,7 +25,27 @@ def create_readme_tools(
     """Create LangChain tools for README agentic retrieval."""
 
     ctx = KGContext(kg_client, embed_model, vector_index_name)
-    return build_common_kg_tools(ctx)
+    tools = build_common_kg_tools(ctx)
+
+    @tool
+    async def get_function_logic(
+        node_uri: str,
+    ) -> str:
+        """Fetch all enclosed FUNCTION implementations for a given FILE or CLASS URI.
+        
+        Since FILE and CLASS nodes only contain structural outlines (signatures and attributes),
+        use this tool when you need to see the actual execution logic (e.g., inside methods to write
+        "Usage" or "Getting Started" tutorials).
+        
+        Args:
+            node_uri: The URI of the FILE or CLASS node.
+        """
+        q = kg_queries.get_function_implementations()
+        
+        rows = await ctx.execute(q, {"uri": node_uri})
+        return truncate_rows(rows, text_limit=None)
+
+    return tools + [get_function_logic]
 
 
 # ============================================================================

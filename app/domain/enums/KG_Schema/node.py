@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from dataclasses import dataclass, field
 
 class NodeKind(str, Enum):
@@ -23,9 +23,49 @@ class SemanticSummary(BaseModel):
     purpose: str = Field(..., description="A concise explanation of what this code does.")
     feature_domain: str = Field(
         default="", description="The domain of functionality (e.g., 'User Management', 'Payment Processing').")
-    complexity_score: Optional[int] = Field(None, description="High/Medium/Low estimation.")
+    complexity_score: Optional[int] = Field(None, description="Complexity score of each node from 1 to 10")
+    is_cross_repo_candidate: str = Field("F", description="'T' if node is cross-repo candidate, otherwise 'F'")
+    outbound_calls: List[str] = Field(
+        default_factory=list,
+        description="List of concise outbound integration call descriptors (e.g., 'HTTP POST /api/login').",
+    )
+    inbound_contracts: List[str] = Field(
+        default_factory=list,
+        description="List of concise inbound contract descriptors (e.g., 'HTTP endpoint POST /api/login').",
+    )
+
+    @field_validator("is_cross_repo_candidate", mode="before")
+    @classmethod
+    def normalize_cross_repo_candidate(cls, value):
+        if isinstance(value, bool):
+            return "T" if value else "F"
+        if value is None:
+            return "F"
+        text = str(value).strip().upper()
+        if text in {"T", "TRUE", "YES", "Y", "1"}:
+            return "T"
+        if text in {"F", "FALSE", "NO", "N", "0"}:
+            return "F"
+        return "F"
+
+    @field_validator("outbound_calls", "inbound_contracts", mode="before")
+    @classmethod
+    def normalize_signal_list(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            item = value.strip()
+            return [item] if item else []
+        if isinstance(value, (list, tuple, set)):
+            result = []
+            for item in value:
+                text = str(item).strip()
+                if text:
+                    result.append(text)
+            return result
+        text = str(value).strip()
+        return [text] if text else []
     # side_effects: Optional[str] = Field(None, description="External systems or state modified by this code.")
-    
     # technical_tags: List[str] = Field(default_factory=list, description="Keywords (e.g., 'Auth', 'Database', 'Utility').")
     
     # # Used for Step 3b (Validation)
@@ -45,6 +85,8 @@ class Node(BaseModel):
         ..., 
         description="The Stable ID: repo://<repo_id>/<file_path>#<signature>"
     )
+    project_id: Optional[str] = Field(default="", description="Unique identifier for the project")
+    repo_id: str = Field(..., description="Unique identifier for the repository (GitHub repo full name)")
     name: str = Field(..., description="The symbol name (e.g., 'processRequest')")
     kind: NodeKind
     file_path: str = Field(..., description="Relative path from repo root")
@@ -68,21 +110,9 @@ class Node(BaseModel):
     
     summary: Optional[SemanticSummary] = None
     
-    code_embedding: Optional[List[float]] = Field(
-        None, 
-        description="Vector representation of the raw code_snippet",
-        repr=False
-    )
-    
     text_embedding: Optional[List[float]] = Field(
         None, 
         description="Vector representation of the summary.purpose",
-        repr=False
-    )
-    
-    graph_embedding: Optional[List[float]] = Field(
-        None,
-        description="Graph-aware embedding via GraphSAGE combining text_embedding with neighborhood structure",
         repr=False
     )
     

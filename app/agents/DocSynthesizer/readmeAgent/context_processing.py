@@ -78,6 +78,9 @@ def context_chunks_to_repository_context(
         "dependencies": [],
         "core_components": [],
         "key_features": [],
+        "outbound_calls": [],
+        "inbound_contracts": [],
+        "cross_repo_integrations": [],
         "has_cli": False,
         "has_api": False,
         "has_tests": False,
@@ -181,6 +184,25 @@ def context_chunks_to_repository_context(
             )
             if feature_domain and isinstance(feature_domain, str):
                 all_features.append(feature_domain)
+
+            # Integration / Cross-repo signals
+            outbound = rec.get("outbound_calls") or rec.get("summary_outbound_calls") or []
+            if isinstance(outbound, list):
+                for call in outbound:
+                    if call and call not in ctx["outbound_calls"]:
+                        ctx["outbound_calls"].append(call)
+                        
+            inbound = rec.get("inbound_contracts") or rec.get("summary_inbound_contracts") or []
+            if isinstance(inbound, list):
+                for contract in inbound:
+                    if contract and contract not in ctx["inbound_contracts"]:
+                        ctx["inbound_contracts"].append(contract)
+
+            is_cross = rec.get("is_cross_repo_candidate") or rec.get("summary_is_cross_repo_candidate")
+            if is_cross == "T":
+                repo_context = f"{rec.get('name') or rec.get('file_path') or 'Module'} is cross-repo candidate"
+                if repo_context not in ctx["cross_repo_integrations"]:
+                    ctx["cross_repo_integrations"].append(repo_context)
 
             # Cluster metadata often has a "purpose" key
             cluster_name = rec.get("cluster_name")

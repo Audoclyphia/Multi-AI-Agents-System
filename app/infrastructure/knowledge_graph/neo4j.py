@@ -364,9 +364,9 @@ class Neo4jKG(KnowledgeGraphProvider):
                 purpose=summary_purpose,
                 feature_domain=props.get("summary_feature_domain"),
                 complexity_score=props.get("summary_complexity_score"),
-                # side_effects=props.get("summary_side_effects"),
-                # technical_tags=props.get("summary_technical_tags") or [],
-                # extracted_claims=props.get("summary_extracted_claims") or [],
+                is_cross_repo_candidate=props.get("summary_is_cross_repo_candidate", "F"),
+                outbound_calls=props.get("summary_outbound_calls") or [],
+                inbound_contracts=props.get("summary_inbound_contracts") or [],
             )
 
         kind_val = props.get("kind")
@@ -378,6 +378,8 @@ class Neo4jKG(KnowledgeGraphProvider):
 
         return Node(
             uri=props["uri"],
+            project_id=props.get("project_id") or "",
+            repo_id=props.get("repo_id") or self.repo_id,
             name=props.get("name") or "",
             kind=kind,
             file_path=props.get("file_path") or "",
