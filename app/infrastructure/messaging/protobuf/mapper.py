@@ -14,8 +14,6 @@ from .generated import documentation_service_pb2 as pb
 from ....domain.entities.task import (
     DocumentationTask,
     TaskMetadata,
-    FileChange,
-    FileChangeStatus
 )
 from ....domain.entities.repository import Repository
 from ....domain.enums.task_type import TaskType, TaskStatus
@@ -136,6 +134,8 @@ class ProtobufMapper:
 
         return Node(
             uri=pb_node.uri,
+            project_id=pb_node.project_id if pb_node.project_id else "",
+            repo_id=pb_node.repo_id if pb_node.repo_id else "",
             name=pb_node.name,
             kind=cls.pb_node_kind_to_domain(pb_node.kind),
             file_path=pb_node.file_path,
@@ -238,22 +238,27 @@ class ProtobufMapper:
             labels={},
         )
 
-        file_changes: List[FileChange] = []
-        file_changes.extend(
-            FileChange(filename=path, status=FileChangeStatus.ADDED)
-            for path in pb_task.added
-            if path
-        )
-        file_changes.extend(
-            FileChange(filename=node.file_path, status=FileChangeStatus.MODIFIED)
-            for node in pb_task.modified
-            if node.file_path
-        )
-        file_changes.extend(
-            FileChange(filename=node.file_path, status=FileChangeStatus.DELETED)
-            for node in pb_task.deleted
-            if node.file_path
-        )
+        code_files: List[Dict[str, Any]] = []
+        for pb_file in pb_task.files:
+            path = str(pb_file.path or "").strip()
+            if not path:
+                continue
+
+            content = str(pb_file.content or "")
+            language = str(pb_file.language or "").strip()
+            try:
+                state = pb.ChangeStatus.Name(pb_file.state)
+            except ValueError:
+                state = "ADDED"
+
+            code_files.append(
+                {
+                    "path": path,
+                    "content": content,
+                    "language": language,
+                    "state": state,
+                }
+            )
 
         errors: List[Dict[str, Any]] = []
         for error in pb_task.errors:
@@ -286,6 +291,7 @@ class ProtobufMapper:
                 "added": list(pb_task.added), # URIs
                 "modified_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.modified], # Old Node Before Modification
                 "deleted_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.deleted], # Node Before Deletion
+                "files": code_files,
                 "errors": errors,
                 "commit_sha": list(pb_task.commit_sha),
                 "pull_request_url": (

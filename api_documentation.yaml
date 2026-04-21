@@ -203,19 +203,14 @@ paths:
               - image
   /:
     get:
-      summary: Retrieve all users with caching
-      description: Fetches all users from the database, utilizing a cache for performance.
-        Passwords are excluded.
-      operationId: getAllUsers
+      summary: Handles the root endpoint for the API.
+      description: Provides a welcome message for the Shape Manager API.
+      operationId: root
       tags:
-      - User
+      - Root
       responses:
         '200':
-          description: A list of users.
-        '404':
-          description: No users found.
-        '500':
-          description: Internal Server Error.
+          description: Welcome message
     post:
       summary: Create a new event
       description: Handles HTTP POST requests to create a new event, including image
@@ -1249,3 +1244,61 @@ paths:
               required: []
               properties: {}
             example: {}
+  /info:
+    get:
+      summary: Get application information
+      description: Retrieves general information about the application.
+      operationId: getApplicationInfo
+      tags:
+      - Cluster_1
+      responses:
+        '200':
+          description: Application details
+        '500':
+          description: Internal server error
+  /echo:
+    post:
+      summary: Echo the received message
+      description: Returns the message sent in the request body.
+      operationId: echoMessage
+      tags:
+      - Cluster_1
+      responses:
+        '200':
+          description: Message echoed successfully
+        '400':
+          description: Invalid request body
+        '500':
+          description: Internal server error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EchoRequest'
+            example:
+              message: Hello, world!
+  /health:
+    get:
+      summary: API health check
+      description: Checks the health status of the API.
+      operationId: healthCheck
+      tags:
+      - Cluster_1
+      responses:
+        '200':
+          description: API is healthy
+        '500':
+          description: API is unhealthy
+  /time:
+    get:
+      summary: Get server time
+      description: Retrieves the current server time in ISO format.
+      operationId: getServerTime
+      tags:
+      - Cluster_1
+      responses:
+        '200':
+          description: Current server time
+        '500':
+          description: Internal server error

@@ -113,6 +113,7 @@ class WorkflowRuntime:
             "added": task.config.get("added", []),
             "modified": task.config.get("modified_nodes", []),
             "deleted": task.config.get("deleted_nodes", []),
+            "files": task.config.get("files", []),
             "current_readme_files": task.config.get("current_readme_files", []),
             "current_diagram_files": task.config.get("current_diagram_files", []),
             "current_api_doc_files": task.config.get("current_api_doc_files", []),
@@ -286,6 +287,7 @@ class WorkflowRuntime:
         repository_uri = self._normalize_repository_uri(repository_full_name)
         task_type = self._resolve_task_type(task)
         task_data = self._build_task_data(task)
+        print("Task Files: ", task_data["files"])
         user_id = task.config.get("user_id")
 
         orchestrator = self._get_orchestrator(repository_full_name)

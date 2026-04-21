@@ -54,14 +54,21 @@ message Commit {
   repeated string parents = 7;
 }
 
+enum ChangeStatus {
+  ADDED = 0;
+  MODIFIED = 1;
+  DELETED = 2;
+  RENAMED = 3;
+}
+
 message FileChange {
-  string filename = 1;
   enum ChangeStatus {
     ADDED = 0;
     MODIFIED = 1;
     DELETED = 2;
     RENAMED = 3;
   }
+  string filename = 1;
   ChangeStatus status = 2;
   optional string previous_filename = 3;
   int32 additions = 4;
@@ -309,6 +316,13 @@ message Node {
   optional SemanticSummary semantic_summary = 9;
 }
 
+message CodeFile {
+  string path = 1;
+  string content = 2;
+  string language = 3;
+  ChangeStatus state = 4;
+}
+
 message MultiAgentTask {
   string task_id = 1;
   string repo_id = 2;
@@ -318,7 +332,6 @@ message MultiAgentTask {
   repeated string added = 4;
   repeated Node modified = 5;
   repeated Node deleted = 6;
-
 
   enum TaskStatus {
     SUCCESS = 0;
@@ -343,12 +356,14 @@ message MultiAgentTask {
 
   repeated ErrorDetail errors = 14;
   string installation_id = 15;
+  
+  // Full Code Files
+  repeated CodeFile files = 16;
 }
 
 message TaskResult {
   string task_id = 1;
   string correlation_id = 2;
-
 
   enum TaskStatus {
     SUCCESS = 0;
@@ -388,6 +403,13 @@ message TaskResult {
 // ============================================================
 //  Service Messages  (RPC-like, used by the gateway / API)
 // ============================================================
+
+message PlatformSyncRequest {
+  string installation_id = 1;
+  string delivery_id = 2;
+  string user_id = 3;
+  repeated InitRepository repositories = 4;
+}
 
 message InitializeRequest {
   string installation_id = 1;
@@ -468,7 +490,6 @@ message InstallationEvent {
   Installation installation = 3;
   User sender = 4;
 }
-
 
 // ============================================================
 //  Outbound Commit Messages  (Orchestrator -> RabbitMQ -> GitHub Integration Service)
