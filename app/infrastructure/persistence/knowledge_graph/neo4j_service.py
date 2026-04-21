@@ -74,7 +74,7 @@ class Neo4jService:
     ) -> List[Dict[str, Any]]:
         """Get code dependencies for a file or module."""
         query = """
-        MATCH path = (source:Module)-[:IMPORTS|DEPENDS_ON*1..{depth}]->(target:Module)
+        MATCH path = (source:Module)-[:USES|DEPENDS*1..{depth}]->(target:Module)
         WHERE ($file_path IS NULL OR source.file_path = $file_path)
           AND ($module_name IS NULL OR source.name = $module_name)
         RETURN source.name as source_name,
@@ -130,7 +130,7 @@ class Neo4jService:
         """Find code patterns like inheritance hierarchies, composition, etc."""
         patterns = {
             "inheritance": """
-                MATCH (child:Class)-[:EXTENDS]->(parent:Class)
+                MATCH (child:Class)-[:INHERITS]->(parent:Class)
                 RETURN child.name as child_class,
                        child.file_path as child_path,
                        parent.name as parent_class,

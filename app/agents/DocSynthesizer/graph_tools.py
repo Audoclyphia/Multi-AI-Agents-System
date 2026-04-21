@@ -3,7 +3,7 @@
 Implements the GraphSearch + Youtu-GraphRAG hybrid:
 
 -   Relational channel — arbitrary Cypher queries against Neo4j
-    (structural traversal of CONTAINS / INHERITS / USES / IMPLEMENTS / DEPENDS_ON edges).
+    (structural traversal of CONTAINS / INHERITS / USES / IMPLEMENTS / DEPENDS edges).
 -   Semantic channel — vector-similarity search over ``text_embedding``
     stored *inside* Neo4j nodes, using the native vector-index when available
     and a brute-force cosine fallback otherwise.
@@ -131,7 +131,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         """Execute an arbitrary Cypher query against the knowledge graph.
 
         Use this for **structural / relational** retrieval: traversing
-        CONTAINS, IMPORTS, USES, DEPENDS_ON edges; counting nodes;
+        CONTAINS, IMPORTS, USES, DEPENDS edges; counting nodes;
         aggregating properties; etc.
 
         IMPORTANT GUIDELINES (FAILURE TO FOLLOW WILL CAUSE ERRORS):

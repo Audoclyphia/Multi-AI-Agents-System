@@ -136,7 +136,7 @@ def create_diagram_tools(
         """Retrieve high-level architectural components and their inter-connections for architecture/component diagrams.
 
         Finds MODULE, SERVICE, PACKAGE, and FILE nodes ranked by connectivity
-        (degree of IMPORTS/USES/DEPENDS_ON edges) and returns each component
+        (degree of IMPORTS/USES/DEPENDS edges) and returns each component
         together with its outgoing dependency edges.  Ideal for generating
         architecture overview or component diagrams.
 

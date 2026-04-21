@@ -97,7 +97,7 @@ KG_SCHEMA: KGSchemaInfo = {
         "INTERFACE", "FUNCTION", "CLUSTER",
     ],
     "relationship_types": [
-        "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS_ON",
+        "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS", "BELONGS_TO", "EXTERNAL_REPO_CALL",
     ],
     "properties_by_kind": {
         "REPOSITORY": ["name", "uri", "repo_id", "project_id", "file_path", "metadata_json", "created_at", "updated_at"],

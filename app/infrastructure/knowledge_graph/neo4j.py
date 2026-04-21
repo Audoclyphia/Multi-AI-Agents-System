@@ -23,18 +23,13 @@ class Neo4jKG(KnowledgeGraphProvider):
     )
 
     _ALLOWED_REL_TYPES = frozenset({
-        "USES",
-        "INHERITS",
-        "CALLS",
-        "DEFINES",
-        "IMPORTS",
         "CONTAINS",
-        "DEPENDS_ON",
-        "HAS_DEPENDENCY",
-        "EXTENDS",
-        "USES_LANGUAGE",
-        "HAS_METHOD",
-        "HAS_FUNCTION",
+        "USES",
+        "DEPENDS",
+        "INHERITS",
+        "BELONGS_TO",
+        "IMPLEMENTS",
+        "EXTERNAL_REPO_CALL",
     })
 
     def __init__(self, repo_id: str):
