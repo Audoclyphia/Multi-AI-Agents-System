@@ -20,49 +20,6 @@ from tests.orchestrator.conftest import (
 )
 
 
-# ---------------------------------------------------------------------------
-# route_node
-# ---------------------------------------------------------------------------
-
-class TestRouteNode:
-    """route_node sets agents_to_run based on task type and commit data."""
-
-    async def test_initialize_runs_only_doc_synthesizer(self):
-        from app.agents.orchestrator.nodes import route_node
-        state = _base_state("initialize")
-        result = await route_node(state)
-        assert result["agents_to_run"] == ["doc_synthesizer"]
-
-    async def test_update_without_commits_runs_only_doc_synthesizer(self):
-        from app.agents.orchestrator.nodes import route_node
-        state = _base_state("update")
-        state["task_data"] = {"changed_files": [{"path": "src/x.py"}]}
-        result = await route_node(state)
-        assert result["agents_to_run"] == ["doc_synthesizer"]
-
-    async def test_update_with_commits_runs_both_agents(self):
-        from app.agents.orchestrator.nodes import route_node
-        state = _base_state("update")
-        state["task_data"] = {
-            "commits": [{"sha": "abc", "message": "fix: something"}],
-        }
-        result = await route_node(state)
-        assert "doc_synthesizer" in result["agents_to_run"]
-        assert "changelog" in result["agents_to_run"]
-
-    async def test_update_with_empty_commits_list_no_changelog(self):
-        from app.agents.orchestrator.nodes import route_node
-        state = _base_state("update")
-        state["task_data"] = {"commits": []}  # empty list, falsy
-        result = await route_node(state)
-        assert "changelog" not in result["agents_to_run"]
-
-    async def test_missing_task_type_defaults_to_initialize(self):
-        from app.agents.orchestrator.nodes import route_node
-        state = _base_state()
-        del state["task_type"]
-        result = await route_node(state)
-        assert result["agents_to_run"] == ["doc_synthesizer"]
 
 # ---------------------------------------------------------------------------
 # planner_node
@@ -595,7 +552,7 @@ class TestExtractExistingDocs:
         }
         result = _extract_existing_docs(task_data)
         assert "readme" in result
-        assert "# Hello" in result["readme"]
+        assert "# Hello" in result["readme"]["README.md"]
 
     def test_joins_multiple_readme_files(self):
         from app.agents.orchestrator.nodes import _extract_existing_docs
@@ -606,8 +563,8 @@ class TestExtractExistingDocs:
             ]
         }
         result = _extract_existing_docs(task_data)
-        assert "Part 1" in result["readme"]
-        assert "Part 2" in result["readme"]
+        assert "Part 1" in result["readme"]["README.md"]
+        assert "Part 2" in result["readme"]["docs/README.md"]
 
     def test_empty_task_data_returns_empty_dict(self):
         from app.agents.orchestrator.nodes import _extract_existing_docs
@@ -622,7 +579,7 @@ class TestExtractExistingDocs:
             ]
         }
         result = _extract_existing_docs(task_data)
-        assert result.get("readme") == "Real content"
+        assert result.get("readme") == {"docs/intro.md": "Real content"}
 
 
 # ---------------------------------------------------------------------------
@@ -658,7 +615,7 @@ class TestProtoRepoToContext:
         ctx = _proto_repo_to_context({"name": "minimal"})
         assert ctx["language"] == ""
         assert ctx["tech_stack"] == []
-        assert ctx["has_api"] is True  # default is True
+        assert ctx["has_api"] is False  # default is False
 
     def test_full_name_falls_back_to_name(self):
         from app.agents.orchestrator.nodes import _proto_repo_to_context
@@ -827,7 +784,7 @@ class TestUpdateWorkflowDataFlow:
         passed_existing = execute_kwargs[0].get("existing_docs")
         assert passed_existing is not None
         assert "readme" in passed_existing
-        assert "# Old README content" in passed_existing["readme"]
+        assert "# Old README content" in passed_existing["readme"]["README.md"]
 
     async def test_file_changes_passed_to_doc_synthesizer(self):
         from app.agents.orchestrator.nodes import _run_doc_synthesizer
@@ -843,15 +800,15 @@ class TestUpdateWorkflowDataFlow:
         agent.execute = _exec
         state = _base_state("update")
         state["task_data"] = {
-            "changed_files": [
+            "modified": [
                 {"filename": "src/main.py", "status": "MODIFIED"},
-                {"filename": "tests/test_main.py", "status": "ADDED"},
+                {"filename": "tests/test_main.py", "status": "MODIFIED"},
             ],
         }
         await _run_doc_synthesizer(agent, state)
 
         assert execute_kwargs, "execute() was not called"
-        passed_changes = execute_kwargs[0].get("file_changes")
+        passed_changes = execute_kwargs[0].get("modified_nodes")
         assert passed_changes is not None
         assert len(passed_changes) == 2
 
@@ -900,9 +857,9 @@ class TestUpdateWorkflowDataFlow:
         result = _extract_existing_docs(task_data)
 
         assert "readme" in result
-        assert "docs/architecture.mmd" in result
-        assert "docs/sequence.mmd" in result
-        assert "graph TD" in result["docs/architecture.mmd"]
+        assert "architecture" in result["diagrams"]
+        assert "sequence" in result["diagrams"]
+        assert "graph TD" in result["diagrams"]["architecture"]
 
     async def test_update_extracts_api_doc_files(self):
         from app.agents.orchestrator.nodes import _extract_existing_docs

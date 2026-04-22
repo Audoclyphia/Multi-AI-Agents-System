@@ -138,10 +138,16 @@ async def shared_retrieval_node(
     )
 
     changed_files = [
-        f.get("filename") or f.get("path", "")
-        for f in (state.get("file_changes") or [])
-        if f.get("filename") or f.get("path")
+        n.get("file_path", "")
+        for n in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if n.get("file_path")
     ]
+    if not changed_files:
+        changed_files = [
+            f.get("path", "")
+            for f in (state.get("files") or [])
+            if f.get("path")
+        ]
     need_changed_detail = bool(changed_files) and not _has_usable_context_chunk(
         source="relational", query="batch:changed_files_detail"
     )
@@ -543,7 +549,9 @@ def fan_out_agents(
                 retrieved_context=state.get("retrieved_context") or [],
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},
-                file_changes=state.get("file_changes") or [],
+                modified_nodes=state.get("modified_nodes") or [],
+                deleted_nodes=state.get("deleted_nodes") or [],
+                files=state.get("files") or [],
                 diagram_specs=state.get("diagram_specs") or [],
             ),
         )

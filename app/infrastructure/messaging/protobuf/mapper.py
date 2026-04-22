@@ -280,18 +280,16 @@ class ProtobufMapper:
             metadata=metadata,
             repository=repository,
             installation_id=installation_id,
-            file_changes=[],
-            file_contents={},
+            added_nodes=list(pb_task.added),
+            modified_nodes=[cls.node_from_pb(n).model_dump() for n in pb_task.modified],
+            deleted_nodes=[cls.node_from_pb(n).model_dump() for n in pb_task.deleted],
+            files=code_files,
             commit_message=list(pb_task.commit_message),
             status=cls.pb_multi_task_status_to_domain(pb_task.status),
             config={
                 "repo_id": pb_task.repo_id,
                 "project_id": project_id,
                 "installation_id": installation_id,
-                "added": list(pb_task.added), # URIs
-                "modified_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.modified], # Old Node Before Modification
-                "deleted_nodes": [cls.node_from_pb(n).model_dump() for n in pb_task.deleted], # Node Before Deletion
-                "files": code_files,
                 "errors": errors,
                 "commit_sha": list(pb_task.commit_sha),
                 "pull_request_url": (

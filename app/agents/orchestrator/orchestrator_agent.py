@@ -145,11 +145,22 @@ class OrchestratorAgent:
             if not task_data:
                 raise ValueError("task_data is required for update tasks")
             has_commits = bool(task_data.get("commits"))
-            has_changes = bool(task_data.get("changed_files"))
+            has_changes = bool(
+                task_data.get("added")
+                or task_data.get("modified")
+                or task_data.get("deleted")
+                or task_data.get("files")
+            )
             if not has_commits and not has_changes:
                 raise ValueError(
-                    "Update tasks require at least 'commits' or 'changed_files' in task_data"
+                    "Update tasks require at least 'commits', 'added', 'modified', 'deleted', or 'files' in task_data"
                 )
+
+        normalized_task_data = task_data or {}
+        added_nodes = normalized_task_data.get("added") or []
+        modified_nodes = normalized_task_data.get("modified") or []
+        deleted_nodes = normalized_task_data.get("deleted") or []
+        files = normalized_task_data.get("files") or []
 
         initial = OrchestratorState(
             messages=[],
@@ -157,7 +168,11 @@ class OrchestratorAgent:
             repository_id=repository_id,
             user_id=user_id,
             task_type=task_type,
-            task_data=task_data or {},
+            task_data=normalized_task_data,
+            added_nodes=added_nodes,
+            modified_nodes=modified_nodes,
+            deleted_nodes=deleted_nodes,
+            files=files,
             documentation_config={},
             artifact_plan=[],
             agents_to_run=[],

@@ -78,8 +78,12 @@ class DocumentationTask:
     metadata: TaskMetadata
     repository: Repository
     installation_id: str
-    file_changes: List[FileChange] = field(default_factory=list)
-    file_contents: Dict[str, FileContent] = field(default_factory=dict)
+    
+    added_nodes: List[Dict[str, Any]] = field(default_factory=list)
+    modified_nodes: List[Dict[str, Any]] = field(default_factory=list)
+    deleted_nodes: List[Dict[str, Any]] = field(default_factory=list)
+    files: List[Dict[str, Any]] = field(default_factory=list)
+    
     commit_message: List[str] = field(default_factory=list)
     config: Dict[str, Any] = field(default_factory=dict)
     status: TaskStatus = TaskStatus.PENDING

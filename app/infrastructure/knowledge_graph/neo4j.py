@@ -191,7 +191,7 @@ class Neo4jKG(KnowledgeGraphProvider):
         return [self._props_to_node(row["dst_props"]) for row in rows]
 
     def kg_vector_search(self, query, top_k=5):
-        pass
+        raise NotImplementedError("kg_vector_search is not implemented")
 
     def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
         params = parameters or {}

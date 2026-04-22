@@ -3,21 +3,36 @@
 .vscode
 .pytest_cache
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
 
+# Environments
 venv/
+.venv/
+env/
+ENV/
+
+# Output and temp files
 logs/
 papers/
 docs/
 readme/
 tests/
 evaluation/
-evals/output/
+evals/
 
+# Secrets and config
 .env
 .env.*
-
+!.env.example
 *.md
 scripts/
+project&repoConfig.json
+
+# Docker and OS specific
+.dockerignore
+Dockerfile
+docker-compose.yml
+.DS_Store
+Thumbs.db
+
