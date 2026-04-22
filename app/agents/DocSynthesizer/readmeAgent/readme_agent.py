@@ -113,6 +113,14 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         # Infer mode from inputs when not explicitly set
         existing_readme = kwargs.get("existing_readme") or None
         changed_files = kwargs.get("changed_files") or None
+        modified_nodes = kwargs.get("modified_nodes") or None
+        deleted_nodes = kwargs.get("deleted_nodes") or None
+        files = kwargs.get("files") or None
+
+        if not modified_nodes and changed_files:
+            modified_nodes = [{"file_path": p} for p in changed_files if p]
+        if not files and changed_files:
+            files = [{"path": p} for p in changed_files if p]
         if config.get("mode", "generate") == "generate" and existing_readme:
             config["mode"] = "update"
 
@@ -136,7 +144,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "retry_count": 0,
             # Update mode
             "existing_readme": existing_readme,
-            "changed_files": changed_files,
+            "modified_nodes": modified_nodes,
+            "deleted_nodes": deleted_nodes,
+            "files": files,
             "markdown_outputs": self._normalize_markdown_outputs(config),
         }
 
@@ -272,6 +282,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         repository_id: str,
         task_id: str,
         existing_readme: str,
+        modified_nodes: Optional[List[Dict[str, Any]]] = None,
+        deleted_nodes: Optional[List[Dict[str, Any]]] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
         changed_files: Optional[List[str]] = None,
         config: Optional[ReadmeConfig] = None,
         user_id: Optional[str] = None,
@@ -280,7 +293,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
 
         Instead of generating from scratch, the LLM receives the current
         README and is instructed to preserve unchanged sections while
-        updating parts affected by *changed_files*.
+        updating parts affected by modified/deleted nodes.
 
         Parameters
         ----------
@@ -290,10 +303,14 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             Task tracking ID.
         existing_readme:
             Current README content to be updated.
+        modified_nodes:
+            Optional list of modified node payloads.
+        deleted_nodes:
+            Optional list of deleted node payloads.
+        files:
+            Optional list of changed file payload records.
         changed_files:
-            Optional list of file paths that changed.  When provided,
-            retrieval adds a targeted query for these files and the
-            generation prompt focuses updates on affected sections.
+            Backward-compatibility alias for file path list.
         config:
             README configuration overrides.
 
@@ -309,6 +326,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             user_id=user_id,
             config=merged_config,
             existing_readme=existing_readme,
+            modified_nodes=modified_nodes,
+            deleted_nodes=deleted_nodes,
+            files=files,
             changed_files=changed_files,
         )
         result: AgentResult = await self.execute(initial_state=state)

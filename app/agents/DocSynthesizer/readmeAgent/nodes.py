@@ -88,6 +88,24 @@ _MAX_GAP_FILL_ROUNDS = 2
 _MAX_REMEDIATION_ROUNDS = 2
 
 
+def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
+    paths: List[str] = []
+
+    for node in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or []):
+        file_path = node.get("file_path")
+        if file_path:
+            paths.append(str(file_path))
+
+    if not paths:
+        for file_item in state.get("files") or []:
+            file_path = file_item.get("path")
+            if file_path:
+                paths.append(str(file_path))
+
+    # Preserve order while de-duplicating.
+    return list(dict.fromkeys(paths))
+
+
 def _parse_json_payload(text: str) -> Dict[str, Any]:
     cleaned = (text or "").strip()
     if "```" in cleaned:
@@ -182,8 +200,9 @@ async def agentic_retrieval_node(
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
     messages: list = list(state.get("messages", []))
     readme_config = state.get("config", {})
+    changed_files = _changed_file_paths_from_state(state)
     is_delta_update = bool(
-        readme_config.get("mode") == "update" and state.get("changed_files")
+        readme_config.get("mode") == "update" and changed_files
     )
 
     def _has_usable_preloaded_chunk(source: str, query: str) -> bool:
@@ -278,7 +297,6 @@ async def agentic_retrieval_node(
     # ------------------------------------------------------------------ #
     # Phase 1d: changed-files targeted retrieval (update mode only)       #
     # ------------------------------------------------------------------ #
-    changed_files = state.get("changed_files")
     if changed_files and "cypher_query" in tool_map:
         file_subset = changed_files[:50]
         if not _find_context_chunk(context_chunks, source="relational", query="batch:changed_files_detail"):
@@ -448,7 +466,7 @@ async def verify_context_node(
 
     readme_config = state.get("config", {})
     is_delta_update = bool(
-        readme_config.get("mode") == "update" and state.get("changed_files")
+        readme_config.get("mode") == "update" and _changed_file_paths_from_state(state)
     )
     required_sources = {
         "get_repository_overview",
@@ -542,7 +560,7 @@ async def generate_sections_node(
     planned_sections = state.get("planned_sections", [])
     context_chunks = state.get("retrieved_context", [])
     existing_readme = state.get("existing_readme")
-    changed_files = state.get("changed_files")
+    changed_files = _changed_file_paths_from_state(state)
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
 

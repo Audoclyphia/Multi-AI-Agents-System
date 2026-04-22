@@ -103,8 +103,16 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
 
         # Determine update mode
         existing_content = kwargs.get("existing_diagram_content") or {}
+        modified_nodes = kwargs.get("modified_nodes") or None
+        deleted_nodes = kwargs.get("deleted_nodes") or None
+        files = kwargs.get("files") or None
         changed_files = kwargs.get("changed_files") or None
         changed_node_uris = kwargs.get("changed_node_uris") or None
+
+        if not modified_nodes and changed_node_uris:
+            modified_nodes = [{"uri": uri} for uri in changed_node_uris if uri]
+        if not files and changed_files:
+            files = [{"path": path} for path in changed_files if path]
         update_mode = bool(existing_content)
 
         return {
@@ -122,8 +130,9 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "diagram_files": {},
             "update_mode": update_mode,
             "existing_diagram_content": existing_content,
-            "changed_files": changed_files,
-            "changed_node_uris": changed_node_uris,
+            "modified_nodes": modified_nodes,
+            "deleted_nodes": deleted_nodes,
+            "files": files,
             "kg_changeset": None,
             "diagrams_to_skip": None,
             "error": None,
@@ -142,6 +151,19 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         import json
 
         diagram_content = final_state.get("diagram_content", {})
+
+        # Expose per-diagram specs so callers (e.g. Kroki renderer in main.py)
+        # can determine the correct syntax (mermaid vs plantuml) for each key.
+        diagram_specs: Dict[str, Any] = {}
+        config_diagrams = (final_state.get("config") or {}).get("diagrams") or {}
+        for key, spec in config_diagrams.items():
+            if isinstance(spec, dict):
+                diagram_specs[key] = {
+                    "syntax": spec.get("syntax", "mermaid"),
+                    "type": spec.get("type", ""),
+                    "title": spec.get("title", ""),
+                }
+
         return {
             "content": json.dumps(diagram_content, indent=2),
             "metadata": {
@@ -150,6 +172,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
                 "context_chunks_data": final_state.get("retrieved_context", []),
                 "diagrams_generated": list(diagram_content.keys()),
                 "update_mode": final_state.get("update_mode", False),
+                "diagram_specs": diagram_specs,
             },
             "intermediate_steps": [],
         }
@@ -269,6 +292,9 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         repository_id: str,
         task_id: str,
         existing_diagram_content: Dict[str, str],
+        modified_nodes: Optional[List[Dict[str, Any]]] = None,
+        deleted_nodes: Optional[List[Dict[str, Any]]] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
         changed_files: Optional[List[str]] = None,
         changed_node_uris: Optional[List[str]] = None,
         config: Optional[DiagramsConfig] = None,
@@ -286,14 +312,16 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             Task tracking ID.
         existing_diagram_content:
             Mapping of diagram key → current Mermaid source code.
+        modified_nodes:
+            Optional list of modified node payloads.
+        deleted_nodes:
+            Optional list of deleted node payloads.
+        files:
+            Optional list of changed file payload records.
         changed_files:
-            Optional list of file paths that changed.
+            Backward-compatibility alias for file path list.
         changed_node_uris:
-            Optional list of KG node URIs that changed.  When supplied,
-            the triage node uses them to skip diagrams whose relevant
-            node kinds were not affected, and routes affected diagrams
-            to a targeted neighbourhood retrieval instead of a full
-            strategy-based retrieval.
+            Backward-compatibility alias for URI list.
         config:
             Diagram configuration overrides.
 
@@ -308,6 +336,9 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             user_id=user_id,
             config=config or {"diagrams": {}},
             existing_diagram_content=existing_diagram_content,
+            modified_nodes=modified_nodes,
+            deleted_nodes=deleted_nodes,
+            files=files,
             changed_files=changed_files,
             changed_node_uris=changed_node_uris,
             retrieved_context=retrieved_context,

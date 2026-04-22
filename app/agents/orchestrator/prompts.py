@@ -15,7 +15,7 @@ def build_plan_prompt(task_type: str, task_id: str, repo_id: str, repo_context: 
     Build the prompt for the orchestrator agent.
     """
     commits_present = bool(task_data.get("commits"))
-    files_changed = len(task_data.get("changed_files", []))
+    files_changed = len(task_data.get("modified", [])) + len(task_data.get("deleted", []))
 
     user_prompt = f"""
     **Task Type:** {task_type}

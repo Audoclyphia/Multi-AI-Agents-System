@@ -199,6 +199,8 @@ def make_state(
     diagrams_to_skip: Optional[Dict[str, str]] = None,
 ) -> UMLDiagramAgentState:
     """Build a minimal initial ``UMLDiagramAgentState``."""
+    modified_nodes = [{"uri": u} for u in (changed_node_uris or [])]
+
     return {
         "repository_id": REPO_ID,
         "task_id": "test-task-001",
@@ -214,7 +216,9 @@ def make_state(
         "update_mode": update_mode,
         "existing_diagram_content": existing_content or {},
         "changed_files": changed_files,
-        "changed_node_uris": changed_node_uris,
+        "modified_nodes": modified_nodes,
+        "added_nodes": [],
+        "deleted_nodes": [],
         "kg_changeset": kg_changeset,
         "diagrams_to_skip": diagrams_to_skip,
         "error": None,

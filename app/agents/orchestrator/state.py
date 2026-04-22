@@ -37,17 +37,23 @@ class OrchestratorState(TypedDict, total=False):
     user_id: Optional[str]          # User identifier for personalized memory
     task_type: str                  # "initialize" | "update"
 
-    # Raw proto payload decoded to a plain dict.
-    # For update tasks this contains: commits, changed_files,
-    # file_contents, current_readme_files, repository metadata, etc.
+    # Raw payload decoded to a plain dict.
+    # For update tasks this contains commits, modified/deleted nodes,
+    # files, current doc artifacts, and repository metadata.
     task_data: Dict[str, Any]
+
+    # Normalized delta payload (extracted from task_data once at run start).
+    added_nodes: List[Dict[str, Any]]
+    modified_nodes: List[Dict[str, Any]]
+    deleted_nodes: List[Dict[str, Any]]
+    files: List[Dict[str, Any]]
 
     # ---- Configuration ----
     # Loaded from relational db based on repository_id
     documentation_config: Dict[str, Any]
     artifact_plan: List[Dict[str, Any]]
 
-    # ---- Execution plan (set by route_node) ----
+    # ---- Execution plan (set by planner_node / scheduler_node) ----
     agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]
     plan: PlanOutput
 

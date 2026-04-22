@@ -144,11 +144,11 @@ class UMLDiagramAgentState(TypedDict, total=False):
     # ---- Update mode  ---------------------------------------------------
     update_mode: bool                                # True if updating existing diagrams
     existing_diagram_content: Dict[str, str]         # diagram key -> existing Mermaid code
-    changed_files: Optional[List[str]]               # files that changed (drives targeted retrieval)
+    modified_nodes: Optional[List[Dict[str, Any]]]
+    deleted_nodes: Optional[List[Dict[str, Any]]]
+    files: Optional[List[Dict[str, Any]]]
 
     # ---- Delta-update fields (update workflow only) ---------------------
-    # Raw KG node URIs provided by the upstream KG indexer for this commit.
-    changed_node_uris: Optional[List[str]]
     # Resolved changeset built by triage_node from the raw URIs.
     kg_changeset: Optional[KGChangeSet]
     # Diagrams that triage determined are NOT affected by the current changes.

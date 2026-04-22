@@ -413,7 +413,7 @@ class TestIntegrationUpdate:
             task_id="int-upd-003",
             repository_id="repo://test/my-repo",
             task_type="update",
-            task_data={"changed_files": [{"path": "src/util.py"}]},
+            task_data={"files": [{"path": "src/util.py"}]},
         )
         assert "changelog" not in result["agents_ran"]
 

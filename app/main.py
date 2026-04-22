@@ -7,6 +7,11 @@ multi-agent orchestration workflow.
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+import ssl
+import urllib.error
+import urllib.request
 from typing import Any, Dict, List, Optional
 
 from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
@@ -17,7 +22,7 @@ from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
 from app.agents.changelogComposer.changelog_agent import ChangelogComposerAgent
 from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
 from app.config.logging import get_logger, setup_logging
-from app.domain.entities.task import DocumentationTask, FileChangeStatus
+from app.domain.entities.task import DocumentationTask
 from app.domain.enums.task_type import TaskStatus, TaskType
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 from app.infrastructure.llm.provider import get_chat_model
@@ -74,7 +79,9 @@ class WorkflowRuntime:
 
     @staticmethod
     def _resolve_task_type(task: DocumentationTask) -> str:
-        has_update_payload = bool(task.file_changes or task.commit_message)
+        has_update_payload = bool(
+            task.added_nodes or task.modified_nodes or task.deleted_nodes or task.files or task.commit_message
+        )
 
         if task.metadata.task_type == TaskType.INITIALIZE:
             return "initialize"
@@ -110,10 +117,10 @@ class WorkflowRuntime:
                 "html_url": task.repository.html_url,
             },
             "commits": commits,
-            "added": task.config.get("added", []),
-            "modified": task.config.get("modified_nodes", []),
-            "deleted": task.config.get("deleted_nodes", []),
-            "files": task.config.get("files", []),
+            "added": list(task.added_nodes or []),
+            "modified": list(task.modified_nodes or []),
+            "deleted": list(task.deleted_nodes or []),
+            "files": list(task.files or []),
             "current_readme_files": task.config.get("current_readme_files", []),
             "current_diagram_files": task.config.get("current_diagram_files", []),
             "current_api_doc_files": task.config.get("current_api_doc_files", []),
@@ -210,16 +217,11 @@ class WorkflowRuntime:
         if not content_str:
             return generated
 
-        import json
-        import urllib.request
-        import urllib.error
-        import ssl
-        import os
-
         try:
             diagrams_content = json.loads(content_str)
         except Exception:
             # could not parse json
+            logger.error("Failed to parse diagram content as JSON: %s", content_str)
             return generated
 
         if not isinstance(diagrams_content, dict):
@@ -235,11 +237,30 @@ class WorkflowRuntime:
             if key not in diagrams_content:
                 continue
 
-            mermaid_raw = diagrams_content[key]
+            diagram_raw = diagrams_content[key]
+            
+            # Determine syntax from diagram spec metadata
+            diagram_spec = None
+            if isinstance(metadata, dict):
+                sub_results = metadata.get("sub_agent_results", {})
+                if isinstance(sub_results, dict):
+                    diagrams_meta = sub_results.get("diagrams", {})
+                    if isinstance(diagrams_meta, dict):
+                        diagram_spec = diagrams_meta.get("metadata", {}).get("diagram_specs", {}).get(key)
+            
+            # Default to mermaid if syntax not specified
+            syntax = "mermaid"
+            if diagram_spec and isinstance(diagram_spec, dict):
+                syntax = str(diagram_spec.get("syntax", "mermaid")).lower()
             
             try:
-                url = f"{base_url}/mermaid/svg"
-                body = mermaid_raw.encode("utf-8")
+                # Route to correct Kroki endpoint based on syntax
+                if "plantuml" in syntax:
+                    url = f"{base_url}/plantuml/svg"
+                else:
+                    url = f"{base_url}/mermaid/svg"
+                    
+                body = diagram_raw.encode("utf-8")
                 req = urllib.request.Request(
                     url,
                     data=body,
@@ -287,7 +308,7 @@ class WorkflowRuntime:
         repository_uri = self._normalize_repository_uri(repository_full_name)
         task_type = self._resolve_task_type(task)
         task_data = self._build_task_data(task)
-        print("Task Files: ", task_data["files"])
+        logger.debug("Task Files: %s", task_data["files"])
         user_id = task.config.get("user_id")
 
         orchestrator = self._get_orchestrator(repository_full_name)

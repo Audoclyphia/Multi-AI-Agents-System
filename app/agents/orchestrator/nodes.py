@@ -15,6 +15,7 @@ or changing a sub-agent means editing only the corresponding helper.
 from __future__ import annotations
 
 import asyncio
+import os
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
@@ -651,6 +652,7 @@ def _persist_documents(
                 output_format=output_format,
                 file_path=file_path,
                 content_hash=content_hash,
+                content=content,
             )
         except Exception as exc:
             logger.warning(
@@ -759,34 +761,6 @@ async def scheduler_node(state: OrchestratorState) -> Dict[str, Any]:
     }
 # ---------------------------------------------------------------------------
 
-async def route_node(state: OrchestratorState) -> Dict[str, Any]:
-    """Decide which agents to run based on task type and available data.
-
-    Rules:
-    - Always run ``doc_synthesizer`` (both initialize and update tasks).
-    - Run ``changelog`` only on ``update`` tasks that carry commit data.
-    """
-    task_type = state.get("task_type", "initialize")
-    task_data = state.get("task_data") or {}
-    repository_id = state.get("repository_id")
-    
-    # Fetch DB configuration
-    documentation_config = state.get("documentation_config", {})
-    if not documentation_config and repository_id:
-        documentation_config = _safe_get_documentation_config(repository_id)
-
-    agents_to_run: List[str] = ["doc_synthesizer"]
-
-    if task_type == "update" and task_data.get("commits"):
-        agents_to_run.append("changelog")
-
-    logger.info(
-        "Orchestrator: task_type=%s → agents_to_run=%s",
-        task_type, agents_to_run,
-    )
-    return {"agents_to_run": agents_to_run, "documentation_config": documentation_config}
-
-
 # ---------------------------------------------------------------------------
 # execute_node  (fan-out)
 # ---------------------------------------------------------------------------
@@ -820,7 +794,6 @@ async def execute_node(
 
     # 4. Run concurrently
     logger.info("ExecuteNode: Running %d tasks concurrently", len(tasks))
-    keys = list(tasks.keys())
     raw_results = await asyncio.gather(*tasks.values(), return_exceptions=True)
     logger.info("ExecuteNode: All tasks completed")
 
@@ -929,22 +902,28 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     diagram_specs = diagram_specs_data
 
     try:
+        modified_nodes = state.get("modified_nodes") or task_data.get("modified") or []
+        added_nodes = state.get("added_nodes") or task_data.get("added") or []
+        deleted_nodes = state.get("deleted_nodes") or task_data.get("deleted") or []
+        files = state.get("files") or task_data.get("files") or []
+
         if task_type == "update":
             existing_docs = _extract_existing_docs(task_data)
-            file_changes = task_data.get("changed_files") or []
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
                 user_id=state.get("user_id"),
                 task_type="update",
                 existing_docs=existing_docs,
-                file_changes=file_changes,
+                added_nodes=added_nodes,
+                modified_nodes=modified_nodes,
+                deleted_nodes=deleted_nodes,
+                files=files,
                 repository_context=repository_context,
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
             )
         else:
-            file_changes = task_data.get("changed_files") or []
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -953,7 +932,10 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 repository_context=repository_context,
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
-                file_changes=file_changes
+                added_nodes=added_nodes,
+                modified_nodes=modified_nodes,
+                deleted_nodes=deleted_nodes,
+                files=files,
             )
 
         content = agent_result.content
@@ -1016,20 +998,37 @@ def _extract_existing_docs(task_data: Dict[str, Any]) -> Dict[str, str]:
     existing: Dict[str, str] = {}
 
     # TODO: Make sure the diagrams, & api docs are correct
-    # README files extraction
+    # README files extraction - preserve per-file structure
     readme_files = task_data.get("current_readme_files") or []
     if readme_files:
-        parts = [f.get("content", "") for f in readme_files if f.get("content")]
-        if parts:
-            existing["readme"] = "\n\n".join(parts)
+        readme_dict = {}
+        for f in readme_files:
+            file_path = f.get("file_path", "")
+            content = f.get("content", "")
+            if file_path and content:
+                readme_dict[file_path] = content
+        if readme_dict:
+            existing["readme"] = readme_dict
 
-    # Diagrams Extraction
+    # Diagrams Extraction — keyed by diagram_key (from stored record) or
+    # inferred from the file stem so the UML agent's fan_out_node can look
+    # up existing content by the same key as DiagramsConfig.diagrams.
     diagram_files = task_data.get("current_diagram_files") or []
+    diagrams_dict = {}
     for diagram in diagram_files:
-        filename = diagram.get("file_path", "unknown_diagram")
+        # Prefer an explicit diagram_key stored alongside the file
+        key = diagram.get("diagram_key", "")
+        if not key:
+            # Fall back: derive from file stem, e.g.
+            # "docs/architecture_overview.svg" -> "architecture_overview"
+            raw_path = diagram.get("file_path", "") or ""
+            stem = os.path.splitext(os.path.basename(raw_path))[0]
+            key = stem.lower().replace("-", "_").replace(" ", "_") if stem else "unknown_diagram"
         content = diagram.get("content", "")
         if content:
-            existing[filename] = content
+            diagrams_dict[key] = content
+    if diagrams_dict:
+        existing["diagrams"] = diagrams_dict
     
     # API Docs (yaml or json file)
     api_doc_files = task_data.get("current_api_doc_files") or []
@@ -1057,7 +1056,7 @@ def _proto_repo_to_context(repo: Optional[Dict[str, Any]]) -> Optional[Dict[str,
         "description": repo.get("description", ""),
         "language": repo.get("language", ""),
         "tech_stack": repo.get("tech_stack") or [],
-        "has_api": repo.get("has_api", True),
+        "has_api": repo.get("has_api", False),
         "has_cli": repo.get("has_cli", False),
         "has_tests": repo.get("has_tests", False),
         "project_types": repo.get("project_types") or [],

@@ -237,5 +237,6 @@ class TestEdgeCases:
 
     async def test_empty_config_fails(self, agent):
         result = await agent.generate(REPO_ID, "t6", {"diagrams": {}})
-        assert not result.is_successful()
+        assert result.is_successful()
+        assert json.loads(result.content) == {}
 

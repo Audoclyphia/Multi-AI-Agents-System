@@ -120,6 +120,32 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         )
 
     def create_initial_state(self, **kwargs) -> DocSynthesizerState:
+        legacy_file_changes = list(kwargs.get("file_changes") or [])
+        modified_nodes = list(kwargs.get("modified_nodes") or [])
+        deleted_nodes = list(kwargs.get("deleted_nodes") or [])
+        files = list(kwargs.get("files") or [])
+
+        if not modified_nodes and legacy_file_changes:
+            modified_nodes = [
+                {"file_path": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+                and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED", "RENAMED", "COPIED"}
+            ]
+        if not deleted_nodes and legacy_file_changes:
+            deleted_nodes = [
+                {"file_path": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+                and str(fc.get("status", "MODIFIED")).upper() == "DELETED"
+            ]
+        if not files and legacy_file_changes:
+            files = [
+                {"path": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+
         return {
             "messages": [],
             "agent_type": AgentType.DOC_SYNTHESIZER,
@@ -129,7 +155,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "task_type": kwargs.get("task_type", "initialize"),
             "repository_context": kwargs.get("repository_context") or {},
             "retrieved_context": kwargs.get("retrieved_context") or [],
-            "file_changes": kwargs.get("file_changes") or [],
+            "modified_nodes": modified_nodes,
+            "deleted_nodes": deleted_nodes,
+            "files": files,
             # Populated by _plan_node
             "planned_agents": [],
             "completed_agents": [],
@@ -268,6 +296,30 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return {"diagrams": diagrams}
 
     @staticmethod
+    def _normalize_existing_readme(existing_raw: Any) -> str:
+        """Convert existing README payload to a plain string for the ReadmeAgent.
+
+        ``existing_docs["readme"]`` is a ``Dict[str, str]``
+        mapping ``file_path -> content`` to preserve per-file structure.
+        ReadmeAgent still expects a single ``str``.  We serialise the dict
+        with HTML comment headers so the LLM can distinguish file boundaries
+        while still receiving a plain string.
+
+        Falls back to ``str(existing_raw)`` for any other type so we never
+        silently pass a raw dict to an agent expecting a string.
+        """
+        if isinstance(existing_raw, str):
+            return existing_raw
+        if isinstance(existing_raw, dict):
+            parts = [
+                f"<!-- file: {path} -->\n{content}"
+                for path, content in existing_raw.items()
+                if path and isinstance(content, str) and content.strip()
+            ]
+            return "\n\n".join(parts)
+        return ""
+
+    @staticmethod
     def _supports_preloaded_context_kwargs(callable_obj: Any) -> bool:
         """Return True when callable supports retrieved/repository preloaded kwargs."""
         target = callable_obj
@@ -322,6 +374,20 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_type = state.get("task_type", "initialize")
         preloaded_context = list(state.get("retrieved_context") or [])
         preloaded_repo_ctx = dict(state.get("repository_context") or {})
+        modified_nodes = list(state.get("modified_nodes") or [])
+        deleted_nodes = list(state.get("deleted_nodes") or [])
+        files = list(state.get("files") or [])
+        changed_file_paths = [
+            n.get("file_path", "")
+            for n in modified_nodes + deleted_nodes
+            if n.get("file_path")
+        ]
+        if not changed_file_paths:
+            changed_file_paths = [
+                f.get("filename") or f.get("path", "")
+                for f in (state.get("file_changes") or [])
+                if f.get("filename") or f.get("path")
+            ]
 
         cls = agent.__class__
         is_native_readme_agent = (
@@ -330,12 +396,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         )
 
         if is_native_readme_agent:
-            existing = (state.get("existing_docs") or {}).get("readme", "")
-            changed = [
-                f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
-                if f.get("filename") or f.get("path")
-            ]
+            existing_raw = (state.get("existing_docs") or {}).get("readme", "")
+            existing = self._normalize_existing_readme(existing_raw)
 
             init_kwargs: Dict[str, Any] = {
                 "repository_id": repo_id,
@@ -343,13 +405,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "config": dict(config or {}),
                 "retrieved_context": preloaded_context,
                 "repository_context": preloaded_repo_ctx,
+                "modified_nodes": modified_nodes,
+                "deleted_nodes": deleted_nodes,
+                "files": files,
             }
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
 
             if task_type == "update":
                 init_kwargs["existing_readme"] = existing
-                init_kwargs["changed_files"] = changed or None
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
 
             initial_state = agent.create_initial_state(**init_kwargs)
@@ -369,19 +433,14 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             return payload
 
         if task_type == "update":
-            existing = (state.get("existing_docs") or {}).get("readme", "")
-            # Accept both "filename" (proto) and "path" (legacy/test) fields
-            changed = [
-                f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
-                if f.get("filename") or f.get("path")
-            ]
+            existing_raw = (state.get("existing_docs") or {}).get("readme", "")
+            existing = self._normalize_existing_readme(existing_raw)
             if user_id is not None:
                 content = await agent.update(
                     repo_id,
                     task_id,
                     existing,
-                    changed or None,
+                    changed_file_paths or None,
                     config,
                     user_id=user_id,
                 )
@@ -390,7 +449,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     repo_id,
                     task_id,
                     existing,
-                    changed or None,
+                    changed_file_paths or None,
                     config,
                 )
         else:
@@ -414,6 +473,20 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
+        modified_nodes = list(state.get("modified_nodes") or [])
+        deleted_nodes = list(state.get("deleted_nodes") or [])
+        files = list(state.get("files") or [])
+        changed_file_paths = [
+            n.get("file_path", "")
+            for n in modified_nodes + deleted_nodes
+            if n.get("file_path")
+        ]
+        if not changed_file_paths:
+            changed_file_paths = [
+                f.get("filename") or f.get("path", "")
+                for f in (state.get("file_changes") or [])
+                if f.get("filename") or f.get("path")
+            ]
         preloaded_kwargs: Dict[str, Any] = {}
         if state.get("retrieved_context"):
             preloaded_kwargs["retrieved_context"] = list(state.get("retrieved_context") or [])
@@ -435,36 +508,55 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     raw_existing = json.loads(raw_existing)
                 except (json.JSONDecodeError, TypeError):
                     raw_existing = {}
-            # Accept both "filename" (proto) and "path" (legacy/test) fields
-            changed = [
-                f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
-                if f.get("filename") or f.get("path")
-            ]
             extra = (
                 preloaded_kwargs
                 if preloaded_kwargs and self._supports_preloaded_context_kwargs(agent.update)
                 else {}
             )
             if user_id is not None:
-                result = await agent.update(
-                    repo_id,
-                    task_id,
-                    raw_existing,
-                    changed or None,
-                    config=config,
-                    user_id=user_id,
-                    **extra,
-                )
+                try:
+                    result = await agent.update(
+                        repo_id,
+                        task_id,
+                        raw_existing,
+                        modified_nodes=modified_nodes,
+                        deleted_nodes=deleted_nodes,
+                        files=files,
+                        config=config,
+                        user_id=user_id,
+                        **extra,
+                    )
+                except TypeError:
+                    result = await agent.update(
+                        repo_id,
+                        task_id,
+                        raw_existing,
+                        changed_file_paths or None,
+                        config=config,
+                        user_id=user_id,
+                        **extra,
+                    )
             else:
-                result = await agent.update(
-                    repo_id,
-                    task_id,
-                    raw_existing,
-                    changed or None,
-                    config=config,
-                    **extra,
-                )
+                try:
+                    result = await agent.update(
+                        repo_id,
+                        task_id,
+                        raw_existing,
+                        modified_nodes=modified_nodes,
+                        deleted_nodes=deleted_nodes,
+                        files=files,
+                        config=config,
+                        **extra,
+                    )
+                except TypeError:
+                    result = await agent.update(
+                        repo_id,
+                        task_id,
+                        raw_existing,
+                        changed_file_paths or None,
+                        config=config,
+                        **extra,
+                    )
         else:
             extra = (
                 preloaded_kwargs
@@ -533,8 +625,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         Requires ``agent_configs["comments"]["input_node_uris"]`` — the
         list of KG node URIs to comment.  Without it the agent is skipped.
 
-        On UPDATE tasks, if input_node_uris is not provided but
-        file_changes is present, query the KG to get node URIs for those files.
+        On UPDATE tasks, if input_node_uris is not provided, derive URIs
+        from modified/deleted node payload and fallback to a file-based KG query.
         """
         task_id = state["task_id"]
         task_type = state.get("task_type", "initialize")
@@ -544,9 +636,25 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if isinstance(configured_node_uris, list):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
-        # On UPDATE, derive node URIs from file_changes if not explicitly provided
+        # On UPDATE, derive node URIs from modified/deleted nodes if not explicitly provided.
         if not node_uris and task_type == "update":
-            file_changes = state.get("file_changes") or []
+            modified_nodes = list(state.get("modified_nodes") or [])
+            deleted_nodes = list(state.get("deleted_nodes") or [])
+
+            node_uris = [
+                str(node.get("uri"))
+                for node in modified_nodes + deleted_nodes
+                if node.get("uri")
+            ]
+
+            file_changes = [
+                {"path": n.get("file_path"), "status": "MODIFIED"}
+                for n in modified_nodes
+                if n.get("file_path")
+            ]
+            if not file_changes:
+                file_changes = state.get("file_changes") or []
+
             if file_changes:
                 # Accept both "filename" (proto) and "path" (legacy/test) fields
                 filenames = [
@@ -578,13 +686,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         )
                     except Exception as exc:
                         logger.warning(
-                            "DocSynthesizer: failed to derive node URIs from file_changes: %s", exc
+                            "DocSynthesizer: failed to derive node URIs from files fallback: %s", exc
                         )
 
         if not node_uris:
             logger.warning(
                 "DocSynthesizer: Comment agent skipped — "
-                "no input_node_uris in agent_configs['comments'] and no file_changes to derive from"
+                "no input_node_uris in agent_configs['comments'] and no modified/deleted nodes to derive from"
             )
             return {"content": ""}
 
@@ -675,6 +783,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         repository_id: str,
         task_id: str,
         existing_docs: Dict[str, str],
+        modified_nodes: Optional[List[Dict[str, Any]]] = None,
+        deleted_nodes: Optional[List[Dict[str, Any]]] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
         file_changes: Optional[List[Dict[str, Any]]] = None,
         repository_context: Optional[Dict[str, Any]] = None,
         diagram_specs: Optional[List[DiagramSpec]] = None,
@@ -690,8 +801,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             ``{"readme": "# My Repo\\n...", "diagrams": "{...}"}``.
             Agents that support update mode receive this and patch only
             the affected sections.
+        modified_nodes:
+            List of modified KG nodes from the indexing pipeline.
+        deleted_nodes:
+            List of deleted KG nodes from the indexing pipeline.
+        files:
+            List of file payload records from the indexing pipeline.
         file_changes:
-            List of changed files, each a dict with at least ``"path"``.
+            Backward-compatibility alias; converted into node/file payloads when
+            modified/deleted/files are not provided.
         user_id:
             Optional user identifier for personalized memory retrieval.
         """
@@ -704,6 +822,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             diagram_specs=diagram_specs,
             agent_configs=agent_configs,
             existing_docs=existing_docs,
+            modified_nodes=modified_nodes,
+            deleted_nodes=deleted_nodes,
+            files=files,
             file_changes=file_changes,
         )
         return result.content

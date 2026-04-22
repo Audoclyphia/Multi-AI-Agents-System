@@ -155,7 +155,17 @@ async def shared_bulk_retrieval_node(
                 repository_context["key_features"] = key_features[:25]
 
     # 3. Update mode: fetch details about changed files
-    changed_files = state.get("changed_files") or []
+    changed_files = [
+        n.get("file_path")
+        for n in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if n.get("file_path") # Probably won't have it, check this
+    ]
+    if not changed_files:
+        changed_files = [
+            f.get("path")
+            for f in (state.get("files") or [])
+            if f.get("path")
+        ]
     if changed_files and not has_changed_detail and "cypher_query" in tool_map:
         changed_cypher = kg_queries.changed_files_detail()
         params_json = json.dumps({"repo_id": repo_id, "file_paths": changed_files})
@@ -214,7 +224,13 @@ async def triage_node(
        ``diagram_content`` with their existing content so the reducer
        carries them forward without re-running the lane.
     """
-    changed_node_uris: List[str] = list(state.get("changed_node_uris") or [])
+    modified_nodes: List[Dict[str, Any]] = list(state.get("modified_nodes") or [])
+    deleted_nodes: List[Dict[str, Any]] = list(state.get("deleted_nodes") or [])
+    changed_node_uris: List[str] = [
+        str(node.get("uri"))
+        for node in modified_nodes + deleted_nodes
+        if node.get("uri")
+    ]
     if not state.get("update_mode") or not changed_node_uris:
         return {}
 
@@ -235,15 +251,29 @@ async def triage_node(
         logger.warning("triage_node: unexpected nodes_by_uris result: %r", raw)
         return {}
 
-    changes: List[KGNodeChange] = [
-        KGNodeChange(
-            uri=r.get("uri", ""),
-            kind=r.get("kind", ""),
-            name=r.get("name", ""),
-            file_path=r.get("file_path", ""),
+    deleted_uris = {str(node.get("uri")) for node in deleted_nodes if node.get("uri")}
+    modified_uris = {str(node.get("uri")) for node in modified_nodes if node.get("uri")}
+    changes: List[KGNodeChange] = []
+    for row in node_records:
+        if not isinstance(row, dict):
+            continue
+        uri = str(row.get("uri", ""))
+        if uri in deleted_uris:
+            change_type = "deleted"
+        elif uri in modified_uris:
+            change_type = "modified"
+        else:
+            change_type = "added"
+
+        changes.append(
+            KGNodeChange(
+                uri=uri,
+                kind=row.get("kind", ""),
+                name=row.get("name", ""),
+                file_path=row.get("file_path", ""),
+                change_type=change_type,
+            )
         )
-        for r in node_records if isinstance(r, dict)
-    ]
     changed_kinds: Set[str] = {c["kind"] for c in changes if c.get("kind")}
 
     kg_changeset: KGChangeSet = KGChangeSet(
@@ -312,7 +342,11 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
     repo_id: str = state.get("repository_id", "")
     diagrams_to_skip: Dict[str, str] = state.get("diagrams_to_skip") or {}
     kg_changeset = state.get("kg_changeset")
-    changed_uris: List[str] = list(state.get("changed_node_uris") or [])
+    changed_uris: List[str] = [
+        str(node.get("uri"))
+        for node in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if node.get("uri")
+    ]
 
     # Determine retrieval mode for all lanes in this run
     delta_mode: bool = update_mode and bool(kg_changeset)

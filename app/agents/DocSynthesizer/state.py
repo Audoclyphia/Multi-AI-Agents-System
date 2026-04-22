@@ -181,7 +181,9 @@ class AgentLaneState(TypedDict, total=False):
     retrieved_context: List[ContextChunk]
     agent_configs: Dict[str, Any]
     existing_docs: Dict[str, str]
-    file_changes: List[Dict[str, Any]]
+    modified_nodes: List[Dict[str, Any]]
+    deleted_nodes: List[Dict[str, Any]]
+    files: List[Dict[str, Any]]
     diagram_specs: List[DiagramSpec]
 
 
@@ -211,7 +213,9 @@ class DocSynthesizerState(TypedDict, total=False):
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
     retrieved_context: List[ContextChunk]
-    file_changes: List[Dict[str, Any]]
+    modified_nodes: List[Dict[str, Any]]
+    deleted_nodes: List[Dict[str, Any]]
+    files: List[Dict[str, Any]]
 
     # Sub-agent coordination  (parallel)
     planned_agents: List[str]              # agents selected during planning

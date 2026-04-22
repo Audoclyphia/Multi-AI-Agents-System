@@ -187,7 +187,9 @@ class ReadmeAgentState(TypedDict, total=False):
 
     # ---- Update mode (optional) -----------------------------------------
     existing_readme: Optional[str]       # previous README content for updates
-    changed_files: Optional[List[str]]   # files that changed (scoped updates)
+    modified_nodes: Optional[List[Dict[str, Any]]]
+    deleted_nodes: Optional[List[Dict[str, Any]]]
+    files: Optional[List[Dict[str, Any]]]
 
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
