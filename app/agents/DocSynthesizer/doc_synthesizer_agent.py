@@ -700,6 +700,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             task_id=task_id,
             input_node_uris=node_uris,
             config=comments_cfg.get("config"),
+            input_files=state.get("files") or [],
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

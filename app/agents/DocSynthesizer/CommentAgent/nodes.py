@@ -465,8 +465,19 @@ async def process_file_node(
         return {"current_step": "handle_retries"}
 
     file_path = files[idx]
-    kg_tool: CommentKGTool = state["config"]["kg_tool"]
-    content = kg_tool.get_file_content(state["repository_id"], file_path)
+
+    # Pulling content from the Orchestrator's file payload
+    input_files = state.get("input_files", [])
+    content = ""
+    for f in input_files:
+        # Account for both 'filename' (gRPC payload style) and 'path'
+        f_name = f.get("filename") or f.get("path")
+        if f_name == file_path:
+            content = f.get("content", "")
+            break
+
+    if not content:
+        logger.warning("CommentAgent: %s missing from orchestrator file payload", file_path)
 
     # Get nodes for this file from all_filtered_nodes
     all_nodes = state.get("all_filtered_nodes", [])
