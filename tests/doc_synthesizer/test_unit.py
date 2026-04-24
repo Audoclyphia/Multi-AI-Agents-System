@@ -884,4 +884,13 @@ class TestFileChangesFieldCompatibility:
         diagrams.update.assert_awaited()
         call_args = diagrams.update.call_args[0]
         assert call_args is not None
+        agent_state = call_args[0]
+        assert agent_state is not None
+        changed_files = agent_state.get("changed_files")
+        files = agent_state.get("files")
+        assert changed_files is not None or files is not None
+        if changed_files is not None:
+            assert "src/auth.py" in changed_files
+        if files is not None:
+            assert "src/auth.py" in files
 
