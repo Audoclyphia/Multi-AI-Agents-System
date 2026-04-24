@@ -22,6 +22,8 @@ from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..state import ContextChunk
 from ..context_utils import find_context_chunk
 from ..tool_utils import invoke_tool, build_tool_map
+from ..kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata, build_file_context_from_nodes
+from ..tool_utils import normalize_node
 from .state import (
     UMLDiagramAgentState,
     SpecificDiagramState,
@@ -166,6 +168,27 @@ async def shared_bulk_retrieval_node(
             for f in (state.get("files") or [])
             if f.get("path")
         ]
+    
+    # Query skipping: check if modified_nodes/deleted_nodes already have sufficient metadata
+    if changed_files and not has_changed_detail and "cypher_query" in tool_map:
+        existing_nodes = (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if existing_nodes:
+            available_metadata = extract_node_metadata(existing_nodes)
+            if has_sufficient_file_metadata(changed_files, available_metadata, threshold=0.7):
+                logger.info(
+                    "UMLDiagramAgent: skipping changed_files_detail query - metadata available in state (%d files)",
+                    len(changed_files)
+                )
+                has_changed_detail = True  # Mark as "already have it" to skip the query
+                # Simulate the context chunk so downstream strategies find the "detail" they expect
+                simulated_rows = build_file_context_from_nodes(changed_files, existing_nodes)
+                context_chunks.append(ContextChunk(
+                    source="relational",
+                    query="batch:changed_files_detail",
+                    data=json.dumps(simulated_rows, default=str),
+                    relevant_sections=[],
+                ))
+    
     if changed_files and not has_changed_detail and "cypher_query" in tool_map:
         changed_cypher = kg_queries.changed_files_detail()
         params_json = json.dumps({"repo_id": repo_id, "file_paths": changed_files})
@@ -224,11 +247,12 @@ async def triage_node(
        ``diagram_content`` with their existing content so the reducer
        carries them forward without re-running the lane.
     """
-    modified_nodes: List[Dict[str, Any]] = list(state.get("modified_nodes") or [])
-    deleted_nodes: List[Dict[str, Any]] = list(state.get("deleted_nodes") or [])
+    added_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("added_nodes") or [])]
+    modified_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("modified_nodes") or [])]
+    deleted_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("deleted_nodes") or [])]
     changed_node_uris: List[str] = [
         str(node.get("uri"))
-        for node in modified_nodes + deleted_nodes
+        for node in added_nodes + modified_nodes + deleted_nodes
         if node.get("uri")
     ]
     if not state.get("update_mode") or not changed_node_uris:
@@ -367,7 +391,6 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             user_id=state.get("user_id"),
             diagram_key=key,
             spec=spec,
-            shared_context=shared_context,
             repository_context=repository_context,
             update_mode=update_mode,
             existing_content=existing.get(key, ""),

@@ -226,7 +226,7 @@ def context_chunks_to_repository_context(
     ctx["main_languages"] = list(dict.fromkeys(all_langs))
     ctx["dependencies"] = list(dict.fromkeys(all_deps))
     ctx["tech_stack"] = list(dict.fromkeys(all_deps))  # alias
-    ctx["key_features"] = list(dict.fromkeys(all_features))[:100]
+    ctx["key_features"] = list(dict.fromkeys(all_features))[:20]
     ctx["core_components"] = core_components[:10]
     ctx["directory_structure"] = build_directory_tree(ctx["files"])
 

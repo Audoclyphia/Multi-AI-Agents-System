@@ -49,6 +49,7 @@ from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
 )
+from .tool_utils import normalize_node, normalize_nodes
 
 logger = logging.getLogger(__name__)
 
@@ -121,9 +122,18 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     def create_initial_state(self, **kwargs) -> DocSynthesizerState:
         legacy_file_changes = list(kwargs.get("file_changes") or [])
-        modified_nodes = list(kwargs.get("modified_nodes") or [])
-        deleted_nodes = list(kwargs.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(kwargs.get("added_nodes"))
+        modified_nodes = normalize_nodes(kwargs.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(kwargs.get("deleted_nodes"))
         files = list(kwargs.get("files") or [])
+
+        if not added_nodes and legacy_file_changes:
+            added_nodes = [
+                {"file_path": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+                and str(fc.get("status", "MODIFIED")).upper() == "ADDED"
+            ]
 
         if not modified_nodes and legacy_file_changes:
             modified_nodes = [
@@ -155,6 +165,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "task_type": kwargs.get("task_type", "initialize"),
             "repository_context": kwargs.get("repository_context") or {},
             "retrieved_context": kwargs.get("retrieved_context") or [],
+            "added_nodes": added_nodes,
             "modified_nodes": modified_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
@@ -374,18 +385,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_type = state.get("task_type", "initialize")
         preloaded_context = list(state.get("retrieved_context") or [])
         preloaded_repo_ctx = dict(state.get("repository_context") or {})
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+        
         changed_file_paths = [
             n.get("file_path", "")
-            for n in modified_nodes + deleted_nodes
+            for n in added_nodes + modified_nodes + deleted_nodes
             if n.get("file_path")
         ]
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
 
@@ -405,6 +427,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "config": dict(config or {}),
                 "retrieved_context": preloaded_context,
                 "repository_context": preloaded_repo_ctx,
+                "added_nodes": added_nodes,
                 "modified_nodes": modified_nodes,
                 "deleted_nodes": deleted_nodes,
                 "files": files,
@@ -473,18 +496,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+        
         changed_file_paths = [
             n.get("file_path", "")
-            for n in modified_nodes + deleted_nodes
+            for n in added_nodes + modified_nodes + deleted_nodes
             if n.get("file_path")
         ]
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
         preloaded_kwargs: Dict[str, Any] = {}
@@ -519,6 +553,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         repo_id,
                         task_id,
                         raw_existing,
+                        added_nodes=added_nodes,
                         modified_nodes=modified_nodes,
                         deleted_nodes=deleted_nodes,
                         files=files,
@@ -641,53 +676,56 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             modified_nodes = list(state.get("modified_nodes") or [])
             deleted_nodes = list(state.get("deleted_nodes") or [])
 
+            # First, try to extract URIs directly from the node metadata (already available in state)
             node_uris = [
                 str(node.get("uri"))
                 for node in modified_nodes + deleted_nodes
                 if node.get("uri")
             ]
 
-            file_changes = [
-                {"path": n.get("file_path"), "status": "MODIFIED"}
-                for n in modified_nodes
-                if n.get("file_path")
-            ]
-            if not file_changes:
-                file_changes = state.get("file_changes") or []
-
-            if file_changes:
-                # Accept both "filename" (proto) and "path" (legacy/test) fields
-                filenames = [
-                    (fc.get("filename") or fc.get("path"))
-                    for fc in file_changes
-                    if (
-                        (fc.get("filename") or fc.get("path"))
-                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED"}
-                    )
+            # If no URIs found in node metadata, fall back to file_changes and query KG
+            if not node_uris:
+                file_changes = [
+                    {"path": n.get("file_path"), "status": "MODIFIED"}
+                    for n in modified_nodes
+                    if n.get("file_path")
                 ]
-                if filenames:
-                    # Query KG to get all nodes for these files
-                    try:
-                        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
-                        repo_id = state["repository_id"].removeprefix("repo://")
-                        kg = Neo4jKG(repo_id)
+                if not file_changes:
+                    file_changes = state.get("file_changes") or []
 
-                        # Query: MATCH (n:KGNode) WHERE n.file_path IN $filenames RETURN n.uri
-                        query = """
-                        MATCH (n:KGNode)
-                        WHERE n.file_path IN $filenames
-                        RETURN n.uri AS uri
-                        """
-                        rows = await kg.execute_query(query, {"filenames": filenames})
-                        node_uris = [r["uri"] for r in rows if r.get("uri")]
-                        logger.info(
-                            "DocSynthesizer: derived %d node URIs from %d changed files for comment agent",
-                            len(node_uris), len(filenames)
+                if file_changes:
+                    # Accept both "filename" (proto) and "path" (legacy/test) fields
+                    filenames = [
+                        (fc.get("filename") or fc.get("path"))
+                        for fc in file_changes
+                        if (
+                            (fc.get("filename") or fc.get("path"))
+                            and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED"}
                         )
-                    except Exception as exc:
-                        logger.warning(
-                            "DocSynthesizer: failed to derive node URIs from files fallback: %s", exc
-                        )
+                    ]
+                    if filenames:
+                        # Query KG to get all nodes for these files
+                        try:
+                            from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                            repo_id = state["repository_id"].removeprefix("repo://")
+                            kg = Neo4jKG(repo_id)
+
+                            # Query: MATCH (n:KGNode) WHERE n.file_path IN $filenames RETURN n.uri
+                            query = """
+                            MATCH (n:KGNode)
+                            WHERE n.file_path IN $filenames
+                            RETURN n.uri AS uri
+                            """
+                            rows = await kg.execute_query(query, {"filenames": filenames})
+                            node_uris = [r["uri"] for r in rows if r.get("uri")]
+                            logger.info(
+                                "DocSynthesizer: derived %d node URIs from %d changed files for comment agent",
+                                len(node_uris), len(filenames)
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "DocSynthesizer: failed to derive node URIs from files fallback: %s", exc
+                            )
 
         if not node_uris:
             logger.warning(

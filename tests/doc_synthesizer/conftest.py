@@ -66,7 +66,11 @@ def make_mock_readme_agent(readme_content: str = "# Mock README\n\nGenerated con
     from app.agents.base.agent import AgentResult
     agent = MagicMock()
     agent.generate = AsyncMock(return_value=readme_content)
-    agent.update = AsyncMock(return_value=readme_content + "\n\n*Updated.*")
+    
+    async def _update(repo_id, task_id, existing_readme, changed_files=None, config=None, user_id=None, **kwargs):
+        return readme_content + "\n\n*Updated.*"
+    
+    agent.update = AsyncMock(side_effect=_update)
     return agent
 
 
@@ -84,7 +88,7 @@ def make_mock_diagrams_agent(delay: float = 0.0) -> Any:
             status="success",
         )
 
-    async def _update(repo_id, task_id, existing_content, changed_files=None, config=None):
+    async def _update(repo_id, task_id, existing_diagram_content, added_nodes=None, modified_nodes=None, deleted_nodes=None, files=None, changed_files=None, changed_node_uris=None, config=None, user_id=None, retrieved_context=None, repository_context=None, **kwargs):
         return AgentResult(
             content='{"architecture_overview": "graph LR\\n  A-->B updated"}',
             metadata={"diagrams_generated": ["architecture_overview"]},

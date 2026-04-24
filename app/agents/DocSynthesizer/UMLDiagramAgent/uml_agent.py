@@ -14,6 +14,7 @@ Architecture:
 from __future__ import annotations
 
 from typing import Optional, Any, Dict, List
+import logging
 
 from langgraph.graph import StateGraph, END
 from langchain_core.language_models import BaseChatModel
@@ -30,7 +31,9 @@ from .nodes import shared_bulk_retrieval_node, triage_node, fan_out_node
 from .generators.lane_graph import diagram_lane_node
 from .tools import create_diagram_tools
 from .prompts import build_system_prompt
+from ..tool_utils import normalize_node
 
+logger = logging.getLogger(__name__)
 
 class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
     """Agent for generating UML diagrams with agentic KG retrieval.
@@ -111,33 +114,44 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
 
         if not modified_nodes and changed_node_uris:
             modified_nodes = [{"uri": uri} for uri in changed_node_uris if uri]
+        
+        # Backward compatibility: convert changed_files (paths) to files (dicts)
         if not files and changed_files:
             files = [{"path": path} for path in changed_files if path]
+
         update_mode = bool(existing_content)
+        
+        if update_mode and not modified_nodes and not deleted_nodes:
+            logger.warning("UMLAgent: update_mode is True but no changed files or nodes provided.")
 
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
             "user_id": kwargs.get("user_id"),
+            "messages": kwargs.get("messages") or [],
             "config": config,
-            "messages": [],
             "retrieved_context": kwargs.get("retrieved_context") or [],
             "retrieval_rounds": 0,
-            "context_sufficient": False,
             "repository_context": kwargs.get("repository_context") or {},
             "current_step": "shared_retrieval",
             "diagram_content": {},
             "diagram_files": {},
             "update_mode": update_mode,
             "existing_diagram_content": existing_content,
+            "added_nodes": [normalize_node(n) for n in (kwargs.get("added_nodes") or [])],
             "modified_nodes": modified_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
+            "changed_files": changed_files,
+            "changed_node_uris": changed_node_uris,
             "kg_changeset": None,
+
             "diagrams_to_skip": None,
-            "error": None,
+            "context_sufficient": False,
             "retry_count": 0,
+            "error": None,
         }
+
 
     async def _pre_process(self, state: UMLDiagramAgentState) -> UMLDiagramAgentState:
         """Skip default system-prompt injection.
@@ -171,11 +185,13 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
                 "context_chunks": len(final_state.get("retrieved_context", [])),
                 "context_chunks_data": final_state.get("retrieved_context", []),
                 "diagrams_generated": list(diagram_content.keys()),
+                "diagram_files": final_state.get("diagram_files", {}),
                 "update_mode": final_state.get("update_mode", False),
                 "diagram_specs": diagram_specs,
             },
-            "intermediate_steps": [],
+            "intermediate_steps": final_state.get("messages", []),
         }
+
 
     def _get_run_config(self) -> Dict[str, Any]:
         """Build LangGraph run config.
@@ -292,11 +308,13 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         repository_id: str,
         task_id: str,
         existing_diagram_content: Dict[str, str],
+        added_nodes: Optional[List[Dict[str, Any]]] = None,
         modified_nodes: Optional[List[Dict[str, Any]]] = None,
         deleted_nodes: Optional[List[Dict[str, Any]]] = None,
         files: Optional[List[Dict[str, Any]]] = None,
         changed_files: Optional[List[str]] = None,
         changed_node_uris: Optional[List[str]] = None,
+
         config: Optional[DiagramsConfig] = None,
         user_id: Optional[str] = None,
         retrieved_context: Optional[List[Dict[str, Any]]] = None,
@@ -336,11 +354,13 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             user_id=user_id,
             config=config or {"diagrams": {}},
             existing_diagram_content=existing_diagram_content,
+            added_nodes=added_nodes,
             modified_nodes=modified_nodes,
             deleted_nodes=deleted_nodes,
             files=files,
             changed_files=changed_files,
             changed_node_uris=changed_node_uris,
+
             retrieved_context=retrieved_context,
             repository_context=repository_context,
         )

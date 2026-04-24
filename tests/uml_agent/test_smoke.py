@@ -26,6 +26,9 @@ from typing import Any, Dict
 
 import pytest
 
+# Mark all tests in this file as smoke tests (real LLM/KG, costly)
+pytestmark = pytest.mark.smoke
+
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if PROJECT_ROOT not in sys.path:

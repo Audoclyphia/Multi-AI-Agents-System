@@ -80,7 +80,7 @@ python -m evals.run_evals --repo-filter Test_LMS
 4. Run separate LLM-as-judge benchmark lane only (requires LLM credentials configured for tests):
 
 ```bash
-pytest tests/test_api_agent_ragas.py tests/test_readme_agent_ragas.py tests/uml_agent/test_ragas_eval.py -q
+pytest tests/test_api_agent_ragas.py tests/readme_agent/test_evaluation.py tests/uml_agent/test_evaluation.py -q
 ```
 
 5. Read generated reports:
@@ -127,8 +127,8 @@ Deterministic runtime evaluator and artifact plumbing:
 Separate LLM benchmark lane (pytest + RAGAS):
 
 - [tests/test_api_agent_ragas.py](../../tests/test_api_agent_ragas.py)
-- [tests/test_readme_agent_ragas.py](../../tests/test_readme_agent_ragas.py)
-- [tests/uml_agent/test_ragas_eval.py](../../tests/uml_agent/test_ragas_eval.py)
+- [tests/readme_agent/test_evaluation.py](../../tests/readme_agent/test_evaluation.py)
+- [tests/uml_agent/test_evaluation.py](../../tests/uml_agent/test_evaluation.py)
 - [tests/test_agent_workflow_ragas.py](../../tests/test_agent_workflow_ragas.py)
 - [tests/conftest.py](../../tests/conftest.py)
 

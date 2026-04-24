@@ -5,8 +5,9 @@ from typing import (
     NamedTuple, Optional, Tuple, TypedDict,
 )
 from enum import Enum
+
 from langchain_core.messages import AnyMessage
-from langgraph.graph import add_messages
+from langgraph.graph.message import add_messages
 
 from ..state import ContextChunk, RepositoryContext
 
@@ -118,13 +119,11 @@ class UMLDiagramAgentState(TypedDict, total=False):
     # ---- Configuration ---------------------------------------------------
     config: DiagramsConfig  # holds a ``diagrams`` dict of DiagramSpec
 
-    # ---- LLM message history (for the agentic retrieval loop) -----------
     messages: Annotated[list[AnyMessage], add_messages]
 
     # ---- Agentic retrieval results --------------------------------------
     retrieved_context: List[ContextChunk]
-    retrieval_rounds: int              # how many retrieve→verify iterations done
-    context_sufficient: bool           # set by the verification node
+    retrieval_rounds: int              # how many shared retrieval rounds done
 
     # ---- Structured context (built from context chunks) -----------------
     repository_context: RepositoryContext
@@ -139,14 +138,21 @@ class UMLDiagramAgentState(TypedDict, total=False):
 
     # ---- Output ----------------------------------------------------------
     diagram_content: Annotated[Dict[str, str], _merge_diagram_results]
-    diagram_files: Dict[str, str]    # diagram key -> generated file path
+    diagram_files: Annotated[Dict[str, str], _merge_diagram_results]
+
 
     # ---- Update mode  ---------------------------------------------------
     update_mode: bool                                # True if updating existing diagrams
     existing_diagram_content: Dict[str, str]         # diagram key -> existing Mermaid code
+    added_nodes: Optional[List[Dict[str, Any]]]
     modified_nodes: Optional[List[Dict[str, Any]]]
     deleted_nodes: Optional[List[Dict[str, Any]]]
     files: Optional[List[Dict[str, Any]]]
+    changed_files: Optional[List[str]]
+    changed_node_uris: Optional[List[str]]
+    context_sufficient: bool                         # from ReadmeAgent protocol
+    retry_count: int                                # global retry counter
+
 
     # ---- Delta-update fields (update workflow only) ---------------------
     # Resolved changeset built by triage_node from the raw URIs.
@@ -158,7 +164,6 @@ class UMLDiagramAgentState(TypedDict, total=False):
 
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
-    retry_count: int
 
 
 class SpecificDiagramState(TypedDict, total=False):
@@ -167,7 +172,6 @@ class SpecificDiagramState(TypedDict, total=False):
     user_id: Optional[str]
     diagram_key: str
     spec: DiagramSpec
-    shared_context: List[ContextChunk]
     repository_context: RepositoryContext
     update_mode: bool
     existing_content: Optional[str]
