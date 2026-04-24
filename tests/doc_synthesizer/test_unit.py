@@ -864,6 +864,9 @@ class TestFileChangesFieldCompatibility:
         readme.update.assert_awaited()
         call_args = readme.update.call_args[0]
         assert call_args is not None
+        passed_state = call_args[0]
+        assert "changed_files" in passed_state
+        assert set(passed_state["changed_files"]) == {"src/main.py", "src/config.py"}
 
     async def test_diagrams_invoker_accepts_path_field(self, doc_synthesizer, mock_sub_agents):
         """_invoke_diagrams accepts file_changes with 'path' field (legacy format)."""
