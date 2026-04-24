@@ -1,4 +1,4 @@
-﻿"""Node functions for the README generation workflow.
+"""Node functions for the README generation workflow.
 
 Workflow graph:
     agentic_retrieval → verify_context
@@ -72,12 +72,15 @@ from .state import (
     KG_SCHEMA,
     ReadmeAgentState,
 )
+from .patch_utils import apply_readme_patch
 from .tools import detect_badges
 from app.agents.DocSynthesizer.memory_manager import (
     write_memories_hierarchical,
     read_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from ..kg_optimization_utils import extract_node_metadata
+from ...utils import safe_json_loads
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +204,11 @@ async def agentic_retrieval_node(
     messages: list = list(state.get("messages", []))
     readme_config = state.get("config", {})
     changed_files = _changed_file_paths_from_state(state)
+    
+    added_nodes = state.get("added_nodes") or []
+    modified_nodes = state.get("modified_nodes") or []
+    deleted_nodes = state.get("deleted_nodes") or []
+
     is_delta_update = bool(
         readme_config.get("mode") == "update" and changed_files
     )
@@ -209,9 +217,21 @@ async def agentic_retrieval_node(
         chunk = _find_context_chunk(context_chunks, source=source, query=query)
         if chunk is None:
             return False
-        data = getattr(chunk, "data", None)
-        if isinstance(data, dict) and "error" in data:
+        raw_data = chunk.get("data")
+        if raw_data is None:
             return False
+        if isinstance(raw_data, str) and not raw_data.strip():
+            return False
+        if isinstance(raw_data, (list, dict, tuple, set)) and not raw_data:
+            return False
+        parsed_data = safe_json_loads(raw_data) if isinstance(raw_data, str) else raw_data
+        if isinstance(parsed_data, dict):
+            if (
+                bool(parsed_data.get("error"))
+                or bool(parsed_data.get("errors"))
+                or parsed_data.get("status") == "error"
+            ):
+                return False
         return True
 
     has_overview = _has_usable_preloaded_chunk(
@@ -331,10 +351,6 @@ async def agentic_retrieval_node(
                 relevant_sections=[],
             ))
 
-        logger.info(
-            "Changed-files retrieval: %d files queried",
-            len(changed_files),
-        )
 
     # ------------------------------------------------------------------ #
     # Phase 2: optional LLM gap-fill (≤ _MAX_GAP_FILL_ROUNDS LLM calls)  #
@@ -352,13 +368,25 @@ async def agentic_retrieval_node(
                 json.dumps(schema_info, indent=2, default=str)
                 if schema_info else None
             )
+            
+            # Extract changed node metadata for smarter gap-fill in update mode
+            changed_nodes_info = None
+            if is_delta_update and (added_nodes or modified_nodes or deleted_nodes):
+                all_changed_nodes = added_nodes + modified_nodes + deleted_nodes
+                metadata = extract_node_metadata(all_changed_nodes)
+                changed_nodes_info = (
+                    f"Changed node kinds: {', '.join(sorted(metadata['kinds'])) if metadata['kinds'] else 'None'}\n"
+                    f"Languages: {', '.join(sorted(metadata['languages'])) if metadata['languages'] else 'None'}\n"
+                    f"Feature domains: {', '.join(sorted(metadata['feature_domains'])) if metadata['feature_domains'] else 'None'}\n"
+                    f"Total changed files: {len(metadata['file_paths'])}"
+                )
 
             llm_with_tools = llm.bind_tools(tools)
 
             gap_messages = [
                 SystemMessage(content=GAP_FILL_SYSTEM_PROMPT),
                 HumanMessage(content=build_gap_fill_user_prompt(
-                    repo_id, planned, context_digest, schema_str,
+                    repo_id, planned, context_digest, schema_str, changed_nodes_info,
                 )),
             ]
 
@@ -506,7 +534,15 @@ async def plan_sections_node(
     repo_id = state["repository_id"]
 
     # Build RepositoryContext from context chunks
-    context = context_chunks_to_repository_context(context_chunks)
+    parsed_context = context_chunks_to_repository_context(context_chunks)
+    existing_context = state.get("repository_context") or {}
+    
+    context = dict(parsed_context)
+    for k, v in existing_context.items():
+        if k not in context or not context[k]:
+            context[k] = v
+        elif isinstance(v, list) and isinstance(context[k], list):
+            context[k] = list(dict.fromkeys(v + context[k]))
 
     # Badge detection
     badge_result = detect_badges(context, readme_config)
@@ -637,7 +673,7 @@ async def generate_sections_node(
             
             if is_update:
                 from .schemas import ReadmePatch
-                from .patch_utils import apply_readme_patch
+                from ..kg_optimization_utils import extract_node_metadata
                 
                 # Bind LLM to structured output for the patch
                 structured_llm = llm.with_structured_output(ReadmePatch)
@@ -821,7 +857,10 @@ async def grounded_validation_node(
             "current_step": "complete",
         }
 
-    validation_prompt = build_grounded_validation_prompt(readme_config, context_chunks)
+    # Send a compact digest instead of full chunks to save tokens
+    from ..tool_utils import build_context_digest
+    digest = build_context_digest(context_chunks)
+    validation_prompt = build_grounded_validation_prompt(readme_config, [{"source": "digest", "data": digest}])
 
     metadata: Dict[str, Any] = {}
 
@@ -852,7 +891,22 @@ async def grounded_validation_node(
 
     if is_update and existing_readme:
         try:
-            decision_prompt = build_update_needed_prompt(existing_readme, validated)
+            import difflib
+            diff_lines = list(difflib.unified_diff(
+                existing_readme.splitlines(keepends=True),
+                validated.splitlines(keepends=True),
+                fromfile="existing_readme",
+                tofile="proposed_readme",
+                n=3
+            ))
+            readme_diff = "".join(diff_lines)
+            if not readme_diff:
+                # No changes detected by diff
+                metadata["update_skipped"] = True
+                metadata["update_skip_reason"] = "No changes detected in diff."
+                validated = existing_readme
+            else:
+                decision_prompt = build_update_needed_prompt(readme_diff)
             decision_resp = await llm.ainvoke([
                 HumanMessage(content=decision_prompt),
             ])

@@ -220,6 +220,7 @@ def build_gap_fill_user_prompt(
     planned_sections: List[str],
     context_digest: str,
     schema_info: Optional[str] = None,
+    changed_nodes_info: Optional[str] = None,
 ) -> str:
     """Build the user message for the gap-fill LLM call."""
     sections_str = ", ".join(planned_sections)
@@ -230,16 +231,22 @@ def build_gap_fill_user_prompt(
             f"\n\n**KG Schema (abridged):**\n```json\n{schema_info}\n```\n"
         )
 
+    changed_nodes_block = ""
+    if changed_nodes_info:
+        changed_nodes_block = (
+            f"\n\n**Changed Nodes (update mode):**\n{changed_nodes_info}\n"
+        )
+
     return (
         f"## Repository\n`{repo_id}`\n\n"
         f"## Sections to Write\n{sections_str}\n\n"
         f"## Context Already Collected\n{context_digest}\n"
         f"{schema_block}\n"
+        f"{changed_nodes_block}\n"
         f"Review the context above.  If anything critical is missing for "
         f"the listed sections, make up to 3 targeted tool calls now.  "
         f"Otherwise respond with \"CONTEXT_COMPLETE\"."
     )
-
 
 
 # ============================================================================
@@ -1071,13 +1078,12 @@ def build_update_readme_prompt(
 
 
 def build_update_needed_prompt(
-    existing_readme: str,
-    new_readme: str,
+    readme_diff: str,
 ) -> str:
     """Prompt to decide if an update is materially necessary."""
     return (
         "You are a README update reviewer.\n\n"
-        "Compare the existing README to the proposed update.\n"
+        "Review the proposed changes (unified diff) to the README.\n"
         "Return JSON only in this format:\n"
         '{"should_update": true|false, "reason": "short explanation"}\n\n'
         "Decision rules:\n"
@@ -1086,10 +1092,8 @@ def build_update_needed_prompt(
         "- Return false if changes are purely cosmetic, rewording, or "
         "minor formatting tweaks.\n"
         "- Be conservative: avoid updates unless meaningful.\n\n"
-        "## Existing README\n"
-        f"{existing_readme}\n\n"
-        "## Proposed README\n"
-        f"{new_readme}\n"
+        "## Proposed README Diff\n"
+        f"{readme_diff}\n"
     )
 
 

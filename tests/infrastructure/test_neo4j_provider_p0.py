@@ -1,3 +1,8 @@
+import pytest
+
+# Mark all tests in this file as integration tests
+pytestmark = pytest.mark.integration
+
 import app.infrastructure.knowledge_graph.neo4j as neo4j_module
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 

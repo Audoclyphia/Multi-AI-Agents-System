@@ -213,6 +213,7 @@ class DocSynthesizerState(TypedDict, total=False):
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
     retrieved_context: List[ContextChunk]
+    added_nodes: List[Dict[str, Any]]
     modified_nodes: List[Dict[str, Any]]
     deleted_nodes: List[Dict[str, Any]]
     files: List[Dict[str, Any]]

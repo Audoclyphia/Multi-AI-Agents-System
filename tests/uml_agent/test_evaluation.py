@@ -36,6 +36,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
+# Mark all tests in this file as evaluation tests (Ragas, costly LLM calls)
+pytestmark = pytest.mark.evaluation
+
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if PROJECT_ROOT not in sys.path:

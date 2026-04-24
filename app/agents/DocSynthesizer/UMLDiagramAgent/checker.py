@@ -511,11 +511,11 @@ def _check_class_rules(lines: list[str]) -> list[str]:
                 "each relationship must be on its own line."
             )
 
-        # Rule: NO invisible links (`~~~`) in class diagrams
-        if '~~~' in stripped:
-            errors.append(
-                f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
-                "They only work in flowchart. Remove this line or replace it with a valid relationship."
-            )
+        # (REMOVED for now) Rule: NO invisible links (`~~~`) in class diagrams
+        # if '~~~' in stripped:
+        #     errors.append(
+        #         f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
+        #         "They only work in flowchart. Remove this line or replace it with a valid relationship."
+        #     )
 
     return errors

@@ -11,13 +11,18 @@ Requirements:
   - A .env file at project root with LOCAL_HF_MODEL set
 
 Run:
-    pytest tests/test_readme_agent_local_llm.py -v -s --tb=short
+    pytest tests/readme_agent/test_integration.py -v -s --tb=short
 
 These tests are intentionally NOT part of the default fast suite.
-Mark them with ``-m local_llm`` if you want selective execution.
+Mark them with ``-m integration`` if you want selective execution.
 """
 
 from __future__ import annotations
+
+import pytest
+
+# Mark all tests in this file as integration tests
+pytestmark = pytest.mark.integration
 
 import asyncio
 import os
@@ -26,12 +31,10 @@ import time
 import logging
 from typing import Any, Dict, List, Optional
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # Path setup
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 

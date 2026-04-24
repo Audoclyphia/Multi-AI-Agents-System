@@ -19,7 +19,7 @@ from .context_utils import (
     merge_entry_point_details as _merge_entry_point_details,
 )
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
-
+from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata, build_file_context_from_nodes
 logger = logging.getLogger(__name__)
 
 
@@ -151,6 +151,28 @@ async def shared_retrieval_node(
     need_changed_detail = bool(changed_files) and not _has_usable_context_chunk(
         source="relational", query="batch:changed_files_detail"
     )
+    
+    # Query skipping: check if modified_nodes/deleted_nodes already have sufficient metadata
+    if need_changed_detail:
+        existing_nodes = (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if existing_nodes:
+            available_metadata = extract_node_metadata(existing_nodes)
+            if has_sufficient_file_metadata(changed_files, available_metadata, threshold=0.7):
+                logger.info(
+                    "DocSynthesizer: skipping changed_files_detail query - metadata available in state (%d files)",
+                    len(changed_files)
+                )
+                need_changed_detail = False
+                # Simulate the context chunk so downstream agents don't see a "missing context" state
+                simulated_rows = build_file_context_from_nodes(changed_files, existing_nodes)
+                context_chunks.append(
+                    {
+                        "source": "relational",
+                        "query": "batch:changed_files_detail",
+                        "data": json.dumps(simulated_rows, default=str),
+                        "relevant_sections": ["architecture", "project_structure"],
+                    }
+                )
 
     if not any([need_overview, need_clusters, need_modules, need_changed_detail]):
         return {}
@@ -254,83 +276,66 @@ async def shared_retrieval_node(
         "retrieved_context": context_chunks,
     }
 
-
-_ANALYSE_DIAGRAMS_PROMPT = """\
-You are a documentation planning assistant.
-
-Given the repository information below, decide which diagrams would be most
-valuable for the documentation.
-
-PRINCIPLES — apply these to every diagram type:
-
-Architecture diagram:
-  One diagram covering the whole system is usually sufficient.
-  Only add a second if the repo clearly contains separate top-level components
-  with distinct deployment boundaries (e.g. a backend service + a frontend app
-  + a background worker that are different codebases or processes).
-
-Class diagram:
-  One diagram per major module or feature domain when the repo has clearly
-  distinct class hierarchies in different areas (e.g. auth classes vs. billing
-  classes). Use a single whole-repo diagram for small or uniform codebases.
-  The description must name which module or domain to cover.
-
-Sequence diagram:
-  One diagram per distinct feature domain or user-facing flow.
-  Use the feature domains (clusters) and modules listed below to decide how
-  many flows exist. If there are 3 or more clearly distinct domains, create one
-  sequence diagram per domain. If the repo has 1-2 domains, one diagram is fine.
-  NEVER create a single "whole repository" sequence diagram — always scope each
-  one to a specific domain or use-case.
-  The description must specify exactly which domain, module, or entry point the
-  diagram should trace.
-
-Repository:
-- Name: {repo_name}
-- Language: {language}
-- Description: {description}
-- Tech stack: {tech_stack}
-
-Feature domains (clusters from knowledge graph):
-{clusters_info}
-
-Module structure:
-{modules_info}
-
-Return **only** a JSON array of diagram specs.  Each element has:
-  {{ "diagram_type": "<type>", "label": "<short title>", "description": "<scope and what to cover>" }}
-
-Allowed diagram_type values: architecture, sequence, class.
-
-You may return multiple diagrams of the same type whenever distinct domains
-or use-cases warrant it.
-
-Respond with the raw JSON array only — no markdown fences, no commentary.
-"""
-
-
 # ---------------------------------------------------------------------------
 # Node functions
 # ---------------------------------------------------------------------------
+from .prompts import build_analyse_requirements_prompt, build_system_analyse_node_prompt
 
 async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
-    """Analyse repo and decide which diagrams are needed.
+    """Analyse repo and decide which diagrams and markdown files are needed.
 
-    If the caller already supplied ``diagram_specs`` they are kept
-    as-is.  Otherwise the LLM decides. Extracts knowledge graph elements
-    to allow intelligent diagram domain-splitting.
+    Retrieves existing configured Diagrams specs from the database, utilizes
+    added/modified/deleted nodes and files for context, and asks the LLM to plan.
+    It then persists any newly planned artifacts back to the repository config.
     """
     llm = config.get("configurable", {}).get("llm")
     logger.info("DocSynthesizer: analysing requirements")
-    existing_specs = state.get("diagram_specs") or []
-    if existing_specs:
-        logger.info("DocSynthesizer: using %d user-supplied diagram specs", len(existing_specs))
-        return {"intermediate_results": [{"step": "requirements_analysis", "source": "user_config"}]}
+    repo_id = state.get("repository_id", "")
+    
+    # Retrieve from the database any existing configured Diagrams and Artifacts
+    db_config = {}
+    try:
+        from app.infrastructure.persistence.relational_db.repository_store import RepositoryStore
+        db_config = RepositoryStore.get_repository_config(repo_id) or {}
+    except Exception as exc:
+        logger.warning("DocSynthesizer: failed to retrieve existing config from DB: %s", exc)
+
+    # Extract existing UMLs
+    existing_diagrams_from_db = db_config.get("uml", [])
+    if not isinstance(existing_diagrams_from_db, list):
+        existing_diagrams_from_db = []
+    
+    existing_specs = existing_diagrams_from_db
+    existing_specs_str = json.dumps(existing_specs, indent=2) if existing_specs else "None"
+
+    # Extract existing Markdowns (from artifact_plan or readme config)
+    existing_artifact_plan = db_config.get("artifact_plan", [])
+    if not isinstance(existing_artifact_plan, list):
+        existing_artifact_plan = []
+        
+    readme_cfg_db = db_config.get("readme", {})
+    existing_markdown_from_readme = readme_cfg_db.get("markdown", [])
+    
+    existing_markdown_files_list = []
+    for art in existing_artifact_plan:
+        if isinstance(art, dict) and "file_path" in art:
+            existing_markdown_files_list.append(art["file_path"])
+        elif isinstance(art, str):
+            existing_markdown_files_list.append(art)
+            
+    if isinstance(existing_markdown_from_readme, list):
+        for md in existing_markdown_from_readme:
+            if isinstance(md, dict) and "file_path" in md:
+                existing_markdown_files_list.append(md["file_path"])
+            elif isinstance(md, dict) and "filePath" in md:
+                existing_markdown_files_list.append(md["filePath"])
+                
+    existing_markdown_files_list = list(set(existing_markdown_files_list))
+    existing_markdown_files_str = json.dumps(existing_markdown_files_list, indent=2) if existing_markdown_files_list else "None"
 
     # Fetch KG context: repo overview + feature-domain clusters + module hierarchy
     clusters_text = "(not available)"
     modules_text = "(not available)"
-    repo_id = state.get("repository_id", "")
     shared_chunks = list(state.get("retrieved_context") or [])
 
     overview_chunk = _find_context_chunk(
@@ -418,24 +423,78 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         if lines:
             modules_text = "\n".join(lines)
 
+    # Format commit changes info
+    def _format_nodes(nodes_list):
+        if not nodes_list:
+            return "  (None)"
+        lines = []
+        for n in nodes_list[:50]:
+            if isinstance(n, dict):
+                name = n.get('name', 'Unknown')
+                fpath = n.get('file_path', 'Unknown')
+                kind = n.get('kind', 'UNKNOWN')
+                summary = n.get('summary')
+                purpose = summary.get('purpose', '') if isinstance(summary, dict) else ''
+            else:
+                name = getattr(n, 'name', 'Unknown')
+                fpath = getattr(n, 'file_path', 'Unknown')
+                kind = getattr(n, 'kind', 'UNKNOWN')
+                summary = getattr(n, 'summary', None)
+                purpose = getattr(summary, 'purpose', '') if summary else ''
+                
+            # If kind is an Enum, extract its string value
+            kind_str = getattr(kind, "value", str(kind))
+            
+            line = f"  - [{kind_str}] {name} ({fpath})"
+            if purpose:
+                line += f"\n      Purpose: {purpose}"
+            lines.append(line)
+        return "\n".join(lines)
+
+    def _format_files(files_list):
+        if not files_list:
+            return "  (None)"
+        lines = []
+        for f in files_list[:50]:
+            if isinstance(f, dict):
+                path = f.get('path', f.get('filename', 'Unknown'))
+            else:
+                path = getattr(f, 'path', getattr(f, 'filename', 'Unknown'))
+            lines.append(f"  - {path}")
+        return "\n".join(lines)
+
+    added_nodes_info = _format_nodes(state.get("added_nodes") or [])
+    modified_nodes_info = _format_nodes(state.get("modified_nodes") or [])
+    deleted_nodes_info = _format_nodes(state.get("deleted_nodes") or [])
+    files_info = _format_files(state.get("files") or [])
+    task_type = state.get("task_type", "initialize")
+
     # Merge: KG data is the baseline; caller-supplied context wins on every key.
     repo_ctx = {**kg_repo_ctx, **(state.get("repository_context") or {})}
-    prompt = _ANALYSE_DIAGRAMS_PROMPT.format(
+    prompt = build_analyse_requirements_prompt(
         repo_name=repo_ctx.get("full_name", repo_ctx.get("name", "unknown")),
         language=repo_ctx.get("language", "unknown"),
         description=repo_ctx.get("description", "N/A"),
         tech_stack=", ".join(repo_ctx.get("tech_stack", [])) or "N/A",
         clusters_info=clusters_text,
         modules_info=modules_text,
+        task_type=task_type,
+        added_nodes_info=added_nodes_info,
+        modified_nodes_info=modified_nodes_info,
+        deleted_nodes_info=deleted_nodes_info,
+        files_info=files_info,
+        existing_diagram_specs=existing_specs_str,
+        existing_markdown_files=existing_markdown_files_str,
     )
     messages = [
-        SystemMessage(content="You are a documentation planning assistant."),
+        SystemMessage(content=build_system_analyse_node_prompt()),
         HumanMessage(content=prompt),
     ]
     response = await llm.ainvoke(messages)
 
     # Parse LLM JSON response
     specs: List[DiagramSpec] = []
+    markdown_files: List[Dict[str, Any]] = []
     try:
         raw = response.content.strip()
         # Strip optional markdown fences
@@ -443,28 +502,85 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             raw = re.sub(r"^```\w*\n?", "", raw)
             raw = re.sub(r"\n?```$", "", raw)
         parsed = json.loads(raw)
-        if isinstance(parsed, list):
-            specs = [
-                DiagramSpec(
-                    diagram_type=item.get("diagram_type", "architecture"),
-                    label=item.get("label", "Diagram"),
-                    description=item.get("description", ""),
-                )
-                for item in parsed
-                if isinstance(item, dict)
-            ]
+        
+        if isinstance(parsed, dict):
+            specs_raw = parsed.get("diagram_specs", [])
+            if isinstance(specs_raw, list):
+                specs = [
+                    DiagramSpec(
+                        diagram_type=item.get("diagram_type", "architecture"),
+                        label=item.get("label", "Diagram"),
+                        description=item.get("description", ""),
+                    )
+                    for item in specs_raw
+                    if isinstance(item, dict)
+                ]
+            
+            markdown_files = parsed.get("markdown_files", [])
+            if not isinstance(markdown_files, list):
+                markdown_files = []
     except (json.JSONDecodeError, TypeError) as exc:
-        logger.warning("DocSynthesizer: failed to parse diagram specs from LLM: %s", exc)
+        logger.warning("DocSynthesizer: failed to parse requirements from LLM: %s", exc)
 
-    logger.info("DocSynthesizer: LLM suggested %d diagram specs", len(specs))
+    logger.info("DocSynthesizer: LLM suggested %d diagram specs and %d markdown files", len(specs), len(markdown_files))
+    
+    # Update agent configs to include markdown files if any
+    agent_configs = dict(state.get("agent_configs") or {})
+    
+    if specs:
+        # Avoid duplicating exactly same labels
+        existing_labels = {s.get("label", "").lower() for s in existing_diagrams_from_db if isinstance(s, dict)}
+        for s in specs:
+            s_dict = dict(s)
+            if s_dict.get("label", "").lower() not in existing_labels:
+                existing_diagrams_from_db.append(s_dict)
+        db_config["uml"] = existing_diagrams_from_db
+
+    if markdown_files:
+        readme_cfg = dict(agent_configs.get("readme") or {})
+        existing_markdowns = readme_cfg.get("markdown", [])
+        if not isinstance(existing_markdowns, list):
+            existing_markdowns = []
+        
+        # Merge new markdown files
+        for mf in markdown_files:
+            new_file_path = mf.get("file_path", "docs/extra.md")
+            if new_file_path not in existing_markdown_files_list:
+                existing_markdowns.append({
+                    "filePath": new_file_path,
+                    "title": mf.get("title", "Extra Docs"),
+                    "sections": ["project_overview", "development", "architecture"]  # Default or inferred
+                })
+                # Also add to DB config artifact plan
+                if new_file_path not in [a.get("file_path") for a in existing_artifact_plan if isinstance(a, dict)]:
+                    existing_artifact_plan.append({"file_path": new_file_path, "type": mf.get("doc_type", "other")})
+        
+        readme_cfg["markdown"] = existing_markdowns
+        agent_configs["readme"] = readme_cfg
+        
+        db_config["artifact_plan"] = existing_artifact_plan
+        db_config["readme"] = db_config.get("readme", {})
+        db_config["readme"]["markdown"] = existing_markdowns
+
+    # Persist updated configuration back to the DB
+    if specs or markdown_files:
+        try:
+            from app.infrastructure.persistence.relational_db.repository_store import RepositoryStore
+            RepositoryStore.upsert_repository_config(repo_id, db_config)
+            logger.info("DocSynthesizer: Successfully persisted updated configuration to DB")
+        except Exception as exc:
+            logger.warning("DocSynthesizer: Failed to persist updated configuration to DB: %s", exc)
+
     return {
         "messages": messages + [response],
-        "diagram_specs": specs,
+        "diagram_specs": existing_diagrams_from_db,
+        "agent_configs": agent_configs,
         "intermediate_results": [
             {
                 "step": "requirements_analysis",
                 "source": "llm",
                 "diagram_count": len(specs),
+                "markdown_count": len(markdown_files),
             }
         ],
     }

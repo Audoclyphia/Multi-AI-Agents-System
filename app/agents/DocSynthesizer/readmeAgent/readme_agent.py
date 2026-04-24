@@ -8,6 +8,7 @@ Implements a hybrid GraphSearch + Youtu-GraphRAG approach:
 5. Grounded validation   — fact-check against source Context
 """
 
+import logging
 from typing import Optional, Any, Dict, List
 from langgraph.graph import StateGraph, END
 from langchain_core.language_models import BaseChatModel
@@ -35,6 +36,7 @@ from .nodes import (
 from .tools import create_readme_tools
 from .prompts import build_system_prompt
 
+logger = logging.getLogger(__name__)
 
 class ReadmeAgent(BaseAgent[ReadmeAgentState]):
     """Agent for generating README documentation with agentic KG retrieval.
@@ -112,15 +114,17 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
 
         # Infer mode from inputs when not explicitly set
         existing_readme = kwargs.get("existing_readme") or None
-        changed_files = kwargs.get("changed_files") or None
+        # changed_files = kwargs.get("changed_files") or None
+        added_nodes = kwargs.get("added_nodes") or None
         modified_nodes = kwargs.get("modified_nodes") or None
         deleted_nodes = kwargs.get("deleted_nodes") or None
         files = kwargs.get("files") or None
 
-        if not modified_nodes and changed_files:
-            modified_nodes = [{"file_path": p} for p in changed_files if p]
-        if not files and changed_files:
-            files = [{"path": p} for p in changed_files if p]
+        # if not modified_nodes and changed_files:
+        #     modified_nodes = [{"file_path": p} for p in changed_files if p]
+        if not files:
+            logger.warning("There are no files provided to the README agent.")
+        
         if config.get("mode", "generate") == "generate" and existing_readme:
             config["mode"] = "update"
 
@@ -138,12 +142,11 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "repository_context": kwargs.get("repository_context") or {},
             # Generation state
             "planned_sections": [],
-            "sections": [],
             "readme_content": "",
             "readme_outputs": [],
-            "retry_count": 0,
             # Update mode
             "existing_readme": existing_readme,
+            "added_nodes": added_nodes,
             "modified_nodes": modified_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,

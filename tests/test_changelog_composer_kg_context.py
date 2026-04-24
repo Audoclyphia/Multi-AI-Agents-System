@@ -23,6 +23,7 @@ def _make_node(
     kind: NodeKind = NodeKind.FUNCTION,
     file_path: str = "src/demo.py",
     summary_purpose: str | None = None,
+    repo_id: str = "test-repo",
 ) -> Node:
     summary = SemanticSummary(purpose=summary_purpose) if summary_purpose is not None else None
     return Node(
@@ -31,6 +32,7 @@ def _make_node(
         kind=kind,
         file_path=file_path,
         summary=summary,
+        repo_id=repo_id,
     )
 
 
@@ -117,7 +119,12 @@ def test_query_kg_node_builds_status_scoped_context() -> None:
         "repository_id": "demo/repo",
         "errors": [],
     }
-    config = {"configurable": {"kg_query": fake_kg}}
+    config = {
+        "configurable": {
+            "kg_query": fake_kg,
+            "task_data": {"repository": {"full_name": "demo/repo"}},
+        }
+    }
 
     result = asyncio.run(query_kg_node(state, config))
 

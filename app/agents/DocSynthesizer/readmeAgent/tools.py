@@ -113,7 +113,6 @@ def detect_badges(
             "![Tests](https://img.shields.io/badge/tests-available-brightgreen)"
         )
 
-    if cfg_include == "custom" and custom_badges:
-        badges.extend(custom_badges)
+
 
     return {"badges": badges, "guidance": guidance}
