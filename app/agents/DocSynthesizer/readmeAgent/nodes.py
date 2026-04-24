@@ -673,8 +673,6 @@ async def generate_sections_node(
             
             if is_update:
                 from .schemas import ReadmePatch
-                from ..kg_optimization_utils import extract_node_metadata
-                
                 # Bind LLM to structured output for the patch
                 structured_llm = llm.with_structured_output(ReadmePatch)
                 patch = await structured_llm.ainvoke([
