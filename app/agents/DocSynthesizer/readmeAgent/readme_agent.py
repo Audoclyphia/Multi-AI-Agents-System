@@ -122,12 +122,11 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
 
         # if not modified_nodes and changed_files:
         #     modified_nodes = [{"file_path": p} for p in changed_files if p]
-        if not files:
-            logger.warning("There are no files provided to the README agent.")
-        
         if config.get("mode", "generate") == "generate" and existing_readme:
             config["mode"] = "update"
 
+        if not files and config.get("mode", "generate") != "generate":
+            logger.warning("There are no files provided to the README agent.")
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
