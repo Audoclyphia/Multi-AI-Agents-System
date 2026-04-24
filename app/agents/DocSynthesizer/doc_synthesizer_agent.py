@@ -49,6 +49,7 @@ from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
 )
+from .tool_utils import normalize_node, normalize_nodes
 
 logger = logging.getLogger(__name__)
 
@@ -121,9 +122,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     def create_initial_state(self, **kwargs) -> DocSynthesizerState:
         legacy_file_changes = list(kwargs.get("file_changes") or [])
-        added_nodes = list(kwargs.get("added_nodes") or [])
-        modified_nodes = list(kwargs.get("modified_nodes") or [])
-        deleted_nodes = list(kwargs.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(kwargs.get("added_nodes"))
+        modified_nodes = normalize_nodes(kwargs.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(kwargs.get("deleted_nodes"))
         files = list(kwargs.get("files") or [])
 
         if not added_nodes and legacy_file_changes:
@@ -384,10 +385,19 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_type = state.get("task_type", "initialize")
         preloaded_context = list(state.get("retrieved_context") or [])
         preloaded_repo_ctx = dict(state.get("repository_context") or {})
-        added_nodes = list(state.get("added_nodes") or [])
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
         
         changed_file_paths = [
             n.get("file_path", "")
@@ -397,7 +407,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("files") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
 
@@ -486,10 +496,20 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
-        added_nodes = list(state.get("added_nodes") or [])
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+        
         changed_file_paths = [
             n.get("file_path", "")
             for n in added_nodes + modified_nodes + deleted_nodes
@@ -498,7 +518,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("files") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
         preloaded_kwargs: Dict[str, Any] = {}

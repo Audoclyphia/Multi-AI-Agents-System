@@ -94,7 +94,11 @@ _MAX_REMEDIATION_ROUNDS = 2
 def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
     paths: List[str] = []
 
-    for node in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or []):
+    for node in (
+        [normalize_node(n) for n in (state.get("added_nodes") or [])]
+        + [normalize_node(n) for n in (state.get("modified_nodes") or [])]
+        + [normalize_node(n) for n in (state.get("deleted_nodes") or [])]
+    ):
         file_path = node.get("file_path")
         if file_path:
             paths.append(str(file_path))

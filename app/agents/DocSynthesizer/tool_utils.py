@@ -273,3 +273,26 @@ def build_context_digest(
         used += len(line)
 
     return "\n".join(lines)
+
+
+# -----------------------------------------------------------------------
+# Node normalization (protobuf compatibility)
+# -----------------------------------------------------------------------
+
+def normalize_node(entry: Any) -> Dict[str, Any]:
+    """Ensure a node entry is always a dict.
+
+    Protobuf ``MultiAgentTask.added`` is ``repeated string``, so elements
+    may be plain strings rather than dicts.  This helper normalises them
+    so downstream code can safely call ``.get()``.
+    """
+    if isinstance(entry, str):
+        return {"file_path": entry, "uri": entry}
+    if isinstance(entry, dict):
+        return entry
+    return {}
+
+
+def normalize_nodes(nodes: Optional[List[Any]]) -> List[Dict[str, Any]]:
+    """Normalize a list of node entries to dicts."""
+    return [normalize_node(n) for n in (nodes or [])]

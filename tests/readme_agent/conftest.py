@@ -63,7 +63,6 @@ def _base_state(task_type: str = "initialize") -> Dict[str, Any]:
         },
         "retrieved_context": [],
         "planned_sections": [],
-        "repository_context": {},
         "readme_content": "",
         "error": None,
     }
