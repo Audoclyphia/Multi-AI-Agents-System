@@ -256,7 +256,30 @@ class TestInvokeReadme:
         # Verify the agent was called
         assert call_args is not None
 
+        expected_changed_files = (
+            state_update.get("changed_file_paths")
+            or state_update.get("changed_files")
+            or []
+        )
+        assert expected_changed_files, "state_update must define changed files for this test"
 
+        args, kwargs = call_args
+        passed_changed_files = kwargs.get("changed_files") or kwargs.get("changed_file_paths")
+
+        if passed_changed_files is None:
+            for value in list(args) + list(kwargs.values()):
+                if isinstance(value, dict):
+                    passed_changed_files = (
+                        value.get("changed_files") or value.get("changed_file_paths")
+                    )
+                    if passed_changed_files is not None:
+                        break
+
+        assert passed_changed_files is not None, (
+            "readme.update() should receive changed files from state_update"
+        )
+        for path in expected_changed_files:
+            assert path in passed_changed_files
 class TestInvokeDiagrams:
     async def test_returns_content_and_diagrams_dict(self, doc_synthesizer, state_init):
         diagrams = doc_synthesizer.sub_agents["diagrams"]
