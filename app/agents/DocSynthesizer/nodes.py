@@ -40,7 +40,7 @@ def _should_run_agent(name: str, repo_ctx: Dict[str, Any]) -> bool:
     if name == "api":
         # Skip API docs for repos that don't expose an API.
         # Default to True when unknown.
-        return repo_ctx.get("has_api", True)
+        return True
     return True
 
 def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:

@@ -251,7 +251,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         if str(output_format).lower() not in {"openapi_yaml", "yaml", "yml"}:
             output_format = "openapi_yaml"
         endpoint_operations = request.get("endpoint_operations", [])
-        existing_api_document = self._extract_existing_api_document(request)
+        existing_api_document = request.get("existing_api_document", "")
         
         result = await self.document_endpoint(
             endpoint=endpoint,

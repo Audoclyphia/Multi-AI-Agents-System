@@ -636,14 +636,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             content = str(result)
         
         # Capture updated API document from agent result if available
-        return_payload = {"content": content}
-        if isinstance(result, dict):
-            agent_output = result.get("agent_output") or {}
-            if isinstance(agent_output, dict):
-                updated_api_doc = agent_output.get("existing_api_document")
-                if updated_api_doc:
-                    return_payload["existing_api_document"] = updated_api_doc
-            
+        return_payload = {"content": content}            
         return return_payload
 
     async def _invoke_comments(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
