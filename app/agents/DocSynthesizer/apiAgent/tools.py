@@ -6,11 +6,11 @@ Simplified - KG only returns endpoint + summary.
 
 from typing import Any, Optional, Dict, List, Tuple
 import asyncio
+import copy
 import json
 import logging
 import random
 import yaml
-import os
 
 from .state import EndpointData, GeneratedDocumentation, OutputFormat
 from app.infrastructure.knowledge_graph.provider import KnowledgeGraphProvider
@@ -20,158 +20,96 @@ logger = logging.getLogger(__name__)
 
 
 class YAMLFileTool:
-    """Tool for managing API documentation in YAML files.
-    
-    Supports three operations:
-    - ADD: Add a new endpoint to the YAML file
-    - DELETE: Remove an endpoint from the YAML file
-    - MODIFY: Delete old endpoint and add new one (handled via delete + add)
-    """
-    
+    """Tool for managing API documentation in memory via workflow state."""
+
     def __init__(self, yaml_file_path: str = "api_documentation.yaml"):
+        # Kept for backward compatibility; file-system persistence is intentionally disabled.
         self.yaml_file_path = yaml_file_path
-    
-    def read_yaml(self) -> Dict[str, Any]:
-        """Read and parse the existing YAML file."""
-        if not os.path.exists(self.yaml_file_path):
-            return {
-                "openapi": "3.0.3",
-                "info": {
-                    "title": "API Documentation",
-                    "description": "Auto-generated API documentation",
-                    "version": "1.0.0"
-                },
-                "paths": {}
-            }
-        
+
+    @staticmethod
+    def default_spec() -> Dict[str, Any]:
+        return {
+            "openapi": "3.0.3",
+            "info": {
+                "title": "API Documentation",
+                "description": "Auto-generated API documentation",
+                "version": "1.0.0",
+            },
+            "paths": {},
+        }
+
+    def parse_yaml_document(self, yaml_document: str) -> Dict[str, Any]:
+        """Parse external YAML text into a normalized OpenAPI dict."""
+        if not yaml_document or not str(yaml_document).strip():
+            return copy.deepcopy(self.default_spec())
+
         try:
-            with open(self.yaml_file_path, "r", encoding="utf-8") as f:
-                content = yaml.safe_load(f)
-                return content if content else {"openapi": "3.0.3", "paths": {}}
+            parsed = yaml.safe_load(yaml_document)
+            if not isinstance(parsed, dict):
+                return copy.deepcopy(self.default_spec())
         except Exception:
-            return {"openapi": "3.0.3", "paths": {}}
-    
-    def write_yaml(self, spec: Dict[str, Any]) -> bool:
-        """Write the OpenAPI spec to the YAML file."""
-        try:
-            with open(self.yaml_file_path, "w", encoding="utf-8") as f:
-                yaml.dump(spec, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
-            return True
-        except Exception:
-            return False
-    
-    def delete_endpoint(self, endpoint_url: str, method: Optional[str] = None) -> Tuple[bool, str]:
-        """
-        Delete an endpoint from the YAML file.
-        
-        Args:
-            endpoint_url: The endpoint path (e.g., "/auth/login")
-            method: Optional HTTP method. If None, removes the entire path.
-        
-        Returns:
-            Tuple of (success, message)
-        """
-        spec = self.read_yaml()
+            return copy.deepcopy(self.default_spec())
+
+        parsed.setdefault("openapi", "3.0.3")
+        parsed.setdefault("info", copy.deepcopy(self.default_spec()["info"]))
+        parsed.setdefault("paths", {})
+        if not isinstance(parsed.get("paths"), dict):
+            parsed["paths"] = {}
+        return parsed
+
+    def dump_yaml_document(self, spec: Dict[str, Any]) -> str:
+        """Serialize OpenAPI dict into YAML text."""
+        normalized = spec if isinstance(spec, dict) else copy.deepcopy(self.default_spec())
+        normalized.setdefault("openapi", "3.0.3")
+        normalized.setdefault("info", copy.deepcopy(self.default_spec()["info"]))
+        normalized.setdefault("paths", {})
+        return yaml.dump(normalized, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    def delete_endpoint_in_spec(
+        self,
+        spec: Dict[str, Any],
+        endpoint_url: str,
+        method: Optional[str] = None,
+    ) -> Tuple[bool, str]:
+        """Delete endpoint in an in-memory OpenAPI spec."""
+        if not isinstance(spec, dict):
+            return False, "Invalid OpenAPI spec"
+
         paths = spec.get("paths", {})
-        
         if endpoint_url not in paths:
-            return False, f"Endpoint '{endpoint_url}' not found in YAML file"
-        
+            return False, f"Endpoint '{endpoint_url}' not found in YAML document"
+
         if method:
             method_lower = method.lower()
             if method_lower in paths[endpoint_url]:
                 del paths[endpoint_url][method_lower]
-                # If no methods left, remove the entire path
                 if not paths[endpoint_url]:
                     del paths[endpoint_url]
-                message = f"Deleted {method.upper()} {endpoint_url}"
-            else:
-                return False, f"Method '{method}' not found for endpoint '{endpoint_url}'"
-        else:
-            # Delete entire path with all methods
-            del paths[endpoint_url]
-            message = f"Deleted all methods for {endpoint_url}"
-        
-        spec["paths"] = paths
-        success = self.write_yaml(spec)
-        return success, message if success else "Failed to write YAML file"
-    
-    def add_endpoint(self, endpoint_url: str, method: str, operation: Dict[str, Any]) -> Tuple[bool, str]:
-        """
-        Add or update an endpoint in the YAML file.
-        
-        Args:
-            endpoint_url: The endpoint path (e.g., "/auth/login")
-            method: HTTP method (GET, POST, etc.)
-            operation: OpenAPI operation object with summary, description, etc.
-        
-        Returns:
-            Tuple of (success, message)
-        """
-        spec = self.read_yaml()
-        paths = spec.get("paths", {})
-        
-        method_lower = method.lower()
-        
-        if endpoint_url not in paths:
-            paths[endpoint_url] = {}
-        
-        paths[endpoint_url][method_lower] = operation
-        
-        spec["paths"] = paths
-        success = self.write_yaml(spec)
-        message = f"Added {method.upper()} {endpoint_url}" if success else "Failed to write YAML file"
-        return success, message
-    
-    def modify_endpoint(
-        self, 
-        old_endpoint_url: str, 
-        new_endpoint_url: str,
+                return True, f"Deleted {method.upper()} {endpoint_url}"
+            return False, f"Method '{method}' not found for endpoint '{endpoint_url}'"
+
+        del paths[endpoint_url]
+        return True, f"Deleted all methods for {endpoint_url}"
+
+    def add_endpoint_in_spec(
+        self,
+        spec: Dict[str, Any],
+        endpoint_url: str,
         method: str,
         operation: Dict[str, Any],
-        old_method: Optional[str] = None
     ) -> Tuple[bool, str]:
-        """
-        Modify an endpoint: delete old and add new.
-        
-        Args:
-            old_endpoint_url: The old endpoint path to delete
-            new_endpoint_url: The new endpoint path to add
-            method: HTTP method for the new endpoint
-            operation: OpenAPI operation object for the new endpoint
-            old_method: HTTP method of old endpoint (if different from new)
-        
-        Returns:
-            Tuple of (success, message)
-        """
-        # Delete the old endpoint
-        delete_method = old_method if old_method else method
-        delete_success, delete_msg = self.delete_endpoint(old_endpoint_url, delete_method)
-        
-        # Even if delete fails (endpoint might not exist), proceed with add
-        # Add the new endpoint
-        add_success, add_msg = self.add_endpoint(new_endpoint_url, method, operation)
-        
-        if add_success:
-            if delete_success:
-                return True, f"Modified: {delete_msg} -> {add_msg}"
-            else:
-                return True, f"Added {method.upper()} {new_endpoint_url} (old endpoint not found)"
-        else:
-            return False, f"Failed to add new endpoint: {add_msg}"
-    
-    def endpoint_exists(self, endpoint_url: str, method: Optional[str] = None) -> bool:
-        """Check if an endpoint exists in the YAML file."""
-        spec = self.read_yaml()
-        paths = spec.get("paths", {})
-        
+        """Add/update endpoint in an in-memory OpenAPI spec."""
+        if not isinstance(spec, dict):
+            return False, "Invalid OpenAPI spec"
+
+        spec.setdefault("paths", {})
+        paths = spec["paths"]
         if endpoint_url not in paths:
-            return False
-        
-        if method:
-            return method.lower() in paths[endpoint_url]
-        
-        return True
+            paths[endpoint_url] = {}
+        paths[endpoint_url][method.lower()] = operation
+        return True, f"Added {method.upper()} {endpoint_url}"
+    
+   
 
 
 class KnowledgeGraphTool:

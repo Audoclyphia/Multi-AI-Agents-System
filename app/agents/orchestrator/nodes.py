@@ -954,6 +954,10 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     task_data = state.get("task_data") or {}
     config = state.get("documentation_config", {})
     changelog_config = config.get("changelog", {})
+    current_change_log_file = task_data.get("current_change_log_file", "")
+    existing_changelog = (
+        current_change_log_file if isinstance(current_change_log_file, str) else ""
+    )
 
     try:
         result = await agent.execute(
@@ -962,6 +966,7 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
             task_id=state["task_id"],
             user_id=state.get("user_id"),
             format_style=changelog_config.get("format_style", "keepachangelog"),
+            existing_changelog=existing_changelog,
         )
 
         # result is an AgentOutput TypedDict from the changelog agent

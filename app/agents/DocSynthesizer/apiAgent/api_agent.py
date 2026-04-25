@@ -5,7 +5,7 @@ Workflow:
 2. QUERY KG → Get endpoint + summary (all that's available)
 3. LLM PROCESSING → Infer method, params, body, responses, examples
 4. REFLECTOR → Validate LLM output against KG data
-5. FORMAT OUTPUT → Convert to JSON/YAML/Markdown and save to YAML file
+5. FORMAT OUTPUT → Update and return YAML via workflow state
 """
 
 from typing import Optional, Any, Dict, List
@@ -32,7 +32,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
     Supports three operation types:
     - ADD: Generate and add new endpoint documentation
     - MODIFY: Delete old endpoint, generate and add new one
-    - DELETE: Remove endpoint from YAML file
+    - DELETE: Remove endpoint from in-memory YAML state
     """    
     def __init__(
         self,
@@ -49,7 +49,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         Args:
             llm: Language model for documentation generation
             knowledge_graph: Knowledge graph client (optional)
-            yaml_file_path: Path to the YAML documentation file
+            yaml_file_path: Deprecated compatibility arg (state-only mode ignores file persistence)
         """
         self.knowledge_graph = knowledge_graph
         self.yaml_file_path = yaml_file_path
@@ -132,21 +132,23 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
                 "doc_generator": self._tool_registry.get("doc_generator"),
                 "formatter": self._tool_registry.get("formatter"),
                 "yaml_tool": self._tool_registry.get("yaml_tool"),
-                "store": self.store,
             }
         }
 
     def create_initial_state(self, **kwargs) -> ApiAgentState:
         endpoint = kwargs.get("endpoint", "")
         repository = kwargs.get("repository", "")
-        output_format = kwargs.get("output_format", "openapi_json")
+        output_format = kwargs.get("output_format", "openapi_yaml")
         endpoint_operations = kwargs.get("endpoint_operations") or []
         max_regenerations = kwargs.get("max_regenerations", 2)
+        existing_api_document = kwargs.get("existing_api_document", "") or ""
 
         return {
             "endpoint_path": endpoint,
             "repository_id": repository,
             "user_id": kwargs.get("user_id"),
+            "existing_api_document": existing_api_document,
+            "api_yaml_spec": {},
             "endpoint_operations": endpoint_operations,
             "endpoint_data": [],
             "kg_query_success": False,
@@ -157,7 +159,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             "endpoints_to_regenerate": [],
             "regeneration_count": 0,
             "max_regenerations": max_regenerations,
-            "output_format": OutputFormat(output_format) if output_format else OutputFormat.OPENAPI_JSON,
+            "output_format": OutputFormat.OPENAPI_YAML,
             "formatted_output": "",
             "agent_output": {},
             "operations_completed": [],
@@ -170,10 +172,11 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         self,
         endpoint: str,
         repository: str,
-        output_format: str = "openapi_json",
+        output_format: str = "openapi_yaml",
         endpoint_operations: List[EndpointOperation] = None,
         max_regenerations: int = 2,
         user_id: Optional[str] = None,
+        existing_api_document: str = "",
     ) -> AgentOutput:
         """
         Generate documentation for a single endpoint.
@@ -181,7 +184,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         Args:
             endpoint: The endpoint path (e.g., "/auth/login")
             repository: Repository identifier (e.g., "my-org/api-service")
-            output_format: Output format (openapi_json, openapi_yaml, markdown)
+            output_format: Output format (YAML only in current implementation)
             endpoint_operations: List of operations to perform (ADD, MODIFY, DELETE)
             max_regenerations: Max number of regeneration attempts (default: 2)
             
@@ -195,9 +198,17 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             output_format=output_format,
             endpoint_operations=endpoint_operations,
             max_regenerations=max_regenerations,
+            existing_api_document=existing_api_document,
         )
 
-        final_state = await self._compiled_graph.ainvoke(initial_state, self._get_run_config())
+        run_config = self._get_run_config()
+        run_config.setdefault("configurable", {}).update(
+            {
+                "existing_api_document": existing_api_document or "",
+            }
+        )
+
+        final_state = await self._compiled_graph.ainvoke(initial_state, run_config)
         
         return final_state.get("agent_output", {})
     
@@ -236,8 +247,11 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         endpoint = request.get("endpoint", "")
         repository = request.get("repository", "")
         user_id = request.get("user_id")
-        output_format = request.get("output_format", "openapi_json")
+        output_format = request.get("output_format", "openapi_yaml")
+        if str(output_format).lower() not in {"openapi_yaml", "yaml", "yml"}:
+            output_format = "openapi_yaml"
         endpoint_operations = request.get("endpoint_operations", [])
+        existing_api_document = self._extract_existing_api_document(request)
         
         result = await self.document_endpoint(
             endpoint=endpoint,
@@ -245,6 +259,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             user_id=user_id,
             output_format=output_format,
             endpoint_operations=endpoint_operations,
+            existing_api_document=existing_api_document,
         )
         
         if isinstance(result, dict):

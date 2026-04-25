@@ -598,6 +598,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
         }
+        
+        # Extract existing API document from existing_docs passed from orchestrator
+        existing_docs = state.get("existing_docs") or {}
+        existing_api_doc = ""
+        
+        # Look for API document under various possible keys (filename-based from orchestrator)
+        for key, value in existing_docs.items():
+            if isinstance(value, str) and value.strip():
+                # Check if this looks like an API doc file (by filename or content hints)
+                key_lower = key.lower()
+                if any(marker in key_lower for marker in ("api", "openapi", "swagger")):
+                    existing_api_doc = value
+                    break
+        
+        # If we found an existing API document, pass it to the agent
+        if existing_api_doc:
+            request["existing_api_document"] = existing_api_doc
+        
         result = await agent.handle_orchestrator_request(request)
         
         # Normalize to a content string
@@ -616,8 +634,17 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     content = json.dumps(doc_data, indent=2)
         else:
             content = str(result)
+        
+        # Capture updated API document from agent result if available
+        return_payload = {"content": content}
+        if isinstance(result, dict):
+            agent_output = result.get("agent_output") or {}
+            if isinstance(agent_output, dict):
+                updated_api_doc = agent_output.get("existing_api_document")
+                if updated_api_doc:
+                    return_payload["existing_api_document"] = updated_api_doc
             
-        return {"content": content}
+        return return_payload
 
     async def _invoke_comments(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the Comment agent.

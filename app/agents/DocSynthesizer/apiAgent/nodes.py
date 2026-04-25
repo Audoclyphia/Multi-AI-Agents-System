@@ -33,6 +33,38 @@ from app.agents.DocSynthesizer.memory_manager import (
 )
 
 
+def _resolve_yaml_spec(
+    state: ApiAgentState,
+    configurable: Dict[str, Any],
+    yaml_tool: YAMLFileTool,
+) -> Dict[str, Any]:
+    """Resolve in-memory OpenAPI spec from state/input document or create a new one."""
+    existing_spec = state.get("api_yaml_spec")
+    if isinstance(existing_spec, dict) and existing_spec:
+        return existing_spec
+
+    external_doc = state.get("existing_api_document") or configurable.get("existing_api_document") or ""
+    return yaml_tool.parse_yaml_document(external_doc)
+
+
+def _build_operation_from_docs(docs: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize generated docs into an OpenAPI operation object."""
+    operation = {
+        "summary": docs.get("summary", ""),
+        "description": docs.get("description", ""),
+        "operationId": docs.get("operation_id", ""),
+        "tags": docs.get("tags", []),
+        "responses": docs.get("responses", {"200": {"description": "Success"}}),
+    }
+    if docs.get("parameters"):
+        operation["parameters"] = docs["parameters"]
+    if docs.get("request_body"):
+        operation["requestBody"] = docs["request_body"]
+    if docs.get("examples"):
+        operation["x-examples"] = docs["examples"]
+    return operation
+
+
 # ============================================================================
 # STEP 0: PROCESS DELETE OPERATIONS
 # ============================================================================
@@ -44,8 +76,8 @@ async def process_deletes_node(
     """
     STEP 0: Process DELETE and MODIFY (delete part) operations.
     
-    - DELETE: Remove endpoint from YAML
-    - MODIFY: Remove old endpoint from YAML (new one added later)
+    - DELETE: Remove endpoint from in-memory YAML spec
+    - MODIFY: Remove old endpoint from in-memory YAML spec (new one added later)
     """
     config = config or {}
     configurable = config.get("configurable", {})
@@ -58,6 +90,8 @@ async def process_deletes_node(
     
     if yaml_tool is None:
         yaml_tool = YAMLFileTool()
+
+    current_spec = _resolve_yaml_spec(state, configurable, yaml_tool)
     
     for op in operations:
         op_type = op.get("operation", "").lower()
@@ -68,7 +102,7 @@ async def process_deletes_node(
             method = op.get("method")
             
             if endpoint:
-                success, message = yaml_tool.delete_endpoint(endpoint, method)
+                success, message = yaml_tool.delete_endpoint_in_spec(current_spec, endpoint, method)
                 if success:
                     operations_completed.append(f"DELETE: {message}")
                 else:
@@ -80,12 +114,16 @@ async def process_deletes_node(
             old_method = op.get("old_method") or op.get("method")
             
             if old_endpoint:
-                success, message = yaml_tool.delete_endpoint(old_endpoint, old_method)
+                success, message = yaml_tool.delete_endpoint_in_spec(current_spec, old_endpoint, old_method)
                 if success:
                     operations_completed.append(f"MODIFY (delete old): {message}")
                 # Don't add error - old endpoint might not exist yet
+
+    updated_yaml_document = yaml_tool.dump_yaml_document(current_spec)
     
     return {
+        "api_yaml_spec": current_spec,
+        "existing_api_document": updated_yaml_document,
         "operations_completed": operations_completed,
         "errors": errors,
         "start_time": start_time,
@@ -500,95 +538,56 @@ async def output_node(
     config: Optional[RunnableConfig] = None
 ) -> Dict[str, Any]:
     """
-    STEP 4: Format documentation and build final response for Orchestrator.
-    
-    - Adds generated endpoints to the YAML file
-    - Formats all GeneratedDocumentation to target format (JSON/YAML/Markdown)
+    STEP 4: Build YAML output in state and return final response.
+
+    - Adds generated endpoints to in-memory YAML spec
+    - Serializes YAML and stores in state
     - Wraps in AgentOutput envelope with metadata
     """
     config = config or {}
     configurable = config.get("configurable", {})
-    formatter: OutputFormatterTool = configurable.get("formatter")
     yaml_tool: YAMLFileTool = configurable.get("yaml_tool")
     
     generated_docs_list = state.get("generated_docs", [])
-    output_format = state.get("output_format", OutputFormat.OPENAPI_JSON)
+    output_format = OutputFormat.OPENAPI_YAML
     errors = state.get("errors", [])
     operations_completed = state.get("operations_completed", [])
     start_time = state.get("start_time", time.time())
     
-    if formatter is None:
-        formatter = OutputFormatterTool()
-    
     if yaml_tool is None:
         yaml_tool = YAMLFileTool()
-    
-    # Build combined OpenAPI spec with all endpoints and add to YAML
-    all_paths = {}
+
+    current_spec = _resolve_yaml_spec(state, configurable, yaml_tool)
+    current_spec.setdefault("paths", {})
     all_tags = set()
     
     for doc_item in generated_docs_list:
         endpoint = doc_item.get("endpoint", "/")
         docs = doc_item.get("documentation", {})
         
-        # Collect tags from all endpoints
         if docs.get("tags"):
             all_tags.update(docs["tags"])
-        
-        # Format each endpoint and merge paths
-        formatted = formatter.format_output(
-            endpoint=endpoint,
-            documentation=docs,
-            output_format=OutputFormat.OPENAPI_JSON,  # Always build JSON first
-        )
-        
+
         try:
-            spec = json.loads(formatted)
-            paths = spec.get("paths", {})
-            all_paths.update(paths)
-            
-            # Add each endpoint to YAML file
-            for path, methods in paths.items():
-                for method, operation in methods.items():
-                    success, message = yaml_tool.add_endpoint(path, method, operation)
-                    if success:
-                        operations_completed.append(f"ADD: {message}")
-                    else:
-                        errors.append(f"ADD failed: {message}")
+            method = str(docs.get("method") or "GET").upper()
+            operation = _build_operation_from_docs(docs)
+            success, message = yaml_tool.add_endpoint_in_spec(current_spec, endpoint, method, operation)
+            if success:
+                operations_completed.append(f"ADD: {message}")
+            else:
+                errors.append(f"ADD failed: {message}")
         except Exception as e:
             errors.append(f"Failed to process {endpoint}: {str(e)}")
-    
-    # Build final combined spec - single complete OpenAPI file
-    combined_spec = {
-        "openapi": "3.0.3",
-        "info": {
-            "title": "API Documentation",
-            "description": f"Auto-generated documentation for {len(generated_docs_list)} endpoints",
-            "version": "1.0.0"
-        },
-        "tags": [{"name": tag} for tag in sorted(all_tags)],
-        "paths": all_paths
-    }
+
+    if all_tags:
+        current_spec["tags"] = [{"name": tag} for tag in sorted(all_tags)]
+
+    updated_yaml_document = yaml_tool.dump_yaml_document(current_spec)
     
     # Calculate processing time
     processing_time_ms = int((time.time() - start_time) * 1000)
     
-    # Convert to requested output format
-    if output_format == OutputFormat.OPENAPI_JSON:
-        documentation = combined_spec
-    elif output_format == OutputFormat.OPENAPI_YAML:
-        import yaml
-        documentation = {"yaml": yaml.dump(combined_spec, default_flow_style=False, sort_keys=False)}
-    elif output_format == OutputFormat.MARKDOWN:
-        # Generate markdown for each endpoint
-        md_lines = ["# API Documentation\n"]
-        for doc_item in generated_docs_list:
-            endpoint = doc_item.get("endpoint", "/")
-            docs = doc_item.get("documentation", {})
-            md_lines.append(formatter._format_markdown(endpoint, docs))
-        documentation = {"markdown": "\n".join(md_lines)}
-    else:
-        documentation = combined_spec
+    documentation = {"yaml": updated_yaml_document}
     
     # Build final output
     status = "error" if errors and not generated_docs_list else "success"
@@ -605,6 +604,10 @@ async def output_node(
     )
     
     return {
+        "api_yaml_spec": current_spec,
+        "existing_api_document": updated_yaml_document,
+        "formatted_output": updated_yaml_document,
+        "output_format": output_format,
         "agent_output": agent_output,
         "operations_completed": operations_completed,
         "current_step": "complete",
