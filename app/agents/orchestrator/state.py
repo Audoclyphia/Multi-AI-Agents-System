@@ -37,6 +37,12 @@ class OrchestratorState(TypedDict, total=False):
     user_id: Optional[str]          # User identifier for personalized memory
     task_type: str                  # "initialize" | "update"
 
+    # ---- Intent & Feedback (Phase 1) ----
+    intent_type: Optional[str]      # e.g., "data_query", "system_query", "feedback"
+    intent_metadata: Dict[str, Any] # Metadata carrying feedback sources
+    agent_feedback: Optional[Dict[str, str]] # QA feedback
+    pr_review_comments: Optional[List[Dict[str, Any]]] # User PR feedback
+
     # Raw payload decoded to a plain dict.
     # For update tasks this contains commits, modified/deleted nodes,
     # files, current doc artifacts, and repository metadata.

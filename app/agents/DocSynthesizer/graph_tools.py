@@ -126,6 +126,17 @@ _truncate = truncate_rows
 def build_common_kg_tools(ctx: KGContext) -> List:
     """Return the common KG tools bound to the provided context."""
 
+    def _apply_disambiguation(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        from app.infrastructure.knowledge_graph.entity_resolution import build_disambiguation_label
+        names = [r.get("name") for r in rows if isinstance(r, dict) and r.get("name")]
+        if len(set(names)) == len(names):
+            return rows
+        
+        for r in rows:
+            if isinstance(r, dict) and r.get("name") and names.count(r.get("name")) > 1:
+                r["disambiguated_name"] = build_disambiguation_label(r)
+        return rows
+
     @tool
     async def cypher_query(query: str, params: str = "{}") -> str:
         """Execute an arbitrary Cypher query against the knowledge graph.
@@ -155,7 +166,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
             parameters = {}
 
         rows = await ctx.execute(query, parameters)
-        return _truncate(rows)
+        return _truncate(_apply_disambiguation(rows))
 
     @tool
     async def semantic_search(
@@ -253,7 +264,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
             if snippet and len(str(snippet)) > 600:
                 row["code_snippet"] = str(snippet)[:600] + " ...(truncated)"
 
-        return _truncate(rows, _MAX_SEMANTIC_RESULTS)
+        return _truncate(_apply_disambiguation(rows), _MAX_SEMANTIC_RESULTS)
 
     @tool
     async def get_cluster_summaries(repo_id: str) -> str:

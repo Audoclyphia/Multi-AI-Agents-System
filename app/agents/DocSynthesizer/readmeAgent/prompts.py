@@ -212,6 +212,13 @@ entry points, and file summaries).  Your ONLY job is to identify any \
 7. Keep LIMIT ≤ 20 on Cypher queries.
 8. After your tool calls are answered, respond with a brief text summary \
    and stop — do NOT issue further calls.
+
+<scratchpad>
+Before making tool calls, reason through:
+1. What specific facts are needed for each planned section?
+2. Which of those facts are ALREADY present in the context summary?
+3. What is the highest-value missing information? (prioritize)
+</scratchpad>
 """
 
 
@@ -699,7 +706,14 @@ Identify and extract:
 ## Output Format
 
 Respond with a brief structured analysis that can enhance the README generation.
-Focus on factual information from the repository data provided.
+Focus on factual information from the repository data provided. Do NOT include information not grounded in the retrieved context.
+
+<scratchpad>
+Before finalizing your analysis:
+1. Verify the primary purpose is directly supported by code context.
+2. Ensure no frameworks or languages are listed that aren't in the tech stack or dependencies.
+3. Check that entry points exist in the provided structure.
+</scratchpad>
 """
 
 

@@ -247,9 +247,9 @@ async def triage_node(
        ``diagram_content`` with their existing content so the reducer
        carries them forward without re-running the lane.
     """
-    added_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("added_nodes") or [])]
-    modified_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("modified_nodes") or [])]
-    deleted_nodes: List[Dict[str, Any]] = [_normalize_node(n) for n in (state.get("deleted_nodes") or [])]
+    added_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("added_nodes") or [])]
+    modified_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("modified_nodes") or [])]
+    deleted_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("deleted_nodes") or [])]
     changed_node_uris: List[str] = [
         str(node.get("uri"))
         for node in added_nodes + modified_nodes + deleted_nodes

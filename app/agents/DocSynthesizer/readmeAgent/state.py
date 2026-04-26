@@ -126,6 +126,7 @@ from ..state import (              # noqa: E402  — after local definitions
     RepositoryContext,
     KGSchemaInfo,
     KG_SCHEMA,
+    KG_CONCEPTUAL_SCHEMA,
 )
 
 

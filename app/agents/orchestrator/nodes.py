@@ -40,6 +40,47 @@ from langchain_core.messages import (
 
 logger = logging.getLogger(__name__)
 
+from .intent_classifier import classify_intent, IntentType
+
+async def intent_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Classifies the intent of the orchestrator request."""
+    logger.info("Orchestrator: running intent_node")
+    intent_data = classify_intent(state)
+    logger.info("Orchestrator: classified intent as %s", intent_data.get("intent_type"))
+    return intent_data
+
+async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Prepares the execution plan based on targeted feedback, skipping the standard planner."""
+    logger.info("Orchestrator: running feedback_prep_node")
+    targeted = state.get("targeted_agents", [])
+    
+    # If we have targeted agents, schedule them. 
+    # If empty but we are in FEEDBACK mode, we fallback to all agents that previously ran 
+    # (for simplicity, we run doc_synthesizer and changelog if applicable).
+    if not targeted:
+        agents = []
+        if state.get("task_type") == "update":
+            agents = ["doc_synthesizer", "changelog"]
+        else:
+            agents = ["doc_synthesizer"]
+    else:
+        # map generic names if needed, or assume targeted list is exact
+        agents = targeted
+
+    return {
+        "agents_to_run": agents,
+        "plan": {"steps": [{"agent_name": a} for a in agents]}
+    }
+
+async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Fast-exit node for system queries without triggering document generation."""
+    logger.info("Orchestrator: running status_node")
+    # For now, simply return an empty result or status message.
+    # The actual status can be populated based on the task_type in task_data if needed.
+    return {
+        "final_output": {"status": "ok", "message": "System query processed."}
+    }
+
 _README_TOP_LEVEL_KEYS = {
     "audience",
     "goal",

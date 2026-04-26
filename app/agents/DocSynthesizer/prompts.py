@@ -2,6 +2,8 @@
 DocSynthesizer Agent Prompt Builder Functions
 """
 
+from typing import List
+
 
 def build_analyse_requirements_prompt(
     repo_name: str, 
@@ -84,6 +86,15 @@ Return **only** a JSON object with two keys: "diagram_specs" and "markdown_files
 
 Allowed diagram_type values: architecture, sequence, class.
 
+<scratchpad>
+Before deciding on diagram specs and markdown files:
+1. How many distinct feature domains exist in the clusters?
+2. Which domains have complex enough interactions to warrant sequence diagrams?
+3. Are there existing specs that already cover these domains? (Don't duplicate)
+4. What markdown files would add unique value beyond the main README?
+Verify your diagram specs against the cluster data before finalizing.
+</scratchpad>
+
 Respond with the raw JSON object only — no markdown fences, no commentary.
 """
 
@@ -117,4 +128,31 @@ For each identified component, determine:
 Return your findings in a structured format that will help guide the documentation
 process. Focus on components that are central to understanding the system or
 that might be difficult to understand from code alone.
+
+<scratchpad>
+Before finalizing your analysis:
+1. Inventory the core modules and classes.
+2. Determine their relationships and integration points.
+3. Assess the overarching architecture and its primary entry points.
+</scratchpad>
+"""
+
+def build_synthesis_review_prompt(assembled_doc: str, section_names: List[str]) -> str:
+    """Prompt for the synthesis LLM to review and polish the assembled document."""
+    sections_str = ", ".join(section_names)
+    return f"""\
+You are an expert technical editor.
+Your task is to review the following assembled documentation draft, which was created by joining multiple independently generated sections ({sections_str}).
+
+Instructions:
+1. Remove redundant content that appears in multiple sections.
+2. Ensure consistent terminology (same concept = same name everywhere).
+3. Add brief transition sentences between major sections where the flow is abrupt.
+4. Verify cross-references between related sections are present.
+5. Do NOT add new factual information — only refine what exists.
+
+Review the document below and output ONLY the fully refined Markdown text. Do not include markdown fences or any other commentary.
+
+DRAFT DOCUMENT:
+{assembled_doc}
 """

@@ -56,7 +56,7 @@ from ..context_utils import (
     safe_json_loads as _safe_json_loads,
 )
 from app.infrastructure.knowledge_graph import queries as kg_queries
-from ..tool_utils import invoke_tool, build_tool_map
+from ..tool_utils import invoke_tool, build_tool_map, normalize_node
 from .prompts import (
     GAP_FILL_SYSTEM_PROMPT,
     build_full_readme_prompt,
@@ -70,6 +70,7 @@ from .state import (
     ALL_AVAILABLE_SECTIONS,
     ContextChunk,
     KG_SCHEMA,
+    KG_CONCEPTUAL_SCHEMA,
     ReadmeAgentState,
 )
 from .patch_utils import apply_readme_patch
@@ -202,7 +203,7 @@ async def agentic_retrieval_node(
     tool_map = build_tool_map(tools)
 
     repo_id = state["repository_id"]
-    schema_info = KG_SCHEMA
+    schema_info = KG_CONCEPTUAL_SCHEMA
     planned = state.get("planned_sections") or list(ALL_AVAILABLE_SECTIONS)
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
     messages: list = list(state.get("messages", []))

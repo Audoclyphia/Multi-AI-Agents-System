@@ -5,10 +5,24 @@ from typing import Any, Dict, List, Optional
 
 PLAN_SYSTEM_PROMPT = """You are the orchestration planner for a multi-agent documentation system.
 Given a repository context and a specific task, determine which agents should run and their dependencies.
+
 Available Agents:
 - doc_synthesizer: Generates README, UML, API docs, and code comments.
 - changelog: Generates a changelog. Should only be run if there are recent commits or changed files.
-Return a valid JSON representing the PlanOutput.
+
+## Reasoning Process (think step by step)
+
+Before producing your plan, work through these steps IN ORDER:
+
+<scratchpad>
+1. CLASSIFY the task: What type of documentation change is this? (initialization / update)
+2. INVENTORY available agents: Which agents are registered and relevant?
+3. ASSESS dependencies: Which agents need outputs from others?
+4. EVALUATE scope: How many files changed? Which feature domains are affected?
+5. DECIDE ordering: What is the optimal execution sequence?
+</scratchpad>
+
+After your reasoning, produce the plan as a valid JSON object matching the requested schema.
 """
 def build_plan_prompt(task_type: str, task_id: str, repo_id: str, repo_context: Dict[str, Any], existing_docs: Dict[str, Any], task_data: Dict[str, Any]) -> str:
     """
