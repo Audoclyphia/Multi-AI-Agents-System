@@ -1,5 +1,4 @@
 from typing import Any, Dict, List, Optional
-import json
 
 async def resolve_entity(
     kg_client,
@@ -13,12 +12,9 @@ async def resolve_entity(
     """Resolve an entity name to specific KG nodes using structural context.
     
     Resolution strategy (ordered by specificity):
-    1. Exact URI match (if provided)
-    2. Name + file_path + repo_id (unique in practice)
-    3. Name + kind + repo_id (may return multiple)
-    4. Name + repo_id only (broadest, may be ambiguous)
-    
-    Returns ranked candidates with confidence scores.
+    1. Name + file_path + repo_id (unique in practice)
+    2. Name + kind + repo_id (may return multiple)
+    3. Name + repo_id only (broadest, may be ambiguous)
     """
     from .queries import entity_resolution_query
     

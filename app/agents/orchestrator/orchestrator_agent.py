@@ -155,9 +155,11 @@ class OrchestratorAgent:
         task_type: str = "initialize",
         task_data: Optional[Dict[str, Any]] = None,
         user_id: Optional[str] = None,
+        agent_feedback: Optional[Dict[str, str]] = None,
+        pr_review_comments: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Run the orchestrator and return the aggregated result."""
-        if task_type.lower() not in {"initialize", "update"}:
+        if task_type.lower() not in {"initialize", "update", "feedback", "status", "health", "config"}:
             raise ValueError(f"Unsupported task_type: {task_type}")
 
         if task_type.lower() == "update":
@@ -187,6 +189,8 @@ class OrchestratorAgent:
             repository_id=repository_id,
             user_id=user_id,
             task_type=task_type,
+            agent_feedback=agent_feedback,
+            pr_review_comments=pr_review_comments,
             task_data=normalized_task_data,
             added_nodes=added_nodes,
             modified_nodes=modified_nodes,

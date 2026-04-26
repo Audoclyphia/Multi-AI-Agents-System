@@ -1,20 +1,22 @@
 from enum import Enum
-from typing import Any, Dict
-from .state import OrchestratorState
+from typing import Any, Dict, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .state import OrchestratorState
 
 class IntentType(str, Enum):
     DATA_QUERY = "data_query"       # Generate or update documentation
     SYSTEM_QUERY = "system_query"   # Config, status, metadata queries
     FEEDBACK = "feedback"           # QA re-run or user PR review comments
 
-def _extract_targeted_agents(state: OrchestratorState) -> list[str]:
+def _extract_targeted_agents(state: "OrchestratorState") -> list[str]:
     """Extract which agents are targeted by the feedback."""
     targeted = []
     if state.get("agent_feedback") and isinstance(state["agent_feedback"], dict):
         targeted.extend(state["agent_feedback"].keys())
     return targeted
 
-def classify_intent(state: OrchestratorState) -> Dict[str, Any]:
+def classify_intent(state: "OrchestratorState") -> Dict[str, Any]:
     """Classify the incoming request intent from state metadata only.
     
     Deterministic rules (no LLM, no KG):

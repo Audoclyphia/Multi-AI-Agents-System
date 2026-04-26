@@ -775,17 +775,21 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     skip_synthesis = config.get("configurable", {}).get("skip_synthesis", False)
 
     if llm and not skip_synthesis and len(valid_sections) > 1:
-        logger.info("DocSynthesizer: running LLM cross-section synthesis")
-        try:
-            from .prompts import build_synthesis_review_prompt
-            from langchain_core.messages import HumanMessage
-            prompt_text = build_synthesis_review_prompt(final, [k for k in ordered_keys if k not in excluded_sections])
-            response = await llm.ainvoke([HumanMessage(content=prompt_text)])
-            if response.content:
-                final = str(response.content).strip()
-                logger.info("DocSynthesizer: synthesis complete")
-        except Exception as e:
-            logger.warning("Synthesis LLM failed, falling back to concatenation: %s", e)
+        total_chars = sum(len(s) for s in valid_sections)
+        if total_chars > 24000:
+            logger.warning("DocSynthesizer: Skipping cross-section synthesis due to length (%d > 24000)", total_chars)
+        else:
+            logger.info("DocSynthesizer: running LLM cross-section synthesis")
+            try:
+                from .prompts import build_synthesis_review_prompt
+                from langchain_core.messages import HumanMessage
+                prompt_text = build_synthesis_review_prompt(final, [k for k in ordered_keys if k not in excluded_sections])
+                response = await llm.ainvoke([HumanMessage(content=prompt_text)])
+                if response.content:
+                    final = str(response.content).strip()
+                    logger.info("DocSynthesizer: synthesis complete")
+            except Exception as e:
+                logger.warning("Synthesis LLM failed, falling back to concatenation: %s", e)
 
     meta = dict(state.get("metadata") or {})
     meta["agents_succeeded"] = [n for n, r in results.items() if r.get("status") == "success"]

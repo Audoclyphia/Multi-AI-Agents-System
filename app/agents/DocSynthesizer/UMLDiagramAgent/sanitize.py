@@ -74,8 +74,13 @@ def _strip_fences(text: str) -> str:
     return text.strip()
 
 
+def _strip_frontmatter(text: str) -> str:
+    """Remove YAML frontmatter (e.g. --- ... ---) to find the declaration."""
+    return re.sub(r'^---[\s\S]*?---\s*', '', text.strip())
+
+
 def _detect_type(text: str) -> str:
-    first = text.strip().split('\n', 1)[0].strip().lower()
+    first = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
     if first.startswith('classdiagram'):
         return "class"
     if first.startswith('sequencediagram'):
@@ -400,7 +405,7 @@ def _fix_arch_beta_syntax(text: str) -> str:
        Only ``service`` elements accept an icon arg; ``group`` does not.
     """
     # Only apply to architecture-beta diagrams.
-    first_line = text.lstrip().split('\n', 1)[0].strip().lower()
+    first_line = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
     if not first_line.startswith('architecture-beta'):
         return text
 
@@ -541,7 +546,7 @@ def _to_arch_beta_identifier(label: str) -> str:
 
 def _dedupe_arch_beta_connections(text: str) -> str:
     """Remove duplicate architecture-beta connections by element pair."""
-    first_line = text.lstrip().split('\n', 1)[0].strip().lower()
+    first_line = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
     if not first_line.startswith('architecture-beta'):
         return text
 

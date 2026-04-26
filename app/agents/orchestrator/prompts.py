@@ -23,6 +23,7 @@ Before producing your plan, work through these steps IN ORDER:
 </scratchpad>
 
 After your reasoning, produce the plan as a valid JSON object matching the requested schema.
+OUTPUT ONLY VALID JSON. Do not include markdown fences, conversational prose, or the `<scratchpad>` in your final answer. Ensure the JSON has the exact top-level keys `"agents_to_run"` and `"plan"`.
 """
 def build_plan_prompt(task_type: str, task_id: str, repo_id: str, repo_context: Dict[str, Any], existing_docs: Dict[str, Any], task_data: Dict[str, Any]) -> str:
     """

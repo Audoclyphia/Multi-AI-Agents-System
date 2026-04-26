@@ -17,6 +17,7 @@ from ...state import ContextChunk, KG_SCHEMA
 from ...tool_utils import invoke_tool, build_tool_map, build_context_digest
 from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..generators import STRATEGY_REGISTRY, get_prompt_builder
+from ..generators.mermaid import MermaidGenerator
 from ..prompts import (
     build_gap_fill_user_prompt,
     GAP_FILL_SYSTEM_PROMPT,
@@ -489,6 +490,14 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     
     return {"diagram_content": diagram_content}
 
+
+# ELK layout frontmatter — prepended to every Mermaid diagram so the
+# ELK layout engine is used instead of the default Dagre engine.  ELK
+# produces adaptive, crossing-free layouts for complex graphs and is the
+# recommended engine for architecture and class diagrams with many edges.
+_MERMAID_ELK_FRONTMATTER = "---\nconfig:\n  layout: elk\n---\n"
+
+
 async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
     spec = state["spec"]
     diagram_type = spec["type"]
@@ -501,12 +510,20 @@ async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     # Resolve syntax-specific prompt builder from the diagram spec
     prompt_builder = get_prompt_builder(spec)
     diagram_content = prompt_builder.sanitize(pre_sanitize, dtype_value)
+
+    # Prepend ELK frontmatter to all Mermaid diagrams so the ELK layout
+    # engine is used, which prevents edge crossings on complex graphs.
+    # Only inject for Mermaid syntax (not PlantUML) and only once.
+    if isinstance(prompt_builder, MermaidGenerator) and diagram_content and not diagram_content.startswith("---"):
+        diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
+
     diagram_key = state["diagram_key"]
     tracer = config.get("configurable", {}).get("tracer")
     if tracer:
         tracer.sanitization(diagram_key, pre_sanitize, diagram_content)
-    
+
     return {"diagram_content": diagram_content}
+
 
 async def render_check_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
     # Run mmdc to verify the diagram actually renders.  On failure, set

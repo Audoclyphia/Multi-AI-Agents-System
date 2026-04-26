@@ -231,7 +231,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
             rows = await ctx.execute(keyword_cypher, {"repo_id": repo_id})
             if not rows:
                 return json.dumps({"note": "No keyword matches found."})
-            return _truncate(rows, _MAX_SEMANTIC_RESULTS)
+            return _truncate(_apply_disambiguation(rows), _MAX_SEMANTIC_RESULTS)
 
         has_idx = await ctx.has_vector_index()
 

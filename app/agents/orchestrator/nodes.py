@@ -67,9 +67,19 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
         # map generic names if needed, or assume targeted list is exact
         agents = targeted
 
+    # Fetch configuration
+    repo_id = state.get("repository_id")
+    documentation_config = deepcopy(state.get("documentation_config") or {})
+    if not documentation_config:
+        documentation_config = _safe_get_documentation_config(repo_id)
+
+    artifact_plan = documentation_config.get("artifact_plan") or []
+
     return {
         "agents_to_run": agents,
-        "plan": {"steps": [{"agent_name": a} for a in agents]}
+        "plan": {"steps": [{"agent_name": a} for a in agents]},
+        "documentation_config": documentation_config,
+        "artifact_plan": artifact_plan
     }
 
 async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
@@ -751,7 +761,13 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     ]
     try:
         response = await llm.ainvoke(messages)
-        plan_json = json.loads(response.content)
+        content_str = str(response.content)
+        json_match = re.search(r'(\{.*\})', content_str, flags=re.DOTALL)
+        if json_match:
+            plan_json = json.loads(json_match.group(1))
+        else:
+            plan_json = json.loads(content_str)
+            
         if not isinstance(plan_json, dict) or not isinstance(plan_json.get("steps"), list):
             raise ValueError("Planner LLM returned an invalid plan shape")
     except Exception as exc:
