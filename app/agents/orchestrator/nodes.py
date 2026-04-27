@@ -59,7 +59,13 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
     # (for simplicity, we run doc_synthesizer and changelog if applicable).
     if not targeted:
         agents = []
-        if state.get("task_type") == "update":
+        task_data = state.get("task_data", {})
+        has_commits = bool(task_data.get("commits"))
+        has_changes = bool( # we are not considering `added` or `files` because they are always sent even in init tasks
+            task_data.get("modified")
+            or task_data.get("deleted")
+        )
+        if state.get("task_type") == "update" or has_commits or has_changes:
             agents = ["doc_synthesizer", "changelog"]
         else:
             agents = ["doc_synthesizer"]

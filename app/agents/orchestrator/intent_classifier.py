@@ -29,7 +29,7 @@ def classify_intent(state: "OrchestratorState") -> Dict[str, Any]:
     has_feedback = bool(state.get("agent_feedback"))
     has_pr_comments = bool(state.get("pr_review_comments"))
     
-    if has_feedback or has_pr_comments:
+    if task_type == "feedback" or has_feedback or has_pr_comments:
         return {
             "intent_type": IntentType.FEEDBACK,
             "intent_metadata": {
