@@ -259,6 +259,7 @@ class TestInvokeReadme:
         expected_changed_files = (
             state_update.get("changed_file_paths")
             or state_update.get("changed_files")
+            or [fc.get("filename") or fc.get("path") for fc in state_update.get("file_changes", []) if fc.get("filename") or fc.get("path")]
             or []
         )
         assert expected_changed_files, "state_update must define changed files for this test"
@@ -267,13 +268,17 @@ class TestInvokeReadme:
         passed_changed_files = kwargs.get("changed_files") or kwargs.get("changed_file_paths")
 
         if passed_changed_files is None:
-            for value in list(args) + list(kwargs.values()):
-                if isinstance(value, dict):
-                    passed_changed_files = (
-                        value.get("changed_files") or value.get("changed_file_paths")
-                    )
-                    if passed_changed_files is not None:
-                        break
+            # Check positional args (it's the 4th argument: repo, task, existing, changed_files)
+            if len(args) >= 4 and isinstance(args[3], list):
+                passed_changed_files = args[3]
+            else:
+                for value in list(args) + list(kwargs.values()):
+                    if isinstance(value, dict):
+                        passed_changed_files = (
+                            value.get("changed_files") or value.get("changed_file_paths")
+                        )
+                        if passed_changed_files is not None:
+                            break
 
         assert passed_changed_files is not None, (
             "readme.update() should receive changed files from state_update"

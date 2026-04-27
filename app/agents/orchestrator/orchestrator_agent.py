@@ -26,7 +26,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
 from .state import OrchestratorState
-from .nodes import planner_node, scheduler_node, execute_node, assemble_node
+from .nodes import planner_node, scheduler_node, execute_node, assemble_node, intent_node, feedback_prep_node, status_node
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +102,9 @@ class OrchestratorAgent:
         """Build and compile the orchestrator workflow loop."""
         wf = StateGraph(OrchestratorState)
 
+        wf.add_node("intent", intent_node)
+        wf.add_node("feedback_prep", feedback_prep_node)
+        wf.add_node("status", status_node)
         wf.add_node("planner", planner_node)
         wf.add_node("scheduler", scheduler_node)
         wf.add_node("execute", execute_node)
@@ -112,7 +115,23 @@ class OrchestratorAgent:
                 return "execute"
             return "assemble"
 
-        wf.set_entry_point("planner")
+        def route_intent(state: OrchestratorState) -> str:
+            intent = state.get("intent_type")
+            if intent == "system_query":
+                return "status"
+            if intent == "feedback":
+                return "feedback_prep"
+            return "planner"
+
+        wf.set_entry_point("intent")
+        wf.add_conditional_edges("intent", route_intent, {
+            "status": "status",
+            "feedback_prep": "feedback_prep",
+            "planner": "planner"
+        })
+        
+        wf.add_edge("status", END)
+        wf.add_edge("feedback_prep", "scheduler")
         wf.add_edge("planner", "scheduler")
         wf.add_conditional_edges("scheduler", should_continue, {
             "execute": "execute",
@@ -136,9 +155,11 @@ class OrchestratorAgent:
         task_type: str = "initialize",
         task_data: Optional[Dict[str, Any]] = None,
         user_id: Optional[str] = None,
+        agent_feedback: Optional[Dict[str, str]] = None,
+        pr_review_comments: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Run the orchestrator and return the aggregated result."""
-        if task_type.lower() not in {"initialize", "update"}:
+        if task_type.lower() not in {"initialize", "update", "feedback", "status", "health", "config"}:
             raise ValueError(f"Unsupported task_type: {task_type}")
 
         if task_type.lower() == "update":
@@ -168,6 +189,8 @@ class OrchestratorAgent:
             repository_id=repository_id,
             user_id=user_id,
             task_type=task_type,
+            agent_feedback=agent_feedback,
+            pr_review_comments=pr_review_comments,
             task_data=normalized_task_data,
             added_nodes=added_nodes,
             modified_nodes=modified_nodes,

@@ -37,6 +37,22 @@ def module_hierarchy() -> str:
     RETURN m.name AS module, collect(DISTINCT sub.name) AS submodules
     """
 
+def entity_resolution_query() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..4]->(n:KGNode)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id)
+      AND toLower(n.name) CONTAINS toLower($name)
+      AND ($file_path = '' OR n.file_path CONTAINS $file_path)
+      AND ($kind = '' OR n.kind = $kind)
+    RETURN n.name AS name,
+           n.uri AS uri,
+           n.file_path AS file_path,
+           n.kind AS kind,
+           n.summary_feature_domain AS summary_feature_domain
+    ORDER BY n.file_path ASC, n.name ASC
+    LIMIT 20
+    """
+
 
 def get_function_implementations() -> str:
     """

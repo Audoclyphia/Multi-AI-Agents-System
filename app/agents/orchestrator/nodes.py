@@ -40,6 +40,63 @@ from langchain_core.messages import (
 
 logger = logging.getLogger(__name__)
 
+from .intent_classifier import classify_intent, IntentType
+
+async def intent_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Classifies the intent of the orchestrator request."""
+    logger.info("Orchestrator: running intent_node")
+    intent_data = classify_intent(state)
+    logger.info("Orchestrator: classified intent as %s", intent_data.get("intent_type"))
+    return intent_data
+
+async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Prepares the execution plan based on targeted feedback, skipping the standard planner."""
+    logger.info("Orchestrator: running feedback_prep_node")
+    targeted = state.get("targeted_agents", [])
+    
+    # If we have targeted agents, schedule them. 
+    # If empty but we are in FEEDBACK mode, we fallback to all agents that previously ran 
+    # (for simplicity, we run doc_synthesizer and changelog if applicable).
+    if not targeted:
+        agents = []
+        task_data = state.get("task_data", {})
+        has_commits = bool(task_data.get("commits"))
+        has_changes = bool( # we are not considering `added` or `files` because they are always sent even in init tasks
+            task_data.get("modified")
+            or task_data.get("deleted")
+        )
+        if state.get("task_type") == "update" or has_commits or has_changes:
+            agents = ["doc_synthesizer", "changelog"]
+        else:
+            agents = ["doc_synthesizer"]
+    else:
+        # map generic names if needed, or assume targeted list is exact
+        agents = targeted
+
+    # Fetch configuration
+    repo_id = state.get("repository_id")
+    documentation_config = deepcopy(state.get("documentation_config") or {})
+    if not documentation_config:
+        documentation_config = _safe_get_documentation_config(repo_id)
+
+    artifact_plan = documentation_config.get("artifact_plan") or []
+
+    return {
+        "agents_to_run": agents,
+        "plan": {"steps": [{"agent_name": a} for a in agents]},
+        "documentation_config": documentation_config,
+        "artifact_plan": artifact_plan
+    }
+
+async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Fast-exit node for system queries without triggering document generation."""
+    logger.info("Orchestrator: running status_node")
+    # For now, simply return an empty result or status message.
+    # The actual status can be populated based on the task_type in task_data if needed.
+    return {
+        "final_output": {"status": "ok", "message": "System query processed."}
+    }
+
 _README_TOP_LEVEL_KEYS = {
     "audience",
     "goal",
@@ -710,7 +767,13 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     ]
     try:
         response = await llm.ainvoke(messages)
-        plan_json = json.loads(response.content)
+        content_str = str(response.content)
+        json_match = re.search(r'(\{.*\})', content_str, flags=re.DOTALL)
+        if json_match:
+            plan_json = json.loads(json_match.group(1))
+        else:
+            plan_json = json.loads(content_str)
+            
         if not isinstance(plan_json, dict) or not isinstance(plan_json.get("steps"), list):
             raise ValueError("Planner LLM returned an invalid plan shape")
     except Exception as exc:
