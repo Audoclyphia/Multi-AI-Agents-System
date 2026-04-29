@@ -65,6 +65,8 @@ from .prompts import (
     build_system_prompt,
     build_update_readme_prompt,
     build_update_needed_prompt,
+    build_project_readme_prompt,
+    build_patch_project_readme_prompt,
 )
 from .state import (
     ALL_AVAILABLE_SECTIONS,
@@ -91,6 +93,85 @@ _MAX_GAP_FILL_ROUNDS = 2
 # Maximum retrieve→verify loops (the graph back-edge).
 _MAX_REMEDIATION_ROUNDS = 2
 
+
+def extract_edge_snapshot(topology: Dict[str, Any]) -> List[str]:
+    """Serialize topology into a flat, deterministic list of edge strings for diffing."""
+    snapshot = []
+    edges = topology.get("cross_repo_topology", {})
+    for out_e in edges.get("outbound", []):
+        src = out_e.get("from", "unknown")
+        tgt = out_e.get("target_repo", "unknown")
+        ctype = out_e.get("call_type", "UNKNOWN")
+        snapshot.append(f"{src}->{tgt}:{ctype}")
+    for in_e in edges.get("inbound", []):
+        src = in_e.get("source_repo", "unknown")
+        tgt = in_e.get("to", "unknown")
+        ctype = in_e.get("call_type", "UNKNOWN")
+        snapshot.append(f"{src}->{tgt}:{ctype}")
+    return sorted(list(set(snapshot)))
+
+async def generate_project_readme_node(
+    state: ReadmeAgentState, config: RunnableConfig
+) -> Dict[str, Any]:
+    llm = config["configurable"]["llm"]
+
+    project_context = state.get("project_context", {})
+    if not project_context:
+        return {}
+
+    # Extract all possible context into a string
+    context_json = json.dumps(project_context, indent=2, sort_keys=True)
+
+    messages = [
+        SystemMessage(content=build_project_readme_prompt(json.dumps(KG_CONCEPTUAL_SCHEMA))),
+        HumanMessage(content=f"Project Context:\n```json\n{context_json}\n```"),
+    ]
+
+    response = await llm.ainvoke(messages)
+    project_readme = response.content
+
+    new_snapshot = extract_edge_snapshot(project_context.get("topology", {}))
+
+    return {
+        "project_readme": project_readme,
+        "topology_edge_snapshot": new_snapshot
+    }
+
+async def diff_and_patch_project_readme_node(
+    state: ReadmeAgentState, config: RunnableConfig
+) -> Dict[str, Any]:
+    project_context = state.get("project_context", {})
+    old_snapshot = set(state.get("topology_edge_snapshot", []))
+    new_snapshot_list = extract_edge_snapshot(project_context.get("topology", {}))
+    new_snapshot = set(new_snapshot_list)
+
+    if old_snapshot == new_snapshot:
+        logger.info("Topology diff is empty; skipping project README update.")
+        return {"project_readme": state.get("project_readme") or ""}
+
+    logger.info("Topology diff detected. Patching project README.")
+    
+    # Needs to patch using LLM logic
+    llm = config["configurable"]["llm"]
+    context_json = json.dumps(project_context, indent=2)
+
+    patch_prompt = build_patch_project_readme_prompt()
+    
+    # We pass the previously stored project_readme here
+    old_readme = state.get("project_readme", "") # Assuming the orchestrator gave us this
+    
+    messages = [
+        SystemMessage(content=patch_prompt),
+        HumanMessage(content=f"Original Project README:\n{old_readme}\n\nNew Project Topology:\n```json\n{context_json}\n```"),
+    ]
+
+    response = await llm.ainvoke(messages)
+    patched_readme = response.content
+
+    return {
+        "project_readme": patched_readme,
+        "topology_edge_snapshot": new_snapshot_list
+    }
 
 def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
     paths: List[str] = []
@@ -356,6 +437,24 @@ async def agentic_retrieval_node(
                 relevant_sections=[],
             ))
 
+
+    # ------------------------------------------------------------------ #
+    # Phase 1e: Cross-repo topology retrieval                             #
+    # ------------------------------------------------------------------ #
+    # Fetch cross-query topology directly using the tool.
+    if "fetch_cross_repo_topology" in tool_map:
+        raw_topology = await invoke_tool(tool_map, "fetch_cross_repo_topology", {"repo_id": repo_id})
+        # Remove any existing cross-repo topology chunk to ensure fresh fetch
+        context_chunks = [c for c in context_chunks if c.get("source") != "fetch_cross_repo_topology"]
+        
+        topology_dict = _safe_json_loads(raw_topology) if isinstance(raw_topology, str) else raw_topology
+        if topology_dict and isinstance(topology_dict, dict) and topology_dict.get("cross_repo_topology"):
+            context_chunks.append(ContextChunk(
+                source="fetch_cross_repo_topology",
+                query=f"fetch_cross_repo_topology({repo_id})",
+                data=raw_topology,
+                relevant_sections=["architecture", "project_structure", "project_overview"],
+            ))
 
     # ------------------------------------------------------------------ #
     # Phase 2: optional LLM gap-fill (≤ _MAX_GAP_FILL_ROUNDS LLM calls)  #

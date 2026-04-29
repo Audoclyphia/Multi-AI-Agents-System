@@ -9,6 +9,26 @@ from __future__ import annotations
 from typing import Optional
 
 
+def get_cross_repo_outbound_edges() -> str:
+    """Outbound: this repo calls others"""
+    return """
+    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    WHERE a.repo_id = $repo_id AND b.repo_id <> $repo_id
+    RETURN a.file_path AS from_file, type(r) AS call_type,
+           b.repo_id AS target_repo_id, b.name AS target_name
+    """
+
+
+def get_cross_repo_inbound_edges() -> str:
+    """Inbound: others call this repo"""
+    return """
+    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    WHERE b.repo_id = $repo_id AND a.repo_id <> $repo_id
+    RETURN a.repo_id AS source_repo_id, a.name AS source_name,
+           type(r) AS call_type, b.file_path AS to_file
+    """
+
+
 # ---------------------------------------------------------------------------
 # README bulk retrieval
 # ---------------------------------------------------------------------------

@@ -50,6 +50,10 @@ from .nodes import (
     bind_diagrams_node, assemble_node, _slugify,
 )
 from .tool_utils import normalize_node, normalize_nodes
+from ...infrastructure.persistence.relational_db.document_store import DocumentStore
+import hashlib
+import os
+from datetime import datetime, timezone, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -194,9 +198,31 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return state
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        metadata = dict(final_state.get("metadata", {}))
+        readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
+        project_readme = readme_meta.get("project_readme")
+        topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")
+        project_id = final_state.get("repository_context", {}).get("project_id")
+
+        if project_id and project_readme:
+            metadata["project_readme"] = project_readme
+            metadata["topology_edge_snapshot"] = topology_edge_snapshot
+            try:
+                content_hash = hashlib.sha256(project_readme.encode()).hexdigest()
+                DocumentStore.save_project_document(
+                    project_id=project_id,
+                    doc_type="PROJECT_README",
+                    output_format="MARKDOWN",
+                    content_hash=content_hash,
+                    metadata={"topology_edge_snapshot": topology_edge_snapshot or []},
+                )
+                logger.info("Saved project README for project_id=%s", project_id)
+            except Exception:
+                logger.exception("Failed to save project README for project_id=%s", project_id)
+
         return {
             "content": final_state.get("final_documentation", ""),
-            "metadata": final_state.get("metadata", {}),
+            "metadata": metadata,
             "intermediate_steps": final_state.get("intermediate_results", []),
         }
 
@@ -435,9 +461,95 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
 
+            # Pass project_context and existing project readme if any
+            project_id = preloaded_repo_ctx.get("project_id")
+            should_generate_project_readme = False
+            
+            if project_id:
+                from app.config.settings import get_settings
+                debounce_minutes = get_settings().project_readme_debounce_minutes
+                latest = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+                if latest is None:
+                    should_generate_project_readme = True
+                else:
+                    generated_at_str = latest.get("generated_at")
+                    if generated_at_str:
+                        generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+                        age = datetime.now(timezone.utc) - generated_at
+                        if age > timedelta(minutes=debounce_minutes):
+                            should_generate_project_readme = True
+                    else:
+                        should_generate_project_readme = True
+
+                if task_type == "update":
+                    from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
+                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                    
+                    repo_id_clean = repo_id.removeprefix("repo://")
+                    kg_client = Neo4jKG(repo_id_clean)
+
+                    outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
+                    inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
+                    
+                    current_edge_snapshot = []
+                    for row in (outbound_rows or []):
+                        current_edge_snapshot.append(f"{repo_id_clean}→{row.get('target_repo_id')}:{row.get('call_type')}")
+                    for row in (inbound_rows or []):
+                        current_edge_snapshot.append(f"{row.get('source_repo_id')}→{repo_id_clean}:{row.get('call_type')}")
+
+                    stored_snapshot = set()
+                    if latest and latest.get("metadata"):
+                        stored_snapshot = set(latest["metadata"].get("topology_edge_snapshot", []))
+                    
+                    current_snapshot = set(current_edge_snapshot)
+                    if current_snapshot == stored_snapshot:
+                        logger.info("Project README topology unchanged — skipping update for project=%s", project_id)
+                        should_generate_project_readme = False
+                    else:
+                        logger.info(
+                            "Project README topology changed (%d edges differ) — scheduling patch",
+                            len(current_snapshot.symmetric_difference(stored_snapshot))
+                        )
+                        should_generate_project_readme = True
+
             if task_type == "update":
                 init_kwargs["existing_readme"] = existing
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
+            
+            if should_generate_project_readme and project_id:
+                project_context = {
+                    "project_id": project_id,
+                    "project_name": preloaded_repo_ctx.get("project_name"),
+                    "project_description": preloaded_repo_ctx.get("project_description"),
+                    "topology": {"cross_repo_topology": preloaded_repo_ctx.get("cross_repo_topology", {})},
+                    "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
+                }
+                
+                sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
+                if sibling_repositories:
+                    indexed_repo_ids = set()
+                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                    from app.infrastructure.knowledge_graph.queries import repository_overview
+                    repo_id_clean = repo_id.removeprefix("repo://")
+                    kg_client = Neo4jKG(repo_id_clean)
+        
+                    for repo in sibling_repositories:
+                        sibling_id = repo.get("full_name") or repo.get("id")
+                        rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
+                        if rows:
+                            indexed_repo_ids.add(repo.get("id"))
+        
+                    project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
+
+                if task_type == "update":
+                    project_context["topology_diff"] = True
+                
+                init_kwargs["project_context"] = project_context
+                
+                # Also pass the existing project readme for the update diffing logic
+                if task_type == "update" and latest and latest.get("metadata"):
+                    init_kwargs["project_readme"] = latest["metadata"].get("project_readme")
+                    init_kwargs["topology_edge_snapshot"] = latest["metadata"].get("topology_edge_snapshot")
 
             initial_state = agent.create_initial_state(**init_kwargs)
             result = await agent.execute(initial_state=initial_state)

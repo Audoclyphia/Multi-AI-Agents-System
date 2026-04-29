@@ -90,6 +90,7 @@ def context_chunks_to_repository_context(
         "config_files": [],
         "project_types": [],
         "detected_badges": [],
+        "cross_repo_topology": {},
     }
 
     all_files: List[str] = []
@@ -109,6 +110,11 @@ def context_chunks_to_repository_context(
                 data = json.loads(data)
             except (json.JSONDecodeError, TypeError):
                 continue
+
+        # Check for cross_repo_topology (nested dict)
+        if isinstance(data, dict) and "cross_repo_topology" in data:
+            ctx["cross_repo_topology"] = data["cross_repo_topology"]
+            continue
 
         # Handle list of records
         records = data if isinstance(data, list) else [data]
@@ -284,32 +290,29 @@ async def enrich_with_project_scope(
     context: RepositoryContext,
     repository_id: str,
 ) -> RepositoryContext:
-    """Fetch sibling repos & project metadata from the relational DB
-    and merge into *context*."""
+    """Fetch sibling repos & project metadata and merge into context."""
     try:
-        from ....infrastructure.persistence.relational_db.database_service import (
-            get_project_for_repository,
-            get_sibling_repositories,
-        )
+        from ....infrastructure.persistence.relational_db.repository_store import RepositoryStore
 
-        project = await get_project_for_repository(repository_id)
-        if project:
-            context["project_name"] = project.get("name")
-            context["project_description"] = project.get("description")
-            siblings = await get_sibling_repositories(
-                repository_id, include_self=False
-            )
-            context["sibling_repositories"] = siblings or []
-            logger.info(
-                "Project-scope enrichment: project=%s, siblings=%d",
-                context.get("project_name"),
-                len(context.get("sibling_repositories", [])),
-            )
-        else:
+        repo = RepositoryStore.get_repository(repository_id)
+        if not repo or not repo.get("project_id"):
             logger.warning(
-                "project_scope=True but no project found for repo %s",
-                repository_id,
+                "project_scope=True but no project found for repo %s", repository_id
             )
+            return context
+
+        project_id = repo["project_id"]
+        siblings = RepositoryStore.get_project_repositories(project_id)
+        # exclude self
+        siblings = [s for s in siblings if s.get("id") != repo.get("id")]
+
+        context["project_id"] = project_id
+        context["sibling_repositories"] = siblings
+        logger.info(
+            "Project-scope enrichment: project=%s, siblings=%d",
+            project_id,
+            len(siblings),
+        )
     except Exception:
         logger.exception("Failed to enrich context with project scope")
     return context
