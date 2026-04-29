@@ -26,7 +26,16 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, StateGraph
 
 from .state import OrchestratorState
-from .nodes import planner_node, scheduler_node, execute_node, assemble_node, intent_node, feedback_prep_node, status_node
+from .nodes import (
+    planner_node, 
+    scheduler_node, 
+    execute_node, 
+    assemble_node, 
+    intent_node, 
+    feedback_prep_node, 
+    status_node,
+    persist_node
+)
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +118,7 @@ class OrchestratorAgent:
         wf.add_node("scheduler", scheduler_node)
         wf.add_node("execute", execute_node)
         wf.add_node("assemble", assemble_node)
+        wf.add_node("persist", persist_node)
 
         def should_continue(state: OrchestratorState) -> str:
             if state.get("agents_to_run"):
@@ -138,7 +148,8 @@ class OrchestratorAgent:
             "assemble": "assemble"
         })
         wf.add_edge("execute", "scheduler")
-        wf.add_edge("assemble", END)
+        wf.add_edge("assemble", "persist")
+        wf.add_edge("persist", END)
 
         # Note: store is NOT passed to compile() here — it lives in
         # configurable so every node can access it via config["configurable"]["store"].

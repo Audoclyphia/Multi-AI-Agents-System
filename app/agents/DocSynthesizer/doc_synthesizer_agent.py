@@ -202,23 +202,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
         project_readme = readme_meta.get("project_readme")
         topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")
-        project_id = final_state.get("repository_context", {}).get("project_id")
 
-        if project_id and project_readme:
+        if project_readme:
             metadata["project_readme"] = project_readme
             metadata["topology_edge_snapshot"] = topology_edge_snapshot
-            try:
-                content_hash = hashlib.sha256(project_readme.encode()).hexdigest()
-                DocumentStore.save_project_document(
-                    project_id=project_id,
-                    doc_type="PROJECT_README",
-                    output_format="MARKDOWN",
-                    content_hash=content_hash,
-                    metadata={"topology_edge_snapshot": topology_edge_snapshot or []},
-                )
-                logger.info("Saved project README for project_id=%s", project_id)
-            except Exception:
-                logger.exception("Failed to save project README for project_id=%s", project_id)
 
         return {
             "content": final_state.get("final_documentation", ""),

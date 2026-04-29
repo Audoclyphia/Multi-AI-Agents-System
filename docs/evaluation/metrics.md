@@ -17,6 +17,7 @@ Sub-metrics:
 - description_ratio: operations with description / total operations
 - responses_ratio: operations with responses / total operations
 - existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
+- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
 
 $$
 B_{api} = w_TT + w_VV + w_EE + w_DD + w_SS + w_RR + w_PP
@@ -43,6 +44,7 @@ Sub-metrics:
 - readability_proxy: Standardized Flesch Reading Ease (FRE) formula mapped to [0, 1]. Technical documentation often scores lower (e.g. 30-40, "difficult") due to short compound structures, making this a stable baseline.
 - length_score: min(1, word_count / 350)
 - existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
+- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
 
 $$
 B_{readme} = w_CC + w_BB + w_HH + w_RR + w_LL
@@ -68,6 +70,7 @@ Sub-metrics:
 - svg_render_success_ratio: diagrams with matching SVG output and no render-error markers / diagram count
 - structural_depth_ratio: diagrams with non-trivial entity/edge counts ($\ge 3$ nodes, $\ge 2$ edges) / diagram count
 - existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
+- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
 
 $$
 B_{uml} = w_YY + w_NN + w_FF + w_QQ + w_VV + w_DD

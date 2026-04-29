@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import asyncio
 from typing import Any, Dict, List, Union
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -183,21 +184,52 @@ async def shared_retrieval_node(
 
         kg = Neo4jKG(repo_id.removeprefix("repo://"))
 
+        # 1. Define independent retrieval tasks
+        retrieval_tasks = {}
         if need_overview:
-            overview_rows = await kg.execute_query(
-                kg_queries.repository_overview(), {"repo_id": repo_id}
+            retrieval_tasks["overview"] = kg.execute_query(kg_queries.repository_overview(), {"repo_id": repo_id})
+            retrieval_tasks["core"] = kg.execute_query(kg_queries.core_components(), {"repo_id": repo_id})
+            retrieval_tasks["entry"] = kg.execute_query(kg_queries.entry_points(), {"repo_id": repo_id})
+            retrieval_tasks["details"] = kg.execute_query(kg_queries.entry_points_and_snippets(), {"repo_id": repo_id})
+
+        if need_clusters:
+            retrieval_tasks["clusters"] = kg.execute_query(kg_queries.cluster_summaries(), {"repo_id": repo_id})
+
+        if need_modules:
+            retrieval_tasks["modules"] = kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
+
+        if need_changed_detail:
+            retrieval_tasks["changed_detail"] = kg.execute_query(
+                kg_queries.changed_files_detail(),
+                {"repo_id": repo_id, "file_paths": changed_files[:50]}
             )
+
+        # 2. Execute all tasks concurrently
+        task_keys = list(retrieval_tasks.keys())
+        task_values = list(retrieval_tasks.values())
+        results_list = await asyncio.gather(*task_values, return_exceptions=True)
+        
+        batch_results = {}
+        for key, res in zip(task_keys, results_list):
+            if isinstance(res, Exception):
+                logger.warning("DocSynthesizer: query '%s' failed during batch retrieval: %s", key, res)
+                batch_results[key] = None
+            else:
+                batch_results[key] = res
+
+        # 3. Process overview results
+        if need_overview:
+            overview_rows = batch_results.get("overview")
             if overview_rows:
                 overview = dict(overview_rows[0])
-                core_rows = await kg.execute_query(kg_queries.core_components(), {"repo_id": repo_id})
-                entry_rows = await kg.execute_query(kg_queries.entry_points(), {"repo_id": repo_id})
-                detail_rows = await kg.execute_query(
-                    kg_queries.entry_points_and_snippets(), {"repo_id": repo_id}
-                )
+                core_rows = batch_results.get("core") or []
+                entry_rows = batch_results.get("entry") or []
+                detail_rows = batch_results.get("details") or []
+
                 entry_points = entry_rows[0].get("entry_points", []) if entry_rows else []
                 merged_paths, merged_details = _merge_entry_point_details(entry_points, detail_rows)
 
-                overview["core_components"] = core_rows or []
+                overview["core_components"] = core_rows
                 overview["entry_points"] = merged_paths
                 overview["entry_point_details"] = merged_details
                 overview["files_omitted_count"] = max(
@@ -220,9 +252,11 @@ async def shared_retrieval_node(
                     }
                 )
 
+        # 4. Process cluster results (with fallback)
         if need_clusters:
-            cluster_rows = await kg.execute_query(kg_queries.cluster_summaries(), {"repo_id": repo_id})
+            cluster_rows = batch_results.get("clusters")
             if not cluster_rows:
+                # Fallback remains sequential as it is an exceptional path
                 cluster_rows = await kg.execute_query(
                     kg_queries.cluster_summaries_fallback(), {"repo_id": repo_id}
                 )
@@ -243,8 +277,9 @@ async def shared_retrieval_node(
                     }
                 )
 
+        # 5. Process module results
         if need_modules:
-            module_rows = await kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
+            module_rows = batch_results.get("modules")
             if module_rows:
                 context_chunks.append(
                     {
@@ -255,19 +290,18 @@ async def shared_retrieval_node(
                     }
                 )
 
+        # 6. Process changed file detail results
         if need_changed_detail:
-            changed_rows = await kg.execute_query(
-                kg_queries.changed_files_detail(),
-                {"repo_id": repo_id, "file_paths": changed_files[:50]},
-            )
-            context_chunks.append(
-                {
-                    "source": "relational",
-                    "query": "batch:changed_files_detail",
-                    "data": json.dumps(changed_rows, default=str),
-                    "relevant_sections": ["architecture", "project_structure"],
-                }
-            )
+            changed_rows = batch_results.get("changed_detail")
+            if changed_rows:
+                context_chunks.append(
+                    {
+                        "source": "relational",
+                        "query": "batch:changed_files_detail",
+                        "data": json.dumps(changed_rows, default=str),
+                        "relevant_sections": ["architecture", "project_structure"],
+                    }
+                )
     except Exception as exc:
         logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
 
