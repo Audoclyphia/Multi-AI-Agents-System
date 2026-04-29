@@ -97,6 +97,53 @@ async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[
         "final_output": {"status": "ok", "message": "System query processed."}
     }
 
+
+async def persist_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Side-effect node: persists generated documents and project artifacts to DB."""
+    logger.info("Orchestrator: running persist_node")
+    results = state.get("agent_results") or {}
+    repository_id = state.get("repository_id")
+    documentation_config = state.get("documentation_config", {})
+    output_format = documentation_config.get("format", "MARKDOWN")
+
+    # 1. Persist individual documents (README, API, etc.)
+    documents_to_persist = _collect_documents_for_persistence(state)
+    if documents_to_persist:
+        _persist_documents(
+            repository_id=repository_id,
+            output_format=output_format,
+            documents=documents_to_persist,
+        )
+
+    # 2. Persist project-level artifacts (moved from DocSynthesizerAgent)
+    doc_synth_meta = results.get("doc_synthesizer", {}).get("metadata", {})
+    project_readme = doc_synth_meta.get("project_readme")
+    topology_edge_snapshot = doc_synth_meta.get("topology_edge_snapshot")
+
+    if project_readme:
+        task_data = state.get("task_data") or {}
+        proto_repo = task_data.get("repository") or {}
+        project_id = proto_repo.get("project_id")
+        if not project_id:
+            db_config = RepositoryStore.get_repository(repository_id) or {}
+            project_id = db_config.get("project_id")
+
+        if project_id:
+            try:
+                content_hash = hashlib.sha256(project_readme.encode()).hexdigest()
+                DocumentStore.save_project_document(
+                    project_id=project_id,
+                    doc_type="PROJECT_README",
+                    output_format="MARKDOWN",
+                    content_hash=content_hash,
+                    metadata={"topology_edge_snapshot": topology_edge_snapshot or []},
+                )
+                logger.info("PersistNode: saved project README for project_id=%s", project_id)
+            except Exception as exc:
+                logger.warning("PersistNode: failed to save project README: %s", exc)
+
+    return {}
+
 _README_TOP_LEVEL_KEYS = {
     "audience",
     "goal",
@@ -876,22 +923,13 @@ async def execute_node(
 # ---------------------------------------------------------------------------
 
 async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
-    """Build the final output dict from all agent results and persist to Relational DB."""
+    """Build the final output dict from all agent results."""
     logger.info("Orchestrator: assembling final output")
     results = state.get("agent_results") or {}
     repository_id = state.get("repository_id")
-    config = state.get("documentation_config", {})
-    output_format = config.get("format", "MARKDOWN")
 
     documentation_content = results.get("doc_synthesizer", {}).get("content", "")
     changelog_content = results.get("changelog", {}).get("changelog_content", "")
-
-    documents_to_persist = _collect_documents_for_persistence(state)
-    _persist_documents(
-        repository_id=repository_id,
-        output_format=output_format,
-        documents=documents_to_persist,
-    )
 
     final: Dict[str, Any] = {
         "task_id": state.get("task_id"),
