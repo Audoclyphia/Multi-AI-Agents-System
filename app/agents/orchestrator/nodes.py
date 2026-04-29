@@ -933,6 +933,57 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         task_data.get("repository_context")
         or _proto_repo_to_context(task_data.get("repository"))
     )
+    if repository_context is None:
+        repository_context = {}
+
+    # Setup project documentation debounce and cross-repo context
+    proto_repo = task_data.get("repository") or {}
+    project_id = proto_repo.get("project_id")
+    if not project_id:
+        db_config = RepositoryStore.get_repository(repo_id) or {}
+        project_id = db_config.get("project_id")
+
+    skip_project_readme = False
+    if project_id:
+        latest_project_doc = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+        
+        try:
+            debounce_minutes = int(os.environ.get("PROJECT_README_DEBOUNCE_MINUTES", "10"))
+        except ValueError:
+            debounce_minutes = 10
+            
+        if latest_project_doc and latest_project_doc.get("generated_at"):
+            generated_at_str = latest_project_doc["generated_at"]
+            try:
+                if generated_at_str.endswith("Z"):
+                    generated_at_str = generated_at_str[:-1] + "+00:00"
+                generated_at = datetime.fromisoformat(generated_at_str)
+                # handle naive datetimes if needed
+                if generated_at.tzinfo is None:
+                    generated_at = generated_at.replace(tzinfo=timezone.utc)
+                now = datetime.now(timezone.utc)
+                diff = now - generated_at
+                if diff.total_seconds() < (debounce_minutes * 60):
+                    logger.info("Orchestrator: Skipping project README (debounced). Last generated at %s", generated_at_str)
+                    skip_project_readme = True
+            except Exception as e:
+                logger.error("Error parsing generated_at in project DB: %s", e)
+
+        if not skip_project_readme:
+            project_repos = RepositoryStore.get_project_repositories(project_id)
+            repository_context["sibling_repositories"] = [r for r in project_repos if str(r.get("id")) != str(repo_id)]
+            repository_context["project_id"] = project_id
+            
+            # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
+            if latest_project_doc:
+                meta = latest_project_doc.get("metadata") or {}
+                if isinstance(meta, str):
+                    try:
+                        meta = json.loads(meta)
+                    except json.JSONDecodeError:
+                        meta = {}
+                repository_context["project_readme"] = meta.get("content", "")
+                repository_context["topology_edge_snapshot"] = meta.get("topology_edge_snapshot", [])
 
     # Extract db configs passed down via planner/route path.
     config = deepcopy(state.get("documentation_config", {}) or {})
@@ -940,6 +991,14 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     if not isinstance(diagram_specs_data, list):
         diagram_specs_data = []
     agent_configs = _extract_agent_configs(config)
+
+    # Overwrite readme agent config if skipping project level
+    if skip_project_readme:
+        readme_config = agent_configs.get("readme") or {}
+        if "config" not in readme_config:
+            readme_config["config"] = {}
+        readme_config["config"]["skip_project_readme"] = True
+        agent_configs["readme"] = readme_config
 
     # Allow runtime task payload to override/extend per-agent settings.
     runtime_agent_configs = task_data.get("agent_configs")
@@ -1004,6 +1063,27 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         content = agent_result.content
         metadata = agent_result.metadata
         
+        # Cross-repo Feature: Persistence
+        if not skip_project_readme and project_id:
+            project_readme = metadata.get("project_readme")
+            if project_readme:
+                topology_snap = metadata.get("topology_edge_snapshot", [])
+                meta_dict = {
+                    "content": project_readme,
+                    "topology_edge_snapshot": topology_snap
+                }
+                try:
+                    DocumentStore.save_project_document(
+                        project_id=project_id,
+                        doc_type="PROJECT_README",
+                        output_format="md",
+                        content_hash=hashlib.sha256(project_readme.encode('utf-8')).hexdigest(),
+                        metadata=meta_dict
+                    )
+                    logger.info("Orchestrator: successfully saved PROJECT_README to DocumentStore.")
+                except Exception as save_exc:
+                    logger.error("Orchestrator: failed to save PROJECT_README: %s", save_exc)
+
         logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
         return {"status": "success", "content": content or "", "metadata": metadata}
 

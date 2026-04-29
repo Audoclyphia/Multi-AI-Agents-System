@@ -100,3 +100,59 @@ class DocumentStore:
             return response.data[0]
         return None
 
+    @staticmethod
+    def save_project_document(
+        project_id: str,
+        doc_type: str,
+        output_format: str,
+        content_hash: Optional[str] = None,
+        storage_url: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        generation_started_at: Optional[str] = None,
+        generation_completed_at: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Record a project-scoped generated document. repository_id is NULL."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload: Dict[str, Any] = {
+            "project_id": project_id,
+            "doc_type": doc_type,
+            "output_format": output_format,
+            "content_hash": content_hash,
+            "storage_url": storage_url,
+            "metadata": metadata,
+            "generation_started_at": generation_started_at,
+            "generation_completed_at": generation_completed_at or now_iso,
+        }
+
+        # Drop None values for cleaner inserts.
+        payload = {k: v for k, v in payload.items() if v is not None}
+
+        response = DatabaseService.table("generated_documents").insert(payload).execute()
+        if getattr(response, "data", None) and len(response.data) > 0:
+            return response.data[0]
+        return None
+
+    @staticmethod
+    def get_latest_project_document(
+        project_id: str,
+        doc_type: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Fetch the latest project-scoped document for debounce checks and
+        snapshot retrieval. Returns None if not found.
+        """
+        query = (
+            DatabaseService.table("generated_documents")
+            .select("*")
+            .eq("project_id", project_id)
+            .filter("repository_id", "is", "null")
+            .eq("doc_type", doc_type)
+            .order("generated_at", desc=True)
+            .limit(1)
+        )
+
+        response = query.execute()
+        if getattr(response, "data", None) and len(response.data) > 0:
+            return response.data[0]
+        return None
+

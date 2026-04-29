@@ -161,6 +161,24 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         ),
     }
 
+    cross_repo_instruction = (
+        "If `cross_repo_topology` is present in your context, use it to describe this "
+        "service's role in the broader system only when the relationships are architecturally "
+        "significant. Do not mechanically list every edge. If no topology is present, "
+        "omit any cross-service references."
+    )
+
+    project_mode_instruction = ""
+    if config.get("project_scope"):
+        project_mode_instruction = (
+            "You are running in PROJECT README Mode.\n"
+            "Your output must cover the full system architecture, not just a single repository.\n"
+            "Include a one-paragraph system overview, a Mermaid `graph TD` architecture diagram, "
+            "a brief section per service describing its role, and a communication patterns section.\n"
+            "If `is_partial` is true in the context, explicitly state that the architecture reflects "
+            "currently indexed services only."
+        )
+
     return (
         "You are the README Documentation Agent.\n\n"
         "Your role is to generate professional README.md documentation sections.\n\n"
@@ -169,6 +187,8 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         f"{goal_instructions[config['goal']]}\n\n"
         f"{verbosity_instructions[config['verbosity']]}\n\n"
         f"{tone_instructions[config['tone']]}\n\n"
+        f"{cross_repo_instruction}\n\n"
+        f"{project_mode_instruction}\n\n"
         "## Core Guidelines\n\n"
         "1. **Accuracy**: Only document what exists in the codebase\n"
         "2. **Markdown**: Use proper Markdown formatting throughout\n"
@@ -255,6 +275,36 @@ def build_gap_fill_user_prompt(
         f"Otherwise respond with \"CONTEXT_COMPLETE\"."
     )
 
+
+def build_project_readme_prompt(schema_info: Optional[str] = None) -> str:
+    """Build the system prompt for generating a project README."""
+    schema_block = ""
+    if schema_info:
+        schema_block = f"\n\n**KG Schema (abridged):**\n```json\n{schema_info}\n```\n"
+
+    return (
+        "You are an expert platform architect generating a PROJECT README.\n"
+        "Your task is to write a detailed Project-level README based on the cross-repository context.\n"
+        "You must include:\n"
+        "1. A one-paragraph system overview.\n"
+        "2. A Mermaid `graph TD` architecture diagram mapping service relationships.\n"
+        "3. A brief section per service describing its role in the system.\n"
+        "4. A Communication Patterns section detailing how systems interact.\n\n"
+        "CRITICAL: If the `is_partial` flag is True in the project context, you MUST add a note "
+        "stating that the architecture reflects currently indexed services only.\n"
+        f"{schema_block}\n"
+        "Output ONLY the raw markdown content for the project README."
+    )
+
+def build_patch_project_readme_prompt() -> str:
+    """Build the system prompt for patching a project README topology."""
+    return (
+        "You are an expert technical writer. The architecture topology has changed.\n"
+        "Your task is to PATCH the existing Project README to reflect ONLY the new architecture.\n"
+        "Update the Mermaid `graph TD` architecture diagram and the Communication Patterns section.\n"
+        "DO NOT change the system overview or per-service descriptions.\n\n"
+        "Output ONLY the new patched markdown."
+    )
 
 # ============================================================================
 # 3.  Context Verification Prompt  (kept for reference / future use)
@@ -1158,4 +1208,39 @@ def build_grounded_validation_prompt(
         "Fix any problems you find, keep the same section order, and return "
         "ONLY the improved README Markdown.\n"
         f"{context_section}"
+    )
+
+
+# ============================================================================
+# 8.  Project README Prompts
+# ============================================================================
+
+def build_project_readme_prompt(schema_json: str) -> str:
+    """Prompt for generating a project-level README."""
+    return (
+        "You are the Project README Agent.\n"
+        "Your task is to generate a comprehensive PROJECT-LEVEL README.md that covers "
+        "the architecture and integration of multiple repositories in the system.\n\n"
+        "You will be provided with a JSON context object containing the project context, "
+        "including sibling repositories and cross-repo topology (inbound/outbound edges).\n\n"
+        "Your output MUST include:\n"
+        "1. A clear Title and short Project Description.\n"
+        "2. A 'System Architecture' section featuring a Mermaid `graph TD` diagram illustrating "
+        "how the repositories interact based on the topology data.\n"
+        "3. A 'Services / Components' section with a brief overview of each repository.\n"
+        "4. A 'Communication Patterns' section explaining the nature of the integrations (e.g. APIs, events).\n\n"
+        "Do NOT document individual classes or functions unless they represent major cross-service boundaries.\n"
+        "Output ONLY valid Markdown. Do NOT wrap your output in ```markdown fences.\n"
+    )
+
+def build_patch_project_readme_prompt() -> str:
+    """Prompt for updating an existing project-level README."""
+    return (
+        "You are a Project README Update Agent.\n"
+        "You will be given an existing Project README.md and a NEW JSON context object "
+        "containing the updated project context and cross-repo topology.\n\n"
+        "Your task is to update the existing README to reflect the new topology and context.\n"
+        "Specifically, ensure the Architecture diagram (Mermaid) and component relationships are accurate.\n"
+        "Provide ONLY the updated full Markdown text of the README. "
+        "Do NOT output patches or unified diffs. Do NOT wrap your output in ```markdown fences."
     )

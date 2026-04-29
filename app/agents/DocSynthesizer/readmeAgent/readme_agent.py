@@ -32,6 +32,8 @@ from .nodes import (
     plan_sections_node,
     generate_sections_node,
     grounded_validation_node,
+    generate_project_readme_node, 
+    diff_and_patch_project_readme_node
 )
 from .tools import create_readme_tools
 from .prompts import build_system_prompt
@@ -154,6 +156,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "deleted_nodes": deleted_nodes,
             "files": files,
             "markdown_outputs": self._normalize_markdown_outputs(config),
+            "project_context": kwargs.get("project_context"),
+            "project_readme": kwargs.get("project_readme"),
+            "topology_edge_snapshot": kwargs.get("topology_edge_snapshot"),
         }
 
     async def _pre_process(self, state: ReadmeAgentState) -> ReadmeAgentState:
@@ -178,6 +183,8 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
                 "context_chunks_data": final_state.get("retrieved_context", []),
                 "planned_sections": final_state.get("planned_sections", []),
                 "readme_outputs": final_state.get("readme_outputs", []),
+                "project_readme": final_state.get("project_readme", None),
+                "topology_edge_snapshot": final_state.get("topology_edge_snapshot", None),
             },
             "intermediate_steps": [],
         }
@@ -212,7 +219,15 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             grounded_validation
                     │
                     ▼
-                   END
+         (has project_context?)
+        ┌───────────┴──────────┐
+        │ Yes                  │ No
+        ▼                      ▼
+  project_readme_branch       END
+  (diff patch or generate)
+        │
+        ▼
+       END
         """
         workflow = StateGraph(ReadmeAgentState)
 
@@ -222,6 +237,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         workflow.add_node("plan_sections", plan_sections_node)
         workflow.add_node("generate_sections", generate_sections_node)
         workflow.add_node("grounded_validation", grounded_validation_node)
+        
+        # For project README support
+        workflow.add_node("generate_project_readme", generate_project_readme_node)
+        workflow.add_node("diff_and_patch_project_readme", diff_and_patch_project_readme_node)
 
         # --- edges ---
         workflow.set_entry_point("agentic_retrieval")
@@ -243,7 +262,28 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
 
         workflow.add_edge("plan_sections", "generate_sections")
         workflow.add_edge("generate_sections", "grounded_validation")
-        workflow.add_edge("grounded_validation", END)
+        
+        # Conditional edge for Project README branching
+        def _route_project_readme(state: ReadmeAgentState) -> str:
+            if not state.get("project_context"):
+                return "END"
+            mode = state.get("config", {}).get("mode", "generate")
+            if mode == "update" and state.get("topology_edge_snapshot") is not None:
+                return "diff_and_patch_project_readme"
+            return "generate_project_readme"
+            
+        workflow.add_conditional_edges(
+            "grounded_validation",
+            _route_project_readme,
+            {
+                "generate_project_readme": "generate_project_readme",
+                "diff_and_patch_project_readme": "diff_and_patch_project_readme",
+                "END": END,
+            }
+        )
+        
+        workflow.add_edge("generate_project_readme", END)
+        workflow.add_edge("diff_and_patch_project_readme", END)
 
         return workflow  # uncompiled; BaseAgent.__init__ calls .compile()
 

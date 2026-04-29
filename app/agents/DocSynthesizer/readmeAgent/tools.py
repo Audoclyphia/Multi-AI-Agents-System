@@ -45,7 +45,42 @@ def create_readme_tools(
         rows = await ctx.execute(q, {"uri": node_uri})
         return truncate_rows(rows, text_limit=None)
 
-    return tools + [get_function_logic]
+    @tool
+    async def fetch_cross_repo_topology(repo_id: str) -> Dict[str, Any]:
+        """Fetch outbound and inbound cross-repo edges for a given repository."""
+        outbound_query = kg_queries.get_cross_repo_outbound_edges()
+        inbound_query = kg_queries.get_cross_repo_inbound_edges()
+
+        outbound_rows = await ctx.execute(outbound_query, {"repo_id": repo_id})
+        inbound_rows = await ctx.execute(inbound_query, {"repo_id": repo_id})
+
+        if not outbound_rows and not inbound_rows:
+            return {}
+
+        topology = {"cross_repo_topology": {}}
+        if outbound_rows:
+            topology["cross_repo_topology"]["outbound"] = [
+                {
+                    "target_repo": row.get("target_repo_id"),
+                    "target_name": row.get("target_name"),
+                    "call_type": row.get("call_type"),
+                    "from": row.get("from_file")
+                }
+                for row in outbound_rows
+            ]
+        if inbound_rows:
+            topology["cross_repo_topology"]["inbound"] = [
+                {
+                    "source_repo": row.get("source_repo_id"),
+                    "source_name": row.get("source_name"),
+                    "call_type": row.get("call_type"),
+                    "to": row.get("to_file")
+                }
+                for row in inbound_rows
+            ]
+        return topology
+
+    return tools + [get_function_logic, fetch_cross_repo_topology]
 
 
 # ============================================================================

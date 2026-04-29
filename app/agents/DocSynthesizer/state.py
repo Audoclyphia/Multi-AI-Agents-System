@@ -72,6 +72,7 @@ class RepositoryContext(TypedDict, total=False):
     project_name: Optional[str]
     project_description: Optional[str]
     sibling_repositories: List[Dict[str, Any]]
+    cross_repo_topology: Dict[str, List[Dict[str, Any]]]
 
     # Badge guidance text (from BadgeDetectorTool)
     badge_guidance: Optional[str]

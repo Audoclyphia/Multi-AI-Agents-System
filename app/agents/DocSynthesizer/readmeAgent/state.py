@@ -186,5 +186,10 @@ class ReadmeAgentState(TypedDict, total=False):
     deleted_nodes: Optional[List[Dict[str, Any]]]
     files: Optional[List[Dict[str, Any]]]
 
+    # ---- Project mode ---------------------------------------------------
+    project_context: Optional[Dict[str, Any]]
+    project_readme: Optional[str]
+    topology_edge_snapshot: Optional[List[str]]
+
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
