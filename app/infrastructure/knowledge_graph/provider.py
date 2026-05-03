@@ -33,8 +33,14 @@ class KnowledgeGraphProvider(ABC):
         pass
 
     @abstractmethod
-    def kg_vector_search(self, query: str, top_k: int = 5) -> List[Node]:
-        pass
+    def kg_vector_search(self, query_text: str, top_k: int = 5) -> List[Any]:
+        ...
+
+    @abstractmethod
+    def get_peripheral_nodes(
+        self, used_uris: List[str], hop: int = 2, limit: int = 20
+    ) -> List[Any]:
+        ...
 
     @abstractmethod
     def get_api_context(self, node_uri: str) -> List[Node]:
