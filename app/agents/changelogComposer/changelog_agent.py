@@ -194,6 +194,8 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         Returns:
             AgentOutput with changelog content and status
         """
+        task_data = task_data or {}
+
         initial_state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
@@ -206,8 +208,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         run_config = self._get_run_config()
         run_config.setdefault("configurable", {}).update(
             {
-                "task_data": task_data or {},
-                "existing_changelog": existing_changelog,
+                "task_data": task_data,
             }
         )
 

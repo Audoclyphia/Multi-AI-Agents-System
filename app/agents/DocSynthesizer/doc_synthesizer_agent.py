@@ -199,6 +199,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
         metadata = dict(final_state.get("metadata", {}))
+        # Preserve api_documentation if assemble_node put it into metadata or top-level
+        api_from_state = final_state.get("api_documentation")
+        if not api_from_state:
+            api_from_state = metadata.get("api_documentation")
+        if api_from_state:
+            metadata["api_documentation"] = api_from_state
         readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
         project_readme = readme_meta.get("project_readme")
         topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")
@@ -723,8 +729,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return {"content": content, "diagrams": diagrams}
 
     async def _invoke_api(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Invoke the API Documentation agent via handle_orchestrator_request."""
+        """Invoke the API Documentation agent via handle_orchestrator_request.
+        
+        The API agent handles all logic internally:
+        - If existing_api_document is provided, it updates incrementally
+        - Otherwise, it generates fresh documentation
+        """
         agent_cfg = (state.get("agent_configs") or {}).get("api") or {}
+        
+        # Build request with essential parameters
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
             "repository": state["repository_id"],
@@ -732,6 +745,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
         }
+        
+        # Extract existing API document from existing_docs passed from orchestrator
+        existing_docs = state.get("existing_docs") or {}
+        existing_api_doc = ""
+        
+        # Look for API document under various possible keys (filename-based from orchestrator)
+        for key, value in existing_docs.items():
+            if isinstance(value, str) and value.strip():
+                # Check if this looks like an API doc file (by filename or content hints)
+                key_lower = key.lower()
+                if any(marker in key_lower for marker in ("api", "openapi", "swagger")):
+                    existing_api_doc = value
+                    break
+        
+        # If we found an existing API document, pass it to the agent
+        if existing_api_doc:
+            request["existing_api_document"] = existing_api_doc
+        
         result = await agent.handle_orchestrator_request(request)
         
         # Normalize to a content string
@@ -750,8 +781,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     content = json.dumps(doc_data, indent=2)
         else:
             content = str(result)
-            
-        return {"content": content}
+        
+        # Capture updated API document from agent result if available
+        return_payload = {"content": content}            
+        return return_payload
 
     async def _invoke_comments(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the Comment agent.

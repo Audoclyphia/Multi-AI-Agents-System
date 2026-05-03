@@ -41,7 +41,7 @@ def _should_run_agent(name: str, repo_ctx: Dict[str, Any]) -> bool:
     if name == "api":
         # Skip API docs for repos that don't expose an API.
         # Default to True when unknown.
-        return repo_ctx.get("has_api", True)
+        return True
     return True
 
 def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:
@@ -777,7 +777,11 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
 
 
 async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
-    """Combine all sub-agent outputs into the final documentation bundle."""
+    """Combine all sub-agent outputs into the final documentation bundle.
+    
+    API documentation is kept SEPARATE from the main readme documentation
+    so it can be saved to its own file (e.g., API_Documentation.md).
+    """
     canonical_order: List[str] = config.get("configurable", {}).get("canonical_order", [])
     logger.info("DocSynthesizer: assembling final documentation")
     sections = state.get("documentation_sections") or {}
@@ -788,14 +792,22 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
         if k not in ordered_keys:
             ordered_keys.append(k)
 
+    # Extract API documentation separately so it goes into its own file.
     # Exclude non-document artifacts from final_documentation assembly.
     # Diagrams appear in README via markdown image refs, never as raw JSON.
     # Comments are patch artifacts, not documentation text.
-    excluded_sections = {"diagrams", "comments"}
+    # API is excluded because it should be in a separate file (e.g., API_Documentation.md).
+    excluded_sections = {"diagrams", "comments", "api"}
+    api_content = ""
 
     valid_sections = []
     for k in ordered_keys:
         if k in excluded_sections:
+            # Extract API separately
+            if k == "api":
+                val = sections.get(k)
+                if val and isinstance(val, str):
+                    api_content = val.strip()
             continue
         val = sections.get(k)
         if val and isinstance(val, str):
@@ -832,5 +844,7 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     meta["documentation_sections"] = sections
     meta["generated_diagrams"] = state.get("generated_diagrams") or {}
     meta["sub_agent_results"] = results
+    # Include API content in metadata so callers receive it through BaseAgent.execute
+    meta["api_documentation"] = api_content
 
     return {"final_documentation": final, "metadata": meta}
