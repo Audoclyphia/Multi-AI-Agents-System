@@ -261,6 +261,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         task_id: str,
         input_node_uris: List[str],
         config: Optional[CommentConfig] = None,
+        input_files: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Generate comments for the specified node URIs.
 
@@ -269,6 +270,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             task_id: Unique identifier for this generation task.
             input_node_uris: List of KG node URIs to generate comments for.
             config: Optional comment configuration. Uses defaults if not provided.
+            input_files: Optional files payload overriding the KG file content.
 
         Returns:
             Dict with file_results, all_patches, files_processed, total_comments.
@@ -302,6 +304,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "repository_id": self.knowledge_graph.repo_id,
             "task_id": task_id,
             "input_node_uris": input_node_uris,
+            "input_files": input_files or [],
             "config": config,
             "memories": [],
             "modified_files": [],

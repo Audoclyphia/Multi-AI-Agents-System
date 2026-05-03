@@ -771,7 +771,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from modified/deleted nodes if not explicitly provided.
-        if not node_uris and task_type == "update":
+                # Derive node URIs from modified/deleted nodes or state files if not explicitly provided.
+        if not node_uris:
             modified_nodes = list(state.get("modified_nodes") or [])
             deleted_nodes = list(state.get("deleted_nodes") or [])
 
@@ -782,12 +783,31 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 if node.get("uri")
             ]
 
-            # If no URIs found in node metadata, fall back to file_changes and query KG
-            if not node_uris:
+            file_changes = [
+                {"path": n.get("file_path"), "status": "MODIFIED"}
+                for n in modified_nodes
+                if n.get("file_path")
+            ]
+            if not file_changes:
+                file_changes = state.get("file_changes") or []
+                
+            # --- NEW FIX: Fallback to all files across the repo during initialize ---
+            if not file_changes and task_type == "initialize":
                 file_changes = [
-                    {"path": n.get("file_path"), "status": "MODIFIED"}
-                    for n in modified_nodes
-                    if n.get("file_path")
+                    {"path": f.get("path") or f.get("filename"), "status": "MODIFIED"}
+                    for f in (state.get("files") or [])
+                    if f.get("path") or f.get("filename")
+                ]
+
+            if file_changes:
+                # Accept both "filename" (proto) and "path" (legacy/test) fields
+                filenames = [
+                    (fc.get("filename") or fc.get("path"))
+                    for fc in file_changes
+                    if (
+                        (fc.get("filename") or fc.get("path"))
+                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED", "RENAMED"}
+                    )
                 ]
                 if not file_changes:
                     file_changes = state.get("file_changes") or []
@@ -837,6 +857,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             task_id=task_id,
             input_node_uris=node_uris,
             config=comments_cfg.get("config"),
+            input_files=state.get("files") or [],
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

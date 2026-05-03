@@ -132,6 +132,7 @@ class CommentAgentState(TypedDict, total=False):
     # ── Global nodes across all files (after filtering) ──
     all_filtered_nodes: List[KGNodeData]          # all nodes needing comments
     input_node_uris: List[str]                        # for quick lookup of which nodes to comment on
+    input_files: List[Dict[str, Any]]                 # for receiving the literal file payload from orchestrator
 
     # ── Cluster batching ──
     cluster_batches: List[List[KGNodeData]]       # list of batches (each batch = nodes to generate together)
