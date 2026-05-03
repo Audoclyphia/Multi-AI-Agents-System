@@ -5,18 +5,23 @@ then tests the full pipeline end-to-end to make sure nodes compose
 correctly through the compiled LangGraph.
 """
 
+from __future__ import annotations
+
+import pytest
+
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 import asyncio
 import json
 import os
 import sys
 from typing import Any, Dict, List, Optional
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # Ensure the project root is on sys.path so `app.*` imports resolve.
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 

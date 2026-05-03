@@ -1,4 +1,4 @@
-﻿"""Node functions for the README generation workflow.
+"""Node functions for the README generation workflow.
 
 Workflow graph:
     agentic_retrieval → verify_context
@@ -56,7 +56,7 @@ from ..context_utils import (
     safe_json_loads as _safe_json_loads,
 )
 from app.infrastructure.knowledge_graph import queries as kg_queries
-from ..tool_utils import invoke_tool, build_tool_map
+from ..tool_utils import invoke_tool, build_tool_map, normalize_node
 from .prompts import (
     GAP_FILL_SYSTEM_PROMPT,
     build_full_readme_prompt,
@@ -65,19 +65,25 @@ from .prompts import (
     build_system_prompt,
     build_update_readme_prompt,
     build_update_needed_prompt,
+    build_project_readme_prompt,
+    build_patch_project_readme_prompt,
 )
 from .state import (
     ALL_AVAILABLE_SECTIONS,
     ContextChunk,
     KG_SCHEMA,
+    KG_CONCEPTUAL_SCHEMA,
     ReadmeAgentState,
 )
+from .patch_utils import apply_readme_patch
 from .tools import detect_badges
 from app.agents.DocSynthesizer.memory_manager import (
     write_memories_hierarchical,
     read_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from ..kg_optimization_utils import extract_node_metadata
+from ...utils import safe_json_loads
 
 logger = logging.getLogger(__name__)
 
@@ -88,10 +94,93 @@ _MAX_GAP_FILL_ROUNDS = 2
 _MAX_REMEDIATION_ROUNDS = 2
 
 
+def extract_edge_snapshot(topology: Dict[str, Any]) -> List[str]:
+    """Serialize topology into a flat, deterministic list of edge strings for diffing."""
+    snapshot = []
+    edges = topology.get("cross_repo_topology", {})
+    for out_e in edges.get("outbound", []):
+        src = out_e.get("from", "unknown")
+        tgt = out_e.get("target_repo", "unknown")
+        ctype = out_e.get("call_type", "UNKNOWN")
+        snapshot.append(f"{src}->{tgt}:{ctype}")
+    for in_e in edges.get("inbound", []):
+        src = in_e.get("source_repo", "unknown")
+        tgt = in_e.get("to", "unknown")
+        ctype = in_e.get("call_type", "UNKNOWN")
+        snapshot.append(f"{src}->{tgt}:{ctype}")
+    return sorted(list(set(snapshot)))
+
+async def generate_project_readme_node(
+    state: ReadmeAgentState, config: RunnableConfig
+) -> Dict[str, Any]:
+    llm = config["configurable"]["llm"]
+
+    project_context = state.get("project_context", {})
+    if not project_context:
+        return {}
+
+    # Extract all possible context into a string
+    context_json = json.dumps(project_context, indent=2, sort_keys=True)
+
+    messages = [
+        SystemMessage(content=build_project_readme_prompt(json.dumps(KG_CONCEPTUAL_SCHEMA))),
+        HumanMessage(content=f"Project Context:\n```json\n{context_json}\n```"),
+    ]
+
+    response = await llm.ainvoke(messages)
+    project_readme = response.content
+
+    new_snapshot = extract_edge_snapshot(project_context.get("topology", {}))
+
+    return {
+        "project_readme": project_readme,
+        "topology_edge_snapshot": new_snapshot
+    }
+
+async def diff_and_patch_project_readme_node(
+    state: ReadmeAgentState, config: RunnableConfig
+) -> Dict[str, Any]:
+    project_context = state.get("project_context", {})
+    old_snapshot = set(state.get("topology_edge_snapshot", []))
+    new_snapshot_list = extract_edge_snapshot(project_context.get("topology", {}))
+    new_snapshot = set(new_snapshot_list)
+
+    if old_snapshot == new_snapshot:
+        logger.info("Topology diff is empty; skipping project README update.")
+        return {"project_readme": state.get("project_readme") or ""}
+
+    logger.info("Topology diff detected. Patching project README.")
+    
+    # Needs to patch using LLM logic
+    llm = config["configurable"]["llm"]
+    context_json = json.dumps(project_context, indent=2)
+
+    patch_prompt = build_patch_project_readme_prompt()
+    
+    # We pass the previously stored project_readme here
+    old_readme = state.get("project_readme", "") # Assuming the orchestrator gave us this
+    
+    messages = [
+        SystemMessage(content=patch_prompt),
+        HumanMessage(content=f"Original Project README:\n{old_readme}\n\nNew Project Topology:\n```json\n{context_json}\n```"),
+    ]
+
+    response = await llm.ainvoke(messages)
+    patched_readme = response.content
+
+    return {
+        "project_readme": patched_readme,
+        "topology_edge_snapshot": new_snapshot_list
+    }
+
 def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
     paths: List[str] = []
 
-    for node in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or []):
+    for node in (
+        [normalize_node(n) for n in (state.get("added_nodes") or [])]
+        + [normalize_node(n) for n in (state.get("modified_nodes") or [])]
+        + [normalize_node(n) for n in (state.get("deleted_nodes") or [])]
+    ):
         file_path = node.get("file_path")
         if file_path:
             paths.append(str(file_path))
@@ -195,12 +284,17 @@ async def agentic_retrieval_node(
     tool_map = build_tool_map(tools)
 
     repo_id = state["repository_id"]
-    schema_info = KG_SCHEMA
+    schema_info = KG_CONCEPTUAL_SCHEMA
     planned = state.get("planned_sections") or list(ALL_AVAILABLE_SECTIONS)
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
     messages: list = list(state.get("messages", []))
     readme_config = state.get("config", {})
     changed_files = _changed_file_paths_from_state(state)
+    
+    added_nodes = state.get("added_nodes") or []
+    modified_nodes = state.get("modified_nodes") or []
+    deleted_nodes = state.get("deleted_nodes") or []
+
     is_delta_update = bool(
         readme_config.get("mode") == "update" and changed_files
     )
@@ -209,9 +303,21 @@ async def agentic_retrieval_node(
         chunk = _find_context_chunk(context_chunks, source=source, query=query)
         if chunk is None:
             return False
-        data = getattr(chunk, "data", None)
-        if isinstance(data, dict) and "error" in data:
+        raw_data = chunk.get("data")
+        if raw_data is None:
             return False
+        if isinstance(raw_data, str) and not raw_data.strip():
+            return False
+        if isinstance(raw_data, (list, dict, tuple, set)) and not raw_data:
+            return False
+        parsed_data = safe_json_loads(raw_data) if isinstance(raw_data, str) else raw_data
+        if isinstance(parsed_data, dict):
+            if (
+                bool(parsed_data.get("error"))
+                or bool(parsed_data.get("errors"))
+                or parsed_data.get("status") == "error"
+            ):
+                return False
         return True
 
     has_overview = _has_usable_preloaded_chunk(
@@ -331,10 +437,24 @@ async def agentic_retrieval_node(
                 relevant_sections=[],
             ))
 
-        logger.info(
-            "Changed-files retrieval: %d files queried",
-            len(changed_files),
-        )
+
+    # ------------------------------------------------------------------ #
+    # Phase 1e: Cross-repo topology retrieval                             #
+    # ------------------------------------------------------------------ #
+    # Fetch cross-query topology directly using the tool.
+    if "fetch_cross_repo_topology" in tool_map:
+        raw_topology = await invoke_tool(tool_map, "fetch_cross_repo_topology", {"repo_id": repo_id})
+        # Remove any existing cross-repo topology chunk to ensure fresh fetch
+        context_chunks = [c for c in context_chunks if c.get("source") != "fetch_cross_repo_topology"]
+        
+        topology_dict = _safe_json_loads(raw_topology) if isinstance(raw_topology, str) else raw_topology
+        if topology_dict and isinstance(topology_dict, dict) and topology_dict.get("cross_repo_topology"):
+            context_chunks.append(ContextChunk(
+                source="fetch_cross_repo_topology",
+                query=f"fetch_cross_repo_topology({repo_id})",
+                data=raw_topology,
+                relevant_sections=["architecture", "project_structure", "project_overview"],
+            ))
 
     # ------------------------------------------------------------------ #
     # Phase 2: optional LLM gap-fill (≤ _MAX_GAP_FILL_ROUNDS LLM calls)  #
@@ -352,13 +472,25 @@ async def agentic_retrieval_node(
                 json.dumps(schema_info, indent=2, default=str)
                 if schema_info else None
             )
+            
+            # Extract changed node metadata for smarter gap-fill in update mode
+            changed_nodes_info = None
+            if is_delta_update and (added_nodes or modified_nodes or deleted_nodes):
+                all_changed_nodes = added_nodes + modified_nodes + deleted_nodes
+                metadata = extract_node_metadata(all_changed_nodes)
+                changed_nodes_info = (
+                    f"Changed node kinds: {', '.join(sorted(metadata['kinds'])) if metadata['kinds'] else 'None'}\n"
+                    f"Languages: {', '.join(sorted(metadata['languages'])) if metadata['languages'] else 'None'}\n"
+                    f"Feature domains: {', '.join(sorted(metadata['feature_domains'])) if metadata['feature_domains'] else 'None'}\n"
+                    f"Total changed files: {len(metadata['file_paths'])}"
+                )
 
             llm_with_tools = llm.bind_tools(tools)
 
             gap_messages = [
                 SystemMessage(content=GAP_FILL_SYSTEM_PROMPT),
                 HumanMessage(content=build_gap_fill_user_prompt(
-                    repo_id, planned, context_digest, schema_str,
+                    repo_id, planned, context_digest, schema_str, changed_nodes_info,
                 )),
             ]
 
@@ -506,7 +638,15 @@ async def plan_sections_node(
     repo_id = state["repository_id"]
 
     # Build RepositoryContext from context chunks
-    context = context_chunks_to_repository_context(context_chunks)
+    parsed_context = context_chunks_to_repository_context(context_chunks)
+    existing_context = state.get("repository_context") or {}
+    
+    context = dict(parsed_context)
+    for k, v in existing_context.items():
+        if k not in context or not context[k]:
+            context[k] = v
+        elif isinstance(v, list) and isinstance(context[k], list):
+            context[k] = list(dict.fromkeys(v + context[k]))
 
     # Badge detection
     badge_result = detect_badges(context, readme_config)
@@ -637,8 +777,6 @@ async def generate_sections_node(
             
             if is_update:
                 from .schemas import ReadmePatch
-                from .patch_utils import apply_readme_patch
-                
                 # Bind LLM to structured output for the patch
                 structured_llm = llm.with_structured_output(ReadmePatch)
                 patch = await structured_llm.ainvoke([
@@ -821,7 +959,10 @@ async def grounded_validation_node(
             "current_step": "complete",
         }
 
-    validation_prompt = build_grounded_validation_prompt(readme_config, context_chunks)
+    # Send a compact digest instead of full chunks to save tokens
+    from ..tool_utils import build_context_digest
+    digest = build_context_digest(context_chunks)
+    validation_prompt = build_grounded_validation_prompt(readme_config, [{"source": "digest", "data": digest}])
 
     metadata: Dict[str, Any] = {}
 
@@ -852,7 +993,22 @@ async def grounded_validation_node(
 
     if is_update and existing_readme:
         try:
-            decision_prompt = build_update_needed_prompt(existing_readme, validated)
+            import difflib
+            diff_lines = list(difflib.unified_diff(
+                existing_readme.splitlines(keepends=True),
+                validated.splitlines(keepends=True),
+                fromfile="existing_readme",
+                tofile="proposed_readme",
+                n=3
+            ))
+            readme_diff = "".join(diff_lines)
+            if not readme_diff:
+                # No changes detected by diff
+                metadata["update_skipped"] = True
+                metadata["update_skip_reason"] = "No changes detected in diff."
+                validated = existing_readme
+            else:
+                decision_prompt = build_update_needed_prompt(readme_diff)
             decision_resp = await llm.ainvoke([
                 HumanMessage(content=decision_prompt),
             ])

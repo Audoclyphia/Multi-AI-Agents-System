@@ -288,7 +288,9 @@ def evaluate_api_document(
             "description_ratio": round(description_ratio, 4),
             "responses_ratio": round(responses_ratio, 4),
             "existence_ratio": round(truth["existence_ratio"], 4),
+            "code_coverage": round(truth["code_coverage"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
+            "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
             "endpoint_count": round(endpoint_count, 4),
@@ -383,7 +385,9 @@ def evaluate_readme_document(
             "readability_proxy": round(readability_proxy, 4),
             "length_score": round(length_score, 4),
             "existence_ratio": round(truth["existence_ratio"], 4),
+            "code_coverage": round(truth["code_coverage"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
+            "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
             "word_count": float(word_count),
@@ -554,7 +558,9 @@ def evaluate_uml_documents(
             "svg_missing_count": float(len(missing_svg_files)),
             "structural_depth_ratio": round(structural_depth_ratio, 4),
             "existence_ratio": round(truth["existence_ratio"], 4),
+            "code_coverage": round(truth["code_coverage"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
+            "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
             "diagram_count": float(diagram_count),
@@ -1042,32 +1048,32 @@ def _compute_existence_ratio(
     mentioned_entities: Set[str],
     knowledge_graph_entities: Optional[Set[str]],
 ) -> Dict[str, float]:
-    """Compute KG existence-ratio and validation metadata for mentions."""
+    """Compute KG existence-ratio, coverage-ratio, and validation metadata for mentions."""
     normalized_mentions = _normalize_entity_collection(mentioned_entities)
     mention_count = float(len(normalized_mentions))
 
     normalized_kg = _normalize_entity_collection(knowledge_graph_entities)
+    kg_count = float(len(normalized_kg))
+
     if not normalized_kg:
         return {
             "existence_ratio": 1.0,
+            "code_coverage": 1.0,
             "entity_mentions": mention_count,
+            "kg_entities": 0.0,
             "entity_matches": 0.0,
             "truthfulness_validated": 0.0,
         }
 
-    if mention_count == 0.0:
-        return {
-            "existence_ratio": 1.0,
-            "entity_mentions": 0.0,
-            "entity_matches": 0.0,
-            "truthfulness_validated": 1.0,
-        }
-
     match_count = float(sum(1 for token in normalized_mentions if token in normalized_kg))
-    existence_ratio = _safe_div(match_count, mention_count)
+    existence_ratio = 1.0 if mention_count == 0.0 else _safe_div(match_count, mention_count)
+    code_coverage = _safe_div(match_count, kg_count)
+    
     return {
         "existence_ratio": _clamp01(existence_ratio),
+        "code_coverage": _clamp01(code_coverage),
         "entity_mentions": mention_count,
+        "kg_entities": kg_count,
         "entity_matches": match_count,
         "truthfulness_validated": 1.0,
     }

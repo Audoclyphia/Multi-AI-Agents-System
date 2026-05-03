@@ -72,6 +72,7 @@ class RepositoryContext(TypedDict, total=False):
     project_name: Optional[str]
     project_description: Optional[str]
     sibling_repositories: List[Dict[str, Any]]
+    cross_repo_topology: Dict[str, List[Dict[str, Any]]]
 
     # Badge guidance text (from BadgeDetectorTool)
     badge_guidance: Optional[str]
@@ -123,6 +124,42 @@ KG_SCHEMA: KGSchemaInfo = {
     },
     "has_vector_index": True,
 }
+
+KG_CONCEPTUAL_SCHEMA: Dict[str, Any] = {
+    "node_kinds": [
+        {"kind": "REPOSITORY", "description": "Root node representing a code repository"},
+        {"kind": "MODULE", "description": "A logical grouping of related files (package/directory)"},
+        {"kind": "FILE", "description": "A single source code file"},
+        {"kind": "CLASS", "description": "A class definition with methods and attributes"},
+        {"kind": "INTERFACE", "description": "An interface or abstract contract"},
+        {"kind": "FUNCTION", "description": "A standalone function or method"},
+        {"kind": "CLUSTER", "description": "A semantic grouping of related code by feature domain"},
+    ],
+    "relationship_types": [
+        {"type": "CONTAINS", "description": "Parent contains child (repo→module→file→class→function)"},
+        {"type": "INHERITS", "description": "Class extends another class"},
+        {"type": "USES", "description": "Code element calls or references another"},
+        {"type": "IMPLEMENTS", "description": "Class implements an interface"},
+        {"type": "DEPENDS", "description": "Module-level dependency"},
+        {"type": "BELONGS_TO", "description": "Node belongs to a cluster or file"},
+        {"type": "EXTERNAL_REPO_CALL", "description": "Cross-repository integration point"},
+    ],
+    "queryable_properties": {
+        "identity": ["name", "uri", "repo_id", "file_path", "language"],
+        "semantics": ["summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts"],
+        "content": ["code_snippet"],
+    },
+    "excluded_from_queries": [
+        "text_embedding (internal vector — use semantic_search tool instead)",
+        "centroid (internal clustering vector)",
+        "code_hash (internal dedup hash)",
+        "created_at / updated_at (internal timestamps)",
+        "metadata_json (internal pipeline metadata)",
+    ],
+    "has_vector_index": True,
+}
+
 
 
 # -----------------------------------------------------------------------
@@ -213,6 +250,7 @@ class DocSynthesizerState(TypedDict, total=False):
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
     retrieved_context: List[ContextChunk]
+    added_nodes: List[Dict[str, Any]]
     modified_nodes: List[Dict[str, Any]]
     deleted_nodes: List[Dict[str, Any]]
     files: List[Dict[str, Any]]

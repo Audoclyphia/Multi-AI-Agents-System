@@ -187,6 +187,18 @@ class ChangeEvaluatorTool:
         """
         from .prompts import SYSTEM_PROMPT, build_worth_evaluation_prompt
         
+        # Check if all changed nodes are docs/tests only
+        if kg_context:
+            all_docs_or_tests = all(
+                self._is_docs_or_test_node(node_ctx)
+                for node_ctx in kg_context.values()
+            )
+            if all_docs_or_tests:
+                return {
+                    "is_worth_logging": False,
+                    "reason": "Commit only affects documentation or test files",
+                    "confidence": 0.95
+                }
         
         if self.llm is None:
             # Default to logging without LLM

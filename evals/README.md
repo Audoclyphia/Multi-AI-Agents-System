@@ -12,8 +12,8 @@ Scope boundary:
 - no RAGAS runtime dependency is used by this CLI path.
 - LLM-as-judge benchmarking remains in pytest-based tests under:
 	[tests/test_api_agent_ragas.py](../tests/test_api_agent_ragas.py),
-	[tests/test_readme_agent_ragas.py](../tests/test_readme_agent_ragas.py),
-	[tests/uml_agent/test_ragas_eval.py](../tests/uml_agent/test_ragas_eval.py).
+	[tests/readme_agent/test_evaluation.py](../tests/readme_agent/test_evaluation.py),
+	[tests/uml_agent/test_evaluation.py](../tests/uml_agent/test_evaluation.py).
 
 ## Files
 

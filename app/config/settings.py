@@ -227,6 +227,12 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False)
     log_level: str = Field(default="INFO")
 
+    project_readme_debounce_minutes: int = Field(
+        default=10,
+        validation_alias=AliasChoices("PROJECT_README_DEBOUNCE_MINUTES"),
+        description="Minimum minutes between project-level README generations.",
+    )
+
     rabbitmq: RabbitMQSettings = Field(default_factory=RabbitMQSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     knowledge_graph: KnowledgeGraphSettings = Field(default_factory=KnowledgeGraphSettings)

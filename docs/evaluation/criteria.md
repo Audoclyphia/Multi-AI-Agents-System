@@ -64,7 +64,7 @@ Why:
 - aligns with current README evaluation dimensions (completeness, markdown validity, relevance, readability)
 
 Code sources:
-- [tests/test_readme_agent_ragas.py](../../tests/test_readme_agent_ragas.py)
+- [tests/readme_agent/test_evaluation.py](../../tests/readme_agent/test_evaluation.py)
 
 ## 3. UML/Mermaid diagrams
 
@@ -81,7 +81,7 @@ Why:
 - aligns with UML evaluation checks for syntax, grounding, readability, and overall quality
 
 Code sources:
-- [tests/uml_agent/test_ragas_eval.py](../../tests/uml_agent/test_ragas_eval.py)
+- [tests/uml_agent/test_evaluation.py](../../tests/uml_agent/test_evaluation.py)
 
 ## 4. Orchestrator output metadata
 

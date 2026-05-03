@@ -157,3 +157,18 @@ class RepositoryStore:
         if getattr(response, "data", None) and len(response.data) > 0:
             return response.data[0]
         return None
+
+    @staticmethod
+    def get_project_repositories(project_id: str) -> list[Dict[str, Any]]:
+        """
+        Fetch all repositories belonging to a project.
+        Returns list of repository rows (id, full_name, description, status, etc.)
+        Returns empty list if project not found or has no repos.
+        """
+        response = (
+            DatabaseService.table("repositories")
+            .select("*")
+            .eq("project_id", project_id)
+            .execute()
+        )
+        return response.data if getattr(response, "data", None) else []

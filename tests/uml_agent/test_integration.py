@@ -19,6 +19,9 @@ import copy
 
 import pytest
 
+# Mark all tests in this file as integration tests
+pytestmark = pytest.mark.integration
+
 from app.agents.DocSynthesizer.UMLDiagramAgent.uml_agent import UMLDiagramAgent
 from app.agents.DocSynthesizer.UMLDiagramAgent.state import DiagramType
 

@@ -4,16 +4,20 @@ test_memory_hierarchy.py
 Comprehensive unit tests for the hierarchical memory manager.
 
 Tests global, user, and repo-level memory operations.
-Run with: pytest tests/test_memory_hierarchy.py -v
+Run with: pytest tests/utils/test_memory_hierarchy.py -v
 """
 
 import pytest
+
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 from typing import Any, Dict, List
 import sys
 from pathlib import Path
 
 # Add project root to path
-PROJECT_ROOT = Path(__file__).parent.parent
+PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.agents.DocSynthesizer.memory_manager import (

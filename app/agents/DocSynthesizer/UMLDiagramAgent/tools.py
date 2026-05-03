@@ -1,4 +1,4 @@
-﻿"""Agentic tools for UML Diagram generation — dual-channel KG retrieval.
+"""Agentic tools for UML Diagram generation — dual-channel KG retrieval.
 
 All tools are proper LangChain ``@tool`` decorated async functions that can
 be bound to an LLM via ``llm.bind_tools(tools)``.  They close over a shared
@@ -41,25 +41,50 @@ def create_diagram_tools(
     @tool
     async def get_class_relationships(
         repo_id: str,
+        class_name: str = "",
         depth: int = 2,
     ) -> str:
         """Retrieve class inheritance and dependency edges for UML class diagrams.
 
-        Returns every CLASS and INTERFACE in the repository together with their
-        structural (INHERITS/IMPLEMENTS) and usage (USES) relationships, already
-        split into ``hierarchy`` and ``dependencies`` lists per class.
+        Returns CLASS and INTERFACE nodes together with their structural
+        (INHERITS/IMPLEMENTS) and usage (USES) relationships.
 
         Args:
             repo_id: Repository ID, name, or URI.
-            depth:   How many indirect USES hops to chase (1 = direct method
-                     calls only, max 3).
+            class_name: Optional scope hint to filter the results by class name.
+            depth: How many indirect USES hops to chase (1 = direct method calls only, max 3).
         """
-
         depth = max(1, min(depth, 3))
-
         q = kg_queries.class_relationships(depth)
-
         rows = await ctx.execute(q, {"repo_id": repo_id})
+        
+        if class_name and class_name.lower() not in ("whole repository", "whole repo", "all", ""):
+            target = class_name.lower()
+            filtered_rows = []
+            for row in rows:
+                row_name = str(row.get("name", "")).lower()
+                row_uri = str(row.get("uri", "")).lower()
+                # Check if the class itself matches
+                if target in row_name or target in row_uri:
+                    filtered_rows.append(row)
+                    continue
+                
+                # Check if any dependency matches
+                deps = row.get("dependencies") or []
+                if isinstance(deps, list):
+                    if any(target in str(d.get("target_name", "")).lower() or target in str(d.get("target_uri", "")).lower() for d in deps if isinstance(d, dict)):
+                        filtered_rows.append(row)
+                        continue
+                        
+                # Check if any hierarchy matches
+                hierarchy = row.get("hierarchy") or []
+                if isinstance(hierarchy, list):
+                    if any(target in str(h.get("target_name", "")).lower() or target in str(h.get("target_uri", "")).lower() for h in hierarchy if isinstance(h, dict)):
+                        filtered_rows.append(row)
+                        continue
+                        
+            rows = filtered_rows
+
         # Each row already contains nested hierarchy/dependencies lists per class;
         # no further pivoting needed.
         return truncate_rows(rows, text_limit=500)

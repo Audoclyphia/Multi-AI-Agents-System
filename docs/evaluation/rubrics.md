@@ -31,7 +31,7 @@ README baseline thresholds from existing tests:
 - rubric >= 2 / 5
 
 Code references:
-- [tests/test_readme_agent_ragas.py](../../tests/test_readme_agent_ragas.py)
+- [tests/readme_agent/test_evaluation.py](../../tests/readme_agent/test_evaluation.py)
 
 UML baseline thresholds from existing tests:
 - syntax pass == 1
@@ -42,7 +42,7 @@ UML baseline thresholds from existing tests:
 - overall >= 3.0 / 10
 
 Code references:
-- [tests/uml_agent/test_ragas_eval.py](../../tests/uml_agent/test_ragas_eval.py)
+- [tests/uml_agent/test_evaluation.py](../../tests/uml_agent/test_evaluation.py)
 
 ## Why keep rubric levels
 

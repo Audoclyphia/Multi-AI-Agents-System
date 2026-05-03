@@ -65,7 +65,7 @@ Public links:
 ## Repository execution tracks
 
 - Deterministic runtime track: `python -m evals.run_evals` (no LLM-as-judge calls in this path).
-- LLM benchmark track: pytest modules such as `tests/test_api_agent_ragas.py`, `tests/test_readme_agent_ragas.py`, and `tests/uml_agent/test_ragas_eval.py`.
+- LLM benchmark track: pytest modules such as `tests/test_api_agent_ragas.py`, `tests/readme_agent/test_evaluation.py`, and `tests/uml_agent/test_evaluation.py`.
 
 ## Scope statement
 
