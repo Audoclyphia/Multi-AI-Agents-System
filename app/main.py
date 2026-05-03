@@ -298,6 +298,28 @@ class WorkflowRuntime:
         if changelog:
             generated.append({"path": "CHANGELOG.md", "content": changelog})
 
+        # Include API documentation if present in doc_synthesizer metadata
+        try:
+            agent_results = orchestrator_result.get("agent_results") or {}
+            doc_result = agent_results.get("doc_synthesizer") if isinstance(agent_results, dict) else {}
+            doc_meta = doc_result.get("metadata") if isinstance(doc_result, dict) else {}
+            api_content = ""
+            if isinstance(doc_meta, dict):
+                api_content = str(doc_meta.get("api_documentation") or "")
+            # Fallback: top-level api_documentation key (older shape)
+            if not api_content:
+                api_content = str(orchestrator_result.get("api_documentation") or "")
+            def _normalize_text(value: str) -> str:
+                if not isinstance(value, str):
+                    return value
+                return value.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
+
+            if api_content.strip():
+                generated.append({"path": "api_documentation.yaml", "content": _normalize_text(api_content)})
+        except Exception:
+            # non-fatal — if structure unexpected, skip API file
+            pass
+
         generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
         generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
 

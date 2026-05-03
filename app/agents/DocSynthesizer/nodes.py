@@ -844,5 +844,7 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     meta["documentation_sections"] = sections
     meta["generated_diagrams"] = state.get("generated_diagrams") or {}
     meta["sub_agent_results"] = results
+    # Include API content in metadata so callers receive it through BaseAgent.execute
+    meta["api_documentation"] = api_content
 
-    return {"final_documentation": final, "api_documentation": api_content, "metadata": meta}
+    return {"final_documentation": final, "metadata": meta}

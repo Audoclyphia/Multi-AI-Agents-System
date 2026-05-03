@@ -715,10 +715,10 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
 
     # Handle API documentation separately (save to its own file)
     api_content = ""
-    if isinstance(doc_synth_result, dict):
-        api_content = str(doc_synth_result.get("api_documentation") or "")
+    if isinstance(doc_metadata, dict):
+        api_content = str(doc_metadata.get("api_documentation") or "")
     if api_content.strip():
-        _append_document("API", "API_Documentation.md", api_content)
+        _append_document("API", "api_documentation.yaml", api_content)
 
     changelog_result = results.get("changelog") or {}
     changelog_content = ""

@@ -199,6 +199,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
         metadata = dict(final_state.get("metadata", {}))
+        # Preserve api_documentation if assemble_node put it into metadata or top-level
+        api_from_state = final_state.get("api_documentation")
+        if not api_from_state:
+            api_from_state = metadata.get("api_documentation")
+        if api_from_state:
+            metadata["api_documentation"] = api_from_state
         readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
         project_readme = readme_meta.get("project_readme")
         topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")

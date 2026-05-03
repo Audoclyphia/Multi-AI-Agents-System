@@ -584,6 +584,7 @@ async def output_node(
 
     updated_yaml_document = yaml_tool.dump_yaml_document(current_spec)
     
+
     # Calculate processing time
     processing_time_ms = int((time.time() - start_time) * 1000)
     
