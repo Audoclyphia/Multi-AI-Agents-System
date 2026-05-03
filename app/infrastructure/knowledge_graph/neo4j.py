@@ -20,6 +20,7 @@ class Neo4jKG(KnowledgeGraphProvider):
         "CREATE INDEX kgnode_kind_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind)",
         "CREATE INDEX kgnode_kind_file_path_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.file_path)",
         "CREATE INDEX kgnode_kind_name_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.name)",
+        "CREATE VECTOR INDEX kgnode_text_embedding IF NOT EXISTS FOR (n:KGNode) ON (n.text_embedding) OPTIONS {indexConfig: {`vector.dimensions`: 384, `vector.similarity_function`: 'cosine'}}",
     )
 
     _ALLOWED_REL_TYPES = frozenset({
@@ -58,6 +59,11 @@ class Neo4jKG(KnowledgeGraphProvider):
             ("NEO4J_BOOTSTRAP_SCHEMA", "KNOWLEDGEGRAPH_NEO4J_BOOTSTRAP_SCHEMA"),
             default=False,
         )
+        
+        # Load embedding model name from environment with fallback
+        self.embedding_model = self._get_env_value(
+            ("EMBEDDING_MODEL_NAME", "KNOWLEDGEGRAPH_EMBEDDING_MODEL", "LLM_EMBEDDING_MODEL_NAME")
+        ) or "all-MiniLM-L6-v2"
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
@@ -175,6 +181,11 @@ class Neo4jKG(KnowledgeGraphProvider):
         rows = self.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
+    def get_all_node_names(self) -> List[str]:
+        query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix AND n.name IS NOT NULL RETURN n.name AS name"""
+        rows = self.query(query, {"repo_prefix": f"repo://{self.repo_id}"})
+        return [row["name"] for row in rows]
+    
     def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
         if relation_type:
             rel_type = self._validate_rel_type(relation_type)
@@ -204,7 +215,7 @@ class Neo4jKG(KnowledgeGraphProvider):
         ORDER BY score DESC
         """
         from sentence_transformers import SentenceTransformer
-        model = SentenceTransformer("all-MiniLM-L6-v2")
+        model = SentenceTransformer(self.embedding_model)
         embedding = model.encode(query_text).tolist()
         repo_prefix = f"repo://{self.repo_id}"
         try:

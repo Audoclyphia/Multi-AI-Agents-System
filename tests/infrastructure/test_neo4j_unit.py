@@ -10,6 +10,10 @@ def _set_neo4j_env(monkeypatch):
     monkeypatch.setenv("NEO4J_USERNAME", "neo4j")
     monkeypatch.setenv("NEO4J_PASSWORD", "test")
     monkeypatch.setenv("NEO4J_DATABASE", "neo4j")
+    # Clear embedding model env vars to ensure clean test environment
+    monkeypatch.delenv("EMBEDDING_MODEL_NAME", raising=False)
+    monkeypatch.delenv("KNOWLEDGEGRAPH_EMBEDDING_MODEL", raising=False)
+    monkeypatch.delenv("LLM_EMBEDDING_MODEL_NAME", raising=False)
 
 
 class FakeNeo4jGraph:
@@ -113,6 +117,24 @@ class TestKgVectorSearch:
         
         mock_transformer.assert_called_once_with("all-MiniLM-L6-v2")
         mock_model.encode.assert_called_once_with("semantic search")
+
+    @patch("sentence_transformers.SentenceTransformer")
+    def test_kg_vector_search_uses_custom_embedding_model_from_env(self, mock_transformer, monkeypatch):
+        _set_neo4j_env(monkeypatch)
+        monkeypatch.setenv("EMBEDDING_MODEL_NAME", "custom-model-v1")
+        monkeypatch.setattr(neo4j_module, "Neo4jGraph", FakeNeo4jGraph)
+
+        mock_model = Mock()
+        mock_model.encode.return_value = Mock(tolist=Mock(return_value=[0.5]))
+        mock_transformer.return_value = mock_model
+
+        kg = Neo4jKG("owner/repo")
+        kg.query = Mock(return_value=[])
+        
+        kg.kg_vector_search("test query")
+        
+        mock_transformer.assert_called_once_with("custom-model-v1")
+        assert kg.embedding_model == "custom-model-v1"
 
     @patch("sentence_transformers.SentenceTransformer")
     def test_kg_vector_search_filters_by_repo_prefix(self, mock_transformer, monkeypatch):

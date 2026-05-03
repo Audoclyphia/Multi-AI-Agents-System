@@ -10,6 +10,10 @@ class KnowledgeGraphProvider(ABC):
     @abstractmethod
     def get_all_nodes(self, node_type: NodeKind, limit: int = None) -> List[Node]:
         pass
+
+    @abstractmethod
+    def get_all_node_names(self) -> List[str]:
+        pass
     
     @abstractmethod
     def query(self, cypher: str, params: Dict[str, Any] = None):

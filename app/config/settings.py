@@ -158,6 +158,12 @@ class KnowledgeGraphSettings(BaseSettings):
         populate_by_name=True,
     )
 
+    embedding_model: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_MODEL_NAME", "KNOWLEDGEGRAPH_EMBEDDING_MODEL"),
+    )
+
+
 class RelationalDBSettings(BaseSettings):
     """Supabase / PostgreSQL database.
 
