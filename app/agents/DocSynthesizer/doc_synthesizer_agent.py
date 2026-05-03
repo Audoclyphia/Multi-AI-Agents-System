@@ -723,8 +723,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return {"content": content, "diagrams": diagrams}
 
     async def _invoke_api(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Invoke the API Documentation agent via handle_orchestrator_request."""
+        """Invoke the API Documentation agent via handle_orchestrator_request.
+        
+        The API agent handles all logic internally:
+        - If existing_api_document is provided, it updates incrementally
+        - Otherwise, it generates fresh documentation
+        """
         agent_cfg = (state.get("agent_configs") or {}).get("api") or {}
+        
+        # Build request with essential parameters
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
             "repository": state["repository_id"],

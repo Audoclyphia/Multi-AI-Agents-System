@@ -713,6 +713,13 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
     for normalized_path, content in readme_outputs.items():
         _append_document(_infer_doc_type_for_path(normalized_path), normalized_path, content)
 
+    # Handle API documentation separately (save to its own file)
+    api_content = ""
+    if isinstance(doc_synth_result, dict):
+        api_content = str(doc_synth_result.get("api_documentation") or "")
+    if api_content.strip():
+        _append_document("API", "API_Documentation.md", api_content)
+
     changelog_result = results.get("changelog") or {}
     changelog_content = ""
     if isinstance(changelog_result, dict):
