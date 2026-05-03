@@ -1,5 +1,10 @@
 """Unit tests for deterministic Mermaid sanitization rules."""
 
+import pytest
+
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 from app.agents.DocSynthesizer.UMLDiagramAgent.sanitize import sanitize_mermaid
 
 

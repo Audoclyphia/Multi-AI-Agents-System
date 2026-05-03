@@ -6,8 +6,8 @@ approach:
 1.  Agentic dual-channel retrieval  – LLM-driven tool-calling loop that
     issues both *relational* Cypher queries and *semantic* vector searches
     against Neo4j
-2.  Context verification  – LLM checks completeness per section and
-    optionally triggers a remediation retrieval round
+2.  Context verification  – deterministic check for required context blocks
+    and optionally triggers a remediation retrieval round
 3.  Per-section generation  – each section receives only its relevant
     context slice
 4.  Grounded validation  – reviewer has access to context, not just the
@@ -115,13 +115,6 @@ class MarkdownOutputConfig(TypedDict, total=False):
     image_path: Optional[str]
 
 
-class ReadmeSection(TypedDict):
-    """Individual README section."""
-    name: str
-    content: str
-    order: int
-    included: bool
-
 
 # ============================================================================
 # Shared types  (canonical definitions live in DocSynthesizer/state.py)
@@ -133,6 +126,7 @@ from ..state import (              # noqa: E402  — after local definitions
     RepositoryContext,
     KGSchemaInfo,
     KG_SCHEMA,
+    KG_CONCEPTUAL_SCHEMA,
 )
 
 
@@ -187,10 +181,15 @@ class ReadmeAgentState(TypedDict, total=False):
 
     # ---- Update mode (optional) -----------------------------------------
     existing_readme: Optional[str]       # previous README content for updates
+    added_nodes: Optional[List[Dict[str, Any]]]
     modified_nodes: Optional[List[Dict[str, Any]]]
     deleted_nodes: Optional[List[Dict[str, Any]]]
     files: Optional[List[Dict[str, Any]]]
 
+    # ---- Project mode ---------------------------------------------------
+    project_context: Optional[Dict[str, Any]]
+    project_readme: Optional[str]
+    topology_edge_snapshot: Optional[List[str]]
+
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
-    retry_count: int

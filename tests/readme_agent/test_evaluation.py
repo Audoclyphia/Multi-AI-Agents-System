@@ -41,10 +41,15 @@ Requirements:
   - .env with OPENROUTER_API_KEY (or LOCAL_HF_MODEL for local)
 
 Run:
-    pytest tests/test_readme_agent_ragas.py -v -s --tb=short
+    pytest tests/readme_agent/test_evaluation.py -v -s --tb=short
 """
 
 from __future__ import annotations
+
+import pytest
+
+# Mark all tests in this file as evaluation tests (costly, requires LLM)
+pytestmark = pytest.mark.evaluation
 
 import asyncio
 import json
@@ -55,12 +60,10 @@ import logging
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # Path setup
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 

@@ -8,6 +8,9 @@ Covers:
 
 import pytest
 
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 from app.agents.DocSynthesizer.UMLDiagramAgent.state import DiagramType
 from app.agents.DocSynthesizer.UMLDiagramAgent.prompts import (
     build_system_prompt,

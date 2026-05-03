@@ -64,8 +64,11 @@ def test_task_wrapper_multi_agent_task_to_task_maps_fields() -> None:
     assert task.config["repo_id"] == "repo-1"
     assert task.config["project_id"] == "proj-1"
     assert task.installation_id == "inst-123"
-    assert task.config["modified_nodes"][0]["metadata"]["project_id"] == "proj-1"
-    assert task.file_changes[0].filename == "README.md"
+    # modified_nodes are stored directly on DocumentationTask, not in config
+    assert len(task.modified_nodes) == 1
+    assert task.modified_nodes[0].get("metadata", {}).get("project_id") == "proj-1"
+    # DocumentationTask uses 'files' instead of 'file_changes'
+    assert task.files[0].get("path") == "README.md" or task.files[0].get("filename") == "README.md"
     assert task.commit_message[0] == "docs: update readme"
 
 

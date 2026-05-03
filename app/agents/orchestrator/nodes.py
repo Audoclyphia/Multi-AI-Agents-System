@@ -40,6 +40,110 @@ from langchain_core.messages import (
 
 logger = logging.getLogger(__name__)
 
+from .intent_classifier import classify_intent, IntentType
+
+async def intent_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Classifies the intent of the orchestrator request."""
+    logger.info("Orchestrator: running intent_node")
+    intent_data = classify_intent(state)
+    logger.info("Orchestrator: classified intent as %s", intent_data.get("intent_type"))
+    return intent_data
+
+async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Prepares the execution plan based on targeted feedback, skipping the standard planner."""
+    logger.info("Orchestrator: running feedback_prep_node")
+    targeted = state.get("targeted_agents", [])
+    
+    # If we have targeted agents, schedule them. 
+    # If empty but we are in FEEDBACK mode, we fallback to all agents that previously ran 
+    # (for simplicity, we run doc_synthesizer and changelog if applicable).
+    if not targeted:
+        agents = []
+        task_data = state.get("task_data", {})
+        has_commits = bool(task_data.get("commits"))
+        has_changes = bool( # we are not considering `added` or `files` because they are always sent even in init tasks
+            task_data.get("modified")
+            or task_data.get("deleted")
+        )
+        if state.get("task_type") == "update" or has_commits or has_changes:
+            agents = ["doc_synthesizer", "changelog"]
+        else:
+            agents = ["doc_synthesizer"]
+    else:
+        # map generic names if needed, or assume targeted list is exact
+        agents = targeted
+
+    # Fetch configuration
+    repo_id = state.get("repository_id")
+    documentation_config = deepcopy(state.get("documentation_config") or {})
+    if not documentation_config:
+        documentation_config = _safe_get_documentation_config(repo_id)
+
+    artifact_plan = documentation_config.get("artifact_plan") or []
+
+    return {
+        "agents_to_run": agents,
+        "plan": {"steps": [{"agent_name": a} for a in agents]},
+        "documentation_config": documentation_config,
+        "artifact_plan": artifact_plan
+    }
+
+async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Fast-exit node for system queries without triggering document generation."""
+    logger.info("Orchestrator: running status_node")
+    # For now, simply return an empty result or status message.
+    # The actual status can be populated based on the task_type in task_data if needed.
+    return {
+        "final_output": {"status": "ok", "message": "System query processed."}
+    }
+
+
+async def persist_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
+    """Side-effect node: persists generated documents and project artifacts to DB."""
+    logger.info("Orchestrator: running persist_node")
+    results = state.get("agent_results") or {}
+    repository_id = state.get("repository_id")
+    documentation_config = state.get("documentation_config", {})
+    output_format = documentation_config.get("format", "MARKDOWN")
+
+    # 1. Persist individual documents (README, API, etc.)
+    documents_to_persist = _collect_documents_for_persistence(state)
+    if documents_to_persist:
+        _persist_documents(
+            repository_id=repository_id,
+            output_format=output_format,
+            documents=documents_to_persist,
+        )
+
+    # 2. Persist project-level artifacts (moved from DocSynthesizerAgent)
+    doc_synth_meta = results.get("doc_synthesizer", {}).get("metadata", {})
+    project_readme = doc_synth_meta.get("project_readme")
+    topology_edge_snapshot = doc_synth_meta.get("topology_edge_snapshot")
+
+    if project_readme:
+        task_data = state.get("task_data") or {}
+        proto_repo = task_data.get("repository") or {}
+        project_id = proto_repo.get("project_id")
+        if not project_id:
+            db_config = RepositoryStore.get_repository(repository_id) or {}
+            project_id = db_config.get("project_id")
+
+        if project_id:
+            try:
+                content_hash = hashlib.sha256(project_readme.encode()).hexdigest()
+                DocumentStore.save_project_document(
+                    project_id=project_id,
+                    doc_type="PROJECT_README",
+                    output_format="MARKDOWN",
+                    content_hash=content_hash,
+                    metadata={"topology_edge_snapshot": topology_edge_snapshot or []},
+                )
+                logger.info("PersistNode: saved project README for project_id=%s", project_id)
+            except Exception as exc:
+                logger.warning("PersistNode: failed to save project README: %s", exc)
+
+    return {}
+
 _README_TOP_LEVEL_KEYS = {
     "audience",
     "goal",
@@ -710,7 +814,13 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     ]
     try:
         response = await llm.ainvoke(messages)
-        plan_json = json.loads(response.content)
+        content_str = str(response.content)
+        json_match = re.search(r'(\{.*\})', content_str, flags=re.DOTALL)
+        if json_match:
+            plan_json = json.loads(json_match.group(1))
+        else:
+            plan_json = json.loads(content_str)
+            
         if not isinstance(plan_json, dict) or not isinstance(plan_json.get("steps"), list):
             raise ValueError("Planner LLM returned an invalid plan shape")
     except Exception as exc:
@@ -813,22 +923,13 @@ async def execute_node(
 # ---------------------------------------------------------------------------
 
 async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
-    """Build the final output dict from all agent results and persist to Relational DB."""
+    """Build the final output dict from all agent results."""
     logger.info("Orchestrator: assembling final output")
     results = state.get("agent_results") or {}
     repository_id = state.get("repository_id")
-    config = state.get("documentation_config", {})
-    output_format = config.get("format", "MARKDOWN")
 
     documentation_content = results.get("doc_synthesizer", {}).get("content", "")
     changelog_content = results.get("changelog", {}).get("changelog_content", "")
-
-    documents_to_persist = _collect_documents_for_persistence(state)
-    _persist_documents(
-        repository_id=repository_id,
-        output_format=output_format,
-        documents=documents_to_persist,
-    )
 
     final: Dict[str, Any] = {
         "task_id": state.get("task_id"),
@@ -870,6 +971,57 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         task_data.get("repository_context")
         or _proto_repo_to_context(task_data.get("repository"))
     )
+    if repository_context is None:
+        repository_context = {}
+
+    # Setup project documentation debounce and cross-repo context
+    proto_repo = task_data.get("repository") or {}
+    project_id = proto_repo.get("project_id")
+    if not project_id:
+        db_config = RepositoryStore.get_repository(repo_id) or {}
+        project_id = db_config.get("project_id")
+
+    skip_project_readme = False
+    if project_id:
+        latest_project_doc = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+        
+        try:
+            debounce_minutes = int(os.environ.get("PROJECT_README_DEBOUNCE_MINUTES", "10"))
+        except ValueError:
+            debounce_minutes = 10
+            
+        if latest_project_doc and latest_project_doc.get("generated_at"):
+            generated_at_str = latest_project_doc["generated_at"]
+            try:
+                if generated_at_str.endswith("Z"):
+                    generated_at_str = generated_at_str[:-1] + "+00:00"
+                generated_at = datetime.fromisoformat(generated_at_str)
+                # handle naive datetimes if needed
+                if generated_at.tzinfo is None:
+                    generated_at = generated_at.replace(tzinfo=timezone.utc)
+                now = datetime.now(timezone.utc)
+                diff = now - generated_at
+                if diff.total_seconds() < (debounce_minutes * 60):
+                    logger.info("Orchestrator: Skipping project README (debounced). Last generated at %s", generated_at_str)
+                    skip_project_readme = True
+            except Exception as e:
+                logger.error("Error parsing generated_at in project DB: %s", e)
+
+        if not skip_project_readme:
+            project_repos = RepositoryStore.get_project_repositories(project_id)
+            repository_context["sibling_repositories"] = [r for r in project_repos if str(r.get("id")) != str(repo_id)]
+            repository_context["project_id"] = project_id
+            
+            # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
+            if latest_project_doc:
+                meta = latest_project_doc.get("metadata") or {}
+                if isinstance(meta, str):
+                    try:
+                        meta = json.loads(meta)
+                    except json.JSONDecodeError:
+                        meta = {}
+                repository_context["project_readme"] = meta.get("content", "")
+                repository_context["topology_edge_snapshot"] = meta.get("topology_edge_snapshot", [])
 
     # Extract db configs passed down via planner/route path.
     config = deepcopy(state.get("documentation_config", {}) or {})
@@ -877,6 +1029,14 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     if not isinstance(diagram_specs_data, list):
         diagram_specs_data = []
     agent_configs = _extract_agent_configs(config)
+
+    # Overwrite readme agent config if skipping project level
+    if skip_project_readme:
+        readme_config = agent_configs.get("readme") or {}
+        if "config" not in readme_config:
+            readme_config["config"] = {}
+        readme_config["config"]["skip_project_readme"] = True
+        agent_configs["readme"] = readme_config
 
     # Allow runtime task payload to override/extend per-agent settings.
     runtime_agent_configs = task_data.get("agent_configs")
@@ -941,6 +1101,27 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         content = agent_result.content
         metadata = agent_result.metadata
         
+        # Cross-repo Feature: Persistence
+        if not skip_project_readme and project_id:
+            project_readme = metadata.get("project_readme")
+            if project_readme:
+                topology_snap = metadata.get("topology_edge_snapshot", [])
+                meta_dict = {
+                    "content": project_readme,
+                    "topology_edge_snapshot": topology_snap
+                }
+                try:
+                    DocumentStore.save_project_document(
+                        project_id=project_id,
+                        doc_type="PROJECT_README",
+                        output_format="md",
+                        content_hash=hashlib.sha256(project_readme.encode('utf-8')).hexdigest(),
+                        metadata=meta_dict
+                    )
+                    logger.info("Orchestrator: successfully saved PROJECT_README to DocumentStore.")
+                except Exception as save_exc:
+                    logger.error("Orchestrator: failed to save PROJECT_README: %s", save_exc)
+
         logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
         return {"status": "success", "content": content or "", "metadata": metadata}
 

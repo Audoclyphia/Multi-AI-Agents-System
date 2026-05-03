@@ -5,13 +5,16 @@ Each class tests one node or helper function in isolation.
 """
 from __future__ import annotations
 
+import pytest
+
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 import asyncio
 import hashlib
 import time
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
-
-import pytest
 
 from tests.orchestrator.conftest import (
     _base_state,

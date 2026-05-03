@@ -106,11 +106,77 @@ pytest tests/orchestrator/test_unit.py -q --tb=short -k "TestRunChangelog or tes
 tests/
 ├── __init__.py                 # Package marker
 ├── conftest.py                 # Pytest fixtures and configuration
+├── pytest.ini                  # Pytest configuration with markers
 ├── ragas_llm_setup.py          # OpenRouter LLM setup for Ragas
-├── test_api_agent_ragas.py     # Main test suite
 ├── run_tests.py                # Test runner script
 ├── requirements-tests.txt      # Test-specific dependencies
-└── README.md                   # This file
+├── README.md                   # This file
+├── orchestrator/               # Orchestrator agent tests
+│   ├── conftest.py
+│   ├── test_unit.py           # Unit tests (no LLM)
+│   └── test_integration.py    # Integration tests
+├── doc_synthesizer/           # DocSynthesizer agent tests
+│   ├── conftest.py
+│   ├── test_unit.py           # Unit tests
+│   └── test_smoke.py          # Smoke tests (real LLM/KG)
+├── readme_agent/               # README Agent tests (NEW)
+│   ├── conftest.py
+│   ├── test_unit.py           # Unit tests (from test_readme_agent.py)
+│   ├── test_integration.py    # Integration tests (from test_readme_agent_local_llm.py)
+│   └── test_evaluation.py     # Evaluation tests (from test_readme_agent_ragas.py)
+├── uml_agent/                  # UML Diagram Agent tests
+│   ├── conftest.py
+│   ├── test_nodes.py          # Unit tests
+│   ├── test_generators.py     # Unit tests
+│   ├── test_integration.py    # Integration tests
+│   ├── test_evaluation.py     # Evaluation tests (Ragas)
+│   └── test_smoke.py          # Smoke tests
+├── utils/                      # Shared utility tests (NEW)
+│   ├── conftest.py
+│   ├── test_context_processing.py
+│   └── test_memory_hierarchy.py
+└── infrastructure/             # Infrastructure tests (NEW)
+    ├── conftest.py
+    ├── test_neo4j_provider_p0.py
+    ├── test_neo4j_provider_p1.py
+    └── test_rabbitmq_taskresult_ingest.py
+```
+
+### Test Markers (Pytest)
+
+Tests are categorized using pytest markers for easy selection:
+
+- **`unit`**: Deterministic unit tests (no external deps, fast)
+- **`integration`**: Integration tests (may use mocks, no real LLM)
+- **`smoke`**: Smoke tests (real LLM/KG, costly)
+- **`evaluation`**: Evaluation tests (Ragas, costly LLM calls)
+
+### Running Tests by Marker
+
+```bash
+# Run only deterministic unit tests (fast, no LLM) - RECOMMENDED for CI
+pytest tests/ -m "not smoke and not evaluation" -v
+
+# Run unit tests for specific agent
+pytest tests/readme_agent/test_unit.py -v
+pytest tests/orchestrator/test_unit.py -v
+pytest tests/doc_synthesizer/test_unit.py -v
+
+# Run all tests for a specific agent
+pytest tests/readme_agent/ -v
+pytest tests/uml_agent/ -v
+
+# Run integration tests (may use mocks, no real LLM)
+pytest tests/ -m "integration and not smoke" -v
+
+# Run evaluation tests (costly, requires LLM)
+pytest tests/ -m "evaluation" -v
+
+# Run smoke tests (real LLM/KG)
+pytest tests/ -m "smoke" -v
+
+# Run all tests except smoke and evaluation (CI-friendly)
+pytest tests/ -m "not smoke and not evaluation" -v --tb=short
 ```
 
 ## Ragas Metrics Used

@@ -9,6 +9,9 @@ Covers:
 
 import pytest
 
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
 from app.agents.DocSynthesizer.UMLDiagramAgent.state import DiagramType, KGChangeSet
 from app.agents.DocSynthesizer.UMLDiagramAgent.generators import STRATEGY_REGISTRY
 from app.agents.DocSynthesizer.state import ContextChunk

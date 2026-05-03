@@ -6,6 +6,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import TypedDict
+from .intent_classifier import IntentType
 
 class AgentStep(TypedDict, total=False):
     agent_name: str
@@ -36,6 +37,13 @@ class OrchestratorState(TypedDict, total=False):
     repository_id: str
     user_id: Optional[str]          # User identifier for personalized memory
     task_type: str                  # "initialize" | "update"
+
+    # ---- Intent & Feedback (Phase 1) ----
+    intent_type: Optional[IntentType]      # e.g., "data_query", "system_query", "feedback"
+    intent_metadata: Dict[str, Any] # Metadata carrying feedback sources
+    targeted_agents: List[str]      # Agents targeted by feedback
+    agent_feedback: Optional[Dict[str, str]] # QA feedback
+    pr_review_comments: Optional[List[Dict[str, Any]]] # User PR feedback
 
     # Raw payload decoded to a plain dict.
     # For update tasks this contains commits, modified/deleted nodes,

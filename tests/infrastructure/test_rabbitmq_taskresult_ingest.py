@@ -1,3 +1,8 @@
+import pytest
+
+# Mark all tests in this file as integration tests
+pytestmark = pytest.mark.integration
+
 from uuid import uuid4
 
 from app.domain.enums.task_type import TaskStatus, TaskType
@@ -81,7 +86,8 @@ def test_handle_message_ingests_multiagent_task_and_publishes(monkeypatch) -> No
     def _handler(task):
         assert task.metadata.task_type == TaskType.UPDATE
         assert task.config["repo_id"] == "repo-123"
-        assert task.file_changes[0].filename == "README.md"
+        # DocumentationTask uses 'added_nodes' for the 'added' field from protobuf
+        assert "README.md" in task.added_nodes
         return {
             "status": TaskStatus.COMPLETED,
             "generated_files": [{"path": "README.md", "content": "# Demo"}],

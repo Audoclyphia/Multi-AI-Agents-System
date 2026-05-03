@@ -49,6 +49,11 @@ from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
 )
+from .tool_utils import normalize_node, normalize_nodes
+from ...infrastructure.persistence.relational_db.document_store import DocumentStore
+import hashlib
+import os
+from datetime import datetime, timezone, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -121,9 +126,18 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     def create_initial_state(self, **kwargs) -> DocSynthesizerState:
         legacy_file_changes = list(kwargs.get("file_changes") or [])
-        modified_nodes = list(kwargs.get("modified_nodes") or [])
-        deleted_nodes = list(kwargs.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(kwargs.get("added_nodes"))
+        modified_nodes = normalize_nodes(kwargs.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(kwargs.get("deleted_nodes"))
         files = list(kwargs.get("files") or [])
+
+        if not added_nodes and legacy_file_changes:
+            added_nodes = [
+                {"file_path": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+                and str(fc.get("status", "MODIFIED")).upper() == "ADDED"
+            ]
 
         if not modified_nodes and legacy_file_changes:
             modified_nodes = [
@@ -155,6 +169,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "task_type": kwargs.get("task_type", "initialize"),
             "repository_context": kwargs.get("repository_context") or {},
             "retrieved_context": kwargs.get("retrieved_context") or [],
+            "added_nodes": added_nodes,
             "modified_nodes": modified_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
@@ -183,9 +198,18 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return state
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        metadata = dict(final_state.get("metadata", {}))
+        readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
+        project_readme = readme_meta.get("project_readme")
+        topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")
+
+        if project_readme:
+            metadata["project_readme"] = project_readme
+            metadata["topology_edge_snapshot"] = topology_edge_snapshot
+
         return {
             "content": final_state.get("final_documentation", ""),
-            "metadata": final_state.get("metadata", {}),
+            "metadata": metadata,
             "intermediate_steps": final_state.get("intermediate_results", []),
         }
 
@@ -374,18 +398,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_type = state.get("task_type", "initialize")
         preloaded_context = list(state.get("retrieved_context") or [])
         preloaded_repo_ctx = dict(state.get("repository_context") or {})
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+        
         changed_file_paths = [
             n.get("file_path", "")
-            for n in modified_nodes + deleted_nodes
+            for n in added_nodes + modified_nodes + deleted_nodes
             if n.get("file_path")
         ]
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
 
@@ -405,6 +440,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "config": dict(config or {}),
                 "retrieved_context": preloaded_context,
                 "repository_context": preloaded_repo_ctx,
+                "added_nodes": added_nodes,
                 "modified_nodes": modified_nodes,
                 "deleted_nodes": deleted_nodes,
                 "files": files,
@@ -412,9 +448,95 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
 
+            # Pass project_context and existing project readme if any
+            project_id = preloaded_repo_ctx.get("project_id")
+            should_generate_project_readme = False
+            
+            if project_id:
+                from app.config.settings import get_settings
+                debounce_minutes = get_settings().project_readme_debounce_minutes
+                latest = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+                if latest is None:
+                    should_generate_project_readme = True
+                else:
+                    generated_at_str = latest.get("generated_at")
+                    if generated_at_str:
+                        generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+                        age = datetime.now(timezone.utc) - generated_at
+                        if age > timedelta(minutes=debounce_minutes):
+                            should_generate_project_readme = True
+                    else:
+                        should_generate_project_readme = True
+
+                if task_type == "update":
+                    from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
+                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                    
+                    repo_id_clean = repo_id.removeprefix("repo://")
+                    kg_client = Neo4jKG(repo_id_clean)
+
+                    outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
+                    inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
+                    
+                    current_edge_snapshot = []
+                    for row in (outbound_rows or []):
+                        current_edge_snapshot.append(f"{repo_id_clean}→{row.get('target_repo_id')}:{row.get('call_type')}")
+                    for row in (inbound_rows or []):
+                        current_edge_snapshot.append(f"{row.get('source_repo_id')}→{repo_id_clean}:{row.get('call_type')}")
+
+                    stored_snapshot = set()
+                    if latest and latest.get("metadata"):
+                        stored_snapshot = set(latest["metadata"].get("topology_edge_snapshot", []))
+                    
+                    current_snapshot = set(current_edge_snapshot)
+                    if current_snapshot == stored_snapshot:
+                        logger.info("Project README topology unchanged — skipping update for project=%s", project_id)
+                        should_generate_project_readme = False
+                    else:
+                        logger.info(
+                            "Project README topology changed (%d edges differ) — scheduling patch",
+                            len(current_snapshot.symmetric_difference(stored_snapshot))
+                        )
+                        should_generate_project_readme = True
+
             if task_type == "update":
                 init_kwargs["existing_readme"] = existing
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
+            
+            if should_generate_project_readme and project_id:
+                project_context = {
+                    "project_id": project_id,
+                    "project_name": preloaded_repo_ctx.get("project_name"),
+                    "project_description": preloaded_repo_ctx.get("project_description"),
+                    "topology": {"cross_repo_topology": preloaded_repo_ctx.get("cross_repo_topology", {})},
+                    "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
+                }
+                
+                sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
+                if sibling_repositories:
+                    indexed_repo_ids = set()
+                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                    from app.infrastructure.knowledge_graph.queries import repository_overview
+                    repo_id_clean = repo_id.removeprefix("repo://")
+                    kg_client = Neo4jKG(repo_id_clean)
+        
+                    for repo in sibling_repositories:
+                        sibling_id = repo.get("full_name") or repo.get("id")
+                        rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
+                        if rows:
+                            indexed_repo_ids.add(repo.get("id"))
+        
+                    project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
+
+                if task_type == "update":
+                    project_context["topology_diff"] = True
+                
+                init_kwargs["project_context"] = project_context
+                
+                # Also pass the existing project readme for the update diffing logic
+                if task_type == "update" and latest and latest.get("metadata"):
+                    init_kwargs["project_readme"] = latest["metadata"].get("project_readme")
+                    init_kwargs["topology_edge_snapshot"] = latest["metadata"].get("topology_edge_snapshot")
 
             initial_state = agent.create_initial_state(**init_kwargs)
             result = await agent.execute(initial_state=initial_state)
@@ -473,18 +595,29 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_id = state["task_id"]
         user_id = state.get("user_id")
         task_type = state.get("task_type", "initialize")
-        modified_nodes = list(state.get("modified_nodes") or [])
-        deleted_nodes = list(state.get("deleted_nodes") or [])
+        added_nodes = normalize_nodes(state.get("added_nodes"))
+        modified_nodes = normalize_nodes(state.get("modified_nodes"))
+        deleted_nodes = normalize_nodes(state.get("deleted_nodes"))
         files = list(state.get("files") or [])
+        
+        # Convert legacy file_changes to files if needed (for backward compatibility)
+        legacy_file_changes = list(state.get("file_changes") or [])
+        if not files and not added_nodes and not modified_nodes and legacy_file_changes:
+            files = [
+                {"filename": fc.get("filename") or fc.get("path")}
+                for fc in legacy_file_changes
+                if (fc.get("filename") or fc.get("path"))
+            ]
+        
         changed_file_paths = [
             n.get("file_path", "")
-            for n in modified_nodes + deleted_nodes
+            for n in added_nodes + modified_nodes + deleted_nodes
             if n.get("file_path")
         ]
         if not changed_file_paths:
             changed_file_paths = [
                 f.get("filename") or f.get("path", "")
-                for f in (state.get("file_changes") or [])
+                for f in files
                 if f.get("filename") or f.get("path")
             ]
         preloaded_kwargs: Dict[str, Any] = {}
@@ -519,6 +652,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         repo_id,
                         task_id,
                         raw_existing,
+                        added_nodes=added_nodes,
                         modified_nodes=modified_nodes,
                         deleted_nodes=deleted_nodes,
                         files=files,
@@ -642,6 +776,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             modified_nodes = list(state.get("modified_nodes") or [])
             deleted_nodes = list(state.get("deleted_nodes") or [])
 
+            # First, try to extract URIs directly from the node metadata (already available in state)
             node_uris = [
                 str(node.get("uri"))
                 for node in modified_nodes + deleted_nodes
@@ -674,29 +809,42 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED", "RENAMED"}
                     )
                 ]
-                if filenames:
-                    # Query KG to get all nodes for these files
-                    try:
-                        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
-                        repo_id = state["repository_id"].removeprefix("repo://")
-                        kg = Neo4jKG(repo_id)
+                if not file_changes:
+                    file_changes = state.get("file_changes") or []
 
-                        # Query: MATCH (n:KGNode) WHERE n.file_path IN $filenames RETURN n.uri
-                        query = """
-                        MATCH (n:KGNode)
-                        WHERE n.file_path IN $filenames
-                        RETURN n.uri AS uri
-                        """
-                        rows = await kg.execute_query(query, {"filenames": filenames})
-                        node_uris = [r["uri"] for r in rows if r.get("uri")]
-                        logger.info(
-                            "DocSynthesizer: derived %d node URIs from %d changed files for comment agent",
-                            len(node_uris), len(filenames)
+                if file_changes:
+                    # Accept both "filename" (proto) and "path" (legacy/test) fields
+                    filenames = [
+                        (fc.get("filename") or fc.get("path"))
+                        for fc in file_changes
+                        if (
+                            (fc.get("filename") or fc.get("path"))
+                            and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED"}
                         )
-                    except Exception as exc:
-                        logger.warning(
-                            "DocSynthesizer: failed to derive node URIs from files fallback: %s", exc
-                        )
+                    ]
+                    if filenames:
+                        # Query KG to get all nodes for these files
+                        try:
+                            from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                            repo_id = state["repository_id"].removeprefix("repo://")
+                            kg = Neo4jKG(repo_id)
+
+                            # Query: MATCH (n:KGNode) WHERE n.file_path IN $filenames RETURN n.uri
+                            query = """
+                            MATCH (n:KGNode)
+                            WHERE n.file_path IN $filenames
+                            RETURN n.uri AS uri
+                            """
+                            rows = await kg.execute_query(query, {"filenames": filenames})
+                            node_uris = [r["uri"] for r in rows if r.get("uri")]
+                            logger.info(
+                                "DocSynthesizer: derived %d node URIs from %d changed files for comment agent",
+                                len(node_uris), len(filenames)
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "DocSynthesizer: failed to derive node URIs from files fallback: %s", exc
+                            )
 
         if not node_uris:
             logger.warning(

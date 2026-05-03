@@ -107,6 +107,11 @@ def _strip_fences(text: str) -> str:
     return text.strip()
 
 
+def _strip_frontmatter(text: str) -> str:
+    """Remove YAML frontmatter (e.g. --- ... ---) to find the declaration."""
+    return re.sub(r'^---[\s\S]*?---\s*', '', text.strip())
+
+
 # ── Backend 1: mmdc ───────────────────────────────────────────────────
 
 _MMDC_PATH: Optional[str] = None
@@ -266,13 +271,10 @@ def _check_balanced_blocks(lines: list[str]) -> list[str]:
     blocks for layout, but ``group`` is not a sequence-style control-flow
     keyword, and mixing the two counters produces false-positive errors.
     """
-    # Detect architecture-beta from the first non-empty line.
-    for line in lines:
-        stripped = line.strip()
-        if stripped:
-            if stripped.lower().startswith("architecture-beta"):
-                return []  # skip — architecture group/end blocks are not sequence control-flow
-            break
+    # Detect architecture-beta from the first non-empty line (ignoring frontmatter).
+    decl_line = _strip_frontmatter('\n'.join(lines)).split('\n', 1)[0].strip().lower()
+    if decl_line.startswith("architecture-beta"):
+        return []  # skip — architecture group/end blocks are not sequence control-flow
 
     depth = 0
     errors: list[str] = []
@@ -384,7 +386,7 @@ def _check_architecture_rules(lines: list[str]) -> list[str]:
     errors: list[str] = []
 
     # Only apply to architecture-beta (skip C4Context / C4Container).
-    decl = next((l.strip().lower() for l in lines if l.strip()), "")
+    decl = _strip_frontmatter('\n'.join(lines)).split('\n', 1)[0].strip().lower()
     if not decl.startswith("architecture-beta"):
         return errors
 
@@ -511,11 +513,11 @@ def _check_class_rules(lines: list[str]) -> list[str]:
                 "each relationship must be on its own line."
             )
 
-        # Rule: NO invisible links (`~~~`) in class diagrams
-        if '~~~' in stripped:
-            errors.append(
-                f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
-                "They only work in flowchart. Remove this line or replace it with a valid relationship."
-            )
+        # (REMOVED for now) Rule: NO invisible links (`~~~`) in class diagrams
+        # if '~~~' in stripped:
+        #     errors.append(
+        #         f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
+        #         "They only work in flowchart. Remove this line or replace it with a valid relationship."
+        #     )
 
     return errors

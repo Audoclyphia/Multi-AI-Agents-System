@@ -1,21 +1,16 @@
-"""Tests for UML agent node functions.
+"""Unit tests for UML diagram agent node functions.
 
-Covers:
-- shared_bulk_retrieval_node — context collection (shared by all lanes)
-- triage_node — delta-update change classification (no-op / skip / pass-through)
-- fan_out_node — routing function producing Send() objects
-- diagram_lane_node — per-diagram generation pipeline (each diagram type)
+Tests each node in isolation with fake KG + deterministic LLM.
 """
-
-import json
 
 import pytest
 
-from app.agents.DocSynthesizer.UMLDiagramAgent.state import (
-    DiagramType,
-    KGChangeSet,
-    SpecificDiagramState,
-)
+# Mark all tests in this file as unit tests
+pytestmark = pytest.mark.unit
+
+import json
+
+from app.agents.DocSynthesizer.UMLDiagramAgent.state import DiagramType
 from app.agents.DocSynthesizer.UMLDiagramAgent.nodes import (
     shared_bulk_retrieval_node,
     triage_node,

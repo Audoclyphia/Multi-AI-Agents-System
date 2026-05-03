@@ -9,6 +9,26 @@ from __future__ import annotations
 from typing import Optional
 
 
+def get_cross_repo_outbound_edges() -> str:
+    """Outbound: this repo calls others"""
+    return """
+    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    WHERE a.repo_id = $repo_id AND b.repo_id <> $repo_id
+    RETURN a.file_path AS from_file, type(r) AS call_type,
+           b.repo_id AS target_repo_id, b.name AS target_name
+    """
+
+
+def get_cross_repo_inbound_edges() -> str:
+    """Inbound: others call this repo"""
+    return """
+    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    WHERE b.repo_id = $repo_id AND a.repo_id <> $repo_id
+    RETURN a.repo_id AS source_repo_id, a.name AS source_name,
+           type(r) AS call_type, b.file_path AS to_file
+    """
+
+
 # ---------------------------------------------------------------------------
 # README bulk retrieval
 # ---------------------------------------------------------------------------
@@ -35,6 +55,22 @@ def module_hierarchy() -> str:
     WHERE r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id
     OPTIONAL MATCH (m)-[:CONTAINS]->(sub:KGNode {kind:'MODULE'})
     RETURN m.name AS module, collect(DISTINCT sub.name) AS submodules
+    """
+
+def entity_resolution_query() -> str:
+    return """
+    MATCH (r:KGNode {kind:'REPOSITORY'})-[:CONTAINS*1..4]->(n:KGNode)
+    WHERE (r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id)
+      AND toLower(n.name) CONTAINS toLower($name)
+      AND ($file_path = '' OR n.file_path CONTAINS $file_path)
+      AND ($kind = '' OR n.kind = $kind)
+    RETURN n.name AS name,
+           n.uri AS uri,
+           n.file_path AS file_path,
+           n.kind AS kind,
+           n.summary_feature_domain AS summary_feature_domain
+    ORDER BY n.file_path ASC, n.name ASC
+    LIMIT 20
     """
 
 
