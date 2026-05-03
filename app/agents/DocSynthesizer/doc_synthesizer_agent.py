@@ -637,7 +637,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from modified/deleted nodes if not explicitly provided.
-        if not node_uris and task_type == "update":
+                # Derive node URIs from modified/deleted nodes or state files if not explicitly provided.
+        if not node_uris:
             modified_nodes = list(state.get("modified_nodes") or [])
             deleted_nodes = list(state.get("deleted_nodes") or [])
 
@@ -654,6 +655,14 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             ]
             if not file_changes:
                 file_changes = state.get("file_changes") or []
+                
+            # --- NEW FIX: Fallback to all files across the repo during initialize ---
+            if not file_changes and task_type == "initialize":
+                file_changes = [
+                    {"path": f.get("path") or f.get("filename"), "status": "MODIFIED"}
+                    for f in (state.get("files") or [])
+                    if f.get("path") or f.get("filename")
+                ]
 
             if file_changes:
                 # Accept both "filename" (proto) and "path" (legacy/test) fields
@@ -662,7 +671,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     for fc in file_changes
                     if (
                         (fc.get("filename") or fc.get("path"))
-                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED"}
+                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED", "RENAMED"}
                     )
                 ]
                 if filenames:
