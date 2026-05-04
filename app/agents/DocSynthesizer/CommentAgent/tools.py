@@ -213,7 +213,7 @@ class CommentKGTool:
         if self.kg_client is None:
             return self._get_mock_data(repository_id).get("content", "")
 
-        query = queries.comment_get_nodes_for_file()
+        query = queries.comment_get_file_content()
         try:
             result = self.kg_client.query(
                 query,
