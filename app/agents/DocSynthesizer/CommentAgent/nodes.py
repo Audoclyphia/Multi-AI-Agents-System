@@ -1210,6 +1210,7 @@ async def generate_batch_diff_node(
             edit["replaced_existing"] = True
             edit["existing_start"]    = existing["existing_start"]
             edit["existing_end"]      = existing["existing_end"]
+            edit["is_inline_existing"] = existing.get("inline", False)
             logger.info(
                 "CommentAgent: existing comment detected for %s at lines %d-%d — will replace",
                 edit["node_uri"].split("#")[-1],
@@ -1220,7 +1221,8 @@ async def generate_batch_diff_node(
 
         if (edit["replaced_existing"]
                 and edit.get("existing_start") is not None
-                and edit.get("existing_end") is not None):
+                and edit.get("existing_end") is not None
+                and not edit.get("is_inline_existing")):
             adj_start = edit["existing_start"]   # already offset-adjusted by scanner
             adj_end   = edit["existing_end"]
             old_count = adj_end - adj_start + 1

@@ -264,16 +264,25 @@ async def main() -> None:
 
     ca_module.create_comment_tools = _patched_create
 
+    from app.agents.DocSynthesizer.CommentAgent.state import CommentStyle
     mock_config = CommentAgent.create_config(
         language="python",
+        comment_style=CommentStyle.INLINE,
         relevance_threshold=0.2, # low threshold for test
         max_retries=2,
     )
 
     try:
+        # Build mock input files
+        mock_input_files = [{
+            "filename": "src/shapes.py",
+            "content": MOCK_FILE_CONTENT
+        }]
+
         result = await agent.generate(
             task_id="mock-run-py",
             input_node_uris=ALL_URIS,
+            input_files=mock_input_files,
             config=mock_config,
         )
     finally:

@@ -12,8 +12,8 @@ from pathlib import Path
 # ── path setup ────────────────────────────────────────────────────────────────
 # 'app/' must be on sys.path because infrastructure modules use bare imports
 # like `from domain.enums...` (no 'app.' prefix).
-APP_DIR = Path(__file__).parent / "app"
-sys.path.insert(0, str(APP_DIR))
+APP_DIR = Path(__file__).parent.parent / "app"
+sys.path.insert(0, str(APP_DIR.parent))
 
 # Load .env before any settings/Neo4j imports so os.getenv() picks them up.
 from dotenv import load_dotenv
@@ -36,16 +36,16 @@ from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 # INPUT — edit these before running
 # ══════════════════════════════════════════════════════════════════════════════
 
-REPOSITORY_ID = "AbanobEssam19/test"         # matches NEO4J_DATABASE in .env
+REPOSITORY_ID = "AbanobEssam19/Test_LMS"         # matches NEO4J_DATABASE in .env
 
 # List of KG node URIs to generate comments for.
 # Format: repo://<repository_id>/<file_path>#<symbol_signature>
 INPUT_URIS = [
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/UserServiceImpl.java#CLASS:UserServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/QuestionServiceImpl.java#CLASS:QuestionServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/NotificationServiceImpl.java#CLASS:NotificationServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.gradeSubmission",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.getSubmissions",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/UserServiceImpl.java#CLASS:UserServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/QuestionServiceImpl.java#CLASS:QuestionServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/NotificationServiceImpl.java#CLASS:NotificationServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.gradeSubmission",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.getSubmissions",
     # add more URIs here ...
 ]
 
@@ -106,7 +106,6 @@ async def main() -> None:
     store = {}  # simple dict store — keys are namespaces, values are lists of memory entries
 
     agent = CommentAgent(
-        agent_type=AgentType.COMMENTS,
         llm=llm,
         knowledge_graph=kg,
         store=store,
@@ -114,9 +113,24 @@ async def main() -> None:
 
     # 4. Run
     print(f"Running CommentAgent on {len(INPUT_URIS)} URI(s) …\n")
+    # Need to simulate orchestrator file payload
+    mock_input_files = []
+    seen = set()
+    from app.agents.DocSynthesizer.CommentAgent.tools import CommentKGTool
+    kg_tool = CommentKGTool(kg)
+    for uri in INPUT_URIS:
+        node = kg_tool.get_node_by_uri(uri)
+        if node and node.get("file_path"):
+            fp = node["file_path"]
+            if fp not in seen:
+                seen.add(fp)
+                content = kg_tool.get_file_content(REPOSITORY_ID, fp)
+                mock_input_files.append({"filename": fp, "content": content})
+
     result = await agent.generate(
         task_id="cli-run-001",
-        input_node_uris=INPUT_URIS
+        input_node_uris=INPUT_URIS,
+        input_files=mock_input_files,
     )
 
     # 5. Print summary
