@@ -12,7 +12,7 @@ class ClaimVerdict(TypedDict, total=False):
     """Result of verifying a single atomic claim."""
     claim: str                      # the atomic claim text
     source_node_uri: str            # KG node used for verification
-    label: str                      # "entail" | "contradict" | "neutral"
+    label: str                      # "entailment" | "contradiction" | "neutral"
     score: float                    # NLI confidence 0.0–1.0
     rationale: str                  # optional: LLM judge explanation
 
@@ -30,12 +30,18 @@ class TierResult(TypedDict, total=False):
 class QAVerifierState(TypedDict, total=False):
     # ---- Identity ----
     requesting_agent: AgentType
-    doc_type: str                   # "readme" | "api" | "uml" | "comments"
+    doc_type: str                   # "readme" | "api" | "uml" | "comments" | "changelog"
     repository_id: str
 
     # ---- Input: what we are verifying ----
     document_content: str           # the generated document text
     generated_node_uris: List[str]  # URIs the generator retrieved (to AVOID reusing)
+
+    # ---- Commit delta (used by ChangelogCommitStrategy) ----
+    # Each item is a dict with at least {"name": str, "file_path": str}
+    modified_nodes: List[Dict[str, Any]]
+    added_nodes: List[Dict[str, Any]]
+    deleted_nodes: List[Dict[str, Any]]
 
     # ---- Tier results ----
     tier1_result: Optional[TierResult]
