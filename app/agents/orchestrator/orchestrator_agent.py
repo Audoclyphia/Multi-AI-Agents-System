@@ -80,6 +80,7 @@ class OrchestratorAgent:
         self.llm = llm
         self._doc_synthesizer = doc_synthesizer
         self._changelog_agent = changelog_agent
+        self._qa_verifier: Any = None
 
         # Shared memory store — one instance, shared across ALL sub-agents.
         # Plain dict works for single-process deployments.
@@ -102,6 +103,13 @@ class OrchestratorAgent:
         if hasattr(agent, "store"):
             agent.store = self._store
         logger.info("Orchestrator: registered changelog_agent")
+
+    def register_qa_verifier(self, agent: Any) -> None:
+        """Attach the QAVerifier after construction."""
+        self._qa_verifier = agent
+        if hasattr(agent, "store"):
+            agent.store = self._store
+        logger.info("Orchestrator: registered qa_verifier")
 
     # ------------------------------------------------------------------
     # Graph construction
@@ -222,6 +230,7 @@ class OrchestratorAgent:
                     "llm": self.llm,
                     "doc_synthesizer": self._doc_synthesizer,
                     "changelog_agent": self._changelog_agent,
+                    "qa_verifier": self._qa_verifier,
                     # ── Shared memory store ────────────────────────
                     # All nodes and sub-agents access memory via:
                     #   store = config["configurable"]["store"]

@@ -897,3 +897,45 @@ class TestFileChangesFieldCompatibility:
         # The mock doesn't support the full UMLDiagramAgent.update signature,
         # so _invoke_diagrams falls back to the simpler path. Just verify it was called.
 
+
+# ===========================================================================
+# 11. QA Verification
+# ===========================================================================
+
+class TestQaVerifyNode:
+    async def test_invokes_qa_verifier_dynamically(self):
+        """Validate that DocSynthesizer invokes the QA verifier for each doc type."""
+        from app.agents.DocSynthesizer.nodes import qa_verify_node
+        from app.agents.DocSynthesizer.state import DocSynthesizerState
+
+        state = _base_state()
+        state["completed_agents"] = ["readme", "api", "uml"]
+        state["documentation_sections"] = {
+            "readme": "# README",
+            "api": "openapi: 3.0.0",
+            "uml": "@startuml\nclass A\n@enduml",
+        }
+        state["repository_id"] = "repo-123"
+        state["qa_results"] = {}
+        state["qa_attempts"] = 0
+
+        mock_verifier = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.metadata = {
+            "verification_passed": True,
+            "overall_score": 1.0,
+            "feedback": "Passed",
+        }
+        mock_verifier.execute.return_value = mock_result
+
+        config = {"configurable": {"qa_verifier": mock_verifier}}
+
+        await qa_verify_node(state, config)
+
+        assert mock_verifier.execute.call_count == 3
+        calls = mock_verifier.execute.call_args_list
+        doc_types = [c.kwargs["doc_type"] for c in calls]
+        assert "readme" in doc_types
+        assert "api" in doc_types
+        assert "uml" in doc_types
+

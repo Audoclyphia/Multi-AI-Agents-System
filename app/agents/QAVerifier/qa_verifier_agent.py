@@ -3,13 +3,46 @@ QA Verifier Agent - Validates the requesting Agent results according to the sour
 Returns the feedback for a retry iteration at the requesting agent
 """
 
+import logging
 from typing import Optional, Any, Dict, List
-from langgraph.graph import StateGraph, END
+
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import SystemMessage, HumanMessage
+from langgraph.graph import StateGraph, END
 
 from ...domain.enums.agent_type import AgentType
 from ..base.agent import BaseAgent, AgentResult
-from .state import QAVerifierState
+from .state import QAVerifierState, ClaimVerdict, TierResult
+from .nodes_tier1 import entity_check_node, structural_rules_node
+from .nodes_tier2 import tier2_verify_node
+from .nodes import assemble_verdict_node
+from .verifier_config import (
+    TIER2_HIGH_CONFIDENCE,
+    TIER3_LLM_PASS_SCORE,
+    OVERALL_WEIGHTS,
+)
+
+logger = logging.getLogger(__name__)
+
+
+# ------------------------------------------------------------------
+# Conditional edge helpers
+# ------------------------------------------------------------------
+
+def _route_after_tier1(state: QAVerifierState) -> str:
+    tier1 = state.get("tier1_result") or {}
+    if not tier1.get("passed", True):
+        return "assemble"  # hard fail, skip remaining tiers
+    return "tier2"
+
+
+def _route_after_tier2(state: QAVerifierState) -> str:
+    tier2 = state.get("tier2_result") or {}
+    score = tier2.get("score", 0.0)
+    if score >= TIER2_HIGH_CONFIDENCE:
+        return "assemble"  # high confidence, skip tier 3
+    return "tier3"
+
 
 class QAVerifierAgent(BaseAgent[QAVerifierState]):
     """
@@ -33,28 +66,94 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
             checkpointer=checkpointer,
             store=store,
         )
-    
+
     # ------------------------------------------------------------------
     # BaseAgent abstract method implementations
     # ------------------------------------------------------------------
 
     def _initialize_tools(self) -> List[Any]:
-        # TODO: Implement QA verification tools (KG lookup, diff checker, etc.)
-        raise NotImplementedError("QAVerifierAgent tools not yet implemented")
-
-    def _build_workflow(self) -> StateGraph:
-        # TODO: Build verification workflow graph
-        raise NotImplementedError("QAVerifierAgent workflow not yet implemented")
+        """QA verifier uses deterministic functions inside nodes, not LangChain tools."""
+        return []
 
     def _get_system_prompt(self) -> str:
-        # TODO: Define QA verification system prompt
-        raise NotImplementedError("QAVerifierAgent system prompt not yet implemented")
-
-    # ------------------------------------------------------------------
-    # Execution
-    # ------------------------------------------------------------------
+        return (
+            "You are a QA verifier for software documentation. "
+            "Your job is to validate generated documentation against the source of truth "
+            "(knowledge graph + repository files) and produce structured feedback."
+        )
 
     def create_initial_state(self, **kwargs) -> QAVerifierState:
-        # TODO: Define initial state for QA verification
-        raise NotImplementedError("QAVerifierAgent initial state not yet implemented")
-    
+        return {
+            "requesting_agent": self.requesting_agent_type,
+            "doc_type": kwargs.get("doc_type", "readme"),
+            "repository_id": kwargs.get("repository_id", ""),
+            "document_content": kwargs.get("document_content", ""),
+            "generated_node_uris": list(kwargs.get("generated_node_uris") or []),
+            "modified_nodes": list(kwargs.get("modified_nodes") or []),
+            "added_nodes": list(kwargs.get("added_nodes") or []),
+            "deleted_nodes": list(kwargs.get("deleted_nodes") or []),
+            "tier1_result": None,
+            "tier2_result": None,
+            "tier3_result": None,
+            "verification_passed": False,
+            "overall_score": 0.0,
+            "feedback": None,
+            "active_tier": 1,
+            "skip_tier2": False,
+            "skip_tier3": False,
+            "messages": [],
+        }
+
+    def _build_workflow(self) -> StateGraph:
+        wf = StateGraph(QAVerifierState)
+
+        wf.add_node("tier1_entity", entity_check_node)
+        wf.add_node("tier1_structural", structural_rules_node)
+        wf.add_node("tier2", tier2_verify_node)
+        wf.add_node("assemble_verdict", assemble_verdict_node)
+
+        wf.set_entry_point("tier1_entity")
+        wf.add_edge("tier1_entity", "tier1_structural")
+        wf.add_conditional_edges("tier1_structural", _route_after_tier1, {
+            "tier2": "tier2",
+            "assemble": "assemble_verdict",
+        })
+        # wf.add_conditional_edges("tier2", _route_after_tier2, {
+        #     "tier3": "tier3",
+        #     "assemble": "assemble_verdict",
+        # })
+        wf.add_edge("tier2", "assemble_verdict")
+        # wf.add_edge("tier3", "assemble_verdict")
+        wf.add_edge("assemble_verdict", END)
+
+        return wf
+
+    # ------------------------------------------------------------------
+    # Run config — inject KG so nodes can access it
+    # ------------------------------------------------------------------
+
+    def _get_run_config(self) -> dict:
+        return {
+            "configurable": {
+                "llm": self.llm,
+                "kg": self._knowledge_graph,
+            }
+        }
+
+    # ------------------------------------------------------------------
+    # Post-process
+    # ------------------------------------------------------------------
+
+    async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "content": final_state.get("document_content", ""),
+            "metadata": {
+                "verification_passed": final_state.get("verification_passed", False),
+                "overall_score": final_state.get("overall_score", 0.0),
+                "feedback": final_state.get("feedback"),
+                "tier1_result": final_state.get("tier1_result"),
+                "tier2_result": final_state.get("tier2_result"),
+                "tier3_result": final_state.get("tier3_result"),
+            },
+            "intermediate_steps": [],
+        }

@@ -276,6 +276,10 @@ class DocSynthesizerState(TypedDict, total=False):
     documentation_sections: Annotated[Dict[str, str], _merge_dicts]  # agent_name -> raw output
     final_documentation: Optional[str]
 
+    # QA verifier bookkeeping
+    qa_attempts: int                     # how many times QA retry loop has run
+    qa_results: Dict[str, Any]           # agent_name -> QAVerifierAgent result dict
+
     # Processing bookkeeping
     intermediate_results: List[Dict[str, Any]]
     error: Optional[str]

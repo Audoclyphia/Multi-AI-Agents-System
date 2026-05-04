@@ -48,6 +48,7 @@ from ..base.agent import BaseAgent, AgentResult
 from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
+    qa_verify_node, retry_dispatch_node, route_after_qa,
 )
 from .tool_utils import normalize_node, normalize_nodes
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
@@ -99,6 +100,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         # sub_agents must be set BEFORE super().__init__() because
         # _build_workflow() (called by base) closes over self.sub_agents.
         self.sub_agents: Dict[str, Any] = sub_agents or {}
+        self._qa_verifier: Optional[Any] = None
         super().__init__(
             agent_type=AgentType.DOC_SYNTHESIZER,
             llm=llm,
@@ -110,6 +112,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """Register a sub-agent (e.g. ``'readme'``, ``'diagrams'``)."""
         self.sub_agents[name] = agent
         logger.info("DocSynthesizer: registered sub-agent '%s'", name)
+
+    def register_qa_verifier(self, agent: Any) -> None:
+        """Register the QA verifier agent for per-sub-agent validation."""
+        self._qa_verifier = agent
+        logger.info("DocSynthesizer: registered qa_verifier")
 
     # ------------------------------------------------------------------
     # BaseAgent abstract method implementations
@@ -191,6 +198,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "intermediate_results": [],
             "error": None,
             "metadata": {},
+            # QA verifier bookkeeping
+            "qa_attempts": 0,
+            "qa_results": {},
         }
 
     async def _pre_process(self, state: DocSynthesizerState) -> DocSynthesizerState:
@@ -225,6 +235,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
           - plan_node      → sub_agents, canonical_order
           - agent_lane_node → sub_agents, run_single_agent
           - assemble_node  → canonical_order
+          - qa_verify_node → qa_verifier
+          - retry_dispatch_node → sub_agents, run_single_agent
         """
         return {
             "configurable": {
@@ -233,6 +245,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "canonical_order": self._CANONICAL_ORDER,
                 "run_single_agent": self._run_single_agent,
                 "store": self.store,
+                "qa_verifier": self._qa_verifier,
             }
         }
 
@@ -244,6 +257,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_node("plan", plan_node)
         wf.add_node("agent_lane", agent_lane_node)
         wf.add_node("bind_diagrams", bind_diagrams_node)
+        wf.add_node("qa_verify", qa_verify_node)
+        wf.add_node("retry_dispatch", retry_dispatch_node)
         wf.add_node("assemble", assemble_node)
 
         wf.set_entry_point("shared_retrieval")
@@ -251,7 +266,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("analyse", "plan")
         wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])
         wf.add_edge("agent_lane", "bind_diagrams")
-        wf.add_edge("bind_diagrams", "assemble")
+        wf.add_edge("bind_diagrams", "qa_verify")
+        wf.add_conditional_edges("qa_verify", route_after_qa, {
+            "retry": "retry_dispatch",
+            "assemble": "assemble",
+        })
+        wf.add_edge("retry_dispatch", "bind_diagrams")
         wf.add_edge("assemble", END)
 
         return wf

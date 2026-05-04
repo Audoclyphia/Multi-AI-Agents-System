@@ -834,3 +834,137 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     meta["sub_agent_results"] = results
 
     return {"final_documentation": final, "metadata": meta}
+
+
+# ---------------------------------------------------------------------------
+# QA verify node
+# ---------------------------------------------------------------------------
+
+async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
+    """
+    Run QA verification on each completed sub-agent's output.
+
+    If any agent fails QA and we haven't retried yet, set ``planned_agents``
+    to the failed ones so ``retry_dispatch`` can re-run them.
+    """
+    cfg = config.get("configurable", {})
+    verifier = cfg.get("qa_verifier")
+    if verifier is None:
+        logger.info("DocSynthesizer: no qa_verifier registered, skipping QA")
+        return {}
+
+    qa_results = dict(state.get("qa_results") or {})
+    qa_attempts = state.get("qa_attempts", 0)
+    completed = state.get("completed_agents") or []
+    sections = state.get("documentation_sections") or {}
+    sub_results = state.get("sub_agent_results") or {}
+    repo_id = state.get("repository_id", "")
+
+    failed_agents: List[str] = []
+    agent_feedback: Dict[str, str] = dict(state.get("agent_feedback") or {})
+
+    for name in completed:
+        if name in qa_results:
+            # Already verified (e.g. on a previous pass through this node)
+            if not qa_results[name].get("verification_passed", True):
+                failed_agents.append(name)
+            continue
+
+        content = sections.get(name) or sub_results.get(name, {}).get("content", "")
+        if not content:
+            continue
+
+        # Determine doc_type from agent name
+        doc_type = name if name in {"readme", "api", "uml", "comments", "changelog"} else "readme"
+
+        try:
+            result = await verifier.execute(
+                document_content=str(content),
+                doc_type=doc_type,
+                repository_id=repo_id,
+            )
+            qa_meta = result.metadata if hasattr(result, "metadata") else {}
+            qa_results[name] = qa_meta
+            passed = qa_meta.get("verification_passed", True)
+            score = qa_meta.get("overall_score", 1.0)
+            logger.info("DocSynthesizer: QA for '%s' passed=%s score=%.2f", name, passed, score)
+            if not passed:
+                failed_agents.append(name)
+                feedback = qa_meta.get("feedback", {})
+                if feedback and isinstance(feedback, dict):
+                    issues = feedback.get("issues", [])
+                    agent_feedback[name] = "\n".join(issues) if isinstance(issues, list) else str(issues)
+        except Exception as exc:
+            logger.warning("DocSynthesizer: QA check failed for '%s': %s", name, exc)
+            qa_results[name] = {"verification_passed": True, "overall_score": 1.0, "error": str(exc)}
+
+    # Decide whether to retry
+    if failed_agents and qa_attempts < 1:
+        logger.info("DocSynthesizer: QA failed for %s — scheduling retry (attempt %d)", failed_agents, qa_attempts + 1)
+        return {
+            "qa_results": qa_results,
+            "qa_attempts": qa_attempts + 1,
+            "planned_agents": failed_agents,
+            "agent_feedback": agent_feedback,
+        }
+
+    logger.info("DocSynthesizer: QA complete — no retry needed")
+    return {
+        "qa_results": qa_results,
+        "agent_feedback": agent_feedback,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Retry dispatch node
+# ---------------------------------------------------------------------------
+
+async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
+    """
+    Re-run failed sub-agents directly (not via Send) and merge results.
+
+    This node receives ``DocSynthesizerState`` so it can call
+    ``run_single_agent`` with the full state slice.
+    """
+    cfg = config.get("configurable", {})
+    sub_agents: Dict[str, Any] = cfg.get("sub_agents", {})
+    run_single_agent = cfg.get("run_single_agent")
+    planned = list(state.get("planned_agents") or [])
+
+    if not planned or not run_single_agent:
+        logger.warning("DocSynthesizer: retry_dispatch called with no planned agents or runner")
+        return {"planned_agents": []}
+
+    logger.info("DocSynthesizer: retry_dispatch running %d agent(s): %s", len(planned), planned)
+
+    updates: Dict[str, Any] = {"planned_agents": []}
+    for name in planned:
+        agent = sub_agents.get(name)
+        if agent is None:
+            logger.warning("DocSynthesizer: retry agent '%s' not registered, skipping", name)
+            updates.setdefault("sub_agent_results", {})[name] = {"status": "failed", "error": "agent not registered"}
+            continue
+        try:
+            raw = await run_single_agent(name, agent, state)
+            updates.setdefault("sub_agent_results", {})[name] = {"status": "success", **raw}
+            if raw.get("content"):
+                updates.setdefault("documentation_sections", {})[name] = raw["content"]
+            if raw.get("diagrams"):
+                updates.setdefault("generated_diagrams", {}).update(raw["diagrams"])
+        except Exception as exc:
+            logger.error("DocSynthesizer: retry_dispatch '%s' raised: %s", name, exc, exc_info=exc)
+            updates.setdefault("sub_agent_results", {})[name] = {"status": "failed", "error": str(exc)}
+
+    return updates
+
+
+# ---------------------------------------------------------------------------
+# Conditional routing after QA verify
+# ---------------------------------------------------------------------------
+
+def route_after_qa(state: DocSynthesizerState) -> str:
+    """Route to retry_dispatch if there are planned agents, else assemble."""
+    planned = state.get("planned_agents") or []
+    if planned:
+        return "retry"
+    return "assemble"

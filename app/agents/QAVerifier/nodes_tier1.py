@@ -33,6 +33,11 @@ _STRUCTURAL_RULES: Dict[str, List[tuple]] = {
     "comments": [
         ("Is non-empty", lambda t: len(t.strip()) > 5),
     ],
+    "changelog": [
+        ("Has at least one H1 heading", lambda t: "# " in t),
+        ("Contains 'changelog' in heading", lambda t: "changelog" in t.lower()[:100]),
+        ("Is non-empty", lambda t: len(t.strip()) > 50),
+    ],
 }
 
 
