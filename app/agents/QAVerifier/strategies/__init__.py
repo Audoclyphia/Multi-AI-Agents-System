@@ -11,6 +11,8 @@ To add a new doc type:
 """
 
 from .chunked_claim import ChunkedClaimStrategy
+from .uml_relational import UMLRelationalStrategy
+from .changelog import ChangelogStrategy
 from .registry import StrategyRegistry
 
 # ── Placeholder imports ─────────────────────────────────────────────────────
@@ -26,5 +28,7 @@ from .registry import StrategyRegistry
 
 __all__ = [
     "ChunkedClaimStrategy",
+    "UMLRelationalStrategy",
+    "ChangelogStrategy",
     "StrategyRegistry",
 ]
