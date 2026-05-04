@@ -13,6 +13,7 @@ To add a new doc type:
 from .chunked_claim import ChunkedClaimStrategy
 from .uml_relational import UMLRelationalStrategy
 from .changelog import ChangelogStrategy
+from .api import StructuralApiStrategy
 from .registry import StrategyRegistry
 
 # ── Placeholder imports ─────────────────────────────────────────────────────
@@ -21,8 +22,6 @@ from .registry import StrategyRegistry
 # Until then, all non-readme doc_types fall back to ChunkedClaimStrategy
 # via the registry's fallback mechanism — verified but non-specific.
 #
-# from .structural_api import StructuralApiStrategy    # doc_type="api"
-# from .uml_relational import UMLRelationalStrategy    # doc_type="uml"
 # from .sampled_comment import SampledCommentStrategy  # doc_type="comments"
 # from .changelog_commit import ChangelogCommitStrategy  # doc_type="changelog"
 
@@ -30,5 +29,6 @@ __all__ = [
     "ChunkedClaimStrategy",
     "UMLRelationalStrategy",
     "ChangelogStrategy",
+    "StructuralApiStrategy",
     "StrategyRegistry",
 ]

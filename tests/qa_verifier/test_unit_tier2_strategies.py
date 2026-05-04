@@ -1,6 +1,7 @@
 import pytest
 from app.agents.QAVerifier.strategies.uml_relational import UMLRelationalStrategy
 from app.agents.QAVerifier.strategies.chunked_claim import ChunkedClaimStrategy
+from app.agents.QAVerifier.strategies.api import StructuralApiStrategy
 
 
 @pytest.fixture
@@ -11,6 +12,11 @@ def uml_strategy():
 @pytest.fixture
 def chunked_strategy():
     return ChunkedClaimStrategy()
+
+
+@pytest.fixture
+def api_strategy():
+    return StructuralApiStrategy()
 
 
 # ============================================================================
@@ -601,3 +607,398 @@ class TestChunkedClaimStrategyDeduplicateClaims:
         unique = chunked_strategy._deduplicate_claims(claims, threshold=0.92)
         # Should return original claims if library is unavailable
         assert len(unique) == len(claims)
+
+
+# ============================================================================
+# TESTS FOR StructuralApiStrategy
+# ============================================================================
+
+class TestStructuralApiStrategyDocType:
+    """Test that the strategy is registered with correct doc_type."""
+    
+    def test_doc_type_is_api(self, api_strategy):
+        """Test that doc_type property returns 'api'."""
+        assert api_strategy.doc_type == "api"
+
+
+class TestStructuralApiStrategyCleanMarkdownFences:
+    """Test markdown fence cleanup functionality."""
+    
+    def test_clean_markdown_fences_json(self, api_strategy):
+        """Test removal of ```json fences."""
+        doc = """```json
+{
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers"
+      }
+    }
+  }
+}
+```"""
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert not cleaned.startswith("```")
+        assert not cleaned.endswith("```")
+        assert '"paths"' in cleaned
+    
+    def test_clean_markdown_fences_yaml(self, api_strategy):
+        """Test removal of ```yaml fences."""
+        doc = """```yaml
+paths:
+  /users:
+    get:
+      operationId: getUsers
+```"""
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert not cleaned.startswith("```")
+        assert not cleaned.endswith("```")
+        assert "paths:" in cleaned
+    
+    def test_clean_markdown_fences_no_fences(self, api_strategy):
+        """Test that content without fences is unchanged."""
+        doc = '{"paths": {"/users": {"get": {"operationId": "getUsers"}}}}'
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert cleaned == doc
+    
+    def test_clean_markdown_fences_only_opening(self, api_strategy):
+        """Test content with only opening fence."""
+        doc = """```json
+{"paths": {"/users": {"get": {"operationId": "getUsers"}}}}"""
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert not cleaned.startswith("```")
+        assert '"paths"' in cleaned
+    
+    def test_clean_markdown_fences_only_closing(self, api_strategy):
+        """Test content with only closing fence."""
+        doc = """{"paths": {"/users": {"get": {"operationId": "getUsers"}}}}
+```"""
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert not cleaned.endswith("```")
+        assert '"paths"' in cleaned
+    
+    def test_clean_markdown_fences_empty(self, api_strategy):
+        """Test empty string."""
+        doc = ""
+        cleaned = api_strategy._clean_markdown_fences(doc)
+        assert cleaned == ""
+
+
+class TestStructuralApiStrategyParseApiDocsYAML:
+    """Test YAML API documentation parsing."""
+    
+    def test_parse_yaml_basic(self, api_strategy):
+        """Test basic YAML parsing with operationIds."""
+        doc = """openapi: 3.0.0
+paths:
+  /users:
+    get:
+      operationId: getUsers
+    post:
+      operationId: createUser
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert "getusers" in parsed["operationIds"]
+        assert "createuser" in parsed["operationIds"]
+    
+    def test_parse_yaml_swagger(self, api_strategy):
+        """Test Swagger 2.0 YAML parsing."""
+        doc = """swagger: '2.0'
+paths:
+  /products:
+    get:
+      operationId: listProducts
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert "listproducts" in parsed["operationIds"]
+    
+    def test_parse_yaml_with_dash_start(self, api_strategy):
+        """Test YAML starting with dash."""
+        doc = """---
+openapi: 3.0.0
+paths:
+  /items:
+    get:
+      operationId: getItems
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert "getitems" in parsed["operationIds"]
+    
+    def test_parse_yaml_case_insensitive(self, api_strategy):
+        """Test that operationId matching is case-insensitive."""
+        doc = """paths:
+  /data:
+    get:
+      operationId: GetData
+    post:
+      operationId: POST_DATA
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert "getdata" in parsed["operationIds"]
+        assert "post_data" in parsed["operationIds"]
+    
+    def test_parse_yaml_no_paths(self, api_strategy):
+        """Test YAML without paths block."""
+        doc = """openapi: 3.0.0
+info:
+  title: My API
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert parsed == {}
+    
+    def test_parse_yaml_no_operation_ids(self, api_strategy):
+        """Test YAML with paths but no operationIds."""
+        doc = """paths:
+  /users:
+    get:
+      summary: Get users
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert parsed["operationIds"] == set()
+    
+    def test_parse_yaml_multiple_endpoints(self, api_strategy):
+        """Test extraction of multiple endpoints."""
+        doc = """paths:
+  /users:
+    get:
+      operationId: getUsers
+    post:
+      operationId: createUser
+  /products:
+    get:
+      operationId: getProducts
+"""
+        parsed = api_strategy._parse_api_docs(doc, "yaml")
+        assert len(parsed["operationIds"]) == 3
+
+
+class TestStructuralApiStrategyParseApiDocsJSON:
+    """Test JSON API documentation parsing."""
+    
+    def test_parse_json_basic(self, api_strategy):
+        """Test basic JSON parsing with operationIds."""
+        doc = """{
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers"
+      },
+      "post": {
+        "operationId": "createUser"
+      }
+    }
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert "getusers" in parsed["operationIds"]
+        assert "createuser" in parsed["operationIds"]
+    
+    def test_parse_json_case_insensitive(self, api_strategy):
+        """Test that operationId matching is case-insensitive in JSON."""
+        doc = """{
+  "paths": {
+    "/data": {
+      "get": {
+        "operationId": "GetData"
+      }
+    }
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert "getdata" in parsed["operationIds"]
+    
+    def test_parse_json_no_paths(self, api_strategy):
+        """Test JSON without paths block."""
+        doc = """{
+  "info": {
+    "title": "My API"
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert parsed == {}
+    
+    def test_parse_json_no_operation_ids(self, api_strategy):
+        """Test JSON with paths but no operationIds."""
+        doc = """{
+  "paths": {
+    "/users": {
+      "get": {
+        "summary": "Get users"
+      }
+    }
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert parsed["operationIds"] == set()
+    
+    def test_parse_json_multiline(self, api_strategy):
+        """Test JSON with multiline formatting."""
+        doc = """{
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers",
+        "summary": "List users"
+      }
+    }
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert "getusers" in parsed["operationIds"]
+
+
+class TestStructuralApiStrategyVerify:
+    """Test the main verify method with mocked KG."""
+    
+    @pytest.mark.asyncio
+    async def test_verify_empty_document(self, api_strategy):
+        """Test verification with empty document."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        state = QAVerifierState(document_content="")
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        assert result["tier2_result"]["passed"] is True
+        assert result["tier2_result"]["score"] == 1.0
+    
+    @pytest.mark.asyncio
+    async def test_verify_no_operation_ids(self, api_strategy):
+        """Test verification when no operationIds are found."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        state = QAVerifierState(
+            document_content="openapi: 3.0.0\ninfo:\n  title: Test",
+            repository_id="test-repo"
+        )
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        assert result["tier2_result"]["passed"] is True
+        assert result["tier2_result"]["score"] == 0.75
+        assert "No operationIds found" in result["tier2_result"]["issues"][0]
+    
+    @pytest.mark.asyncio
+    async def test_verify_with_markdown_fences(self, api_strategy):
+        """Test verification with markdown fences around content."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        doc = """```yaml
+paths:
+  /users:
+    get:
+      operationId: getUsers
+```"""
+        state = QAVerifierState(
+            document_content=doc,
+            repository_id="test-repo"
+        )
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        # Should parse correctly despite fences
+        # Without KG, will return neutral verdicts
+        assert result["tier2_result"]["tier"] == 2
+    
+    @pytest.mark.asyncio
+    async def test_verify_no_kg_client(self, api_strategy):
+        """Test verification when KG client is not available."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        state = QAVerifierState(
+            document_content="paths:\n  /users:\n    get:\n      operationId: getUsers",
+            repository_id="test-repo"
+        )
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        # Without KG, all verdicts should be neutral
+        assert result["tier2_result"]["tier"] == 2
+        assert len(result["tier2_result"]["claim_verdicts"]) == 1
+    
+    @pytest.mark.asyncio
+    async def test_verify_yaml_detection(self, api_strategy):
+        """Test that YAML is correctly detected."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        state = QAVerifierState(
+            document_content="openapi: 3.0.0\npaths:\n  /users:\n    get:\n      operationId: getUsers",
+            repository_id="test-repo"
+        )
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        # Should parse as YAML and find operationId
+        assert len(result["tier2_result"]["claim_verdicts"]) == 1
+    
+    @pytest.mark.asyncio
+    async def test_verify_json_detection(self, api_strategy):
+        """Test that JSON is correctly detected."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        
+        state = QAVerifierState(
+            document_content='{"paths": {"/users": {"get": {"operationId": "getUsers"}}}}',
+            repository_id="test-repo"
+        )
+        config = RunnableConfig(configurable={})
+        
+        result = await api_strategy.verify(state, config)
+        # Should parse as JSON and find operationId
+        assert len(result["tier2_result"]["claim_verdicts"]) == 1
+
+
+class TestStructuralApiStrategyVerifyOperationId:
+    """Test operationId verification logic."""
+    
+    @pytest.mark.asyncio
+    async def test_verify_operation_id_no_kg(self, api_strategy):
+        """Test operationId verification without KG client."""
+        verdict, uri = await api_strategy._verify_operation_id("getUsers", None, "test-repo")
+        assert verdict["label"] == "neutral"
+        assert verdict["score"] == 0.5
+        assert uri is None
+    
+    @pytest.mark.asyncio
+    async def test_verify_operation_id_with_mock_kg_found(self, api_strategy):
+        """Test operationId verification with mock KG that finds the entity."""
+        class MockKG:
+            async def execute_query(self, query, params):
+                return [{"uri": "http://example.org/getUsers", "name": "getUsers"}]
+        
+        kg = MockKG()
+        verdict, uri = await api_strategy._verify_operation_id("getUsers", kg, "test-repo")
+        assert verdict["label"] == "entailment"
+        assert verdict["score"] == 1.0
+        assert uri == "http://example.org/getUsers"
+    
+    @pytest.mark.asyncio
+    async def test_verify_operation_id_with_mock_kg_not_found(self, api_strategy):
+        """Test operationId verification with mock KG that doesn't find the entity."""
+        class MockKG:
+            async def execute_query(self, query, params):
+                return []
+        
+        kg = MockKG()
+        verdict, uri = await api_strategy._verify_operation_id("nonExistentHandler", kg, "test-repo")
+        assert verdict["label"] == "contradiction"
+        assert verdict["score"] == 0.0
+        assert uri is None
+    
+    @pytest.mark.asyncio
+    async def test_verify_operation_id_kg_error(self, api_strategy):
+        """Test operationId verification when KG raises an error."""
+        class MockKG:
+            async def execute_query(self, query, params):
+                raise Exception("KG connection failed")
+        
+        kg = MockKG()
+        verdict, uri = await api_strategy._verify_operation_id("getUsers", kg, "test-repo")
+        assert verdict["label"] == "neutral"
+        assert verdict["score"] == 0.5
+        assert "Error during KG lookup" in verdict["rationale"]
