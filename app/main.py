@@ -27,6 +27,7 @@ from app.domain.enums.task_type import TaskStatus, TaskType
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 from app.infrastructure.llm.provider import get_chat_model
 from app.infrastructure.messaging.rabbitmq.service import get_mq_service
+from app.infrastructure.persistence.relational_db.document_store import DocumentStore
 
 
 logger = get_logger(__name__)
@@ -104,6 +105,50 @@ class WorkflowRuntime:
             if i < len(commit_shas) and commit_shas[i]:
                 commit_entry["sha"] = commit_shas[i]
             commits.append(commit_entry)
+        # Attempt to load latest persisted/generated documents (README, diagrams, API, CHANGELOG)
+        repo_config_id = task.config.get("repo_id")
+
+        def _latest_content_for_types(repo_id: str | None, candidates: list[str]) -> str | None:
+            if not repo_id:
+                return None
+            for t in candidates:
+                try:
+                    row = DocumentStore.get_latest_generated_document(repo_id, t)
+                    if row and isinstance(row, dict):
+                        content_val = row.get("content")
+                        if content_val:
+                            return content_val
+                except Exception:
+                    continue
+            return None
+
+        def _latest_contents_list(repo_id: str | None, candidates: list[str]) -> list:
+            if not repo_id:
+                return []
+            results: list = []
+            try:
+                # Try each candidate doc_type and collect recent entries
+                for t in candidates:
+                    rows = DocumentStore.get_generated_documents(repo_id, doc_type=t, limit=10)
+                    if rows and isinstance(rows, list):
+                        for r in rows:
+                            if isinstance(r, dict) and r.get("content"):
+                                results.append(r.get("content"))
+            except Exception:
+                return results
+            return results
+
+        # Map logical artifact -> possible doc_type values stored in DB
+        readme_candidates = ["README", "readme", "README.md"]
+        changelog_candidates = ["CHANGELOG", "changelog", "CHANGELOG.md"]
+        api_candidates = ["API_REFERENCE", "API_DOCUMENTATION", "API", "api"]
+        diagram_candidates = ["DIAGRAM", "DIAGRAMS", "diagram", "diagrams", "uml"]
+
+        current_readme_contents = _latest_contents_list(repo_config_id, readme_candidates)
+        current_diagram_contents = _latest_contents_list(repo_config_id, diagram_candidates)
+        current_api_contents = _latest_contents_list(repo_config_id, api_candidates)
+        current_changelog_content = _latest_content_for_types(repo_config_id, changelog_candidates) or ""
+
         return {
             "repository": {
                 "name": task.repository.name,
@@ -121,10 +166,10 @@ class WorkflowRuntime:
             "modified": list(task.modified_nodes or []),
             "deleted": list(task.deleted_nodes or []),
             "files": list(task.files or []),
-            "current_readme_files": task.config.get("current_readme_files", []),
-            "current_diagram_files": task.config.get("current_diagram_files", []),
-            "current_api_doc_files": task.config.get("current_api_doc_files", []),
-            "current_change_log_file": task.config.get("current_change_log_file", ""),
+            "current_readme_files": current_readme_contents,
+            "current_diagram_files": current_diagram_contents,
+            "current_api_doc_files": current_api_contents,
+            "current_change_log_file": current_changelog_content,
             "agent_configs": task.config.get("agent_configs", {}),
         }
 
