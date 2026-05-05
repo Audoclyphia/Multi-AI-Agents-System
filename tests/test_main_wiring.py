@@ -1,14 +1,17 @@
 import pytest
+from unittest.mock import MagicMock, patch
 from app.main import WorkflowRuntime
 from app.agents.QAVerifier.qa_verifier_agent import QAVerifierAgent
 from app.domain.enums.agent_type import AgentType
 
-def test_workflow_runtime_registers_qa_verifiers():
+
+def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
     """Verify that WorkflowRuntime correctly wires up QA Verifiers for both Orchestrator and DocSynthesizer."""
+    stub_llm = MagicMock()
+    monkeypatch.setattr("app.main.get_chat_model", lambda **kw: stub_llm)
+    monkeypatch.setattr("app.main.Neo4jKG", MagicMock(side_effect=RuntimeError("no db")))
+
     runtime = WorkflowRuntime()
-    # Mocking get_chat_model might be needed if it's expensive, but WorkflowRuntime.__init__ calls it.
-    # We can rely on the environment variables for local testing if they are set.
-    
     orchestrator = runtime._build_orchestrator("owner/repo")
     
     # 1. Check Orchestrator Verifier
