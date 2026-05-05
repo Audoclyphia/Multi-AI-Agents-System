@@ -23,7 +23,9 @@ from app.agents.changelogComposer.changelog_agent import ChangelogComposerAgent
 from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
 from app.config.logging import get_logger, setup_logging
 from app.domain.entities.task import DocumentationTask
+from app.domain.entities.documentation import DocumentationFile
 from app.domain.enums.task_type import TaskStatus, TaskType
+from app.domain.enums.doc_type import DocumentationType, OutputFormat
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 from app.infrastructure.llm.provider import get_chat_model
 from app.infrastructure.messaging.rabbitmq.service import get_mq_service
@@ -108,16 +110,14 @@ class WorkflowRuntime:
         # Attempt to load latest persisted/generated documents (README, diagrams, API, CHANGELOG)
         repo_config_id = task.config.get("repo_id")
 
-        def _latest_content_for_types(repo_id: str | None, candidates: list[str]) -> str | None:
+        def _latest_content_for_types(repo_id: str | None, candidates: list[str]) -> dict | None:
             if not repo_id:
                 return None
             for t in candidates:
                 try:
                     row = DocumentStore.get_latest_generated_document(repo_id, t)
                     if row and isinstance(row, dict):
-                        content_val = row.get("content")
-                        if content_val:
-                            return content_val
+                        return row
                 except Exception:
                     continue
             return None
@@ -125,18 +125,14 @@ class WorkflowRuntime:
         def _latest_contents_list(repo_id: str | None, candidates: list[str]) -> list:
             if not repo_id:
                 return []
-            results: list = []
+            result = []
             try:
                 # Try each candidate doc_type and collect recent entries
                 for t in candidates:
-                    rows = DocumentStore.get_generated_documents(repo_id, doc_type=t, limit=10)
-                    if rows and isinstance(rows, list):
-                        for r in rows:
-                            if isinstance(r, dict) and r.get("content"):
-                                results.append(r.get("content"))
+                    result.extend(DocumentStore.get_generated_documents(repo_id, doc_type=t, limit=50))
             except Exception:
-                return results
-            return results
+                return []
+            return result
 
         # Map logical artifact -> possible doc_type values stored in DB
         readme_candidates = ["README", "readme", "README.md"]
@@ -147,7 +143,7 @@ class WorkflowRuntime:
         current_readme_contents = _latest_contents_list(repo_config_id, readme_candidates)
         current_diagram_contents = _latest_contents_list(repo_config_id, diagram_candidates)
         current_api_contents = _latest_contents_list(repo_config_id, api_candidates)
-        current_changelog_content = _latest_content_for_types(repo_config_id, changelog_candidates) or ""
+        current_changelog_content = _latest_content_for_types(repo_config_id, changelog_candidates) or {}
 
         return {
             "repository": {
@@ -178,7 +174,7 @@ class WorkflowRuntime:
         return full_name if full_name.startswith("repo://") else f"repo://{full_name}"
 
     @staticmethod
-    def _extract_comment_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _extract_comment_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
         generated: List[Dict[str, Any]] = []
 
         agent_results = orchestrator_result.get("agent_results")
@@ -220,15 +216,17 @@ class WorkflowRuntime:
             patches = file_result.get("patches")
             patch_count = len(patches) if isinstance(patches, list) else 0
             generated.append(
-                {
-                    "path": file_path,
-                    "content": str(updated_content),
-                    "metadata": {
+                DocumentationFile(
+                    path = file_path,
+                    content = str(updated_content),
+                    doc_type = DocumentationType.CODE_FILE,
+                    format = OutputFormat.code,
+                    metadata = {
                         "artifact_type": "commented_source",
                         "source_agent": "comments",
                         "patch_count": str(patch_count),
                     },
-                }
+                )
             )
 
         return generated
@@ -334,14 +332,14 @@ class WorkflowRuntime:
 
     @staticmethod
     def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
-        generated: List[Dict[str, Any]] = []
+        generated: List[DocumentationFile] = []
         documentation = orchestrator_result.get("documentation")
         changelog = orchestrator_result.get("changelog")
 
         if documentation:
-            generated.append({"path": "README.md", "content": documentation})
+            generated.append(DocumentationFile(path="README.md", content= documentation, doc_type=DocumentationType.README, format=OutputFormat.MARKDOWN, is_main_readme=True))
         if changelog:
-            generated.append({"path": "CHANGELOG.md", "content": changelog})
+            generated.append(DocumentationFile(path="CHANGELOG.md", content= changelog, doc_type=DocumentationType.CHANGELOG, format=OutputFormat.MARKDOWN))
 
         # Include API documentation if present in doc_synthesizer metadata
         try:
@@ -360,13 +358,13 @@ class WorkflowRuntime:
                 return value.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
 
             if api_content.strip():
-                generated.append({"path": "api_documentation.yaml", "content": _normalize_text(api_content)})
+                generated.append(DocumentationFile(path="api_documentation.yaml", content= _normalize_text(api_content), doc_type=DocumentationType.API_REFERENCE, format=OutputFormat.YAML))
         except Exception:
             # non-fatal — if structure unexpected, skip API file
             pass
 
         generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
-        generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
+        # generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
 
         return generated
 

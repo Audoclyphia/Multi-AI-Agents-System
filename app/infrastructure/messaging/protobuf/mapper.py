@@ -16,6 +16,7 @@ from ....domain.entities.task import (
     TaskMetadata,
 )
 from ....domain.entities.repository import Repository
+from ....domain.entities.documentation import DocumentationFile
 from ....domain.enums.task_type import TaskType, TaskStatus
 from ....domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
 
@@ -334,14 +335,9 @@ class ProtobufMapper:
             mapping = {
                 "README": pb.DocumentationType.README,
                 "API_REFERENCE": pb.DocumentationType.API_REFERENCE,
-                "ARCHITECTURE": pb.DocumentationType.ARCHITECTURE,
-                "GETTING_STARTED": pb.DocumentationType.GETTING_STARTED,
-                "CONTRIBUTING_GUIDE": pb.DocumentationType.CONTRIBUTING_GUIDE,
-                "CODE_OF_CONDUCT": pb.DocumentationType.CODE_OF_CONDUCT,
                 "CHANGELOG": pb.DocumentationType.CHANGELOG,
-                "DEPLOYMENT_GUIDE": pb.DocumentationType.DEPLOYMENT_GUIDE,
-                "TROUBLESHOOTING": pb.DocumentationType.TROUBLESHOOTING,
-                "FAQ": pb.DocumentationType.FAQ,
+                "DIAGRAM": pb.DocumentationType.DIAGRAM,
+                "CODE_FILE": pb.DocumentationType.CODE_FILE,
             }
             if normalized in mapping:
                 return mapping[normalized]
@@ -349,12 +345,12 @@ class ProtobufMapper:
         lower = path.lower()
         if lower.endswith("changelog.md"):
             return pb.DocumentationType.CHANGELOG
+        if lower.endswith(".mmd") or lower.endswith(".puml") or "diagram" in lower:
+            return pb.DocumentationType.DIAGRAM
+        if lower.endswith(".py") or lower.endswith(".js") or lower.endswith(".ts"):
+            return pb.DocumentationType.CODE_FILE
         if "api" in lower:
             return pb.DocumentationType.API_REFERENCE
-        if "architecture" in lower:
-            return pb.DocumentationType.ARCHITECTURE
-        if "contributing" in lower:
-            return pb.DocumentationType.CONTRIBUTING_GUIDE
         return pb.DocumentationType.README
 
     @staticmethod
@@ -373,6 +369,10 @@ class ProtobufMapper:
                 "RESTRUCTURED_TEXT": pb.OutputFormat.RESTRUCTURED_TEXT,
                 "HTML": pb.OutputFormat.HTML,
                 "PDF": pb.OutputFormat.PDF,
+                "MERMAID": pb.OutputFormat.MERMAID,
+                "PLANTUML": pb.OutputFormat.PLANTUML,
+                "YAML": pb.OutputFormat.YAML,
+                "CODE": pb.OutputFormat.CODE,
             }
             if normalized in mapping:
                 return mapping[normalized]
@@ -415,7 +415,7 @@ class ProtobufMapper:
         status: TaskStatus,
         commit_sha: List[str] = None,
         commit_message: List[str] = None,
-        generated_files: List[Dict[str, Any]] = None,
+        generated_files: List[DocumentationFile] = None,
         pull_request_url: str = None,
         errors: List[Dict[str, Any]] = None,
         repo_id: str = None,
@@ -481,25 +481,19 @@ class ProtobufMapper:
         # Generated file payload
         if generated_files:
             for file_info in generated_files:
-                if not isinstance(file_info, dict):
-                    continue
-                path = str(file_info.get("path") or "").strip()
-                if not path:
-                    continue
-
                 pb_file = result.generated_files.add()
-                pb_file.path = path
-                pb_file.content = str(file_info.get("content") or "")
-                pb_file.format = cls._output_format_from_value(file_info.get("format"))
-                pb_file.doc_type = cls._doc_type_from_value(file_info.get("doc_type"), path)
-                pb_file.is_main_readme = path.lower() == "readme.md"
+                pb_file.path = file_info.path
+                pb_file.content = file_info.content
+                pb_file.format = cls._output_format_from_value(file_info.format)
+                pb_file.doc_type = cls._doc_type_from_value(file_info.doc_type, pb_file.path)
+                pb_file.is_main_readme = file_info.is_main_readme
 
-                metadata = file_info.get("metadata")
+                metadata = file_info.metadata
                 if isinstance(metadata, dict):
                     for key, value in metadata.items():
                         pb_file.metadata[str(key)] = str(value)
 
-                warnings = file_info.get("warnings")
+                warnings = file_info.warnings
                 if isinstance(warnings, list):
                     pb_file.warnings.extend(str(w) for w in warnings)
 
