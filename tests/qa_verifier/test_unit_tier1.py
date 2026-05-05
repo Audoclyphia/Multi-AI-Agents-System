@@ -426,7 +426,7 @@ def example():
         """Path: API doc with required fields → pass."""
         state = QAVerifierState(
             doc_type="api",
-            document_content='openapi: 3.0.0\n/paths:\n  /users: {}',
+            document_content='openapi: 3.0.0\npaths:\n  /users: {}',
         )
         config = {"configurable": {}}
         

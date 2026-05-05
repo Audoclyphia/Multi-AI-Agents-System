@@ -24,7 +24,7 @@ _STRUCTURAL_RULES: Dict[str, List[tuple]] = {
     ],
     "api": [
         ("Contains openapi or swagger version field", lambda t: "openapi" in t.lower() or "swagger" in t.lower()),
-        ("Has at least one path defined", lambda t: "/paths" in t or '"paths"' in t),
+        ("Has at least one path defined", lambda t: "paths:" in t or '"paths"' in t),
     ],
     "uml": [
         ("Is non-empty", lambda t: len(t.strip()) > 10),
