@@ -42,7 +42,7 @@ class OrchestratorState(TypedDict, total=False):
     intent_type: Optional[IntentType]      # e.g., "data_query", "system_query", "feedback"
     intent_metadata: Dict[str, Any] # Metadata carrying feedback sources
     targeted_agents: List[str]      # Agents targeted by feedback
-    agent_feedback: Optional[Dict[str, str]] # QA feedback
+    agent_feedback: Optional[Dict[str, Any]] # QA feedback
     pr_review_comments: Optional[List[Dict[str, Any]]] # User PR feedback
 
     # Raw payload decoded to a plain dict.

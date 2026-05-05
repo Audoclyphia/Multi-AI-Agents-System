@@ -48,6 +48,7 @@ from ..base.agent import BaseAgent, AgentResult
 from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
+    qa_verify_node, retry_dispatch_node, route_after_qa,
 )
 from .tool_utils import normalize_node, normalize_nodes
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
@@ -99,6 +100,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         # sub_agents must be set BEFORE super().__init__() because
         # _build_workflow() (called by base) closes over self.sub_agents.
         self.sub_agents: Dict[str, Any] = sub_agents or {}
+        self._qa_verifier: Optional[Any] = None
         super().__init__(
             agent_type=AgentType.DOC_SYNTHESIZER,
             llm=llm,
@@ -110,6 +112,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """Register a sub-agent (e.g. ``'readme'``, ``'diagrams'``)."""
         self.sub_agents[name] = agent
         logger.info("DocSynthesizer: registered sub-agent '%s'", name)
+
+    def register_qa_verifier(self, agent: Any) -> None:
+        """Register the QA verifier agent for per-sub-agent validation."""
+        self._qa_verifier = agent
+        logger.info("DocSynthesizer: registered qa_verifier")
 
     # ------------------------------------------------------------------
     # BaseAgent abstract method implementations
@@ -191,6 +198,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "intermediate_results": [],
             "error": None,
             "metadata": {},
+            # QA verifier bookkeeping
+            "qa_attempts": 0,
+            "qa_results": {},
         }
 
     async def _pre_process(self, state: DocSynthesizerState) -> DocSynthesizerState:
@@ -231,6 +241,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
           - plan_node      → sub_agents, canonical_order
           - agent_lane_node → sub_agents, run_single_agent
           - assemble_node  → canonical_order
+          - qa_verify_node → qa_verifier
+          - retry_dispatch_node → sub_agents, run_single_agent
         """
         return {
             "configurable": {
@@ -239,6 +251,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "canonical_order": self._CANONICAL_ORDER,
                 "run_single_agent": self._run_single_agent,
                 "store": self.store,
+                "qa_verifier": self._qa_verifier,
             }
         }
 
@@ -250,6 +263,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_node("plan", plan_node)
         wf.add_node("agent_lane", agent_lane_node)
         wf.add_node("bind_diagrams", bind_diagrams_node)
+        wf.add_node("qa_verify", qa_verify_node)
+        wf.add_node("retry_dispatch", retry_dispatch_node)
         wf.add_node("assemble", assemble_node)
 
         wf.set_entry_point("shared_retrieval")
@@ -257,7 +272,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("analyse", "plan")
         wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])
         wf.add_edge("agent_lane", "bind_diagrams")
-        wf.add_edge("bind_diagrams", "assemble")
+        wf.add_edge("bind_diagrams", "qa_verify")
+        wf.add_conditional_edges("qa_verify", route_after_qa, {
+            "retry": "retry_dispatch",
+            "assemble": "assemble",
+        })
+        wf.add_edge("retry_dispatch", "bind_diagrams")
         wf.add_edge("assemble", END)
 
         return wf
@@ -558,6 +578,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             readme_outputs = metadata.get("readme_outputs")
             if isinstance(readme_outputs, list):
                 payload["readme_outputs"] = readme_outputs
+            if "retrieved_context" in metadata:
+                payload["retrieved_context"] = metadata["retrieved_context"]
             return payload
 
         if task_type == "update":
@@ -726,7 +748,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         for key in metadata.get("diagrams_generated", []):
             diagrams[key] = f"docs/{key}.svg"
 
-        return {"content": content, "diagrams": diagrams}
+        payload = {"content": content, "diagrams": diagrams}
+        if "retrieved_context" in metadata:
+            payload["retrieved_context"] = metadata["retrieved_context"]
+        return payload
 
     async def _invoke_api(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the API Documentation agent via handle_orchestrator_request.
@@ -781,10 +806,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     content = json.dumps(doc_data, indent=2)
         else:
             content = str(result)
-        
-        # Capture updated API document from agent result if available
-        return_payload = {"content": content}            
-        return return_payload
+            
+        payload = {"content": content}
+        if isinstance(result, dict) and "retrieved_context" in result:
+            payload["retrieved_context"] = result["retrieved_context"]
+        return payload
 
     async def _invoke_comments(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the Comment agent.
@@ -897,11 +923,14 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             f"Added {result.get('total_comments', 0)} comments "
             f"across {result.get('files_processed', 0)} files."
         )
-        return {
+        payload = {
             "content": summary, 
             "patches": result.get("all_patches", []),
             "file_results": result.get("file_results", [])
         }
+        if isinstance(result, dict) and "retrieved_context" in result:
+            payload["retrieved_context"] = result["retrieved_context"]
+        return payload
 
     async def _invoke_generic(
         self, name: str, agent: Any, state: DocSynthesizerState
@@ -910,11 +939,16 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         logger.warning(
             "DocSynthesizer: using generic invoker for unknown agent '%s'", name
         )
-        content = await agent.generate(
+        result = await agent.generate(
             repository_id=state["repository_id"],
             task_id=state["task_id"],
         )
-        return {"content": content if isinstance(content, str) else str(content)}
+        content = getattr(result, "content", None) or str(result)
+        payload = {"content": content}
+        metadata = getattr(result, "metadata", {})
+        if isinstance(metadata, dict) and "retrieved_context" in metadata:
+            payload["retrieved_context"] = metadata["retrieved_context"]
+        return payload
 
 
 

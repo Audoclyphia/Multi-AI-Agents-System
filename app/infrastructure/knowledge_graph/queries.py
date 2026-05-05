@@ -1046,3 +1046,23 @@ def comment_get_file_content() -> str:
     WHERE f.uri STARTS WITH $repo_prefix
     RETURN f.code_snippet AS content
     """
+
+# ---------------------------------------------------------------------------
+# QAVerifier Agent Queries
+# ---------------------------------------------------------------------------
+
+def relationship_exists_query() -> str:
+    """
+    Check whether a directed or undirected relationship exists between two URIs.
+    Used by UMLRelationalStrategy.
+    Returns rows with rel_type and direction ('forward' | 'reverse').
+    """
+    return """
+    OPTIONAL MATCH (src:KGNode {uri: $src_uri})-[r1]->(dst:KGNode {uri: $dst_uri})
+    OPTIONAL MATCH (dst:KGNode {uri: $dst_uri})-[r2]->(src:KGNode {uri: $src_uri})
+    RETURN
+        type(r1) AS forward_rel,
+        type(r2) AS reverse_rel,
+        (r1 IS NOT NULL) AS has_forward,
+        (r2 IS NOT NULL) AS has_reverse
+    """

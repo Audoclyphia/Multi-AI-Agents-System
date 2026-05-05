@@ -19,10 +19,12 @@ from app.agents.DocSynthesizer.UMLDiagramAgent.uml_agent import UMLDiagramAgent
 from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
 from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
 from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
+from app.agents.QAVerifier.qa_verifier_agent import QAVerifierAgent
 from app.agents.changelogComposer.changelog_agent import ChangelogComposerAgent
 from app.agents.orchestrator.orchestrator_agent import OrchestratorAgent
 from app.config.logging import get_logger, setup_logging
 from app.domain.entities.task import DocumentationTask
+from app.domain.enums.agent_type import AgentType
 from app.domain.entities.documentation import DocumentationFile
 from app.domain.enums.task_type import TaskStatus, TaskType
 from app.domain.enums.doc_type import DocumentationType, OutputFormat
@@ -64,14 +66,26 @@ class WorkflowRuntime:
                 "comments": comment_agent,
             },
         )
+        
+        # Internal QA for DocSynthesizer
+        doc_synthesizer.register_qa_verifier(
+            QAVerifierAgent(llm=self._llm, requesting_agent=AgentType.DOC_SYNTHESIZER, knowledge_graph=kg)
+        )
 
         changelog_agent = ChangelogComposerAgent(llm=self._llm, knowledge_graph=kg)
 
-        return OrchestratorAgent(
+        orchestrator = OrchestratorAgent(
             llm=self._llm,
             doc_synthesizer=doc_synthesizer,
             changelog_agent=changelog_agent,
         )
+        
+        # Orchestrator-level QA specifically for Changelog
+        orchestrator.register_qa_verifier(
+            QAVerifierAgent(llm=self._llm, requesting_agent=AgentType.CHANGELOG_GENERATOR, knowledge_graph=kg)
+        )
+        
+        return orchestrator
 
     def _get_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
         orchestrator = self._orchestrator_cache.get(repository_full_name)

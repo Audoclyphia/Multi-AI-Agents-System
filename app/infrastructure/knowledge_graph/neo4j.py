@@ -20,6 +20,7 @@ class Neo4jKG(KnowledgeGraphProvider):
         "CREATE INDEX kgnode_kind_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind)",
         "CREATE INDEX kgnode_kind_file_path_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.file_path)",
         "CREATE INDEX kgnode_kind_name_idx IF NOT EXISTS FOR (n:KGNode) ON (n.kind, n.name)",
+        "CREATE VECTOR INDEX kgnode_text_embedding IF NOT EXISTS FOR (n:KGNode) ON (n.text_embedding) OPTIONS {indexConfig: {`vector.dimensions`: 384, `vector.similarity_function`: 'cosine'}}",
     )
 
     _ALLOWED_REL_TYPES = frozenset({
@@ -58,6 +59,11 @@ class Neo4jKG(KnowledgeGraphProvider):
             ("NEO4J_BOOTSTRAP_SCHEMA", "KNOWLEDGEGRAPH_NEO4J_BOOTSTRAP_SCHEMA"),
             default=False,
         )
+        
+        # Load embedding model name from environment with fallback
+        self.embedding_model = self._get_env_value(
+            ("EMBEDDING_MODEL_NAME", "KNOWLEDGEGRAPH_EMBEDDING_MODEL", "LLM_EMBEDDING_MODEL_NAME")
+        ) or "all-MiniLM-L6-v2"
 
         if not all([self.uri, self.username, self.password, self.database]):
             raise ValueError("Neo4j requires uri, username, password, and database to be set.")
@@ -175,6 +181,11 @@ class Neo4jKG(KnowledgeGraphProvider):
         rows = self.query(query, params)
         return [self._props_to_node(row["props"]) for row in rows]
     
+    def get_all_node_names(self) -> List[str]:
+        query = """MATCH (n:KGNode) WHERE n.uri STARTS WITH $repo_prefix AND n.name IS NOT NULL RETURN n.name AS name"""
+        rows = self.query(query, {"repo_prefix": f"repo://{self.repo_id}"})
+        return [row["name"] for row in rows]
+    
     def get_related_nodes(self, node_uri: str, relation_type:str = None) -> List[Node]:
         if relation_type:
             rel_type = self._validate_rel_type(relation_type)
@@ -190,8 +201,33 @@ class Neo4jKG(KnowledgeGraphProvider):
         rows = self.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]
 
-    def kg_vector_search(self, query, top_k=5):
-        raise NotImplementedError("kg_vector_search is not implemented")
+    def kg_vector_search(self, query_text: str, top_k: int = 5) -> List[Node]:
+        """
+        Semantic nearest-neighbour search over KGNode.text_embedding.
+        Requires a Neo4j vector index named 'kgnode_text_embedding'.
+        Falls back to empty list if the index does not exist.
+        """
+        cypher = """
+        CALL db.index.vector.queryNodes('kgnode_text_embedding', $top_k, $embedding)
+        YIELD node, score
+        WHERE node.uri STARTS WITH $repo_prefix
+        RETURN properties(node) AS props, score
+        ORDER BY score DESC
+        """
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer(self.embedding_model)
+        embedding = model.encode(query_text).tolist()
+        repo_prefix = f"repo://{self.repo_id}"
+        try:
+            rows = self.query(cypher, {
+                "top_k": top_k,
+                "embedding": embedding,
+                "repo_prefix": repo_prefix,
+            }) or []
+            return [self._props_to_node(row["props"]) for row in rows]
+        except Exception as exc:
+            logger.warning("kg_vector_search failed (index may not exist): %s", exc)
+            return []
 
     def query(self, cypher: str, parameters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
         params = parameters or {}
@@ -318,7 +354,35 @@ class Neo4jKG(KnowledgeGraphProvider):
         if rows and "content" in rows[0]:
             return rows[0]["content"]
         return ""
+    
+    # =========================================================================
+    # QAVerifier helpers
+    # =========================================================================
 
+    def get_peripheral_nodes(self, used_uris: List[str], hop: int = 2, limit: int = 20) -> List[Node]:
+        """
+        Return nodes reachable via `hop` relationship hops FROM the used URIs,
+        EXCLUDING the used URIs themselves. These are nodes the generator never
+        saw directly — safe ground truth for verification.
+        """
+        if not used_uris:
+            return self.get_all_nodes(limit=limit)
+        cypher = f"""
+        MATCH (src:KGNode)-[*1..{hop}]->(dst:KGNode)
+        WHERE src.uri IN $used_uris
+        AND NOT dst.uri IN $used_uris
+        AND dst.uri STARTS WITH $repo_prefix
+        RETURN DISTINCT properties(dst) AS props
+        LIMIT $limit
+        """
+        repo_prefix = f"repo://{self.repo_id}"
+        rows = self.query(cypher, {
+            "used_uris": used_uris,
+            "repo_prefix": repo_prefix,
+            "limit": limit,
+        }) or []
+        return [self._props_to_node(row["props"]) for row in rows]
+    
     # =========================================================================
     # Internal helpers
     # =========================================================================

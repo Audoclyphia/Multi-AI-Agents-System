@@ -7,8 +7,9 @@ PLAN_SYSTEM_PROMPT = """You are the orchestration planner for a multi-agent docu
 Given a repository context and a specific task, determine which agents should run and their dependencies.
 
 Available Agents:
-- doc_synthesizer: Generates README, UML, API docs, and code comments.
+- doc_synthesizer: Generates README, UML, API docs, and code comments. Handles its own internal QA.
 - changelog: Generates a changelog. Should only be run if there are recent commits or changed files.
+- qa_verifier: Validates the generated CHANGELOG against the repository changes. Should run AFTER changelog.
 
 ## Reasoning Process (think step by step)
 
@@ -71,9 +72,10 @@ def build_plan_prompt(task_type: str, task_id: str, repo_id: str, repo_context: 
     }}
     
     **Rules:**
-    1. If task_type is "initialize", only run doc_synthesizer.
-    2. If task_type is "update", run both doc_synthesizer and changelog.
+    1. If task_type is "initialize", run doc_synthesizer.
+    2. If task_type is "update", run doc_synthesizer, and if there are commits, run changelog and then qa_verifier.
     3. Changelog agent should run AFTER doc_synthesizer.
-    4. Ensure parameters are complete and correct for each agent.
+    4. QA verifier should run AFTER changelog to validate the changelog output.
+    5. Ensure parameters are complete and correct for each agent.
     """
     return user_prompt

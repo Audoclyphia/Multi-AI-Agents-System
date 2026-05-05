@@ -487,7 +487,7 @@ class TestAssembleNode:
             }
         }
 
-        await orchestrator_nodes.assemble_node(state)
+        await orchestrator_nodes.persist_node(state, {"configurable": {}})
 
         by_path = {item["file_path"]: item for item in saved}
         assert "README.md" in by_path

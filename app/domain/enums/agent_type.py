@@ -21,7 +21,7 @@ class AgentType(str, Enum):
     API_DOCUMENTER = "api_documenter"
     CHANGELOG_GENERATOR = "changelog_generator"
     DIAGRAM_GENERATOR = "diagram_generator"
-    QUALITY_CHECKER = "quality_checker"
+    QA_VERIFIER = "qa_verifier"
     UNKNOWN = "unknown"
 
     @classmethod

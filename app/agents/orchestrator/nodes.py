@@ -595,6 +595,13 @@ def _fallback_plan(task_type: str, task_data: Dict[str, Any]) -> Dict[str, Any]:
                 "parameters": {},
             }
         )
+        steps.append(
+            {
+                "agent_name": "qa_verifier",
+                "dependencies": ["changelog"],
+                "parameters": {},
+            }
+        )
     return {"steps": steps}
 
 
@@ -902,8 +909,9 @@ async def execute_node(
         logger.info("ExecuteNode: Scheduling changelog")
         tasks["changelog"] = _run_changelog(changelog_agent, state)
     
-    if "qa_verifier" in agents_to_run:
-         pass # tasks["qa_verifier"] = ... 
+    if "qa_verifier" in agents_to_run and config["configurable"].get("qa_verifier"):
+        logger.info("ExecuteNode: Scheduling qa_verifier")
+        tasks["qa_verifier"] = _run_qa_verifier(config["configurable"]["qa_verifier"], state)
 
     if not tasks:
         logger.warning("ExecuteNode: No agents registered to run (available: %s)", agents_to_run)
@@ -937,6 +945,7 @@ async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
 
     documentation_content = results.get("doc_synthesizer", {}).get("content", "")
     changelog_content = results.get("changelog", {}).get("changelog_content", "")
+    qa_result = results.get("qa_verifier", {})
 
     final: Dict[str, Any] = {
         "task_id": state.get("task_id"),
@@ -955,6 +964,10 @@ async def assemble_node(state: OrchestratorState) -> Dict[str, Any]:
         "documentation": documentation_content,
         # Changelog text (key depends on agent output schema)
         "changelog": changelog_content,
+        # QA verification gate results
+        "verification_passed": qa_result.get("verification_passed"),
+        "overall_score": qa_result.get("overall_score"),
+        "qa_feedback": qa_result.get("feedback"),
         # Pass through full per-agent dicts for callers that need details
         "agent_results": results,
     }
@@ -1175,6 +1188,41 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     except Exception as exc:
         logger.error("Orchestrator: changelog failed: %s", exc, exc_info=True)
         return {"status": "failed", "content": "", "updated_changelog": "", "error": str(exc)}
+
+
+async def _run_qa_verifier(agent: Any, state: OrchestratorState) -> Dict[str, Any]:
+    """Invoke the QAVerifier on the Changelog output."""
+    results = state.get("agent_results") or {}
+    changelog_result = results.get("changelog", {})
+    content = changelog_result.get("content") or changelog_result.get("changelog_content", "")
+    repo_id = state.get("repository_id", "")
+
+    if not content:
+        logger.info("Orchestrator: no changelog content to verify, skipping QA")
+        return {"status": "skipped", "content": "", "verification_passed": True, "overall_score": 1.0}
+
+    try:
+        result = await agent.execute(
+            document_content=content,
+            doc_type="changelog",
+            repository_id=repo_id,
+        )
+        metadata = result.metadata if hasattr(result, "metadata") else {}
+        passed = metadata.get("verification_passed", False)
+        score = metadata.get("overall_score", 0.0)
+        feedback = metadata.get("feedback", {})
+        logger.info("Orchestrator: QA verification for changelog passed=%s score=%.2f", passed, score)
+        return {
+            "status": "success",
+            "content": content,
+            "verification_passed": passed,
+            "overall_score": score,
+            "feedback": feedback,
+            "metadata": metadata,
+        }
+    except Exception as exc:
+        logger.error("Orchestrator: QA verification failed: %s", exc, exc_info=True)
+        return {"status": "failed", "content": "", "verification_passed": False, "overall_score": 0.0, "error": str(exc)}
 
 
 # ---------------------------------------------------------------------------
