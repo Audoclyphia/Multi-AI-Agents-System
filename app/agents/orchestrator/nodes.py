@@ -1278,6 +1278,12 @@ def _extract_existing_docs(task_data: Dict[str, Any]) -> Dict[str, str]:
         content = api_doc.get("content", "")
         if content:
             existing[filename] = content
+            
+    # Change Log
+    changelog_file = task_data.get("current_change_log_file", {})
+    path = changelog_file.get("file_path", "")
+    if path:
+        existing[path] = changelog_file.get("content", "")
 
     return existing
 

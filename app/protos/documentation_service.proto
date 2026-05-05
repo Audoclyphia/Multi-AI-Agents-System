@@ -129,19 +129,18 @@ enum OutputFormat {
   RESTRUCTURED_TEXT = 2;
   HTML = 3;
   PDF = 4;
+  MERMAID = 5;
+  PLANTUML = 6;
+  YAML = 7;
+  CODE = 8;
 }
 
 enum DocumentationType {
   README = 0;
   API_REFERENCE = 1;
-  ARCHITECTURE = 2;
-  GETTING_STARTED = 3;
-  CONTRIBUTING_GUIDE = 4;
-  CODE_OF_CONDUCT = 5;
-  CHANGELOG = 6;
-  DEPLOYMENT_GUIDE = 7;
-  TROUBLESHOOTING = 8;
-  FAQ = 9;
+  DIAGRAM = 2;
+  CHANGELOG = 3;
+  CODE_FILE = 4;
 }
 
 
@@ -161,6 +160,7 @@ enum TaskType {
   UPDATE = 2;
   REGENERATE = 3;
   VALIDATE = 4;
+  REPARSE = 5;
 }
 
 message TaskMetadata {
