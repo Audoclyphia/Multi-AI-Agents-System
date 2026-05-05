@@ -4,14 +4,9 @@ from enum import Enum, auto
 class DocumentationType(Enum):
     README = auto()
     API_REFERENCE = auto()
-    ARCHITECTURE = auto()
-    GETTING_STARTED = auto()
-    CONTRIBUTING_GUIDE = auto()
-    CODE_OF_CONDUCT = auto()
     CHANGELOG = auto()
-    DEPLOYMENT_GUIDE = auto()
-    UML_DIAGRAM = auto()
-    CODE_COMMENTS = auto()
+    DIAGRAM = auto()
+    CODE_FILE = auto()
 
 
 class OutputFormat(Enum):
@@ -21,3 +16,5 @@ class OutputFormat(Enum):
     HTML = "html"
     MERMAID = "mermaid"
     PLANTUML = "puml"
+    YAML = "yaml"
+    code = "code"
