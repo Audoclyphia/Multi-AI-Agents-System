@@ -275,6 +275,7 @@ class DocSynthesizerState(TypedDict, total=False):
     # Output assembly
     documentation_sections: Annotated[Dict[str, str], _merge_dicts]  # agent_name -> raw output
     final_documentation: Optional[str]
+    api_documentation: Optional[str]  # API docs stored separately from README
 
     # QA verifier bookkeeping
     qa_attempts: int                     # how many times QA retry loop has run

@@ -454,7 +454,7 @@ async def check_duplicates_node(
     config = config or {}
     configurable = config.get("configurable", {})
     duplicate_checker: DuplicateCheckerTool = configurable.get("duplicate_checker")
-    existing_changelog: str = configurable.get("existing_changelog", "")
+    existing_changelog: str = state.get("existing_changelog", "")
     
     described_commit = state.get("described_commit")
     errors = state.get("errors", [])
@@ -574,7 +574,12 @@ async def output_node(
             existing_changelog,
         )
     else:
-        updated_changelog = existing_changelog or "# Changelog\n\nNo changes to document.\n"
+        updated_changelog = existing_changelog or formatter.format_changelog(
+            [],
+            version,
+            format_style,
+            "",
+        )
 
     # Calculate statistics
     total_groups = len(final_commit.get("change_groups", [])) if final_commit else 0

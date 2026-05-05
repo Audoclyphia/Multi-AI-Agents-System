@@ -209,6 +209,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
         metadata = dict(final_state.get("metadata", {}))
+        # Preserve api_documentation if assemble_node put it into metadata or top-level
+        api_from_state = final_state.get("api_documentation")
+        if not api_from_state:
+            api_from_state = metadata.get("api_documentation")
+        if api_from_state:
+            metadata["api_documentation"] = api_from_state
         readme_meta = final_state.get("sub_agent_results", {}).get("readme", {}).get("metadata", {})
         project_readme = readme_meta.get("project_readme")
         topology_edge_snapshot = readme_meta.get("topology_edge_snapshot")
@@ -748,8 +754,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return payload
 
     async def _invoke_api(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
-        """Invoke the API Documentation agent via handle_orchestrator_request."""
+        """Invoke the API Documentation agent via handle_orchestrator_request.
+        
+        The API agent handles all logic internally:
+        - If existing_api_document is provided, it updates incrementally
+        - Otherwise, it generates fresh documentation
+        """
         agent_cfg = (state.get("agent_configs") or {}).get("api") or {}
+        
+        # Build request with essential parameters
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
             "repository": state["repository_id"],
@@ -757,6 +770,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
         }
+        
+        # Extract existing API document from existing_docs passed from orchestrator
+        existing_docs = state.get("existing_docs") or {}
+        existing_api_doc = ""
+        
+        # Look for API document under various possible keys (filename-based from orchestrator)
+        for key, value in existing_docs.items():
+            if isinstance(value, str) and value.strip():
+                # Check if this looks like an API doc file (by filename or content hints)
+                key_lower = key.lower()
+                if any(marker in key_lower for marker in ("api", "openapi", "swagger")):
+                    existing_api_doc = value
+                    break
+        
+        # If we found an existing API document, pass it to the agent
+        if existing_api_doc:
+            request["existing_api_document"] = existing_api_doc
+        
         result = await agent.handle_orchestrator_request(request)
         
         # Normalize to a content string
@@ -799,7 +830,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from modified/deleted nodes if not explicitly provided.
-        if not node_uris and task_type == "update":
+                # Derive node URIs from modified/deleted nodes or state files if not explicitly provided.
+        if not node_uris:
             modified_nodes = list(state.get("modified_nodes") or [])
             deleted_nodes = list(state.get("deleted_nodes") or [])
 
@@ -810,12 +842,31 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 if node.get("uri")
             ]
 
-            # If no URIs found in node metadata, fall back to file_changes and query KG
-            if not node_uris:
+            file_changes = [
+                {"path": n.get("file_path"), "status": "MODIFIED"}
+                for n in modified_nodes
+                if n.get("file_path")
+            ]
+            if not file_changes:
+                file_changes = state.get("file_changes") or []
+                
+            # --- NEW FIX: Fallback to all files across the repo during initialize ---
+            if not file_changes and task_type == "initialize":
                 file_changes = [
-                    {"path": n.get("file_path"), "status": "MODIFIED"}
-                    for n in modified_nodes
-                    if n.get("file_path")
+                    {"path": f.get("path") or f.get("filename"), "status": "MODIFIED"}
+                    for f in (state.get("files") or [])
+                    if f.get("path") or f.get("filename")
+                ]
+
+            if file_changes:
+                # Accept both "filename" (proto) and "path" (legacy/test) fields
+                filenames = [
+                    (fc.get("filename") or fc.get("path"))
+                    for fc in file_changes
+                    if (
+                        (fc.get("filename") or fc.get("path"))
+                        and str(fc.get("status", "MODIFIED")).upper() in {"ADDED", "MODIFIED", "RENAMED"}
+                    )
                 ]
                 if not file_changes:
                     file_changes = state.get("file_changes") or []
@@ -865,6 +916,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             task_id=task_id,
             input_node_uris=node_uris,
             config=comments_cfg.get("config"),
+            input_files=state.get("files") or [],
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

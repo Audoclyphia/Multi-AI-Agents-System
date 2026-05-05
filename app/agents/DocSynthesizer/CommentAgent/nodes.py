@@ -465,8 +465,19 @@ async def process_file_node(
         return {"current_step": "handle_retries"}
 
     file_path = files[idx]
-    kg_tool: CommentKGTool = state["config"]["kg_tool"]
-    content = kg_tool.get_file_content(state["repository_id"], file_path)
+
+    # Pulling content from the Orchestrator's file payload
+    input_files = state.get("input_files", [])
+    content = ""
+    for f in input_files:
+        # Account for both 'filename' (gRPC payload style) and 'path'
+        f_name = f.get("filename") or f.get("path")
+        if f_name == file_path:
+            content = f.get("content", "")
+            break
+
+    if not content:
+        logger.warning("CommentAgent: %s missing from orchestrator file payload", file_path)
 
     # Get nodes for this file from all_filtered_nodes
     all_nodes = state.get("all_filtered_nodes", [])
@@ -1199,6 +1210,7 @@ async def generate_batch_diff_node(
             edit["replaced_existing"] = True
             edit["existing_start"]    = existing["existing_start"]
             edit["existing_end"]      = existing["existing_end"]
+            edit["is_inline_existing"] = existing.get("inline", False)
             logger.info(
                 "CommentAgent: existing comment detected for %s at lines %d-%d — will replace",
                 edit["node_uri"].split("#")[-1],
@@ -1209,7 +1221,8 @@ async def generate_batch_diff_node(
 
         if (edit["replaced_existing"]
                 and edit.get("existing_start") is not None
-                and edit.get("existing_end") is not None):
+                and edit.get("existing_end") is not None
+                and not edit.get("is_inline_existing")):
             adj_start = edit["existing_start"]   # already offset-adjusted by scanner
             adj_end   = edit["existing_end"]
             old_count = adj_end - adj_start + 1

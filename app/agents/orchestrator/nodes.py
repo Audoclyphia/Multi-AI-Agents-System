@@ -720,6 +720,13 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
     for normalized_path, content in readme_outputs.items():
         _append_document(_infer_doc_type_for_path(normalized_path), normalized_path, content)
 
+    # Handle API documentation separately (save to its own file)
+    api_content = ""
+    if isinstance(doc_metadata, dict):
+        api_content = str(doc_metadata.get("api_documentation") or "")
+    if api_content.strip():
+        _append_document("API", "api_documentation.yaml", api_content)
+
     changelog_result = results.get("changelog") or {}
     changelog_content = ""
     if isinstance(changelog_result, dict):
@@ -1148,6 +1155,10 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     task_data = state.get("task_data") or {}
     config = state.get("documentation_config", {})
     changelog_config = config.get("changelog", {})
+    current_change_log_file = task_data.get("current_change_log_file", "")
+    existing_changelog = (
+        current_change_log_file if isinstance(current_change_log_file, str) else ""
+    )
 
     try:
         result = await agent.execute(
@@ -1156,6 +1167,7 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
             task_id=state["task_id"],
             user_id=state.get("user_id"),
             format_style=changelog_config.get("format_style", "keepachangelog"),
+            existing_changelog=existing_changelog,
         )
 
         # result is an AgentOutput TypedDict from the changelog agent

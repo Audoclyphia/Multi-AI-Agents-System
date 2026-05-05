@@ -121,6 +121,8 @@ class ApiAgentState(TypedDict, total=False):
     endpoint_path: str         # "/auth/login"
     repository_id: str         # "my-org/api-service"
     user_id: Optional[str]     # User identifier for personalized memory
+    existing_api_document: str  # Existing OpenAPI YAML document (if available)
+    api_yaml_spec: Dict[str, Any]  # In-memory OpenAPI YAML spec carried across nodes
     
     # Endpoint operations (ADD, MODIFY, DELETE)
     endpoint_operations: List[EndpointOperation]  # List of operations to perform

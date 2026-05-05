@@ -11,8 +11,9 @@ Usage:
 import sys
 from pathlib import Path
 
-APP_DIR = Path(__file__).parent / "app"
-sys.path.insert(0, str(APP_DIR))
+ROOT_DIR = Path(__file__).parent.parent
+APP_DIR = ROOT_DIR / "app"
+sys.path.insert(0, str(ROOT_DIR))
 
 from dotenv import load_dotenv
 load_dotenv(APP_DIR / ".env")
@@ -33,14 +34,14 @@ from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 # INPUT — edit these before running
 # ══════════════════════════════════════════════════════════════════════════════
 
-REPOSITORY_ID = "AbanobEssam19/test"
+REPOSITORY_ID = "AbanobEssam19/Test_LMS"
 
 INPUT_URIS = [
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/UserServiceImpl.java#CLASS:UserServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/QuestionServiceImpl.java#CLASS:QuestionServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/service/impl/NotificationServiceImpl.java#CLASS:NotificationServiceImpl",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.gradeSubmission",
-    "repo://AbanobEssam19/test/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.getSubmissions",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/UserServiceImpl.java#CLASS:UserServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/QuestionServiceImpl.java#CLASS:QuestionServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/service/impl/NotificationServiceImpl.java#CLASS:NotificationServiceImpl",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.gradeSubmission",
+    "repo://AbanobEssam19/Test_LMS/src/main/java/com/example/lms/controller/AssignmentController.java#ENDPOINT:AssignmentController.getSubmissions",
 ]
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -74,7 +75,6 @@ async def main() -> None:
     print("\n" + "═" * 60 + "\n")
 
     agent = CommentAgent(
-        agent_type=AgentType.COMMENTS,
         llm=llm,
         knowledge_graph=kg,
     )
@@ -89,10 +89,23 @@ async def main() -> None:
         max_retries=2,
     )
 
+    mock_input_files = []
+    for uri in INPUT_URIS:
+        node = kg_tool.get_node_by_uri(uri)
+        if node and node.get("file_path"):
+            file_path = node["file_path"]
+            if not any(f["filename"] == file_path for f in mock_input_files):
+                content = kg_tool.get_file_content(REPOSITORY_ID, file_path)
+                mock_input_files.append({
+                    "filename": file_path,
+                    "content": content
+                })
+
     print(f"Running CommentAgent on {len(INPUT_URIS)} URI(s) [style=INLINE] …\n")
     result = await agent.generate(
         task_id="inline-run-001",
         input_node_uris=INPUT_URIS,
+        input_files=mock_input_files,
         config=inline_config,
     )
 
