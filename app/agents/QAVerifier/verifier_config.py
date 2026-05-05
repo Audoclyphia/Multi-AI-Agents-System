@@ -9,9 +9,12 @@ TIER2_MIN_CLAIMS = 5                           # decompose at least this many cl
 TIER2_MAX_CLAIMS = 15                          # cap to control latency
 TIER2_PASS_SCORE = 0.70                        # overall Tier 2 pass threshold
 TIER2_HIGH_CONFIDENCE = 0.90                   # above this, skip Tier 3
+TIER2_API_OPERATION_PASS_SCORE = 0.50          # % of operationIds that must resolve in KG
 
 TIER3_PERIPHERAL_HOP = 2                       # how many hops to sample peripheral nodes
 TIER3_PERIPHERAL_LIMIT = 15                    # max peripheral nodes to send to judge
 TIER3_LLM_PASS_SCORE = 6                       # judge score (out of 10) to approve
+
+LLM_TIMEOUT_SECONDS = 30.0  # max time to wait for any LLM call
 
 OVERALL_WEIGHTS = {1: 0.20, 2: 0.45, 3: 0.35}  # tier contribution to overall_score

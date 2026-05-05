@@ -572,6 +572,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             readme_outputs = metadata.get("readme_outputs")
             if isinstance(readme_outputs, list):
                 payload["readme_outputs"] = readme_outputs
+            if "retrieved_context" in metadata:
+                payload["retrieved_context"] = metadata["retrieved_context"]
             return payload
 
         if task_type == "update":
@@ -740,7 +742,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         for key in metadata.get("diagrams_generated", []):
             diagrams[key] = f"docs/{key}.svg"
 
-        return {"content": content, "diagrams": diagrams}
+        payload = {"content": content, "diagrams": diagrams}
+        if "retrieved_context" in metadata:
+            payload["retrieved_context"] = metadata["retrieved_context"]
+        return payload
 
     async def _invoke_api(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the API Documentation agent via handle_orchestrator_request."""
@@ -771,7 +776,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         else:
             content = str(result)
             
-        return {"content": content}
+        payload = {"content": content}
+        if isinstance(result, dict) and "retrieved_context" in result:
+            payload["retrieved_context"] = result["retrieved_context"]
+        return payload
 
     async def _invoke_comments(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the Comment agent.
@@ -863,11 +871,14 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             f"Added {result.get('total_comments', 0)} comments "
             f"across {result.get('files_processed', 0)} files."
         )
-        return {
+        payload = {
             "content": summary, 
             "patches": result.get("all_patches", []),
             "file_results": result.get("file_results", [])
         }
+        if isinstance(result, dict) and "retrieved_context" in result:
+            payload["retrieved_context"] = result["retrieved_context"]
+        return payload
 
     async def _invoke_generic(
         self, name: str, agent: Any, state: DocSynthesizerState
@@ -876,11 +887,16 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         logger.warning(
             "DocSynthesizer: using generic invoker for unknown agent '%s'", name
         )
-        content = await agent.generate(
+        result = await agent.generate(
             repository_id=state["repository_id"],
             task_id=state["task_id"],
         )
-        return {"content": content if isinstance(content, str) else str(content)}
+        content = getattr(result, "content", None) or str(result)
+        payload = {"content": content}
+        metadata = getattr(result, "metadata", {})
+        if isinstance(metadata, dict) and "retrieved_context" in metadata:
+            payload["retrieved_context"] = metadata["retrieved_context"]
+        return payload
 
 
 

@@ -938,4 +938,33 @@ class TestQaVerifyNode:
         assert "readme" in doc_types
         assert "api" in doc_types
         assert "uml" in doc_types
+    
+    async def test_qa_verify_node_infra_error_is_inconclusive(self):
+        """Test that QA verification errors are marked as inconclusive with score 0.0."""
+        from app.agents.DocSynthesizer.nodes import qa_verify_node
+        from app.agents.DocSynthesizer.state import DocSynthesizerState
+
+        state = _base_state()
+        state["completed_agents"] = ["readme"]
+        state["documentation_sections"] = {
+            "readme": "# README",
+        }
+        state["repository_id"] = "repo-123"
+        state["qa_results"] = {}
+        state["qa_attempts"] = 0
+
+        mock_verifier = AsyncMock()
+        # Simulate infrastructure error (e.g., KG connection failure)
+        mock_verifier.execute.side_effect = Exception("KG connection failed")
+
+        config = {"configurable": {"qa_verifier": mock_verifier}}
+
+        result = await qa_verify_node(state, config)
+
+        # Should mark as inconclusive with score 0.0, not perfect score
+        qa_result = result["qa_results"]["readme"]
+        assert qa_result["verification_passed"] is True  # Don't block pipeline
+        assert qa_result["overall_score"] == 0.0  # But don't award perfect score
+        assert qa_result["inconclusive"] is True  # Mark as inconclusive
+        assert "error" in qa_result
 

@@ -55,4 +55,15 @@ async def tier2_verify_node(
         doc_type,
         type(strategy).__name__,
     )
-    return await strategy.verify(state, config)
+    result = await strategy.verify(state, config)
+    if not isinstance(result, dict):
+        logger.error(
+            "Tier2: strategy %s returned non-dict (%s); falling back to None",
+            type(strategy).__name__,
+            type(result),
+        )
+        return {"tier2_result": None}
+    if "tier2_result" not in result:
+        # Strategy returned a plain dict (likely TierResult) without wrapping
+        return {"tier2_result": result}
+    return result

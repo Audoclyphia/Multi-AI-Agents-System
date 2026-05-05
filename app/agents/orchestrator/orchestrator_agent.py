@@ -174,7 +174,7 @@ class OrchestratorAgent:
         task_type: str = "initialize",
         task_data: Optional[Dict[str, Any]] = None,
         user_id: Optional[str] = None,
-        agent_feedback: Optional[Dict[str, str]] = None,
+        agent_feedback: Optional[Dict[str, Any]] = None,
         pr_review_comments: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Run the orchestrator and return the aggregated result."""

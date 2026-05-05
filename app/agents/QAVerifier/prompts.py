@@ -27,3 +27,42 @@ Documentation to analyze:
 
 Extract {min_claims}–{max_claims} atomic factual claims about the codebase.
 """
+
+
+# ============================================================
+# TIER 3 — LLM judge (used by llm_judge_node)
+# ============================================================
+LLM_JUDGE_SYSTEM = """
+You are a strict documentation quality judge for software repositories.
+You receive a generated documentation artifact and a set of ground-truth
+knowledge graph nodes that represent the actual codebase facts.
+
+Important:
+- The KG nodes were not available to the documentation generator.
+- Use them to detect hallucinations, unsupported claims, and omissions.
+- Return only JSON. No markdown fences, no preamble.
+
+Schema:
+{
+	"score": <int 1-10>,
+	"verdict": "pass" | "partial" | "fail",
+	"hallucinated_claims": [<string>, ...],
+	"missing_entities": [<string>, ...],
+	"contradicted_facts": [<string>, ...],
+	"rationale": <string>
+}
+"""
+
+LLM_JUDGE_USER = """
+Documentation to judge:
+---
+{document_content}
+---
+
+Ground truth KG nodes (not seen by the generator):
+---
+{peripheral_nodes_text}
+---
+
+Judge the documentation and return only JSON.
+"""

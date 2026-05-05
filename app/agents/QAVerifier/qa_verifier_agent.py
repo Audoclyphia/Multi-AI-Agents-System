@@ -7,7 +7,6 @@ import logging
 from typing import Optional, Any, Dict, List
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, END
 
 from ...domain.enums.agent_type import AgentType
@@ -15,11 +14,10 @@ from ..base.agent import BaseAgent, AgentResult
 from .state import QAVerifierState, ClaimVerdict, TierResult
 from .nodes_tier1 import entity_check_node, structural_rules_node
 from .nodes_tier2 import tier2_verify_node
+from .nodes_tier3 import llm_judge_node
 from .nodes import assemble_verdict_node
 from .verifier_config import (
     TIER2_HIGH_CONFIDENCE,
-    TIER3_LLM_PASS_SCORE,
-    OVERALL_WEIGHTS,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,16 +29,21 @@ logger = logging.getLogger(__name__)
 
 def _route_after_tier1(state: QAVerifierState) -> str:
     tier1 = state.get("tier1_result") or {}
-    if not tier1.get("passed", True):
-        return "assemble"  # hard fail, skip remaining tiers
+    score = tier1.get("score", 1.0)
+    # Only short-circuit on a catastrophic structural failure.
+    # Soft failures (minor structural issues) should still reach Tier 2 + 3
+    # so the overall score reflects the full verification picture.
+    if not tier1.get("passed", True) and score < 0.40:
+        return "assemble"
     return "tier2"
 
 
 def _route_after_tier2(state: QAVerifierState) -> str:
     tier2 = state.get("tier2_result") or {}
-    score = tier2.get("score", 0.0)
-    if score >= TIER2_HIGH_CONFIDENCE:
-        return "assemble"  # high confidence, skip tier 3
+    if state.get("skip_tier3"):
+        return "assemble"   # high confidence pass from strategy
+    if not tier2.get("passed", True):
+        return "assemble"   # tier 2 failed hard
     return "tier3"
 
 
@@ -54,12 +57,14 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
             llm: BaseChatModel,
             requesting_agent: AgentType,
             knowledge_graph: Optional[Any] = None,
+            judge_llm: Optional[BaseChatModel] = None,
             checkpointer: Optional[Any] = None,
             store: Optional[Any] = None,
             verbose: bool = False,
     ):
         self.requesting_agent_type = requesting_agent
         self._knowledge_graph = knowledge_graph
+        self._judge_llm = judge_llm or llm
         super().__init__(
             agent_type=AgentType.QA_VERIFIER,
             llm=llm,
@@ -110,6 +115,7 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         wf.add_node("tier1_entity", entity_check_node)
         wf.add_node("tier1_structural", structural_rules_node)
         wf.add_node("tier2", tier2_verify_node)
+        wf.add_node("tier3", llm_judge_node)
         wf.add_node("assemble_verdict", assemble_verdict_node)
 
         wf.set_entry_point("tier1_entity")
@@ -118,12 +124,11 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
             "tier2": "tier2",
             "assemble": "assemble_verdict",
         })
-        # wf.add_conditional_edges("tier2", _route_after_tier2, {
-        #     "tier3": "tier3",
-        #     "assemble": "assemble_verdict",
-        # })
-        wf.add_edge("tier2", "assemble_verdict")
-        # wf.add_edge("tier3", "assemble_verdict")
+        wf.add_conditional_edges("tier2", _route_after_tier2, {
+            "tier3": "tier3",
+            "assemble": "assemble_verdict",
+        })
+        wf.add_edge("tier3", "assemble_verdict")
         wf.add_edge("assemble_verdict", END)
 
         return wf
@@ -136,6 +141,7 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         return {
             "configurable": {
                 "llm": self.llm,
+                "judge_llm": self._judge_llm,
                 "kg": self._knowledge_graph,
             }
         }

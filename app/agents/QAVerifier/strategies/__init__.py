@@ -16,14 +16,9 @@ from .changelog import ChangelogStrategy
 from .api import StructuralApiStrategy
 from .registry import StrategyRegistry
 
-# ── Placeholder imports ─────────────────────────────────────────────────────
-# The strategies below are defined by the plan but not yet implemented.
-# Uncomment each line as the corresponding file is created.
-# Until then, all non-readme doc_types fall back to ChunkedClaimStrategy
-# via the registry's fallback mechanism — verified but non-specific.
-#
-# from .sampled_comment import SampledCommentStrategy  # doc_type="comments"
-# from .changelog_commit import ChangelogCommitStrategy  # doc_type="changelog"
+# To add a new doc type:
+#   1. Create strategies/my_new_type.py with @StrategyRegistry.register
+#   2. Add the import here — no other file needs to change.
 
 __all__ = [
     "ChunkedClaimStrategy",

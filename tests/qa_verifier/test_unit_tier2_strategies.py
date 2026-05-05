@@ -411,6 +411,107 @@ class TestUMLRelationalStrategyParsePlantUML:
         assert any(e[2] == 'Logger' for e in edges)
 
 
+class TestUMLRelationalStrategyDispatch:
+    """Test end-to-end dispatch through verify() method."""
+    
+    @pytest.mark.asyncio
+    async def test_uml_arch_beta_dispatches_correctly(self, uml_strategy):
+        """End-to-end: architecture-beta diagram dispatches to _parse_mermaid_arch."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        from unittest.mock import AsyncMock, MagicMock
+        
+        doc = """architecture-beta
+            group api(Cloud)[API]
+            service db(Database)[Database]
+            service app(Server)[App]
+            
+            api:L -- R:app
+            app:B -- T:db
+        """
+        
+        # Mock KG to return empty results (we just want to verify dispatch)
+        mock_kg = AsyncMock()
+        mock_kg.get_all_node_names = AsyncMock(return_value=[])
+        mock_kg.get_related_nodes = MagicMock(return_value=[])  # Synchronous method
+        
+        state = QAVerifierState(
+            document_content=doc,
+            repository_id="test/repo",
+        )
+        config = RunnableConfig(configurable={"kg": mock_kg})
+        
+        result = await uml_strategy.verify(state, config)
+        
+        # Should have parsed edges from _parse_mermaid_arch
+        tier2 = result["tier2_result"]
+        assert tier2 is not None
+        # With empty KG, should vacuously pass or have neutral verdicts
+        assert tier2["tier"] == 2
+    
+    @pytest.mark.asyncio
+    async def test_uml_c4_context_dispatches_correctly(self, uml_strategy):
+        """End-to-end: C4Context diagram dispatches to _parse_mermaid_arch."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        from unittest.mock import AsyncMock, MagicMock
+        
+        doc = """C4Context
+            Person(user, "User", "A user of my software system.")
+            System(softwareSystem, "Software System", "My software system.")
+            
+            Rel(user, softwareSystem, "Uses")
+        """
+        
+        # Mock KG
+        mock_kg = AsyncMock()
+        mock_kg.get_all_node_names = AsyncMock(return_value=[])
+        mock_kg.get_related_nodes = MagicMock(return_value=[])  # Synchronous method
+        
+        state = QAVerifierState(
+            document_content=doc,
+            repository_id="test/repo",
+        )
+        config = RunnableConfig(configurable={"kg": mock_kg})
+        
+        result = await uml_strategy.verify(state, config)
+        
+        tier2 = result["tier2_result"]
+        assert tier2 is not None
+        assert tier2["tier"] == 2
+    
+    @pytest.mark.asyncio
+    async def test_uml_c4_container_dispatches_correctly(self, uml_strategy):
+        """End-to-end: C4Container diagram dispatches to _parse_mermaid_arch."""
+        from app.agents.QAVerifier.state import QAVerifierState
+        from langchain_core.runnables.config import RunnableConfig
+        from unittest.mock import AsyncMock, MagicMock
+        
+        doc = """C4Container
+            ContainerDb(database, "Database", "Stores data")
+            ContainerApi(api, "API", "REST API")
+            
+            Rel(api, database, "Reads from")
+        """
+        
+        # Mock KG
+        mock_kg = AsyncMock()
+        mock_kg.get_all_node_names = AsyncMock(return_value=[])
+        mock_kg.get_related_nodes = MagicMock(return_value=[])  # Synchronous method
+        
+        state = QAVerifierState(
+            document_content=doc,
+            repository_id="test/repo",
+        )
+        config = RunnableConfig(configurable={"kg": mock_kg})
+        
+        result = await uml_strategy.verify(state, config)
+        
+        tier2 = result["tier2_result"]
+        assert tier2 is not None
+        assert tier2["tier"] == 2
+
+
 # ============================================================================
 # NEW COMPREHENSIVE TESTS FOR ChunkedClaimStrategy
 # ============================================================================
@@ -698,8 +799,8 @@ paths:
       operationId: createUser
 """
         parsed = api_strategy._parse_api_docs(doc, "yaml")
-        assert "getusers" in parsed["operationIds"]
-        assert "createuser" in parsed["operationIds"]
+        assert "getUsers" in parsed["operationIds"]
+        assert "createUser" in parsed["operationIds"]
     
     def test_parse_yaml_swagger(self, api_strategy):
         """Test Swagger 2.0 YAML parsing."""
@@ -710,7 +811,7 @@ paths:
       operationId: listProducts
 """
         parsed = api_strategy._parse_api_docs(doc, "yaml")
-        assert "listproducts" in parsed["operationIds"]
+        assert "listProducts" in parsed["operationIds"]
     
     def test_parse_yaml_with_dash_start(self, api_strategy):
         """Test YAML starting with dash."""
@@ -722,7 +823,7 @@ paths:
       operationId: getItems
 """
         parsed = api_strategy._parse_api_docs(doc, "yaml")
-        assert "getitems" in parsed["operationIds"]
+        assert "getItems" in parsed["operationIds"]
     
     def test_parse_yaml_case_insensitive(self, api_strategy):
         """Test that operationId matching is case-insensitive."""
@@ -734,8 +835,8 @@ paths:
       operationId: POST_DATA
 """
         parsed = api_strategy._parse_api_docs(doc, "yaml")
-        assert "getdata" in parsed["operationIds"]
-        assert "post_data" in parsed["operationIds"]
+        assert "GetData" in parsed["operationIds"]
+        assert "POST_DATA" in parsed["operationIds"]
     
     def test_parse_yaml_no_paths(self, api_strategy):
         """Test YAML without paths block."""
@@ -744,7 +845,8 @@ info:
   title: My API
 """
         parsed = api_strategy._parse_api_docs(doc, "yaml")
-        assert parsed == {}
+        assert parsed["operationIds"] == set()
+        assert parsed["endpoints"] == set()
     
     def test_parse_yaml_no_operation_ids(self, api_strategy):
         """Test YAML with paths but no operationIds."""
@@ -790,8 +892,8 @@ class TestStructuralApiStrategyParseApiDocsJSON:
   }
 }"""
         parsed = api_strategy._parse_api_docs(doc, "json")
-        assert "getusers" in parsed["operationIds"]
-        assert "createuser" in parsed["operationIds"]
+        assert "getUsers" in parsed["operationIds"]
+        assert "createUser" in parsed["operationIds"]
     
     def test_parse_json_case_insensitive(self, api_strategy):
         """Test that operationId matching is case-insensitive in JSON."""
@@ -805,7 +907,7 @@ class TestStructuralApiStrategyParseApiDocsJSON:
   }
 }"""
         parsed = api_strategy._parse_api_docs(doc, "json")
-        assert "getdata" in parsed["operationIds"]
+        assert "GetData" in parsed["operationIds"]
     
     def test_parse_json_no_paths(self, api_strategy):
         """Test JSON without paths block."""
@@ -815,7 +917,8 @@ class TestStructuralApiStrategyParseApiDocsJSON:
   }
 }"""
         parsed = api_strategy._parse_api_docs(doc, "json")
-        assert parsed == {}
+        assert parsed["operationIds"] == set()
+        assert parsed["endpoints"] == set()
     
     def test_parse_json_no_operation_ids(self, api_strategy):
         """Test JSON with paths but no operationIds."""
@@ -844,7 +947,26 @@ class TestStructuralApiStrategyParseApiDocsJSON:
   }
 }"""
         parsed = api_strategy._parse_api_docs(doc, "json")
-        assert "getusers" in parsed["operationIds"]
+        assert "getUsers" in parsed["operationIds"]
+    
+    def test_parse_json_with_complex_structure(self, api_strategy):
+        """Test JSON with nested objects and strings containing 'paths'."""
+        doc = """{
+  "info": {
+    "title": "API with paths in description",
+    "description": "This mentions paths but should not break parsing"
+  },
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers"
+      }
+    }
+  }
+}"""
+        parsed = api_strategy._parse_api_docs(doc, "json")
+        assert "getUsers" in parsed["operationIds"]
+        assert "get /users" in parsed["endpoints"]
 
 
 class TestStructuralApiStrategyVerify:

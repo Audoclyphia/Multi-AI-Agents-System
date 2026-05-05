@@ -25,6 +25,17 @@ def extract_entity_tokens(text: str) -> Set[str]:
     return {t for t in raw if t.lower() not in _STOP_WORDS and len(t) >= 3}
 
 
+def _normalize_entity_name(name: str) -> str:
+    """
+    Normalize an entity name for fuzzy matching.
+
+    Strips non-alphanumeric characters and lowercases so that
+    ``AuthService``, ``auth_service``, and ``auth-service``
+    all collapse to the same canonical form.
+    """
+    return re.sub(r"[^a-zA-Z0-9]", "", name).lower()
+
+
 def check_entity_existence(
     tokens: Set[str],
     kg_entity_inventory: Set[str],
@@ -33,9 +44,10 @@ def check_entity_existence(
     Cross-check extracted tokens against the KG entity name inventory.
     Returns hallucination_rate and lists of known/unknown tokens.
     """
+    normalized_inventory = {_normalize_entity_name(n) for n in kg_entity_inventory}
     known, unknown = [], []
     for t in tokens:
-        (known if t.lower() in kg_entity_inventory else unknown).append(t)
+        (known if _normalize_entity_name(t) in normalized_inventory else unknown).append(t)
     total = len(tokens) or 1
     return {
         "hallucination_rate": len(unknown) / total,

@@ -63,7 +63,7 @@ async def entity_check_node(
     kg_entities: Set[str] = set()
     if kg:
         all_node_names = kg.get_all_node_names()  # returns List[str]
-        kg_entities = {name.lower() for name in all_node_names}
+        kg_entities = set(all_node_names)
 
     result = check_entity_existence(tokens, kg_entities)
     hallucination_rate = result["hallucination_rate"]
@@ -119,5 +119,6 @@ async def structural_rules_node(
             score=merged_score,
             issues=merged_issues,
             used_node_uris=existing.get("used_node_uris", []),
+            claim_verdicts=existing.get("claim_verdicts", []),
         )
     }

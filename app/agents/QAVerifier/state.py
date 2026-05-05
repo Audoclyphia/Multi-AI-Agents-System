@@ -5,7 +5,6 @@ from typing_extensions import TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from ...domain.enums.agent_type import AgentType
-from ...domain.enums.doc_type import DocumentationType
 
 
 class ClaimVerdict(TypedDict, total=False):

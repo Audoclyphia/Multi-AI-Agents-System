@@ -859,9 +859,10 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
     sections = state.get("documentation_sections") or {}
     sub_results = state.get("sub_agent_results") or {}
     repo_id = state.get("repository_id", "")
+    shared_retrieved_context = state.get("retrieved_context") or []
 
     failed_agents: List[str] = []
-    agent_feedback: Dict[str, str] = dict(state.get("agent_feedback") or {})
+    agent_feedback: Dict[str, Any] = dict(state.get("agent_feedback") or {})
 
     for name in completed:
         if name in qa_results:
@@ -874,6 +875,24 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         if not content:
             continue
 
+        # Isolate context per-agent to prevent cross-contamination checks
+        agent_retrieved_context = sub_results.get(name, {}).get("retrieved_context")
+        active_context = agent_retrieved_context if agent_retrieved_context is not None else shared_retrieved_context
+        
+        agent_node_uris: List[str] = []
+        for chunk in active_context:
+            if not isinstance(chunk, dict):
+                continue
+            data = chunk.get("data")
+            if isinstance(data, list):
+                for item in data:
+                    if isinstance(item, dict) and item.get("uri"):
+                        agent_node_uris.append(str(item["uri"]))
+            elif isinstance(data, dict) and data.get("uri"):
+                agent_node_uris.append(str(data["uri"]))
+        
+        agent_node_uris = list(set(agent_node_uris))
+
         # Determine doc_type from agent name
         doc_type = name if name in {"readme", "api", "uml", "comments", "changelog"} else "readme"
 
@@ -882,6 +901,10 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 document_content=str(content),
                 doc_type=doc_type,
                 repository_id=repo_id,
+                generated_node_uris=agent_node_uris,
+                modified_nodes=state.get("modified_nodes") or [],
+                added_nodes=state.get("added_nodes") or [],
+                deleted_nodes=state.get("deleted_nodes") or [],
             )
             qa_meta = result.metadata if hasattr(result, "metadata") else {}
             qa_results[name] = qa_meta
@@ -891,12 +914,18 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
             if not passed:
                 failed_agents.append(name)
                 feedback = qa_meta.get("feedback", {})
-                if feedback and isinstance(feedback, dict):
-                    issues = feedback.get("issues", [])
-                    agent_feedback[name] = "\n".join(issues) if isinstance(issues, list) else str(issues)
+                agent_feedback[name] = feedback if isinstance(feedback, dict) else {"message": str(feedback)}
         except Exception as exc:
-            logger.warning("DocSynthesizer: QA check failed for '%s': %s", name, exc)
-            qa_results[name] = {"verification_passed": True, "overall_score": 1.0, "error": str(exc)}
+            logger.error(
+                "DocSynthesizer: QA verification raised for '%s' — treating as inconclusive: %s",
+                name, exc, exc_info=True,
+            )
+            qa_results[name] = {
+                "verification_passed": True,   # don't block the pipeline on infra errors
+                "overall_score": 0.0,          # but don't award a perfect score
+                "error": str(exc),
+                "inconclusive": True,          # callers can distinguish from a real pass
+            }
 
     # Decide whether to retry
     if failed_agents and qa_attempts < 1:

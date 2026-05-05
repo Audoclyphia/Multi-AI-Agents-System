@@ -612,3 +612,91 @@ UserService
         final_tier1 = structural_result["tier1_result"]
         assert final_tier1["passed"] is False
         assert len(final_tier1["issues"]) > 1
+
+
+# ============================================================================
+# Tests for Routing Functions
+# ============================================================================
+
+class TestRouteAfterTier1:
+    """Test _route_after_tier1 routing logic with hard vs soft failures."""
+    
+    def test_soft_fail_still_reaches_tier2(self):
+        """Path: soft failure (score >= 0.40) should proceed to Tier 2."""
+        from app.agents.QAVerifier.qa_verifier_agent import _route_after_tier1
+        
+        # Soft failure: passed=False but score=0.67 (above hard-fail threshold)
+        state = QAVerifierState(
+            tier1_result=TierResult(
+                tier=1,
+                passed=False,
+                score=0.67,
+                issues=["Word count > 100"],
+                used_node_uris=[],
+            )
+        )
+        
+        result = _route_after_tier1(state)
+        assert result == "tier2"
+    
+    def test_hard_fail_short_circuits_to_assemble(self):
+        """Path: hard failure (score < 0.40) should skip to assemble."""
+        from app.agents.QAVerifier.qa_verifier_agent import _route_after_tier1
+        
+        # Hard failure: passed=False and score=0.30 (below hard-fail threshold)
+        state = QAVerifierState(
+            tier1_result=TierResult(
+                tier=1,
+                passed=False,
+                score=0.30,
+                issues=["Multiple structural failures"],
+                used_node_uris=[],
+            )
+        )
+        
+        result = _route_after_tier1(state)
+        assert result == "assemble"
+    
+    def test_pass_proceeds_to_tier2(self):
+        """Path: pass should always proceed to Tier 2."""
+        from app.agents.QAVerifier.qa_verifier_agent import _route_after_tier1
+        
+        state = QAVerifierState(
+            tier1_result=TierResult(
+                tier=1,
+                passed=True,
+                score=1.0,
+                issues=[],
+                used_node_uris=[],
+            )
+        )
+        
+        result = _route_after_tier1(state)
+        assert result == "tier2"
+    
+    def test_missing_tier1_result_proceeds_to_tier2(self):
+        """Edge case: missing tier1_result defaults to pass behavior."""
+        from app.agents.QAVerifier.qa_verifier_agent import _route_after_tier1
+        
+        state = QAVerifierState(tier1_result=None)
+        
+        result = _route_after_tier1(state)
+        assert result == "tier2"
+    
+    def test_boundary_at_hard_fail_threshold(self):
+        """Boundary: score exactly 0.40 should proceed to Tier 2."""
+        from app.agents.QAVerifier.qa_verifier_agent import _route_after_tier1
+        
+        # At threshold: score=0.40 should NOT short-circuit (only < 0.40 does)
+        state = QAVerifierState(
+            tier1_result=TierResult(
+                tier=1,
+                passed=False,
+                score=0.40,
+                issues=["Minor issue"],
+                used_node_uris=[],
+            )
+        )
+        
+        result = _route_after_tier1(state)
+        assert result == "tier2"

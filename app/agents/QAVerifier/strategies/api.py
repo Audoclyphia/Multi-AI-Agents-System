@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Set
 from langchain_core.runnables.config import RunnableConfig
 
 from ..state import QAVerifierState, TierResult, ClaimVerdict
+from ..verifier_config import TIER2_API_OPERATION_PASS_SCORE
 from .base import DocVerificationStrategy
 from .registry import StrategyRegistry
 from app.infrastructure.knowledge_graph.entity_resolution import resolve_entity
@@ -102,7 +103,7 @@ class StructuralApiStrategy(DocVerificationStrategy):
         # Compute compliance score
         total_ops = max(len(operation_ids), 1)
         score = verified_count / total_ops
-        passed = score >= 0.5  # At least 50% of operations should be verifiable
+        passed = score >= TIER2_API_OPERATION_PASS_SCORE
 
         issues: List[str] = []
         if not passed:
@@ -160,13 +161,13 @@ class StructuralApiStrategy(DocVerificationStrategy):
         # We search for FUNCTION or INTERFACE nodes with matching names
         try:
             # First try as a function
-            rows = await resolve_entity(kg, operation_id, repo_id, kind="FUNCTION")
+            rows = await resolve_entity(kg, operation_id.lower(), repo_id, kind="FUNCTION")
             if not rows:
                 # Try as an interface/method
-                rows = await resolve_entity(kg, operation_id, repo_id, kind="INTERFACE")
+                rows = await resolve_entity(kg, operation_id.lower(), repo_id, kind="INTERFACE")
             if not rows:
                 # Try generic search without kind
-                rows = await resolve_entity(kg, operation_id, repo_id)
+                rows = await resolve_entity(kg, operation_id.lower(), repo_id)
 
             if rows:
                 uri = rows[0].get("uri", "")
@@ -224,82 +225,31 @@ class StructuralApiStrategy(DocVerificationStrategy):
             doc = doc[:-3].rstrip()
         return doc
 
-    def _parse_api_docs(self, doc: str, doc_type: str) -> Dict[str, Set[str]]:
-        """
-        Parse the stringified YAML/JSON document_content into
-        the API documentation dictionary (handling OpenAPI paths, operationIds, endpoints).
-
-        Returns a dict with keys like "operationIds", "endpoints", etc.
-        """
-        if doc_type == "yaml":
-            # YAML: look for paths block - handle both simple and complex YAML
-            # Try to find "paths:" and extract everything after it
-            paths_start = doc.find("paths:")
-            if paths_start == -1:
-                logger.debug("StructuralApiStrategy: no paths: found in YAML")
-                return {}
-            paths_block = doc[paths_start:]
-            # Extract operationIds from the YAML block
-            operation_ids = re.findall(r'operationId:\s*(\w+)', paths_block, re.IGNORECASE)
-            # Extract endpoints (method + path)
-            endpoints = re.findall(r'(get|post|put|delete|patch|head|options|trace):\s*/([\w/{}-]+)', paths_block, re.IGNORECASE)
-
-            return {
-                "operationIds": set(op.lower() for op in operation_ids),
-                "endpoints": set(f"{method.lower()} /{path}" for method, path in endpoints),
-            }
-        else:
-            # JSON: look for "paths" object - use a simpler approach to extract the whole block
-            # Find the start of "paths" and extract everything until we can't find more operationIds
-            paths_start = doc.find('"paths"')
-            if paths_start == -1:
-                return {}
-            # Extract from "paths" to the end of the document (we'll parse operationIds from this)
-            paths_block = doc[paths_start:]
-            # Try to find the matching closing brace for paths
-            brace_count = 0
-            in_paths = False
-            end_pos = 0
-            for i, char in enumerate(paths_block):
-                if char == '{':
-                    if not in_paths and '"paths"' in paths_block[max(0, i-10):i]:
-                        in_paths = True
-                    if in_paths:
-                        brace_count += 1
-                elif char == '}':
-                    if in_paths:
-                        brace_count -= 1
-                        if brace_count == 0:
-                            end_pos = i + 1
-                            break
-            if end_pos > 0:
-                paths_block = paths_block[:end_pos]
-            else:
-                # Fallback: just use everything from paths onward
-                paths_block = paths_block
-
-            # Extract operationIds directly from the block
-            operation_ids = re.findall(r'"operationId"\s*:\s*"([^"]+)"', paths_block, re.IGNORECASE)
-            endpoints = re.findall(r'"(get|post|put|delete|patch|head|options|trace)"\s*:\s*\{', paths_block, re.IGNORECASE)
-
-            return {
-                "operationIds": set(op.lower() for op in operation_ids),
-                "endpoints": set(f"{method.lower()}" for method in endpoints),
-            }
-
-        matches = paths_re.findall(doc)
-        if not matches:
-            logger.debug("StructuralApiStrategy: no paths block found in document")
+    def _parse_api_docs(self, doc: str, _doc_type: str) -> Dict[str, Set[str]]:
+        """Parse OpenAPI document using yaml.safe_load (handles both YAML and JSON)."""
+        import yaml
+        try:
+            spec = yaml.safe_load(doc)
+        except Exception as exc:
+            logger.warning("StructuralApiStrategy: failed to parse API doc: %s", exc)
             return {}
 
-        paths_block = matches[0]
-        # Extract operationIds (case-insensitive)
-        operation_ids = re.findall(r'operationId\s*[:=]\s*["\']?(\w+)', paths_block, re.IGNORECASE)
-        # Extract endpoints (method + path)
-        endpoints = re.findall(r'(get|post|put|delete|patch|head|options|trace)\s*[:\[]\s*(["\']?)([\w/{}-]+)\2', paths_block, re.IGNORECASE)
+        if not isinstance(spec, dict):
+            return {}
 
-        return {
-            "operationIds": set(op.lower() for op in operation_ids),
-            "endpoints": set(f"{method.lower()} {path}" for method, _, path in endpoints),
-        }
+        paths = spec.get("paths") or {}
+        operation_ids: Set[str] = set()
+        endpoints: Set[str] = set()
+        METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
+        for path, path_item in paths.items():
+            if not isinstance(path_item, dict):
+                continue
+            for method, operation in path_item.items():
+                if method.lower() not in METHODS:
+                    continue
+                endpoints.add(f"{method.lower()} {path}")
+                if isinstance(operation, dict) and operation.get("operationId"):
+                    operation_ids.add(str(operation["operationId"]))
+
+        return {"operationIds": operation_ids, "endpoints": endpoints}

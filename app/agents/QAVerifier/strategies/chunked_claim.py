@@ -30,6 +30,7 @@ from langchain_core.runnables.config import RunnableConfig
 from ..state import QAVerifierState, ClaimVerdict, TierResult
 from ..prompts import CLAIM_DECOMPOSITION_SYSTEM, CLAIM_DECOMPOSITION_USER
 from ..verifier_config import (
+    LLM_TIMEOUT_SECONDS,
     TIER2_MIN_CLAIMS,
     TIER2_MAX_CLAIMS,
     TIER2_ENTAILMENT_THRESHOLD,
@@ -41,6 +42,19 @@ from .registry import StrategyRegistry
 from ._nli import get_nli_model, NLI_LABELS
 
 logger = logging.getLogger(__name__)
+
+_embedding_model = None
+
+
+def _get_embedding_model():
+    """Return cached SentenceTransformer, loading once per process."""
+    global _embedding_model
+    if _embedding_model is None:
+        logger.info("Loading embedding model 'all-MiniLM-L6-v2' — first call only.")
+        from sentence_transformers import SentenceTransformer
+        _embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
+        logger.info("Embedding model loaded.")
+    return _embedding_model
 
 
 @StrategyRegistry.register
@@ -323,11 +337,14 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
         )
 
         try:
-            response = await llm.ainvoke(
-                [
-                    SystemMessage(content=system_content),
-                    HumanMessage(content=user_content),
-                ]
+            response = await asyncio.wait_for(
+                llm.ainvoke(
+                    [
+                        SystemMessage(content=system_content),
+                        HumanMessage(content=user_content),
+                    ]
+                ),
+                timeout=LLM_TIMEOUT_SECONDS,
             )
             raw = (response.content or "").strip()
 
@@ -384,11 +401,9 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
             return claims
 
         try:
-            from sentence_transformers import SentenceTransformer
             from sklearn.metrics.pairwise import cosine_similarity
-            import numpy as np
 
-            model = SentenceTransformer("all-MiniLM-L6-v2")
+            model = _get_embedding_model()
             embeddings = model.encode(claims, show_progress_bar=False)
 
             kept: List[str] = []
@@ -408,7 +423,7 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
         except ImportError:
             logger.warning(
-                "ChunkedClaimStrategy: sentence_transformers or sklearn not available, "
+                "ChunkedClaimStrategy: sklearn or sentence_transformers not available, "
                 "skipping claim deduplication."
             )
             return claims
