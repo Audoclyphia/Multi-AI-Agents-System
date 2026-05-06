@@ -8,5 +8,5 @@
     ],
     "python.testing.unittestEnabled": false,
     "python.testing.pytestEnabled": true,
-    "python.languageServer": "None"
+    // "python.languageServer": "None"
 }

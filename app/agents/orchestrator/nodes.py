@@ -75,9 +75,7 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
 
     # Fetch configuration
     repo_id = state.get("repository_id")
-    documentation_config = deepcopy(state.get("documentation_config") or {})
-    if not documentation_config:
-        documentation_config = _safe_get_documentation_config(repo_id)
+    documentation_config = _get_documentation_config_with_fallback(state, repo_id)
 
     artifact_plan = documentation_config.get("artifact_plan") or []
 
@@ -121,12 +119,7 @@ async def persist_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     topology_edge_snapshot = doc_synth_meta.get("topology_edge_snapshot")
 
     if project_readme:
-        task_data = state.get("task_data") or {}
-        proto_repo = task_data.get("repository") or {}
-        project_id = proto_repo.get("project_id")
-        if not project_id:
-            db_config = RepositoryStore.get_repository(repository_id) or {}
-            project_id = db_config.get("project_id")
+        project_id = _extract_project_id(state, repository_id)
 
         if project_id:
             try:
@@ -205,6 +198,34 @@ def _safe_get_documentation_config(repository_id: Optional[str]) -> Dict[str, An
     except Exception as exc:
         logger.warning("Failed to load repository config for %s: %s", repository_id, exc)
         return _default_documentation_config()
+
+
+def _extract_repository_context(task_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract repository context from task_data with fallback to proto repo."""
+    return (
+        task_data.get("repository_context")
+        or _proto_repo_to_context(task_data.get("repository"))
+        or {}
+    )
+
+
+def _extract_project_id(state: OrchestratorState, repository_id: str) -> Optional[str]:
+    """Extract project_id from task_data with fallback to DB lookup."""
+    task_data = state.get("task_data") or {}
+    proto_repo = task_data.get("repository") or {}
+    project_id = proto_repo.get("project_id")
+    if not project_id:
+        db_config = RepositoryStore.get_repository(repository_id) or {}
+        project_id = db_config.get("project_id")
+    return project_id
+
+
+def _get_documentation_config_with_fallback(state: OrchestratorState, repository_id: str) -> Dict[str, Any]:
+    """Get documentation config from state with fallback to DB."""
+    documentation_config = deepcopy(state.get("documentation_config") or {})
+    if not documentation_config:
+        documentation_config = _safe_get_documentation_config(repository_id)
+    return documentation_config
 
 
 def _is_full_project_mode(documentation_config: Dict[str, Any]) -> bool:
@@ -792,16 +813,10 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     # 1. Fetch Repository Metadata
     repo_id = state.get("repository_id")
     task_data = state.get("task_data", {})
-    repo_context = (
-        task_data.get("repository_context")
-        or _proto_repo_to_context(task_data.get("repository"))
-        or {}
-    )
+    repo_context = _extract_repository_context(task_data)
 
     # 1.1 Load persisted documentation configuration in the active planner path
-    documentation_config = deepcopy(state.get("documentation_config") or {})
-    if not documentation_config:
-        documentation_config = _safe_get_documentation_config(repo_id)
+    documentation_config = _get_documentation_config_with_fallback(state, repo_id)
     
     # 2. Determine Task Type
     task_type = state.get("task_type", "initialize")
@@ -845,6 +860,7 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
         "plan": plan_json,
         "documentation_config": documentation_config,
         "artifact_plan": artifact_plan,
+        "existing_docs": existing_docs,
     }
 
 # ---------------------------------------------------------------------------
@@ -987,19 +1003,10 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     task_data = state.get("task_data") or {}
 
     # Extract repo context so DocSynthesizer can plan diagrams without LLM
-    repository_context: Optional[Dict[str, Any]] = (
-        task_data.get("repository_context")
-        or _proto_repo_to_context(task_data.get("repository"))
-    )
-    if repository_context is None:
-        repository_context = {}
+    repository_context: Optional[Dict[str, Any]] = _extract_repository_context(task_data)
 
     # Setup project documentation debounce and cross-repo context
-    proto_repo = task_data.get("repository") or {}
-    project_id = proto_repo.get("project_id")
-    if not project_id:
-        db_config = RepositoryStore.get_repository(repo_id) or {}
-        project_id = db_config.get("project_id")
+    project_id = _extract_project_id(state, repo_id)
 
     skip_project_readme = False
     if project_id:
@@ -1088,7 +1095,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         files = state.get("files") or task_data.get("files") or []
 
         if task_type == "update":
-            existing_docs = _extract_existing_docs(task_data)
+            existing_docs = state.get("existing_docs") or {}
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -1155,10 +1162,14 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     task_data = state.get("task_data") or {}
     config = state.get("documentation_config", {})
     changelog_config = config.get("changelog", {})
-    current_change_log_file = task_data.get("current_change_log_file", "")
-    existing_changelog = (
-        current_change_log_file if isinstance(current_change_log_file, str) else ""
-    )
+    
+    # Read existing changelog from state (extracted by planner_node)
+    existing_docs = state.get("existing_docs") or {}
+    existing_changelog = ""
+    for path, content in existing_docs.items():
+        if isinstance(content, str) and ("changelog" in path.lower() or "change" in path.lower()):
+            existing_changelog = content
+            break
 
     try:
         result = await agent.execute(

@@ -83,6 +83,8 @@ def context_chunks_to_repository_context(
         "cross_repo_integrations": [],
         "has_cli": False,
         "has_api": False,
+        "has_api_confirmed": False,
+        "api_endpoints": [],
         "has_tests": False,
         "license_type": None,
         "package_manager": None,
@@ -98,6 +100,7 @@ def context_chunks_to_repository_context(
     all_langs: List[str] = []
     all_features: List[str] = []
     core_components: List[Dict[str, Any]] = []
+    api_endpoints: List[Dict[str, Any]] = []
 
     for chunk in context_chunks:
         data = chunk.get("data")
@@ -220,12 +223,61 @@ def context_chunks_to_repository_context(
             fp_norm = fp_lower.replace("\\", "/")
             path_parts = [p for p in fp_norm.split("/") if p]
 
+            # Path-based heuristics for project type detection.
+            # NOTE: has_api is a HINT only — actual API section inclusion
+            # depends on has_api_confirmed (set below when real endpoint
+            # data is found via api_endpoints_and_routes query).
             if "api" in path_parts or "routes" in path_parts:
                 ctx["has_api"] = True
             if "cli" in path_parts or fp_norm.endswith("/__main__.py"):
                 ctx["has_cli"] = True
             if "test" in path_parts or "tests" in path_parts:
                 ctx["has_tests"] = True
+            
+            # Endpoint extraction (from api_endpoints_and_routes query)
+            # 'handler_name' is only returned by that query — safe discriminator.
+            if rec.get("handler_name") and rec.get("file_path"):
+                # Parse metadata_json the same way the rest of the codebase does
+                raw_meta = rec.get("metadata_json")
+                if isinstance(raw_meta, str) and raw_meta:
+                    try:
+                        meta = json.loads(raw_meta)
+                    except (ValueError, TypeError):
+                        meta = {}
+                elif isinstance(raw_meta, dict):
+                    meta = raw_meta
+                else:
+                    meta = {}
+
+                endpoint_entry = {
+                    "file": rec["file_path"],
+                    "handler": rec["handler_name"],
+                    "kind": rec.get("kind", "FUNCTION"),
+                }
+                # Route path and HTTP method live in metadata_json under
+                # various keys depending on the framework (FastAPI, Flask, etc.)
+                route_path = (
+                    meta.get("route_path")
+                    or meta.get("path")
+                    or meta.get("url")
+                )
+                http_method = (
+                    meta.get("http_method")
+                    or meta.get("method")
+                    or meta.get("methods")  # Flask uses a list here
+                )
+                if route_path:
+                    endpoint_entry["path"] = route_path
+                if http_method:
+                    # Normalise: Flask "methods" can be a list like ["GET"]
+                    if isinstance(http_method, list):
+                        http_method = ", ".join(m.upper() for m in http_method)
+                    endpoint_entry["method"] = str(http_method).upper()
+                if rec.get("purpose"):
+                    endpoint_entry["purpose"] = rec["purpose"]
+                if rec.get("code_snippet"):
+                    endpoint_entry["snippet"] = rec["code_snippet"]
+                api_endpoints.append(endpoint_entry)
 
     # Deduplicate
     ctx["files"] = list(dict.fromkeys(all_files))
@@ -235,6 +287,10 @@ def context_chunks_to_repository_context(
     ctx["key_features"] = list(dict.fromkeys(all_features))[:20]
     ctx["core_components"] = core_components[:10]
     ctx["directory_structure"] = build_directory_tree(ctx["files"])
+    ctx["api_endpoints"] = api_endpoints[:40]
+    if api_endpoints:
+        ctx["has_api_confirmed"] = True
+        ctx["has_api"] = True # also set the legacy flag for consistency
 
     # Simple package-manager heuristic
     file_names = [f.rsplit("/", 1)[-1] if "/" in f else f for f in all_files]
