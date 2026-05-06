@@ -331,28 +331,40 @@ class CommentDecisionEngine:
         """
         Evaluate whether this node warrants a comment.
 
+        NOTE: ``is_modified`` is intentionally NOT checked here.  The KG does
+        not store that flag, and the upstream caller (DocSynthesizer /
+        CommentAgent.generate) already pre-filters the input URIs to modified
+        nodes only before invoking this agent.  Every node that reaches this
+        method should therefore be treated as eligible for (re-)commenting.
+
         Rules (in priority order):
-        1. Already commented + NOT modified → skip
-        2. Public-only mode + private node → skip
-        3. Is public → comment
-        4. Complexity >= threshold → comment
-        5. Name doesn't reflect purpose → comment
-        6. Otherwise → skip
+        1. Public-only mode + private node → skip
+        2. Is public → comment
+        3. Complexity >= threshold → comment
+        4. Name doesn't reflect purpose → comment
+        5. Otherwise → skip
+
+        When ``has_existing_comment`` is True the downstream diff pipeline
+        (``scan_existing_comment`` → ``replace_range``) will replace the old
+        comment instead of inserting a duplicate.
         """
         meta = node.get("metadata", {})
         is_public = meta.get("is_public", True)
         complexity = meta.get("complexity_cyclomatic", 1)
 
-    
-        # Rule 1: public nodes always get comments
+        # Rule 1: public-only mode — skip private/internal nodes
+        if config.get("comment_public_only", False) and not is_public:
+            return False
+
+        # Rule 2: public nodes always get comments
         if is_public:
             return True
 
-        # Rule 2: complex nodes always get comments
+        # Rule 3: complex nodes always get comments
         if complexity >= config["complexity_threshold"]:
             return True
 
-        # Rule 3: name doesn't reflect purpose (from SemanticSummary)
+        # Rule 4: name doesn't reflect purpose (from SemanticSummary)
         summary = node.get("summary", {})
         purpose = summary.get("purpose", "")
         if purpose and node.get("name", "").lower() not in purpose.lower():
@@ -794,6 +806,44 @@ class PatchApplicator:
                     }
                 break
 
+            # ── Case 1b: Python docstring INSIDE the body ────────────────────
+            # Python docstrings are placed as the first statement *after* the
+            # `def` / `class` line, not above it.  The upward scan above will
+            # never find them, so we also check the lines immediately following
+            # the declaration line (skipping blank lines / decorators).
+            if language.lower() == "python":
+                fwd = idx + 1  # start AFTER the declaration line itself
+                # Skip past any blank lines
+                while fwd < total and lines[fwd].strip() == "":
+                    fwd += 1
+                # fwd now points to the first real statement inside the body
+                if fwd < total:
+                    first_stmt = lines[fwd].strip()
+                    # Check if it's a triple-quoted docstring (single or multi-line)
+                    for q in ('"""', "'''"):
+                        if first_stmt.startswith(q):
+                            # Find the closing quote
+                            close_fwd = fwd
+                            # Single-line docstring: open and close on same line
+                            tail = first_stmt[len(q):]
+                            if q in tail:
+                                return {
+                                    "existing_start": fwd + 1,
+                                    "existing_end":   fwd + 1,
+                                    "inline": False,
+                                }
+                            # Multi-line docstring: scan forward for closing quotes
+                            close_fwd += 1
+                            while close_fwd < total:
+                                if q in lines[close_fwd].strip():
+                                    return {
+                                        "existing_start": fwd + 1,
+                                        "existing_end":   close_fwd + 1,
+                                        "inline": False,
+                                    }
+                                close_fwd += 1
+                            break
+
         # ── Case 2: inline comment on the element's own line ─────────────────
         if style == "inline" and 1 <= start_line <= total:
             line = lines[start_line - 1].rstrip()
@@ -893,7 +943,7 @@ class DiffApplicator:
                     current[2].append(('+', val))
                 elif raw.startswith('-'):
                     current[2].append(('-', None))
-                elif raw.startswith(' '):
+                elif raw.startswith(' ') or raw in ('\n', '\r\n'):
                     current[2].append((' ', None))  # sentinel: take from original
                 # skip \ no-newline markers and blank diff lines
             if current:

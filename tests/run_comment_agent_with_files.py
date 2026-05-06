@@ -87,7 +87,7 @@ async def main() -> None:
     result = await agent.generate(
         task_id="cli-run-mock-files-001",
         input_node_uris=INPUT_URIS,
-        input_files=mock_input_files  # Passing the payload!
+        input_files=mock_input_files
     )
 
     # 5. Print summary
