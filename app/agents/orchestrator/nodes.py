@@ -209,12 +209,14 @@ def _extract_repository_context(task_data: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
-def _extract_project_id(state: OrchestratorState, repository_id: str) -> Optional[str]:
+def _extract_project_id(state: OrchestratorState, repository_id: Optional[str]) -> Optional[str]:
     """Extract project_id from task_data with fallback to DB lookup."""
     task_data = state.get("task_data") or {}
     proto_repo = task_data.get("repository") or {}
     project_id = proto_repo.get("project_id")
     if not project_id:
+        if not repository_id:
+            return None
         db_config = RepositoryStore.get_repository(repository_id) or {}
         project_id = db_config.get("project_id")
     return project_id
