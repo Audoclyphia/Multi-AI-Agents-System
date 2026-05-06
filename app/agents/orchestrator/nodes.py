@@ -1164,14 +1164,31 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     task_data = state.get("task_data") or {}
     config = state.get("documentation_config", {})
     changelog_config = config.get("changelog", {})
-    
-    # Read existing changelog from state (extracted by planner_node)
+    current_change_log_file = task_data.get("current_change_log_file")
+
+    def _is_changelog_path(path: Any) -> bool:
+        if not isinstance(path, str) or not path:
+            return False
+        basename = os.path.basename(path.strip().lower())
+        normalized = re.sub(r"[\W_]+", "", basename)
+        return normalized.startswith("changelog")
+
+    # Read existing changelog from state (planner path) and fallback to task_data (feedback path).
     existing_docs = state.get("existing_docs") or {}
+    if not existing_docs:
+        existing_docs = _extract_existing_docs(task_data)
+
     existing_changelog = ""
     for path, content in existing_docs.items():
-        if isinstance(content, str) and ("changelog" in path.lower() or "change" in path.lower()):
+        if isinstance(content, str) and _is_changelog_path(path):
             existing_changelog = content
             break
+
+    if not existing_changelog:
+        if isinstance(current_change_log_file, dict):
+            existing_changelog = current_change_log_file.get("content", "")
+        elif isinstance(current_change_log_file, str):
+            existing_changelog = current_change_log_file
 
     try:
         result = await agent.execute(

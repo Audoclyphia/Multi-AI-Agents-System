@@ -755,6 +755,52 @@ class TestRunChangelog:
         assert result["status"] == "success"
         assert "plain string result" in result["changelog_content"]
 
+    async def test_uses_current_change_log_file_when_existing_docs_missing(self):
+        from app.agents.orchestrator.nodes import _run_changelog
+
+        execute_kwargs = []
+
+        async def _exec(**kwargs):
+            execute_kwargs.append(kwargs)
+            return {"status": "success", "changelog_content": "## v1.1\n\n- update"}
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["task_data"] = {
+            "current_change_log_file": {
+                "file_path": "CHANGELOG.md",
+                "content": "## v1.0\n\n- existing",
+            }
+        }
+
+        await _run_changelog(agent, state)
+
+        assert execute_kwargs
+        assert execute_kwargs[0]["existing_changelog"] == "## v1.0\n\n- existing"
+
+    async def test_prefers_real_changelog_over_change_named_files(self):
+        from app.agents.orchestrator.nodes import _run_changelog
+
+        execute_kwargs = []
+
+        async def _exec(**kwargs):
+            execute_kwargs.append(kwargs)
+            return {"status": "success", "changelog_content": "## v1.2\n\n- update"}
+
+        agent = MagicMock()
+        agent.execute = _exec
+        state = _base_state("update")
+        state["existing_docs"] = {
+            "docs/change-management.md": "not a changelog",
+            "CHANGELOG.md": "## v1.1\n\n- existing",
+        }
+
+        await _run_changelog(agent, state)
+
+        assert execute_kwargs
+        assert execute_kwargs[0]["existing_changelog"] == "## v1.1\n\n- existing"
+
 
 # ---------------------------------------------------------------------------
 # Update workflow data flow tests
@@ -876,4 +922,3 @@ class TestUpdateWorkflowDataFlow:
 
         assert "docs/openapi.yaml" in result
         assert "openapi: 3.0.0" in result["docs/openapi.yaml"]
-
