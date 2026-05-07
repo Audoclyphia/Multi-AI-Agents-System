@@ -122,6 +122,48 @@ def file_summaries() -> str:
     LIMIT 60
     """
 
+def api_endpoints_and_routes() -> str:
+    """Return ENDPOINT and FUNCTION nodes that live in api/route source files.
+
+    Used by the README agent to populate the API section with real endpoint
+    data instead of letting the LLM infer (and hallucinate) route shapes.
+
+    metadata_json is returned as a raw JSON string and parsed in Python
+    (same pattern as function_body() and class_members()).
+
+    Cypher parameters
+    -----------------
+    $repo_id : str – repository identifier.
+
+    Returns columns
+    ---------------
+    file_path    – source file the handler belongs to
+    handler_name – function/endpoint node name
+    kind         – ENDPOINT | FUNCTION
+    purpose      – LLM purpose summary
+    metadata_json – raw JSON string (may contain route_path, http_method, etc.)
+    code_snippet – first 500 chars of the handler source
+    """
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.uri = $repo_id OR r.name = $repo_id OR r.uri = 'repo://' + $repo_id
+    MATCH (r)-[:CONTAINS*1..3]->(f:KGNode {kind: 'FILE'})
+    WHERE toLower(f.file_path) CONTAINS 'api'
+       OR toLower(f.file_path) CONTAINS 'route'
+       OR toLower(f.file_path) CONTAINS 'endpoint'
+       OR toLower(f.file_path) CONTAINS 'view'
+       OR toLower(f.file_path) CONTAINS 'handler'
+    MATCH (f)-[:CONTAINS]->(n:KGNode)
+    WHERE n.kind IN ['ENDPOINT', 'FUNCTION']
+    RETURN f.file_path                              AS file_path,
+           n.name                                   AS handler_name,
+           n.kind                                   AS kind,
+           n.summary_purpose                        AS purpose,
+           n.metadata_json                          AS metadata_json,
+           left(coalesce(n.code_snippet, ''), 500)  AS code_snippet
+    ORDER BY f.file_path, n.name
+    LIMIT 40
+    """
 
 def changed_files_detail() -> str:
     return """

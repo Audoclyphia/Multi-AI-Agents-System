@@ -61,6 +61,9 @@ class OrchestratorState(TypedDict, total=False):
     documentation_config: Dict[str, Any]
     artifact_plan: List[Dict[str, Any]]
 
+    # ---- Update Data:
+    existing_docs: Optional[Dict[str, Any]]   # Existing documentation artifacts
+
     # ---- Execution plan (set by planner_node / scheduler_node) ----
     agents_to_run: List[str]        # e.g. ["doc_synthesizer", "changelog"]
     plan: PlanOutput

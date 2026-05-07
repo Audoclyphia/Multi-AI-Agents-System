@@ -259,6 +259,7 @@ _BULK_QUERIES: List[tuple] = [
     ("module_hierarchy", kg_queries.module_hierarchy()),
     ("entry_points_and_snippets", kg_queries.entry_points_and_snippets()),
     ("file_summaries", kg_queries.file_summaries()),
+    ("api_endpoints_and_routes", kg_queries.api_endpoints_and_routes()),
 ]
 
 
@@ -344,8 +345,8 @@ async def agentic_retrieval_node(
                                "installation", "requirements"],
         ))
 
-    # 1b. Cluster summaries (skip in delta-only update mode)
-    if not is_delta_update and not has_clusters and "get_cluster_summaries" in tool_map:
+    # 1b. Cluster summaries
+    if not has_clusters and "get_cluster_summaries" in tool_map:
         raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
         context_chunks.append(ContextChunk(
             source="get_cluster_summaries",
@@ -354,8 +355,8 @@ async def agentic_retrieval_node(
             relevant_sections=["title_description", "features", "architecture"],
         ))
 
-    # 1c. Batch Cypher queries (skip in delta-only update mode)
-    if not is_delta_update and "cypher_query" in tool_map:
+    # 1c. Batch Cypher queries
+    if "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             chunk_query = f"batch:{label}"
             existing_chunk = _find_context_chunk(
@@ -664,8 +665,15 @@ async def plan_sections_node(
 
     if not context.get("has_cli") and "cli_reference" in planned:
         planned.remove("cli_reference")
-    if not context.get("has_api") and "api" in planned:
-        planned.remove("api")
+    if "api" in planned:
+        # CRITICAL: Require actual endpoint data from the KG.
+        # has_api_confirmed is ONLY set when api_endpoints_and_routes query
+        # returned real endpoint rows. The path-based has_api flag is just
+        # a hint and should NOT be used for section inclusion decisions.
+        # If cypher_query tool is unavailable, the api section is omitted
+        # (safer than hallucinating endpoints based on filename alone).
+        if not context.get("has_api_confirmed", False):
+            planned.remove("api")
     if not context.get("has_tests") and "testing" in planned:
         planned.remove("testing")
     if not readme_config.get("project_scope", False) and "project_overview" in planned:
@@ -810,11 +818,21 @@ async def generate_sections_node(
                     "with a shorter prompt (no context block).",
                     len(readme_content),
                 )
-                user_prompt = build_full_readme_prompt(
-                    sections, local_config, context, context_data=None,
-                    document_title=document_title,
-                    diagram_placeholders=diagram_placeholders,
-                )
+                if is_update:
+                    user_prompt = build_update_readme_prompt(
+                        sections, local_config, context,
+                        existing_readme=existing_override,
+                        changed_files=changed_files,
+                        context_data=None, # drop heavy context on retry
+                        document_title=document_title,
+                        diagram_placeholders=diagram_placeholders,
+                    )
+                else:
+                    user_prompt = build_full_readme_prompt(
+                        sections, local_config, context, context_data=None,
+                        document_title=document_title,
+                        diagram_placeholders=diagram_placeholders,
+                    )
                 response2 = await llm.ainvoke([
                     SystemMessage(content=system_prompt),
                     HumanMessage(content=user_prompt),
@@ -959,10 +977,9 @@ async def grounded_validation_node(
             "current_step": "complete",
         }
 
-    # Send a compact digest instead of full chunks to save tokens
-    from ..tool_utils import build_context_digest
-    digest = build_context_digest(context_chunks)
-    validation_prompt = build_grounded_validation_prompt(readme_config, [{"source": "digest", "data": digest}])
+    # from ..tool_utils import build_context_digest
+    # digest = build_context_digest(context_chunks)
+    validation_prompt = build_grounded_validation_prompt(readme_config, context_chunks)
 
     metadata: Dict[str, Any] = {}
 
@@ -1009,14 +1026,14 @@ async def grounded_validation_node(
                 validated = existing_readme
             else:
                 decision_prompt = build_update_needed_prompt(readme_diff)
-            decision_resp = await llm.ainvoke([
-                HumanMessage(content=decision_prompt),
-            ])
-            decision = _parse_json_payload(decision_resp.content)
-            if decision.get("should_update") is False:
-                metadata["update_skipped"] = True
-                metadata["update_skip_reason"] = decision.get("reason")
-                validated = existing_readme
+                decision_resp = await llm.ainvoke([
+                    HumanMessage(content=decision_prompt),
+                ])
+                decision = _parse_json_payload(decision_resp.content)
+                if decision.get("should_update") is False:
+                    metadata["update_skipped"] = True
+                    metadata["update_skip_reason"] = decision.get("reason")
+                    validated = existing_readme
         except Exception:
             logger.exception("Update-needed check failed — proceeding with update")
 

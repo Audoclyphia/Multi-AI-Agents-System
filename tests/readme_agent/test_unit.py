@@ -186,6 +186,7 @@ def _mock_chunks(
     description="A sample project for testing",
     has_cli=False,
     has_api=True,
+    has_api_confirmed=False,
     has_tests=True,
     license_type="MIT",
 ) -> list:
@@ -208,7 +209,7 @@ def _mock_chunks(
         "license": license_type,
     }
 
-    return [
+    chunks = [
         {
             "source": "get_repository_overview",
             "query": "get_repository_overview(repo_id)",
@@ -228,6 +229,24 @@ def _mock_chunks(
             "relevant_sections": ["project_structure"],
         },
     ]
+    if has_api_confirmed:
+        chunks.append(
+            {
+                "source": "cypher_query",
+                "query": "batch:api_endpoints_and_routes",
+                "data": [
+                    {
+                        "file_path": "src/api/routes.py",
+                        "handler_name": "list_items",
+                        "kind": "FUNCTION",
+                        "metadata_json": '{"route_path": "/items", "http_method": "GET"}',
+                        "purpose": "List items",
+                    }
+                ],
+                "relevant_sections": ["api"],
+            }
+        )
+    return chunks
 
 
 class _ToolStub:
@@ -491,7 +510,9 @@ class TestPlanSectionsNode:
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
+            "retrieved_context": _mock_chunks(
+                has_cli=True, has_api=True, has_api_confirmed=True, has_tests=True
+            ),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -509,7 +530,9 @@ class TestPlanSectionsNode:
                 sections=ALL_AVAILABLE_SECTIONS, project_scope=True
             ),
             "current_step": "plan_sections",
-            "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
+            "retrieved_context": _mock_chunks(
+                has_cli=True, has_api=True, has_api_confirmed=True, has_tests=True
+            ),
         }
         result = await plan_sections_node(state, _run_config())
 
@@ -523,13 +546,46 @@ class TestPlanSectionsNode:
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "retrieved_context": _mock_chunks(has_cli=False, has_api=True, has_tests=True),
+            "retrieved_context": _mock_chunks(
+                has_cli=False, has_api=True, has_api_confirmed=True, has_tests=True
+            ),
         }
         result = await plan_sections_node(state, _run_config())
 
         assert "cli_reference" not in result["planned_sections"]
         assert "api" in result["planned_sections"]
         assert "testing" in result["planned_sections"]
+
+    @pytest.mark.asyncio
+    async def test_removes_api_when_only_heuristic_api_signal_exists(self):
+        state: ReadmeAgentState = {
+            "repository_id": "repo-1",
+            "task_id": "t-1",
+            "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
+            "current_step": "plan_sections",
+            "retrieved_context": _mock_chunks(
+                has_cli=True, has_api=True, has_api_confirmed=False, has_tests=True
+            ),
+        }
+        result = await plan_sections_node(state, _run_config())
+
+        assert "api" not in result["planned_sections"]
+        assert "cli_reference" in result["planned_sections"]
+
+    @pytest.mark.asyncio
+    async def test_keeps_api_when_confirmed_endpoints_exist(self):
+        state: ReadmeAgentState = {
+            "repository_id": "repo-1",
+            "task_id": "t-1",
+            "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
+            "current_step": "plan_sections",
+            "retrieved_context": _mock_chunks(
+                has_cli=True, has_api=True, has_api_confirmed=True, has_tests=True
+            ),
+        }
+        result = await plan_sections_node(state, _run_config())
+
+        assert "api" in result["planned_sections"]
 
     @pytest.mark.asyncio
     async def test_removes_api_when_no_api(self):
@@ -769,7 +825,9 @@ class TestNodeChainDataFlow:
             "task_id": "t-flow",
             "config": ReadmeAgent.create_config(sections=ALL_AVAILABLE_SECTIONS),
             "current_step": "plan_sections",
-            "retrieved_context": _mock_chunks(has_cli=False, has_api=True, has_tests=False),
+            "retrieved_context": _mock_chunks(
+                has_cli=False, has_api=True, has_api_confirmed=True, has_tests=False
+            ),
         }
         result = await plan_sections_node(state, _run_config())
 

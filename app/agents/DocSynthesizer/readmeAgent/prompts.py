@@ -196,7 +196,10 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         "4. **Scannability**: Use headers, bullet points, and tables for easy scanning\n"
         "5. **Consistency**: Maintain consistent style throughout the document\n\n"
         "## Important Rules\n\n"
-        "- Never invent features or APIs that don't exist\n"
+        "IMPORTANT: If a fact (endpoint name, directory, dependency, script, license)\n"
+        "does not appear in the \"Repository Context\" or \"Retrieved Context from Knowledge\n"
+        "Graph\" blocks, DO NOT include it. Write \"Not available\" or omit the\n"
+        "sub-section entirely. Making up plausible-sounding content IS NOT acceptable.\n"
         "- Always use appropriate code fence language identifiers\n"
         "- Keep code examples working and tested\n"
         "- Match the documentation depth to the verbosity setting\n"
@@ -417,6 +420,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Required system dependencies\n"
         "- Optional but recommended tools\n\n"
         "### Format Example:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```\n"
         "## Requirements\n\n"
         "- Python 3.8 or higher\n"
@@ -439,6 +443,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- DETAILED: Multiple installation methods (pip, from source, docker), "
         "troubleshooting tips\n\n"
         "### Example Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```bash\n"
         "# Clone the repository\n"
         "git clone https://github.com/user/repo.git\n"
@@ -458,6 +463,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "### Goal:\n"
         "Get the user from zero to 'hello world' as fast as possible.\n\n"
         "### Format Example:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```python\n"
         "# Minimal example\n"
         "from mypackage import Client\n\n"
@@ -496,6 +502,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Document configuration files (if any)\n"
         "- {verbosity_instruction}\n\n"
         "### Format for Environment Variables:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "| Variable | Description | Default | Required |\n"
         "|----------|-------------|---------|----------|\n"
         "| `API_KEY` | Your API key | - | Yes |\n"
@@ -508,26 +515,26 @@ SECTION_PROMPTS: Dict[str, str] = {
 
     "api": (
         "Generate the API Reference section.\n\n"
+        "### CRITICAL GROUNDING RULE:\n"
+        "Document ONLY the endpoints and handlers listed under "
+        "'## API Endpoints (from Knowledge Graph)' in the Repository Context above.\n"
+        "If that section says no endpoint details are available, write exactly:\n"
+        "  > API endpoint details are not available in the current context index.\n"
+        "Do NOT invent endpoint paths, HTTP methods, request/response schemas, "
+        "or handler signatures that are not explicitly present in the context.\n\n"
         "### Requirements:\n"
         "- Use `## API Reference` or `## API` as header\n"
-        "- Document public functions, classes, and methods\n"
+        "- Document only the routes/handlers confirmed in the context\n"
         "- {verbosity_instruction}\n\n"
-        "### Format:\n"
-        "### `function_name(param1, param2)`\n\n"
-        "Description of what the function does.\n\n"
-        "**Parameters:**\n"
-        "- `param1` (type): Description\n"
-        "- `param2` (type, optional): Description. Default: `value`\n\n"
-        "**Returns:**\n"
-        "- `type`: Description\n\n"
-        "**Example:**\n"
-        "```python\n"
-        'result = function_name("value", param2=True)\n'
-        "```\n\n"
+        "### Format (use only for endpoints confirmed in context):\n"
+        "### `METHOD /path`\n\n"
+        "Handler: `function_name` — Description from context.\n\n"
+        "**Parameters:** (only if present in context)\n"
+        "**Returns:** (only if present in context)\n\n"
         "### Verbosity Guidance:\n"
-        "- MINIMAL: List main functions with one-line descriptions\n"
-        "- STANDARD: Full documentation for primary APIs\n"
-        "- DETAILED: Complete documentation for all public APIs with examples"
+        "- MINIMAL: Route + one-line description per endpoint\n"
+        "- STANDARD: Route + handler name + purpose from context\n"
+        "- DETAILED: Route + handler + purpose + code snippet if available in context"
     ),
 
     "cli_reference": (
@@ -538,6 +545,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- List all options/flags with descriptions\n"
         "- {verbosity_instruction}\n\n"
         "### Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "### `command-name`\n\n"
         "Description of the command.\n\n"
         "```bash\n"
@@ -570,6 +578,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- STANDARD: Component descriptions + interaction summary\n"
         "- DETAILED: Full architecture explanation + ASCII diagram + design rationale\n\n"
         "### ASCII Diagram Example (for STANDARD/DETAILED):\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```\n"
         "┌─────────────┐     ┌─────────────┐     ┌─────────────┐\n"
         "│   Client    │────▶│   Server    │────▶│  Database   │\n"
@@ -585,6 +594,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Explain purpose of key directories and files\n"
         "- {verbosity_instruction}\n\n"
         "### Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```\n"
         "project/\n"
         "├── src/               # Source code\n"
@@ -614,6 +624,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Code formatting and linting\n"
         "- Pre-commit hooks (if any)\n\n"
         "### Example Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```bash\n"
         "# Setup development environment\n"
         "python -m venv venv\n"
@@ -639,6 +650,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Coverage requirements (if any)\n"
         "- How to write new tests\n\n"
         "### Example Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```bash\n"
         "# Run all tests\n"
         "pytest\n\n"
@@ -674,6 +686,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- State the license type\n"
         "- Link to LICENSE file if it exists\n\n"
         "### Format:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```\n"
         "## License\n\n"
         "This project is licensed under the {license_type} License "
@@ -848,6 +861,43 @@ def _build_context_block(context: Dict[str, Any]) -> str:
                 )
             parts.append(f"- **Sibling Repositories**:\n{sibling_lines}")
         project_block = "\n\n## Project Context\n\n" + "\n".join(parts)
+    
+    # Build the API endpoints block only when the KG returned real endpoint data.
+    api_endpoints_block = ""
+    api_endpoints = context.get("api_endpoints", [])
+    if api_endpoints:
+        lines = []
+        for ep in api_endpoints:
+            method = ep.get("method", "")
+            path = ep.get("path", "")
+            handler = ep.get("handler", "")
+            purpose = ep.get("purpose", "")
+            file_ = ep.get("file", "")
+            if method and path:
+                label = f"`{method} {path}` — `{handler}`"
+            elif handler:
+                label = f"`{handler}` (in `{file_}`)"
+            else:
+                continue
+            if purpose:
+                label += f": {purpose}"
+            lines.append(f"- {label}")
+        if lines:
+            api_endpoints_block = (
+                "\n\n## API Endpoints (from Knowledge Graph)\n\n"
+                "**Use ONLY these endpoints when documenting the API. "
+                "Do NOT add, rename, or infer any endpoints beyond this list.**\n\n"
+                + "\n".join(lines)
+            )
+    elif context.get("has_api"):
+        # has_api flag set by path heuristic but KG returned no endpoint detail
+        api_endpoints_block = (
+            "\n\n## API Endpoints (from Knowledge Graph)\n\n"
+            "No endpoint details were retrieved from the knowledge graph. "
+            "**Do NOT invent endpoint paths, methods, or schemas. "
+            "Write only: 'API endpoint details are not available in the current "
+            "context index.'**"
+        )
 
     return (
         "## Repository Context\n\n"
@@ -863,7 +913,8 @@ def _build_context_block(context: Dict[str, Any]) -> str:
         f"- **Package Manager**: {context.get('package_manager', 'Unknown')}\n"
         f"- **Available Scripts**: {scripts_str or 'None detected'}\n"
         f"- **Key Features**: {features_str}\n"
-        f"{project_block}\n\n"
+        f"{project_block}"
+        f"{api_endpoints_block}\n\n"
         "## Directory Structure\n"
         "```\n"
         f"{context.get('directory_structure', 'Not available')}\n"
@@ -1023,6 +1074,9 @@ def build_full_readme_prompt(
     memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
 
     return (
+        "Important: Section prompts contain format examples only. "
+        "Every structural or factual claim MUST be derived from the Repository Context and Retrieved Context blocks. "
+        "If a fact is not in those blocks, omit it entirely.\n\n"
         "Generate a complete, professional README.md for this repository.\n"
         "The README must contain EXACTLY the sections listed below, in the "
         "order given.  Output **only** valid Markdown — no meta-commentary, "
