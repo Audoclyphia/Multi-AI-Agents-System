@@ -403,11 +403,16 @@ def _fix_arch_beta_syntax(text: str) -> str:
 
     3. **Icon on group declarations** — ``group id(server)[Label]`` → ``group id[Label]``
        Only ``service`` elements accept an icon arg; ``group`` does not.
+
+    **Note:** Pass order is critical. The sequence of fixes (title strip -> label quotes -> 
+    edge labels -> group icons -> special chars -> block conversion -> dedup) must be preserved.
     """
     # Only apply to architecture-beta diagrams.
     first_line = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
     if not first_line.startswith('architecture-beta'):
         return text
+    
+    original_text = text
 
     # Fix 0: strip `title` lines — `title` is NOT valid in architecture-beta.
     # The `title` keyword is supported by other Mermaid diagram types (C4, flowchart,
@@ -467,6 +472,12 @@ def _fix_arch_beta_syntax(text: str) -> str:
     # Fix 6: architecture-beta does not tolerate repeated edges between
     # the same element pair (even with different side hints).
     text = _dedupe_arch_beta_connections(text)
+
+    # Sanity check: if the declaration was accidentally stripped, abort all fixes
+    if "architecture-beta" not in text.lower():
+        import logging
+        logging.getLogger(__name__).warning("Architecture beta sanitizer corrupted output, falling back to original")
+        return original_text
 
     return text
 
@@ -529,6 +540,13 @@ def _convert_arch_beta_group_blocks(text: str) -> str:
                 continue
 
         out.append(line)
+
+    # If the stack isn't empty, the block tracking failed (e.g. unclosed groups).
+    # Return the original text rather than producing corrupted grouping.
+    if group_stack:
+        import logging
+        logging.getLogger(__name__).warning("_convert_arch_beta_group_blocks failed (unclosed groups), skipping pass")
+        return text
 
     return '\n'.join(out)
 

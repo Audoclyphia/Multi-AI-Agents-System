@@ -47,6 +47,8 @@ class ClassName {
 | `A --> B` | A associates with B (arrow) |
 | `A -- B` | undirected association |
 | `A ..> B` | A depends on B (dashed arrow) |
+| `bar ()-- foo` | Lollipop interface: foo provides bar |
+| `foo --() bar` | Lollipop interface: foo requires bar |
 
 **Labels & cardinality:**
 `ClassA "1" -- "0..*" ClassB : association label`
@@ -143,7 +145,7 @@ namespace ModuleName {
   nodes far apart and cause the layout to balloon.
 """
 
-_SEQUENCE_DIAGRAM_SYNTAX = """\
+_SEQUENCE_DIAGRAM_SYNTAX = r"""\
 ## Mermaid Syntax Reference -- Sequence Diagrams
 
 **CRITICAL READABILITY RULES: Limit the diagram to a maximum of 5-7 core participants. Group minor background utilities into a single generalized participant. Do NOT model trivial function calls (getters/setters). Restrict message labels to under 5 words to prevent visual clutter.**
@@ -188,8 +190,18 @@ par Thread 1
 and Thread 2
     A->>C: msg
 end
+
+critical Atomic Operation
+    A->>B: call
+option Timeout
+    A->>A: log error
+end
 ```
 Blocks can be nested.
+
+**Lifecycle:**
+- `create participant Alias` (before a message to it)
+- `destroy Alias` (after a message that kills it)
 
 **Notes:**
 - `note left of P: text`
@@ -220,7 +232,7 @@ end
 **Comments:** `%% comment text`
 """
 
-_ARCHITECTURE_DIAGRAM_SYNTAX = """\
+_ARCHITECTURE_DIAGRAM_SYNTAX = r"""\
 ## Mermaid Syntax Reference -- Architecture Diagrams
 
 **CRITICAL ACCURACY RULES: Limit the diagram to 10-12 high-level bounded contexts. Only map explicitly provided core data flows. Do NOT fabricate missing services. Enforce strict Top-to-Bottom processing to minimize crossing edges.**
@@ -296,9 +308,11 @@ Do NOT add a `title` line.  Use a `%%` comment if you need a caption.
 - RIGHT:  `architecture-beta\n    %% My Architecture`
 
 **Elements:**
-- `service <id>(<icon>)[Label text]`  -- icons: `database`, `disk`, `cloud`, `server`, `internet`
-- `group <id>[Label text]`  (groups have NO icon)
-- `junction <id>`
+- `service <id>(<icon>)[Label text]`  -- default icons: `database`, `disk`, `cloud`, `server`, `internet`.
+- **EXPERT TIP:** You can use 200,000+ icons from Iconify using `pack:icon` (e.g. `logos:python`, `mdi:docker`, `logos:aws-lambda`).
+- `group <id>[Label text]`  (groups have NO icon).
+- `junction <id>` (4-way edge connector).
+- `service svc in grp` (nesting).
 
 **CRITICAL label syntax:**
 - Labels use `[Unquoted text]` — do NOT put quotes inside the brackets.
@@ -316,14 +330,12 @@ Do NOT add a `title` line.  Use a `%%` comment if you need a caption.
 - WRONG: `service c(internet)[Web Browser / Mobile]`
 - RIGHT:  `service c(internet)[Web Browser Mobile]`
 
-**Nesting:**
-- `service svc1 in grp1`
-- `group sub_grp in parent_grp`
-
-**Connections — NO edge labels:**
-`element1:SIDE <arrow> SIDE:element2`
-- Sides: `L` (left), `R` (right), `T` (top), `B` (bottom)
-- Arrows: `--` (line), `-->` (arrow), `<--` (reverse), `<-->` (bidirectional)
+**Connections:**
+- `element1:SIDE <arrow> SIDE:element2`
+- Sides: `L` (left), `R` (right), `T` (top), `B` (bottom).
+- Arrows: `--` (line), `-->` (arrow), `<--` (reverse), `<-->` (bidirectional).
+- **Group-level edges:** To connect to/from a group boundary, use `service_id{group}`.
+- RIGHT: `svc1{group}:R --> L:svc2` (edge starts at group boundary of svc1).
 - **Edge labels are NOT supported.** Do NOT append `["label"]` after a connection.
 - WRONG: `webapp:R --> L:api ["HTTP/JSON"]`
 - RIGHT: `webapp:R --> L:api`
@@ -344,8 +356,11 @@ crossing diagonal lines when there are more than ~6 containers.
 
 Organise all services into exactly 3 `group` layers.  Use **`B`/`T` sides**
 for inter-tier (vertical) connections and **`R`/`L` sides** for intra-tier
-(horizontal) peer connections. DO NOT use `group...end` syntax. ALWAYS use `in {group_id}` on the service declaration:
+(horizontal) peer connections.
 
+**CRITICAL GROUP SYNTAX:** `architecture-beta` does NOT support the `end` keyword for groups! Do NOT use `group ... end` blocks! Just declare `group <id>[Label]` on a single line, and then use `in <id>` when declaring services.
+
+Example:
 ```
 architecture-beta
     group user_tier[User Tier]

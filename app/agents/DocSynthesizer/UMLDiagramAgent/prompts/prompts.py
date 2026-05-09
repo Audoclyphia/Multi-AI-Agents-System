@@ -228,8 +228,9 @@ _MAX_VALIDATION_CONTEXT_CHARS = 12_000  # tighter budget for the validation prom
 
 def _build_type_constraints(diagram_type: str) -> str:
     if diagram_type == "class":
+        from ..generators.base import UML_MAX_CLASS_NAMESPACES, UML_MAX_CLASS_ENTITIES
         return (
-            "- Use at most 20 classes/interfaces; use ≤ 5 namespaces of ≤ 5 classes each.\n"
+            f"- Use at most {UML_MAX_CLASS_ENTITIES} classes/interfaces; use ≤ {UML_MAX_CLASS_NAMESPACES} namespaces of ≤ {UML_MAX_CLASS_ENTITIES} classes each.\n"
             "- DEFAULT direction is `direction TB` (top-to-bottom) — siblings fan out "
             "horizontally in a row, preventing a tall vertical stack.  Only use "
             "`direction LR` for very deep, narrow chains (5+ levels, ≤ 2 siblings).\n"
@@ -261,6 +262,8 @@ def _build_type_constraints(diagram_type: str) -> str:
             "side-by-side, not stacked vertically.\n"
             "- For `architecture-beta`: assign each service to a tier group using `in {group_id}`; use "
             "`B`/`T` sides for inter-tier connections and `R`/`L` for lateral peers.\n"
+            "- **EXPERT TIP**: Use `junction <id>` to create 4-way split connections for cleaner routing.\n"
+            "- **EXPERT TIP**: Use Iconify icons (e.g. `logos:python`, `mdi:database`) for richer visual semantics.\n"
             "- For C4Container: wrap peer containers in ONE inner `System_Boundary` "
             "to force a horizontal row; NEVER place 4+ sibling boundaries at the same level.\n"
             "- NEVER use plain `Rel()` — ALWAYS use `Rel_D`, `Rel_R`, `Rel_L`, or `Rel_U`.\n"
@@ -430,9 +433,7 @@ def build_generation_prompt(
         f"{raw_block}"
         f"{memory_block}\n\n"
         f"{constraints_block}\n"
-        "---\n\n"
-        f"Generate the **{diagram_type}** diagram now.  Output only the "
-        "fenced Mermaid code block.\n"
+        "---\n"
     )
 
 
@@ -474,8 +475,7 @@ def build_update_generation_prompt(
         "2. Add new components/relationships found in the updated context.\n"
         "3. Remove elements that no longer exist in the codebase.\n"
         "4. Update names, relationships, or cardinalities that have changed.\n"
-        "5. Output only the final fenced Mermaid code block.\n\n"
-        f"Generate the **updated {dtype_value}** diagram now.\n"
+        "5. Output only the final fenced Mermaid code block.\n"
     )
 
     return base_prompt + update_section

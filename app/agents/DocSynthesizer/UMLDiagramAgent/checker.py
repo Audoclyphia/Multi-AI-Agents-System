@@ -80,7 +80,7 @@ def check_mermaid_syntax(
     if forced == "kroki":
         return _check_kroki(raw)
     if forced == "structural":
-        return _check_structural(raw, dtype)
+        return check_structural(raw, dtype)
 
     # ── auto priority ─────────────────────────────────────────────────
     if _mmdc_available():
@@ -95,7 +95,7 @@ def check_mermaid_syntax(
             return False, err
         return True, ""
 
-    return _check_structural(raw, dtype)
+    return check_structural(raw, dtype)
 
 
 # ── helpers ───────────────────────────────────────────────────────────
@@ -229,7 +229,7 @@ def _check_kroki(raw: str, dtype: str = "") -> tuple[bool, str]:
             # Network unreachable, DNS fail, timeout — fall back to structural check
             # preserving the original diagram type so type-specific rules still run.
             logger.debug("Kroki unreachable (%s) — falling back to structural check", exc.reason)
-            return _check_structural(raw, dtype)
+            return check_structural(raw, dtype)
         except Exception as exc:
             logger.debug("Kroki check unexpected error: %s", exc)
             return True, ""
@@ -237,7 +237,7 @@ def _check_kroki(raw: str, dtype: str = "") -> tuple[bool, str]:
 
 # ── Backend 3: Structural (pure Python regex) ─────────────────────────
 
-def _check_structural(raw: str, dtype: str) -> tuple[bool, str]:
+def check_structural(raw: str, dtype: str) -> tuple[bool, str]:
     """Regex-based heuristic validator.  Catches the most common LLM mistakes."""
     errors: list[str] = []
     lines = raw.splitlines()

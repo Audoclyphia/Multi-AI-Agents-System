@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 from langchain_core.messages import (
@@ -17,11 +18,17 @@ from ...state import ContextChunk, KG_SCHEMA
 from ...tool_utils import invoke_tool, build_tool_map, build_context_digest
 from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..generators import STRATEGY_REGISTRY, get_prompt_builder
+from ..generators.base import (
+    UML_MAX_CLASS_NAMESPACES,
+    UML_MAX_CLASS_ENTITIES,
+    UML_MAX_RENDER_FIX_RETRIES,
+)
 from ..generators.mermaid import MermaidGenerator
 from ..prompts import (
     build_gap_fill_user_prompt,
     GAP_FILL_SYSTEM_PROMPT,
 )
+from ..checker import check_structural
 from ..state import (
     DiagramType,
     DiagramSpec,
@@ -36,23 +43,15 @@ from app.agents.DocSynthesizer.memory_manager import (
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
-_MAX_GAP_FILL_ROUNDS = 1          # per sub-generator (kept tight)
-
-
-def _load_render_fix_retry_limit() -> int:
-    raw = os.getenv("UML_RENDER_FIX_RETRIES", "3").strip()
+def _load_gap_fill_rounds() -> int:
+    raw = os.getenv("UML_GAP_FILL_ROUNDS", "1").strip()
     try:
-        value = int(raw)
+        val = int(raw)
+        return max(1, min(val, 3))
     except ValueError:
-        logger.warning(
-            "Invalid UML_RENDER_FIX_RETRIES=%r; falling back to default=3",
-            raw,
-        )
-        return 3
-    return max(0, min(value, 8))
+        return 1
 
-
-_MAX_RENDER_FIX_RETRIES = _load_render_fix_retry_limit()
+_MAX_GAP_FILL_ROUNDS = _load_gap_fill_rounds()
 _MAX_RENDER_ERROR_CHARS = 1200
 
 
@@ -318,7 +317,7 @@ async def gap_fill_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 "Insufficient context for %s diagram '%s': %s",
                 dtype_value, diagram_key, reason,
             )
-            return {"diagram_content": "", "result_error": f"Insufficient context: {reason}"}
+            return {"diagram_content": "", "result_error": f"Insufficient context: {reason}", "context_insufficient": True}
 
     return {"full_context": context_chunks}
 
@@ -397,25 +396,63 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
         )
 
     try:
+        syntax_name = "PlantUML" if "plantuml" in type(prompt_builder).__name__.lower() else "Mermaid"
+        extract_instruction = (
+            "Before generating the diagram, enumerate the entities and relationships "
+            "you will include. Format:\n"
+            "ENTITIES: <comma-separated list>\n"
+            "RELATIONSHIPS: <from → to (type) for each>\n"
+            "EXCLUDED: <what you're leaving out and why>\n"
+        )
+        
+        messages = [
+            SystemMessage(content=system_prompt),
+            HumanMessage(content=f"{user_prompt}\n\n{extract_instruction}"),
+        ]
+
         if tracer:
             tracer.llm_prompt(
-                "generation",
+                "generation_extract",
                 [{"role": "system", "content": system_prompt},
-                 {"role": "user", "content": user_prompt}],
+                 {"role": "user", "content": messages[1].content}],
                 diagram_key=diagram_key,
-                label=f"Generation LLM prompt for {diagram_key}",
+                label=f"Generation Extract LLM prompt for {diagram_key}",
             )
-        response = await llm.ainvoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt),
-        ])
+            
+        extract_response = await llm.ainvoke(messages)
+        
+        if tracer:
+            tracer.llm_response(
+                "generation_extract", (extract_response.content or ""),
+                diagram_key=diagram_key,
+                label=f"Generation Extract LLM response for {diagram_key}",
+            )
+
+        messages.append(extract_response)
+        
+        action = "updated " if update_mode else ""
+        render_instruction = (
+            f"Good. Now generate the {action}{dtype_value} diagram using exactly those entities and "
+            f"relationships. Output ONLY the fenced {syntax_name} code block."
+        )
+        messages.append(HumanMessage(content=render_instruction))
+
+        if tracer:
+            tracer.llm_prompt(
+                "generation_render",
+                [{"role": "user", "content": render_instruction}],
+                diagram_key=diagram_key,
+                label=f"Generation Render LLM prompt for {diagram_key}",
+            )
+
+        response = await llm.ainvoke(messages)
         diagram_content = (response.content or "").strip()
 
         if tracer:
             tracer.llm_response(
-                "generation", diagram_content,
+                "generation_render", diagram_content,
                 diagram_key=diagram_key,
-                label=f"Generation LLM response for {diagram_key}",
+                label=f"Generation Render LLM response for {diagram_key}",
             )
 
         if len(diagram_content) < 20:
@@ -434,10 +471,16 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
 async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
     spec = state["spec"]
     diagram_key = state["diagram_key"]
+    diagram_type = spec["type"]
+    dtype_value = diagram_type.value if isinstance(diagram_type, DiagramType) else str(diagram_type)
+
     llm = config.get("configurable", {}).get("llm")
     tracer = config.get("configurable", {}).get("tracer")
     full_context = state.get("full_context") or []
     diagram_content = state.get("diagram_content", "")
+
+    if not diagram_content or len(diagram_content) < 50:
+        return {}
 
     prompt_builder = get_prompt_builder(spec)
     try:
@@ -451,13 +494,13 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             tracer.llm_prompt(
                 "validation",
                 [{"role": "system", "content": validation_prompt},
-                 {"role": "user", "content": "Review and correct the diagram."}],
+                 {"role": "user", "content": "Review and correct the diagram. Return the original diagram unchanged if it is correct, or return the corrected diagram if changes are needed."}],
                 diagram_key=diagram_key,
                 label=f"Validation LLM prompt for {diagram_key}",
             )
         val_response = await llm.ainvoke([
             SystemMessage(content=validation_prompt),
-            HumanMessage(content="Review and correct the diagram."),
+            HumanMessage(content="Review and correct the diagram. Return the original diagram unchanged if it is correct, or return the corrected diagram if changes are needed."),
         ])
         validated = (val_response.content or "").strip()
 
@@ -473,7 +516,16 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
         # diagram member tokens) rather than returning a corrected diagram.
         _max_valid_size = max(len(diagram_content) * 3, 8_000)
         if len(validated) >= 20 and len(validated) <= _max_valid_size:
-            diagram_content = validated
+            orig_ok, _ = check_structural(diagram_content, dtype_value)
+            new_ok, new_err = check_structural(validated, dtype_value)
+            if orig_ok and not new_ok:
+                logger.warning(
+                    "Validation output introduced new structural errors for %s. "
+                    "Discarding and keeping original. Error: %s",
+                    diagram_key, new_err,
+                )
+            else:
+                diagram_content = validated
         elif len(validated) > _max_valid_size:
             logger.warning(
                 "Validation output for %s is %d chars (> %d limit) — "
@@ -506,19 +558,70 @@ async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     else:
         dtype_value = diagram_type
     pre_sanitize = state["diagram_content"]
+    diagram_key = state["diagram_key"]
 
+    tracer = config.get("configurable", {}).get("tracer")
+    
     # Resolve syntax-specific prompt builder from the diagram spec
     prompt_builder = get_prompt_builder(spec)
     diagram_content = prompt_builder.sanitize(pre_sanitize, dtype_value)
 
-    # Prepend ELK frontmatter to all Mermaid diagrams so the ELK layout
-    # engine is used, which prevents edge crossings on complex graphs.
-    # Only inject for Mermaid syntax (not PlantUML) and only once.
-    if isinstance(prompt_builder, MermaidGenerator) and diagram_content and not diagram_content.startswith("---"):
-        diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
+    # Clutter check
+    if dtype_value == "class":
+        ns_count = len(re.findall(r'^\s*namespace\s+\w+', diagram_content, re.MULTILINE))
+        class_count = len(re.findall(r'^\s*class\s+\w+', diagram_content, re.MULTILINE))
+        if ns_count > UML_MAX_CLASS_NAMESPACES or class_count > UML_MAX_CLASS_ENTITIES:
+            llm = config.get("configurable", {}).get("llm")
+            if llm:
+                simplify_prompt = (
+                    "You are a Mermaid expert. The following class diagram is too cluttered. "
+                    f"Simplify it to have at most {UML_MAX_CLASS_NAMESPACES} namespaces and {UML_MAX_CLASS_ENTITIES} classes "
+                    "by merging or removing the least important elements. "
+                    "Return ONLY the valid Mermaid code."
+                )
+                try:
+                    if tracer:
+                        tracer.llm_prompt(
+                            "clutter_simplify",
+                            [{"role": "system", "content": simplify_prompt},
+                             {"role": "user", "content": diagram_content}],
+                            diagram_key=diagram_key,
+                            label=f"Clutter simplify prompt for {diagram_key}",
+                        )
+                    resp = await llm.ainvoke([
+                        SystemMessage(content=simplify_prompt),
+                        HumanMessage(content=diagram_content),
+                    ])
+                    simplified = (resp.content or "").strip()
+                    if tracer:
+                        tracer.llm_response(
+                            "clutter_simplify",
+                            simplified,
+                            diagram_key=diagram_key,
+                            label=f"Clutter simplify response for {diagram_key}",
+                        )
+                        
+                    _EXPECTED_DECL = "classDiagram"
+                    _simplified_check = re.sub(r'^```mermaid\s*\n?', '', simplified, flags=re.IGNORECASE).strip()
+                    _simplified_check = re.sub(r'^---[\s\S]*?---\s*', '', _simplified_check).strip()
+                    _first_non_comment = next(
+                        (l.strip() for l in _simplified_check.splitlines()
+                         if l.strip() and not l.strip().startswith('%')),
+                        ""
+                    )
 
-    diagram_key = state["diagram_key"]
-    tracer = config.get("configurable", {}).get("tracer")
+                    if len(simplified) >= 20 and _first_non_comment.lower().startswith(_EXPECTED_DECL.lower()):
+                        diagram_content = prompt_builder.sanitize(simplified, dtype_value)
+                    elif len(simplified) >= 20:
+                        logger.warning(
+                            "Clutter simplify response for %s did not contain expected '%s' "
+                            "declaration — discarding and keeping original.",
+                            diagram_key, _EXPECTED_DECL,
+                        )
+                except Exception as e:
+                    logger.warning("Simplify LLM pass failed for %s: %s", diagram_key, e)
+
+
     if tracer:
         tracer.sanitization(diagram_key, pre_sanitize, diagram_content)
 
@@ -554,6 +657,17 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
                 + (f" after {attempt} fix attempt(s)" if attempt else ""),
                 diagram_key=diagram_key,
             )
+            
+        if attempt > 0 and render_error_history:
+            store = config.get("configurable", {}).get("store")
+            repo_id = state.get("repository_id", "")
+            write_memories_hierarchical(store, "uml", repo_id, [{
+                "type": "render_fix",
+                "diagram_type": dtype_value,
+                "error": render_error_history[-1][:300],
+                "fix_applied": diagram_content[:300],
+            }], scope="repo", user_id=state.get("user_id"))
+
         return {
             "render_error": None,
             "render_error_history": render_error_history,
@@ -566,7 +680,7 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
         diagram_key,
         attempt + 1,
         attempt,
-        _MAX_RENDER_FIX_RETRIES,
+        UML_MAX_RENDER_FIX_RETRIES,
         render_err,
     )
     if tracer:
@@ -577,11 +691,11 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
             data={"render_error": render_err, "attempt": attempt + 1},
         )
 
-    if attempt >= _MAX_RENDER_FIX_RETRIES:
+    if attempt >= UML_MAX_RENDER_FIX_RETRIES:
         logger.error(
             "Diagram '%s' still fails to render after %d fix attempts — "
             "preserving last sanitized diagram content.",
-            diagram_key, _MAX_RENDER_FIX_RETRIES,
+            diagram_key, UML_MAX_RENDER_FIX_RETRIES,
         )
         # Clear render_error so routing stops retrying, keep the latest content,
         # and surface the failure as a warning in result_error.
@@ -591,7 +705,7 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
             "diagram_content": diagram_content,
             "render_error_history": render_error_history,
             "result_error": (
-                f"Render failed after {_MAX_RENDER_FIX_RETRIES} fix attempts: {render_err}. "
+                f"Render failed after {UML_MAX_RENDER_FIX_RETRIES} fix attempts: {render_err}. "
                 f"Recent errors: {history_tail}. Keeping last sanitized diagram content."
             ),
         }
@@ -680,15 +794,7 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
             "render_error_history": render_error_history,
         }
 
-    # ── Memory: store this render error + fix so future runs avoid it ───
-    store = config.get("configurable", {}).get("store")
-    repo_id = state.get("repository_id", "")
-    write_memories_hierarchical(store, "uml", repo_id, [{
-        "type": "render_fix",
-        "diagram_type": dtype_value,
-        "error": render_err[:300],
-        "fix_applied": fixed[:300],
-    }], scope="repo", user_id=state.get("user_id"))
+
 
     return {
         "diagram_content": diagram_content,
@@ -707,6 +813,11 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
     diagram_key = state["diagram_key"]
     diagram_content = state.get("diagram_content", "")
     result_error = state.get("result_error") or ""
+    spec = state.get("spec", {})
+    prompt_builder = get_prompt_builder(spec)
+    
+    if isinstance(prompt_builder, MermaidGenerator) and diagram_content and not diagram_content.startswith("---"):
+        diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
 
     if diagram_content:
         logger.info("Lane '%s' complete: %d chars", diagram_key, len(diagram_content))
