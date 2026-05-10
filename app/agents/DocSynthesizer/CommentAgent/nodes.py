@@ -98,12 +98,45 @@ def _find_declaration_line(file_content: str, start_line: int, language: str) ->
 
     For all other languages start_line is returned unchanged.
     """
+    lang = language.lower()
     annotation_langs = {"java", "kotlin", "typescript", "javascript", "python", "csharp", "cs"}
-    if language.lower() not in annotation_langs or not file_content:
+    if lang not in annotation_langs or not file_content:
         return start_line
 
     lines = file_content.splitlines()
     idx = max(0, min(start_line - 1, len(lines) - 1))
+
+    if lang == "python":
+        stripped = lines[idx].strip()
+
+        # If start_line already points to a def/class, return it.
+        if stripped.startswith("def ") or stripped.startswith("class ") or stripped.startswith("async def "):
+            return idx + 1
+
+        # If start_line points at a decorator, walk forward to the declaration.
+        if stripped.startswith("@"):
+            j = idx
+            while j < len(lines):
+                s = lines[j].strip()
+                if s == "" or s.startswith("@"):
+                    j += 1
+                    continue
+                if s.startswith("def ") or s.startswith("class ") or s.startswith("async def "):
+                    return j + 1
+                break
+
+        # Otherwise, walk upward to find the nearest def/class line.
+        current_indent = len(lines[idx]) - len(lines[idx].lstrip())
+        for i in range(idx - 1, -1, -1):
+            s = lines[i].strip()
+            if s == "" or s.startswith("@"):
+                continue
+            indent = len(lines[i]) - len(lines[i].lstrip())
+            if (s.startswith("def ") or s.startswith("class ") or s.startswith("async def ")) and indent < current_indent:
+                return i + 1
+
+        # Fall back to the original line if nothing is found.
+        return idx + 1
 
     # Walk forward past annotations/decorators/attributes and blank lines
     while idx < len(lines):
@@ -155,11 +188,39 @@ async def resolve_nodes_from_uris_node(
     input_uris = state["input_node_uris"]
     
     if not input_uris:
-        logger.warning("CommentAgent: no input URIs provided — nothing to do")
+        logger.info("CommentAgent: no input URIs provided — using modified files from KG")
+        modified_files = kg_tool.get_modified_files(repository_id)
+        if not modified_files:
+            logger.warning("CommentAgent: no modified files found in KG — nothing to do")
+            return {
+                "modified_files": [],
+                "all_filtered_nodes": [],
+                "current_step": "handle_retries",
+            }
+
+        resolved_nodes: List[Dict[str, Any]] = []
+        for file_path in modified_files:
+            try:
+                file_nodes = kg_tool.get_nodes_for_file(repository_id, file_path)
+                resolved_nodes.extend(file_nodes)
+            except Exception as exc:
+                logger.error("CommentAgent: failed to fetch nodes for %s: %s", file_path, exc)
+
+        if not resolved_nodes:
+            logger.warning("CommentAgent: no nodes resolved from modified files — nothing to do")
+            return {
+                "modified_files": [],
+                "all_filtered_nodes": [],
+                "current_step": "handle_retries",
+            }
+
         return {
-            "modified_files": [],
-            "all_filtered_nodes": [],
-            "current_step": "handle_retries",
+            "modified_files": modified_files,
+            "all_filtered_nodes": resolved_nodes,
+            "current_file_index": 0,
+            "file_results": [],
+            "all_patches": [],
+            "current_step": "collect_all_nodes",
         }
 
     # Fetch full node data for each URI
@@ -478,6 +539,10 @@ async def process_file_node(
 
     if not content:
         logger.warning("CommentAgent: %s missing from orchestrator file payload", file_path)
+        kg_tool: CommentKGTool = state["config"]["kg_tool"]
+        content = kg_tool.get_file_content(state["repository_id"], file_path)
+        if not content:
+            logger.warning("CommentAgent: %s missing from KG file content", file_path)
 
     # Get nodes for this file from all_filtered_nodes
     all_nodes = state.get("all_filtered_nodes", [])
@@ -1576,12 +1641,17 @@ async def handle_retries_node(
             language=language,
         )
 
-        # Adjust insert_at_line for Java/Kotlin: walk above annotation lines
-        insert_line = _find_insert_line(
-            file_content_map.get(file_path, ""),
-            start_line,
-            language,
-        )
+        # Determine insert position based on language and style:
+        # - Python docstring/block: must go INSIDE the body (line after declaration)
+        # - Inline: append to the declaration line itself
+        # - Other block/docstring: insert above annotations/declarations
+        current_content = file_content_map.get(file_path, "")
+        if language.lower() == "python" and style in {"docstring", "block"}:
+            insert_line = _find_declaration_line(current_content, start_line, language) + 1
+        elif style == "inline":
+            insert_line = _find_declaration_line(current_content, start_line, language)
+        else:
+            insert_line = _find_insert_line(current_content, start_line, language)
 
         patch = CommentPatch(
             node_uri=node["uri"],

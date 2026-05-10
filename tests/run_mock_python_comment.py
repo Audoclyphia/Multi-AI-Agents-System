@@ -267,7 +267,7 @@ async def main() -> None:
     from app.agents.DocSynthesizer.CommentAgent.state import CommentStyle
     mock_config = CommentAgent.create_config(
         language="python",
-        comment_style=CommentStyle.INLINE,
+        comment_style=CommentStyle.DOCSTRING,
         relevance_threshold=0.2, # low threshold for test
         max_retries=2,
     )

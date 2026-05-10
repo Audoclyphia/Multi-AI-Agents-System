@@ -819,7 +819,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         list of KG node URIs to comment.  Without it the agent is skipped.
 
         On UPDATE tasks, if input_node_uris is not provided, derive URIs
-        from modified/deleted node payload and fallback to a file-based KG query.
+        from added/modified node payload and fallback to a file-based KG query.
         """
         task_id = state["task_id"]
         task_type = state.get("task_type", "initialize")
@@ -829,20 +829,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if isinstance(configured_node_uris, list):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
-        # On UPDATE, derive node URIs from modified/deleted nodes if not explicitly provided.
-                # Derive node URIs from modified/deleted nodes or state files if not explicitly provided.
+        # On UPDATE, derive node URIs from added/modified nodes if not explicitly provided.
+        # Derive node URIs from added/modified nodes or state files if not explicitly provided.
         if not node_uris:
+            added_nodes = list(state.get("added_nodes") or [])
             modified_nodes = list(state.get("modified_nodes") or [])
-            deleted_nodes = list(state.get("deleted_nodes") or [])
 
             # First, try to extract URIs directly from the node metadata (already available in state)
             node_uris = [
                 str(node.get("uri"))
-                for node in modified_nodes + deleted_nodes
+                for node in added_nodes + modified_nodes
                 if node.get("uri")
             ]
 
             file_changes = [
+                {"path": n.get("file_path"), "status": "ADDED"}
+                for n in added_nodes
+                if n.get("file_path")
+            ] + [
                 {"path": n.get("file_path"), "status": "MODIFIED"}
                 for n in modified_nodes
                 if n.get("file_path")
