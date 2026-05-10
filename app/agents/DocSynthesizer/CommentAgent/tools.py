@@ -348,29 +348,23 @@ class CommentDecisionEngine:
         (``scan_existing_comment`` → ``replace_range``) will replace the old
         comment instead of inserting a duplicate.
         """
-        meta = node.get("metadata", {})
-        is_public = meta.get("is_public", True)
-        complexity = meta.get("complexity_cyclomatic", 1)
-
-        # Rule 1: public-only mode — skip private/internal nodes
-        if config.get("comment_public_only", False) and not is_public:
-            return False
-
-        # Rule 2: public nodes always get comments
-        if is_public:
-            return True
-
-        # Rule 3: complex nodes always get comments
-        if complexity >= config["complexity_threshold"]:
-            return True
-
-        # Rule 4: name doesn't reflect purpose (from SemanticSummary)
         summary = node.get("summary", {})
-        purpose = summary.get("purpose", "")
-        if purpose and node.get("name", "").lower() not in purpose.lower():
-            return True
+        complexity = summary.get("complexity_score", 1)
+        
+        # Rule 1: complex nodes always get comments
+        # if complexity and complexity >= config["complexity_threshold"]:
+        #     return True
 
-        return False
+        # Rule 2: name doesn't reflect purpose (from SemanticSummary)
+        purpose = summary.get("purpose", "")
+        # if purpose and node.get("name", "").lower() not in purpose.lower():
+        #     return True
+
+        # return False
+    
+        if not purpose or not complexity:
+            return False
+        return True
 
     def filter_and_sort(
         self, nodes: List[KGNodeData], config: CommentConfig

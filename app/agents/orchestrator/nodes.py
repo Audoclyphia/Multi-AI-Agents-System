@@ -1091,8 +1091,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     diagram_specs = diagram_specs_data
 
     try:
-        modified_nodes = state.get("modified_nodes") or task_data.get("modified") or []
         added_nodes = state.get("added_nodes") or task_data.get("added") or []
+        modified_nodes = state.get("modified_nodes") or task_data.get("modified") or []
         deleted_nodes = state.get("deleted_nodes") or task_data.get("deleted") or []
         files = state.get("files") or task_data.get("files") or []
 
