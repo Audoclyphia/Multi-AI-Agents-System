@@ -56,7 +56,7 @@ from ..context_utils import (
     safe_json_loads as _safe_json_loads,
 )
 from app.infrastructure.knowledge_graph import queries as kg_queries
-from ..tool_utils import invoke_tool, build_tool_map, normalize_node
+from ..tool_utils import invoke_tool, build_tool_map
 from .prompts import (
     GAP_FILL_SYSTEM_PROMPT,
     build_full_readme_prompt,
@@ -176,20 +176,10 @@ async def diff_and_patch_project_readme_node(
 def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
     paths: List[str] = []
 
-    for node in (
-        [normalize_node(n) for n in (state.get("added_nodes") or [])]
-        + [normalize_node(n) for n in (state.get("modified_nodes") or [])]
-        + [normalize_node(n) for n in (state.get("deleted_nodes") or [])]
-    ):
-        file_path = node.get("file_path")
+    for file_item in state.get("files") or []:
+        file_path = file_item.get("path")
         if file_path:
             paths.append(str(file_path))
-
-    if not paths:
-        for file_item in state.get("files") or []:
-            file_path = file_item.get("path")
-            if file_path:
-                paths.append(str(file_path))
 
     # Preserve order while de-duplicating.
     return list(dict.fromkeys(paths))
@@ -400,44 +390,6 @@ async def agentic_retrieval_node(
         "Phase 1 complete: %d context chunks for repo %s",
         len(context_chunks), repo_id,
     )
-
-    # ------------------------------------------------------------------ #
-    # Phase 1d: changed-files targeted retrieval (update mode only)       #
-    # ------------------------------------------------------------------ #
-    if changed_files and "cypher_query" in tool_map:
-        file_subset = changed_files[:50]
-        if not _find_context_chunk(context_chunks, source="relational", query="batch:changed_files_detail"):
-            raw = await invoke_tool(
-                tool_map,
-                "cypher_query",
-                {
-                    "query": kg_queries.changed_files_detail(),
-                    "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
-                },
-            )
-            context_chunks.append(ContextChunk(
-                source="relational",
-                query="batch:changed_files_detail",
-                data=raw,
-                relevant_sections=[],
-            ))
-
-        if not _find_context_chunk(context_chunks, source="relational", query="batch:changed_files_neighbors"):
-            neighbors_raw = await invoke_tool(
-                tool_map,
-                "cypher_query",
-                {
-                    "query": kg_queries.changed_files_neighbors(),
-                    "params": json.dumps({"repo_id": repo_id, "file_paths": file_subset}),
-                },
-            )
-            context_chunks.append(ContextChunk(
-                source="relational",
-                query="batch:changed_files_neighbors",
-                data=neighbors_raw,
-                relevant_sections=[],
-            ))
-
 
     # ------------------------------------------------------------------ #
     # Phase 1e: Cross-repo topology retrieval                             #
@@ -750,15 +702,17 @@ async def generate_sections_node(
         system_prompt = build_system_prompt(local_config)
         if is_update:
             user_prompt = build_update_readme_prompt(
-                sections,
-                local_config,
-                context,
+                planned_sections=sections,
+                config=local_config,
+                context=context,
                 existing_readme=existing_override,
                 changed_files=changed_files,
                 context_data=context_chunks,
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
                 memory_context=readme_memory_ctx,
+                modified_nodes_old=state.get("modified_nodes") or [],
+                deleted_nodes=state.get("deleted_nodes") or [],
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
@@ -820,12 +774,16 @@ async def generate_sections_node(
                 )
                 if is_update:
                     user_prompt = build_update_readme_prompt(
-                        sections, local_config, context,
+                        planned_sections=sections,
+                        config=local_config,
+                        context=context,
                         existing_readme=existing_override,
                         changed_files=changed_files,
                         context_data=None, # drop heavy context on retry
                         document_title=document_title,
                         diagram_placeholders=diagram_placeholders,
+                        modified_nodes_old=state.get("modified_nodes") or [],
+                        deleted_nodes=state.get("deleted_nodes") or [],
                     )
                 else:
                     user_prompt = build_full_readme_prompt(

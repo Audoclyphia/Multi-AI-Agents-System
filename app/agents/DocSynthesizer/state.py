@@ -11,7 +11,7 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 from ...domain.enums.agent_type import AgentType
-
+from app.domain.enums.KG_Schema.node import Node
 
 # -----------------------------------------------------------------------
 # State reducers for parallel fan-out execution
@@ -250,9 +250,9 @@ class DocSynthesizerState(TypedDict, total=False):
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
     retrieved_context: List[ContextChunk]
-    added_nodes: List[Dict[str, Any]]
-    modified_nodes: List[Dict[str, Any]]
-    deleted_nodes: List[Dict[str, Any]]
+    added_nodes: List[str]
+    modified_nodes: List[Node]
+    deleted_nodes: List[Node]
     files: List[Dict[str, Any]]
 
     # Sub-agent coordination  (parallel)

@@ -12,7 +12,7 @@ the agent works exclusively with the provided input_node_uris.
 Workflow (with cluster batching):
 
     retrieve_memories → resolve_nodes_from_uris →
-    collect_all_nodes → prepare_cluster_batches → generate_batch_comments (loop) →
+    collect_all_nodes → prepare_batches → generate_batch_comments (loop) →
     process_file (per file) → process_node → build_prompt → generate_comment →
     reflect → store_edit → ... → generate_batch_diff → apply_batch_diff → next file →
     handle_retries → update_memories → END
@@ -40,7 +40,7 @@ from .nodes import (
     retrieve_memories_node,
     resolve_nodes_from_uris_node,
     collect_all_nodes_node,
-    prepare_cluster_batches_node,
+    prepare_batches_node,
     generate_batch_comments_node,
     process_file_node,
     process_node_node,
@@ -71,16 +71,16 @@ def _route_after_resolve_uris(state: CommentAgentState) -> str:
 
 
 def _route_after_collect_nodes(state: CommentAgentState) -> str:
-    """collect_all_nodes → prepare_cluster_batches | handle_retries (nothing to do)."""
+    """collect_all_nodes → prepare_batches | handle_retries (nothing to do)."""
     step = state.get("current_step", "handle_retries")
     if step == "handle_retries":
         return "handle_retries"
-    return "prepare_cluster_batches"
+    return "prepare_batches"
 
 
 def _route_after_generate_batch_comments(state: CommentAgentState) -> str:
     """Loop until all batches done, then go to process_file."""
-    if state.get("current_batch_index", 0) >= len(state.get("cluster_batches", [])):
+    if state.get("current_batch_index", 0) >= len(state.get("batches", [])):
         return "process_file"
     return "generate_batch_comments"
 
@@ -160,9 +160,9 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         workflow.add_conditional_edges(
             "collect_all_nodes",
             _route_after_collect_nodes,
-            {"prepare_cluster_batches": "prepare_cluster_batches", "handle_retries": "handle_retries"},
+            {"prepare_batches": "prepare_batches", "handle_retries": "handle_retries"},
         )
-        workflow.add_edge("prepare_cluster_batches", "generate_batch_comments")
+        workflow.add_edge("prepare_batches", "generate_batch_comments")
         workflow.add_conditional_edges(
             "generate_batch_comments",
             _route_after_generate_batch_comments,
@@ -186,8 +186,9 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             {"store_edit": "store_edit", "build_prompt": "build_prompt", "process_node": "process_node"},
         )
         workflow.add_edge("store_edit", "process_node")
-        workflow.add_edge("generate_batch_diff", "apply_batch_diff")
-        workflow.add_edge("apply_batch_diff", "process_file")
+        # workflow.add_edge("generate_batch_diff", "apply_batch_diff")
+        # workflow.add_edge("apply_batch_diff", "process_file")
+        workflow.add_edge("generate_batch_diff", "process_file")
         workflow.add_edge("handle_retries", "update_memories")
         workflow.add_edge("update_memories", END)
 
@@ -201,7 +202,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "retrieve_memories": retrieve_memories_node,
             "resolve_nodes_from_uris": resolve_nodes_from_uris_node,
             "collect_all_nodes": collect_all_nodes_node,
-            "prepare_cluster_batches": prepare_cluster_batches_node,
+            "prepare_batches": prepare_batches_node,
             "generate_batch_comments": generate_batch_comments_node,
             "process_file": process_file_node,
             "process_node": process_node_node,
@@ -375,7 +376,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         return CommentConfig(
             comment_style=CommentStyle.AUTO,
             verbosity=CommentVerbosity.STANDARD,
-            complexity_threshold=7,
+            complexity_threshold=2,
             comment_public_only=False,
             max_retries=2,
             language="python",

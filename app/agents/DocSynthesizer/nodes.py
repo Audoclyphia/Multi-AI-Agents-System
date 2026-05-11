@@ -20,7 +20,7 @@ from .context_utils import (
     merge_entry_point_details as _merge_entry_point_details,
 )
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
-from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata, build_file_context_from_nodes
+from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata
 logger = logging.getLogger(__name__)
 
 
@@ -138,44 +138,21 @@ async def shared_retrieval_node(
         source="relational", query="batch:module_hierarchy"
     )
 
-    changed_files = [
-        n.get("file_path", "")
-        for n in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
-        if n.get("file_path")
-    ]
-    if not changed_files:
-        changed_files = [
-            f.get("path", "")
-            for f in (state.get("files") or [])
-            if f.get("path")
-        ]
-    need_changed_detail = bool(changed_files) and not _has_usable_context_chunk(
-        source="relational", query="batch:changed_files_detail"
-    )
+    added_nodes = state.get("added_nodes") or []
+    modified_nodes = state.get("modified_nodes") or []
     
-    # Query skipping: check if modified_nodes/deleted_nodes already have sufficient metadata
-    if need_changed_detail:
-        existing_nodes = (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
-        if existing_nodes:
-            available_metadata = extract_node_metadata(existing_nodes)
-            if has_sufficient_file_metadata(changed_files, available_metadata, threshold=0.7):
-                logger.info(
-                    "DocSynthesizer: skipping changed_files_detail query - metadata available in state (%d files)",
-                    len(changed_files)
-                )
-                need_changed_detail = False
-                # Simulate the context chunk so downstream agents don't see a "missing context" state
-                simulated_rows = build_file_context_from_nodes(changed_files, existing_nodes)
-                context_chunks.append(
-                    {
-                        "source": "relational",
-                        "query": "batch:changed_files_detail",
-                        "data": json.dumps(simulated_rows, default=str),
-                        "relevant_sections": ["architecture", "project_structure"],
-                    }
-                )
+    added_uris = set()
+    for uri in added_nodes:
+        added_uris.add(uri)
 
-    if not any([need_overview, need_clusters, need_modules, need_changed_detail]):
+    modified_uris = set()
+    for n in modified_nodes:
+        modified_uris.add(n.get("uri"))
+
+    uris_to_fetch = list(added_uris | modified_uris)
+    need_changed_nodes = bool(uris_to_fetch)
+
+    if not any([need_overview, need_clusters, need_modules, need_changed_nodes]):
         return {}
 
     try:
@@ -198,11 +175,19 @@ async def shared_retrieval_node(
         if need_modules:
             retrieval_tasks["modules"] = kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
 
-        if need_changed_detail:
-            retrieval_tasks["changed_detail"] = kg.execute_query(
-                kg_queries.changed_files_detail(),
-                {"repo_id": repo_id, "file_paths": changed_files[:50]}
-            )
+        if need_changed_nodes:
+            changed_nodes_query = """
+            MATCH (n:KGNode)
+            WHERE n.uri IN $uris
+            RETURN n.uri AS uri,
+                   n.name AS name,
+                   n.kind AS kind,
+                   n.file_path AS file_path,
+                   n.code_snippet AS code_snippet,
+                   n.summary_purpose AS purpose,
+                   n.summary_feature_domain AS feature_domain
+            """
+            retrieval_tasks["changed_nodes"] = kg.execute_query(changed_nodes_query, {"uris": uris_to_fetch})
 
         # 2. Execute all tasks concurrently
         task_keys = list(retrieval_tasks.keys())
@@ -290,18 +275,31 @@ async def shared_retrieval_node(
                     }
                 )
 
-        # 6. Process changed file detail results
-        if need_changed_detail:
-            changed_rows = batch_results.get("changed_detail")
+        # 6. Process changed nodes
+        if need_changed_nodes:
+            changed_rows = batch_results.get("changed_nodes")
             if changed_rows:
-                context_chunks.append(
-                    {
-                        "source": "relational",
-                        "query": "batch:changed_files_detail",
-                        "data": json.dumps(changed_rows, default=str),
-                        "relevant_sections": ["architecture", "project_structure"],
-                    }
-                )
+                added_rows = [r for r in changed_rows if dict(r).get("uri") in added_uris]
+                modified_rows = [r for r in changed_rows if dict(r).get("uri") in modified_uris]
+
+                if added_rows:
+                    context_chunks.append(
+                        {
+                            "source": "relational",
+                            "query": "batch:added_nodes",
+                            "data": json.dumps(added_rows, default=str),
+                            "relevant_sections": ["changed_code", "implementation"],
+                        }
+                    )
+                if modified_rows:
+                    context_chunks.append(
+                        {
+                            "source": "relational",
+                            "query": "batch:modified_nodes",
+                            "data": json.dumps(modified_rows, default=str),
+                            "relevant_sections": ["changed_code", "implementation"],
+                        }
+                    )
     except Exception as exc:
         logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
 
@@ -699,6 +697,7 @@ def fan_out_agents(
                 retrieved_context=state.get("retrieved_context") or [],
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},
+                added_nodes=state.get("added_nodes") or [],
                 modified_nodes=state.get("modified_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
                 files=state.get("files") or [],

@@ -22,8 +22,7 @@ from app.infrastructure.knowledge_graph import queries as kg_queries
 from ..state import ContextChunk
 from ..context_utils import find_context_chunk
 from ..tool_utils import invoke_tool, build_tool_map
-from ..kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata, build_file_context_from_nodes
-from ..tool_utils import normalize_node
+from ..kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata
 from .state import (
     UMLDiagramAgentState,
     SpecificDiagramState,
@@ -181,7 +180,7 @@ async def shared_bulk_retrieval_node(
                 )
                 has_changed_detail = True  # Mark as "already have it" to skip the query
                 # Simulate the context chunk so downstream strategies find the "detail" they expect
-                simulated_rows = build_file_context_from_nodes(changed_files, existing_nodes)
+                simulated_rows = changed_files
                 context_chunks.append(ContextChunk(
                     source="relational",
                     query="batch:changed_files_detail",
@@ -247,9 +246,9 @@ async def triage_node(
        ``diagram_content`` with their existing content so the reducer
        carries them forward without re-running the lane.
     """
-    added_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("added_nodes") or [])]
-    modified_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("modified_nodes") or [])]
-    deleted_nodes: List[Dict[str, Any]] = [normalize_node(n) for n in (state.get("deleted_nodes") or [])]
+    added_nodes: List[Dict[str, Any]] = [n for n in (state.get("added_nodes") or [])]
+    modified_nodes: List[Dict[str, Any]] = [n for n in (state.get("modified_nodes") or [])]
+    deleted_nodes: List[Dict[str, Any]] = [n for n in (state.get("deleted_nodes") or [])]
     changed_node_uris: List[str] = [
         str(node.get("uri"))
         for node in added_nodes + modified_nodes + deleted_nodes

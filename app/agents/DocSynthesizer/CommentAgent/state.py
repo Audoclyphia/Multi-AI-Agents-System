@@ -135,7 +135,7 @@ class CommentAgentState(TypedDict, total=False):
     input_files: List[Dict[str, Any]]                 # for receiving the literal file payload from orchestrator
 
     # ── Cluster batching ──
-    cluster_batches: List[List[KGNodeData]]       # list of batches (each batch = nodes to generate together)
+    batches: List[List[KGNodeData]]       # list of batches (each batch = nodes to generate together)
     current_batch_index: int
     batch_comments: Dict[str, str]                # node_uri -> generated comment
 
@@ -173,7 +173,7 @@ class CommentAgentState(TypedDict, total=False):
         "retrieve_memories",
         "get_modified_files",
         "collect_all_nodes",
-        "prepare_cluster_batches",
+        "prepare_batches",
         "generate_batch_comments",
         "process_file_loop",          # after batches, start file loop
         "process_file",
