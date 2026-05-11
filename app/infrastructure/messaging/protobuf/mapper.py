@@ -5,6 +5,7 @@ Handles conversion between protobuf messages and Python domain entities.
 """
 
 from typing import Dict, Any, List, Optional
+import json
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -128,11 +129,12 @@ class ProtobufMapper:
             )
 
         metadata: Dict[str, Any] = {}
-        if pb_node.repo_id:
-            metadata["repo_id"] = pb_node.repo_id
-        if pb_node.project_id:
-            metadata["project_id"] = pb_node.project_id
-
+        if pb_node.HasField("metadata") and pb_node.metadata:
+            try:
+                metadata = json.loads(pb_node.metadata)
+            except json.JSONDecodeError:
+                pass
+        
         return Node(
             uri=pb_node.uri,
             project_id=pb_node.project_id if pb_node.project_id else "",

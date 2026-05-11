@@ -383,6 +383,60 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
         names = {p.name for p in params}
         return "retrieved_context" in names and "repository_context" in names
+    
+    def _build_api_config(self, state: DocSynthesizerState) -> Dict[str, Any]:
+        endpoint_operations = []
+        
+        added_uri = [uri for uri in state.get("added_nodes", []) if "ENDPOINT" in uri]
+        
+        nodes = state.get("retrieval_tasks", {}).get("changed_nodes", {})
+                
+        
+        
+        for uri, node in nodes.items():
+            if node.kind == "ENDPOINT":
+                metadata = node.metadata or {}
+                url = metadata.get("url", "")
+                method = metadata.get("http_method", "")
+                
+                if uri in added_uri:
+                    endpoint_operations.append({
+                        "operation": "add",
+                        "endpoint": url,
+                        "method": method
+                    })
+                else:
+                    for modified_node in state.get("modified_nodes", []):
+                        if modified_node.get("uri") == uri:
+                            modified_metadata = node.metadata or {}
+                            old_endpoint = modified_metadata.get("url", "")
+                            old_method = modified_metadata.get("http_method", "")
+                    
+                            endpoint_operations.append({
+                                "operation": "modify",
+                                "old_endpoint": old_endpoint,
+                                "new_endpoint": url,
+                                "method": old_method
+                            })
+        
+        
+        for node in state.get("deleted_nodes", []):
+            if node.get("kind") == "ENDPOINT":
+                metadata = node.get("metadata", {})
+                url = metadata.get("url", "")
+                method = metadata.get("http_method", "")
+                
+                endpoint_operations.append({
+                    "operation": "delete",
+                    "endpoint": url,
+                    "method": method
+                })
+        
+        return {
+            "endpoint": "",
+            "output_format": "ymal",
+            "endpoint_operations": endpoint_operations,
+        }
 
     async def _invoke_readme(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the README agent."""
@@ -684,7 +738,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         - If existing_api_document is provided, it updates incrementally
         - Otherwise, it generates fresh documentation
         """
-        agent_cfg = (state.get("agent_configs") or {}).get("api") or {}
+        agent_cfg = self._build_api_config(state)
         
         # Build request with essential parameters
         request = {
