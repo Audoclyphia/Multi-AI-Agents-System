@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from enum import Enum
 
 from app.domain.enums.task_type import TaskType, TaskStatus
+from app.domain.enums.KG_Schema.node import Node
 from app.domain.entities.repository import Repository
 
 
@@ -79,9 +80,9 @@ class DocumentationTask:
     repository: Repository
     installation_id: str
     
-    added_nodes: List[Dict[str, Any]] = field(default_factory=list)
-    modified_nodes: List[Dict[str, Any]] = field(default_factory=list)
-    deleted_nodes: List[Dict[str, Any]] = field(default_factory=list)
+    added_nodes: List[str] = field(default_factory=list)
+    modified_nodes: List[Node] = field(default_factory=list)
+    deleted_nodes: List[Node] = field(default_factory=list)
     files: List[Dict[str, Any]] = field(default_factory=list)
     
     commit_message: List[str] = field(default_factory=list)

@@ -1112,6 +1112,8 @@ def build_update_readme_prompt(
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
+    modified_nodes_old: Optional[List[Any]] = None,
+    deleted_nodes: Optional[List[Any]] = None,
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1152,6 +1154,24 @@ def build_update_readme_prompt(
             "README sections affected by these changes:\n\n"
             f"{files_list}\n"
         )
+        
+    modified_nodes_block = ""
+    if modified_nodes_old:
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in modified_nodes_old[:50])
+        modified_nodes_block = (
+            "\n\n---\n\n## Modified Nodes (State BEFORE modification)\n\n"
+            "The following components were modified. This is their historical state:\n\n"
+            f"{nodes_list}\n"
+        )
+
+    deleted_nodes_block = ""
+    if deleted_nodes:
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes[:50])
+        deleted_nodes_block = (
+            "\n\n---\n\n## Deleted Nodes\n\n"
+            "The following components were deleted and should be removed from the README if mentioned:\n\n"
+            f"{nodes_list}\n"
+        )
 
     # ---- Section list ----
     sections_csv = ", ".join(
@@ -1181,6 +1201,8 @@ def build_update_readme_prompt(
         f"{diagrams_block}"
         f"{context_data_block}"
         f"{changed_files_block}"
+        f"{modified_nodes_block}"
+        f"{deleted_nodes_block}"
         f"{memory_block}\n\n"
         f"{title_block}"
         "---\n\n"

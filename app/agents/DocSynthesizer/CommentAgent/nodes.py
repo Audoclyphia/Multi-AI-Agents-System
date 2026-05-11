@@ -4,7 +4,7 @@ Each node is a plain async function: ``async def node(state, config)``.
 
 Flow:
   initialize_repository → retrieve_memories → resolve_nodes_from_uris →
-    collect_all_nodes → prepare_cluster_batches → generate_batch_comments (loop) →
+    collect_all_nodes → prepare_batches → generate_batch_comments (loop) →
     process_file (per file) → process_node → build_prompt → generate_comment →
     reflect → store_edit → ... → generate_batch_diff → apply_batch_diff → next file →
     handle_retries → update_memories → complete
@@ -184,44 +184,7 @@ async def resolve_nodes_from_uris_node(
     This is the main input step — the agent works on these URIs only.
     """
     kg_tool: CommentKGTool = state["config"]["kg_tool"]
-    repository_id = state["repository_id"]
     input_uris = state["input_node_uris"]
-    
-    if not input_uris:
-        logger.info("CommentAgent: no input URIs provided — using modified files from KG")
-        modified_files = kg_tool.get_modified_files(repository_id)
-        if not modified_files:
-            logger.warning("CommentAgent: no modified files found in KG — nothing to do")
-            return {
-                "modified_files": [],
-                "all_filtered_nodes": [],
-                "current_step": "handle_retries",
-            }
-
-        resolved_nodes: List[Dict[str, Any]] = []
-        for file_path in modified_files:
-            try:
-                file_nodes = kg_tool.get_nodes_for_file(repository_id, file_path)
-                resolved_nodes.extend(file_nodes)
-            except Exception as exc:
-                logger.error("CommentAgent: failed to fetch nodes for %s: %s", file_path, exc)
-
-        if not resolved_nodes:
-            logger.warning("CommentAgent: no nodes resolved from modified files — nothing to do")
-            return {
-                "modified_files": [],
-                "all_filtered_nodes": [],
-                "current_step": "handle_retries",
-            }
-
-        return {
-            "modified_files": modified_files,
-            "all_filtered_nodes": resolved_nodes,
-            "current_file_index": 0,
-            "file_results": [],
-            "all_patches": [],
-            "current_step": "collect_all_nodes",
-        }
 
     # Fetch full node data for each URI
     resolved_nodes: List[Dict[str, Any]] = []
@@ -244,14 +207,7 @@ async def resolve_nodes_from_uris_node(
             len(failed_uris), len(input_uris), failed_uris[:5],
         )
 
-    # Derive unique files from resolved nodes
-    files_seen: Dict[str, bool] = {}
-    for node in resolved_nodes:
-        fp = node.get("file_path", "")
-        if fp:
-            files_seen[fp] = True
-
-    modified_files = list(files_seen.keys())
+    modified_files = state["input_files"]
 
     logger.info(
         "CommentAgent: resolved %d/%d URIs across %d files",
@@ -312,14 +268,14 @@ async def collect_all_nodes_node(
     return {
         "all_filtered_nodes": all_filtered,
         "memory_entries": [],   # accumulates good_example / failure_pattern entries this run
-        "current_step": "prepare_cluster_batches",
+        "current_step": "prepare_batches",
     }
 
 # ============================================================================
-# 4. Prepare Cluster Batches (new)
+# 4. Prepare Batches
 # ============================================================================
 
-async def prepare_cluster_batches_node(
+async def prepare_batches_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
     """Group all_filtered_nodes by cluster and split into batches."""
@@ -327,22 +283,22 @@ async def prepare_cluster_batches_node(
     comment_config = state["config"]
     BATCH_SIZE = comment_config.get("batch_size", 20)
 
-    # Group by cluster_id (assume metadata contains "cluster_id")
-    clusters = {}
+    # Group by file_path (assume metadata contains "file_path")
+    files = {}
     for node in all_nodes:
-        cluster_id = node.get("metadata", {}).get("cluster_id", "default")
-        clusters.setdefault(cluster_id, []).append(node)
+        file_path = node.get("file_path")
+        files.setdefault(file_path, []).append(node)
 
-    # Create batches per cluster (no sorting needed for generation)
+    # Create batches per file (no sorting needed for generation)
     batches = []
-    for cluster_id, nodes in clusters.items():
+    for file_path, nodes in files.items():
         for i in range(0, len(nodes), BATCH_SIZE):
             batches.append(nodes[i:i+BATCH_SIZE])
 
     logger.info("CommentAgent: created %d batches for comment generation", len(batches))
 
     return {
-        "cluster_batches": batches,
+        "batches": batches,
         "current_batch_index": 0,
         "batch_comments": {},
         "nodes_to_retry": [],
@@ -362,7 +318,7 @@ async def generate_batch_comments_node(
     Outputs a JSON mapping node_uri -> comment.
     """
     llm = state["config"].get("llm")
-    batches = state["cluster_batches"]
+    batches = state["batches"]
     idx = state.get("current_batch_index", 0)
 
     if idx >= len(batches):
@@ -422,7 +378,7 @@ async def generate_batch_comments_node(
     for node in batch:
         summary = node.get("summary", {})
         purpose = summary.get("purpose", "No purpose available")
-        snippet = node.get("code_snippet", "")[:500]
+        snippet = node.get("code_snippet", "")
         lang    = node.get("language", "text")
 
         # Per-node memory: find examples relevant to THIS node's purpose
@@ -525,14 +481,14 @@ async def process_file_node(
         # All files processed – go to handle retries
         return {"current_step": "handle_retries"}
 
-    file_path = files[idx]
+    file_path = files[idx].get("path")
 
     # Pulling content from the Orchestrator's file payload
     input_files = state.get("input_files", [])
     content = ""
     for f in input_files:
         # Account for both 'filename' (gRPC payload style) and 'path'
-        f_name = f.get("filename") or f.get("path")
+        f_name = f.get("path")
         if f_name == file_path:
             content = f.get("content", "")
             break
@@ -784,8 +740,6 @@ async def build_prompt_node(
     snippet = node.get("code_snippet", "")
     if snippet:
         lines = snippet.split("\n")
-        if len(lines) > 40:
-            lines = lines[:40] + ["    # ... (truncated)"]
         code_ctx = "\n## Code (for context only — do NOT repeat it)\n\n" + "\n".join(lines) + "\n"
 
     # ── Failure reason (if retrying) ──
@@ -829,11 +783,18 @@ async def generate_comment_node(
     """Produce comment text – first check if we have a pre-generated comment from batch."""
     node = state["current_node"]
     batch_comments = state.get("batch_comments", {})
+    retry_count = state.get("current_retry_count", 0)
 
     # If we have a pre‑generated comment (and it's not empty), use it.
     # Strip any comment markers the LLM may have added — reflect_node expects raw text.
-    if node["uri"] in batch_comments and batch_comments[node["uri"]]:
-        comment_text = _strip_comment_markers(batch_comments[node["uri"]])
+    if retry_count == 0 and node["uri"] in batch_comments and batch_comments[node["uri"]]:
+        raw_comment = batch_comments[node["uri"]]
+        if isinstance(raw_comment, dict):
+            raw_comment = raw_comment.get("comment", raw_comment.get("text", str(raw_comment)))
+        elif not isinstance(raw_comment, str):
+            raw_comment = str(raw_comment)
+            
+        comment_text = _strip_comment_markers(raw_comment)
         return {
             "generated_comment": comment_text,
             "current_step": "reflect",
@@ -1072,6 +1033,7 @@ async def reflect_node(
             elif embedding_model is not None:
                 try:
                     comment_emb = embedding_model.encode(comment_text, convert_to_numpy=True)
+                    purpose = node.get("summary", {}).get("purpose")
                     code_emb = node.get("code_embedding")
                     if code_emb is None:
                         code_emb = embedding_model.encode(purpose, convert_to_numpy=True)
@@ -1117,19 +1079,15 @@ async def reflect_node(
                 "current_step": "process_node",
             }
         else:
-            nodes_to_retry = list(state.get("nodes_to_retry", []))
-            nodes_to_retry.append(node)
             logger.info(
-                "CommentAgent: quality check failed for '%s' (%s) — added to retry list",
+                "CommentAgent: quality check failed for '%s' (%s) — retrying",
                 node.get("name"), failure_reason
             )
             return {
                 "current_retry_count": retry_count,
                 "last_failure_reason": failure_reason,
-                "nodes_to_retry": nodes_to_retry,
                 "memory_entries": memory_entries,
-                "current_node_index": state.get("current_node_index", 0) + 1,
-                "current_step": "process_node",
+                "current_step": "build_prompt",
             }
 
     # All checks passed — resolve style and format the comment
@@ -1178,7 +1136,16 @@ async def store_edit_node(
     formatted = state.get("formatted_comment")
     meta = node.get("metadata", {})
     raw_start_line = meta.get("start_line", 1)
-    raw_end_line   = meta.get("end_line")       # stored in metadata_json same as start_line
+    
+    code_lines = len(node.get("code_snippet").split('\n'))
+    
+    if node.get("kind") == 'FILE':
+        for file in state.get("input_files"):
+            if file.get("path") == node.get("file_path"):
+                content = file.get("content", "")
+                code_lines = len(content.split('\n'))
+                break
+    raw_end_line   = meta.get("end_line", raw_start_line + code_lines - 1)       # stored in metadata_json same as start_line
     language = node.get("language") or state["config"].get("language", "python")
 
     # has_existing / existing_start / existing_end are NOT in the KG —
@@ -1255,6 +1222,8 @@ async def generate_batch_diff_node(
     content = original
     line_offset = 0
 
+    patches = []
+
     for edit in sorted_edits:
         offset_line = edit["start_line"] + line_offset
         lang = edit.get("language", language)
@@ -1271,7 +1240,7 @@ async def generate_batch_diff_node(
             language=lang,
         )
         if existing:
-            edit = dict(edit)   # don't mutate the original state list
+            edit = dict(edit)   # don't mutate the original state listfind_declaration_line(content, offset_line, lang)
             edit["replaced_existing"] = True
             edit["existing_start"]    = existing["existing_start"]
             edit["existing_end"]      = existing["existing_end"]
@@ -1321,6 +1290,7 @@ async def generate_batch_diff_node(
                 comment_style=edit["style"],
                 replaced_existing=edit["replaced_existing"],
             )
+            patches.append(patch)
             content_before = content
             content = patch_applicator.apply_patch(content, patch)
             # Inline appends to an existing line — no new lines added
@@ -1331,28 +1301,56 @@ async def generate_batch_diff_node(
     # Normalise both sides to end with \n before diffing: unidiff throws
     # "Hunk is shorter than expected" when the last context line has no \n
     # (which happens whenever the KG-stored file content lacks a trailing newline).
-    orig_for_diff    = original if original.endswith("\n") else original + "\n"
-    patched_for_diff = content  if content.endswith("\n")  else content  + "\n"
-    det_diff_lines = list(difflib.unified_diff(
-        orig_for_diff.splitlines(keepends=True),
-        patched_for_diff.splitlines(keepends=True),
-        fromfile=f"a/{file_path}",
-        tofile=f"b/{file_path}",
-    ))
-    deterministic_diff = "".join(det_diff_lines)
+    
+    
+    # orig_for_diff    = original if original.endswith("\n") else original + "\n"
+    # patched_for_diff = content  if content.endswith("\n")  else content  + "\n"
+    # det_diff_lines = list(difflib.unified_diff(
+    #     orig_for_diff.splitlines(keepends=True),
+    #     patched_for_diff.splitlines(keepends=True),
+    #     fromfile=f"a/{file_path}",
+    #     tofile=f"b/{file_path}",
+    # ))
+    # deterministic_diff = "".join(det_diff_lines)
 
-    logger.info(
-        "CommentAgent [%s]: deterministic diff ready — %d hunk(s)",
-        file_path, deterministic_diff.count("@@"),
+    # logger.info(
+    #     "CommentAgent [%s]: deterministic diff ready — %d hunk(s)",
+    #     file_path, deterministic_diff.count("@@"),
+    # )
+
+    # return {
+    #     "generated_diff": deterministic_diff,
+    #     "_patched_content": content,          # pre-built fallback, no recompute needed
+    #     "_deterministic_diff": deterministic_diff,
+    #     "current_step": "apply_batch_diff",
+    # }
+
+    file_results = list(state.get("file_results", []))
+    file_results.append(
+        FileResult(
+            file_path=file_path,
+            original_content=original,
+            updated_content=content,
+            patches=patches,
+            nodes_processed=len(pending),
+            nodes_skipped=0,
+            errors=[],
+            diff="",
+            applied_via="",
+        )
     )
+    
+    all_patches = list(state.get("all_patches", []))
+    all_patches.extend(patches)
 
+    
     return {
-        "generated_diff": deterministic_diff,
-        "_patched_content": content,          # pre-built fallback, no recompute needed
-        "_deterministic_diff": deterministic_diff,
-        "current_step": "apply_batch_diff",
+        "file_results": file_results,
+        "current_file_index": state.get("current_file_index", 0) + 1,
+        "pending_edits": [],
+        "current_step": "process_file",
+        "all_patches": all_patches,
     }
-
 
 # ============================================================================
 # 15. Apply Batch Diff — diff primary, PatchApplicator fallback

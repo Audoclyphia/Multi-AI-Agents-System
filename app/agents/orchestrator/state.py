@@ -7,6 +7,7 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import TypedDict
 from .intent_classifier import IntentType
+from app.domain.enums.KG_Schema.node import Node
 
 class AgentStep(TypedDict, total=False):
     agent_name: str
@@ -51,9 +52,9 @@ class OrchestratorState(TypedDict, total=False):
     task_data: Dict[str, Any]
 
     # Normalized delta payload (extracted from task_data once at run start).
-    added_nodes: List[Dict[str, Any]]
-    modified_nodes: List[Dict[str, Any]]
-    deleted_nodes: List[Dict[str, Any]]
+    added_nodes: List[str]
+    modified_nodes: List[Node]
+    deleted_nodes: List[Node]
     files: List[Dict[str, Any]]
 
     # ---- Configuration ----

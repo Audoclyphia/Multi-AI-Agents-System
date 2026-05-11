@@ -31,7 +31,6 @@ from .nodes import shared_bulk_retrieval_node, triage_node, fan_out_node
 from .generators.lane_graph import diagram_lane_node
 from .tools import create_diagram_tools
 from .prompts import build_system_prompt
-from ..tool_utils import normalize_node
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +137,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "diagram_files": {},
             "update_mode": update_mode,
             "existing_diagram_content": existing_content,
-            "added_nodes": [normalize_node(n) for n in (kwargs.get("added_nodes") or [])],
+            "added_nodes": kwargs.get("added_nodes") or [],
             "modified_nodes": modified_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
