@@ -764,40 +764,9 @@ class PatchApplicator:
 
         # ── Case 1: block comment above element ─────────────────────────────
         if style in ("docstring", "block"):
+            
             idx   = max(0, min(start_line - 1, total - 1))
-            check = idx - 1
-            while check >= 0:
-                stripped = lines[check].strip()
-                if stripped == "" or stripped.startswith("@"):
-                    check -= 1
-                    continue
-                if any(stripped == m or stripped.endswith(m) for m in block_close_markers):
-                    close_idx = check
-                    # Start search one line above the close marker so that
-                    # symmetric delimiters like """ don't match themselves.
-                    open_idx  = close_idx - 1
-                    while open_idx >= 0:
-                        s = lines[open_idx].strip()
-                        if any(s.startswith(m) for m in block_open_markers):
-                            return {
-                                "existing_start": open_idx + 1,
-                                "existing_end":   close_idx + 1,
-                                "inline": False,
-                            }
-                        open_idx -= 1
-                    break
-                if stripped.startswith(line_prefixes):
-                    c_end   = check
-                    c_start = check
-                    while c_start > 0 and lines[c_start - 1].strip().startswith(line_prefixes):
-                        c_start -= 1
-                    return {
-                        "existing_start": c_start + 1,
-                        "existing_end":   c_end + 1,
-                        "inline": False,
-                    }
-                break
-
+            
             # ── Case 1b: Python docstring INSIDE the body ────────────────────
             # Python docstrings are placed as the first statement *after* the
             # `def` / `class` line, not above it.  The upward scan above will
@@ -835,6 +804,40 @@ class PatchApplicator:
                                     }
                                 close_fwd += 1
                             break
+            else:
+                check = idx - 1
+                while check >= 0:
+                    stripped = lines[check].strip()
+                    if stripped == "" or stripped.startswith("@"):
+                        check -= 1
+                        continue
+                    if any(stripped == m or stripped.endswith(m) for m in block_close_markers):
+                        close_idx = check
+                        # Start search one line above the close marker so that
+                        # symmetric delimiters like """ don't match themselves.
+                        open_idx  = close_idx - 1
+                        while open_idx >= 0:
+                            s = lines[open_idx].strip()
+                            if any(s.startswith(m) for m in block_open_markers):
+                                return {
+                                    "existing_start": open_idx + 1,
+                                    "existing_end":   close_idx + 1,
+                                    "inline": False,
+                                }
+                            open_idx -= 1
+                        break
+                    if stripped.startswith(line_prefixes):
+                        c_end   = check
+                        c_start = check
+                        while c_start > 0 and lines[c_start - 1].strip().startswith(line_prefixes):
+                            c_start -= 1
+                        return {
+                            "existing_start": c_start + 1,
+                            "existing_end":   c_end + 1,
+                            "inline": False,
+                        }
+                    break
+
 
         # ── Case 2: inline comment on the element's own line ─────────────────
         if style == "inline" and 1 <= start_line <= total:
