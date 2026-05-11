@@ -403,20 +403,25 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     endpoint_operations.append({
                         "operation": "add",
                         "endpoint": url,
-                        "method": method
+                        "method": method,
+                        "summary": node.summary.purpose if node.summary else "",
+                        "code_snippets": node.code_snippet or ""
                     })
                 else:
                     for modified_node in state.get("modified_nodes", []):
                         if modified_node.get("uri") == uri:
-                            modified_metadata = node.metadata or {}
-                            old_endpoint = modified_metadata.get("url", "")
-                            old_method = modified_metadata.get("http_method", "")
+                            # Use metadata from the original node for the old endpoint
+                            old_metadata = modified_node.get("metadata", {})
+                            old_endpoint = old_metadata.get("url", "")
+                            old_method = old_metadata.get("http_method", "")
                     
                             endpoint_operations.append({
                                 "operation": "modify",
                                 "old_endpoint": old_endpoint,
                                 "new_endpoint": url,
-                                "method": old_method
+                                "method": method, # Use new method
+                                "summary": node.summary.purpose if node.summary else "",
+                                "code_snippets": node.code_snippet or ""
                             })
         
         
