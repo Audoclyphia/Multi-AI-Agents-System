@@ -156,8 +156,23 @@ async def query_knowledge_graph_node(
     
     endpoint_data = kg_tool.get_endpoints_data()
     
-    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
     ops = state.get("endpoint_operations", [])
+    
+    # Filter out deleted endpoints (KG might be stale)
+    endpoints_to_delete = set()
+    for op in ops:
+        op_val = str(getattr(op.get("operation"), "value", op.get("operation"))).lower()
+        if op_val == "delete":
+            endpoints_to_delete.add(op.get("endpoint"))
+        elif op_val == "modify":
+            old_ep = op.get("old_endpoint")
+            new_ep = op.get("endpoint")
+            if old_ep and old_ep != new_ep:
+                endpoints_to_delete.add(old_ep)
+                
+    endpoint_data = [ep for ep in endpoint_data if ep.get("endpoint") not in endpoints_to_delete]
+    
+    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
     kg_endpoints = {ep.get("endpoint") for ep in endpoint_data}
     
     for op in ops:

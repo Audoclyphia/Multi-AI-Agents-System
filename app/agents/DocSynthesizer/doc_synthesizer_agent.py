@@ -793,7 +793,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         # Normalize to a content string
         if isinstance(result, dict):
             doc_data = result.get("documentation") or result
-            if isinstance(doc_data, str):
+            if isinstance(doc_data, dict) and "yaml" in doc_data:
+                content = doc_data["yaml"]
+            elif isinstance(doc_data, dict) and "json" in doc_data:
+                content = doc_data["json"]
+            elif isinstance(doc_data, str):
                 content = doc_data
             else:
                 format_type = str(request.get("output_format", "openapi_json")).lower()
