@@ -31,4 +31,7 @@ class MermaidGenerator(DiagramPromptBuilder):
         return sanitize_mermaid(diagram_content, diagram_type)
 
     async def check_syntax(self, diagram_content, diagram_type):
-        return check_mermaid_syntax(diagram_content, diagram_type)
+        import asyncio
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, check_mermaid_syntax, diagram_content, diagram_type)
+

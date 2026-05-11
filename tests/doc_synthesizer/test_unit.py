@@ -440,7 +440,7 @@ def _make_lane_state(base: dict, name: str) -> dict:
         task_type=base.get("task_type", "initialize"),
         agent_configs=base.get("agent_configs") or {},
         existing_docs=base.get("existing_docs") or {},
-        file_changes=base.get("file_changes") or [],
+        files=base.get("files") or [],
         diagram_specs=base.get("diagram_specs") or [],
     )
 

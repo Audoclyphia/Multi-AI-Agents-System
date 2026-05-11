@@ -56,7 +56,17 @@ def _build_lane_subgraph() -> Any:
 
     sg.set_entry_point("type_retrieval")
     sg.add_edge("type_retrieval", "gap_fill")
-    sg.add_edge("gap_fill", "generate")
+
+    def _should_generate(state: SpecificDiagramState) -> str:
+        if state.get("context_insufficient"):
+            return "insufficient"
+        return "generate"
+
+    sg.add_conditional_edges(
+        "gap_fill",
+        _should_generate,
+        {"insufficient": "collect_result", "generate": "generate"},
+    )
     sg.add_edge("generate", "validate")
     sg.add_edge("validate", "sanitize")
     sg.add_edge("sanitize", "render_check")

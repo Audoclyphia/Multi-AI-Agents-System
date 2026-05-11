@@ -71,7 +71,8 @@ def _discover_repo_ids() -> list[str]:
     when Neo4j is unreachable (e.g. CI without a KG sidecar).
     """
     try:
-        _kg = Neo4jKG()
+        _kg = Neo4jKG(REPO_ID)
+
         rows = _kg.query(
             "MATCH (r:KGNode {kind:'REPOSITORY'}) "
             "RETURN r.uri AS uri, r.name AS name "
@@ -448,7 +449,8 @@ def llm():
 
 @pytest.fixture(scope="module")
 def kg():
-    return Neo4jKG()
+    return Neo4jKG(REPO_ID)
+
 
 
 @pytest.fixture(scope="module")

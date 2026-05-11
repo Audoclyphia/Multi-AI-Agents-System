@@ -4,6 +4,9 @@ Tests each node in isolation with fake KG + deterministic LLM.
 """
 
 import pytest
+import json
+from unittest.mock import MagicMock
+
 
 # Mark all tests in this file as unit tests
 pytestmark = pytest.mark.unit
@@ -16,6 +19,15 @@ from app.agents.DocSynthesizer.UMLDiagramAgent.nodes import (
     triage_node,
     fan_out_node,
 )
+from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import (
+    gap_fill_node,
+    validate_node,
+    sanitize_node,
+    render_check_node,
+    render_fix_node,
+    collect_result_node,
+)
+
 from app.agents.DocSynthesizer.UMLDiagramAgent.generators.lane_graph import (
     diagram_lane_node,
 )
@@ -304,6 +316,159 @@ class TestDiagramLane:
         lane_state = make_lane_state(DiagramType.SEQUENCE)
         result = await diagram_lane_node(lane_state, run_config)
 
-        assert "diagram_content" in result
         assert "sequence_diagram" in result["diagram_content"]
         assert len(result["diagram_content"]["sequence_diagram"]) > 20
+
+@pytest.mark.unit
+class TestGenerateNode:
+    async def test_generate_node_two_turns(self, run_config, fake_llm):
+        """Verifies generate_node runs both extraction and rendering turns."""
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import generate_node
+        from unittest.mock import MagicMock, patch
+        
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["full_context"] = [{"source": "test", "data": "dummy data"}]
+        lane_state["diagram_key"] = "test_class_diagram"
+        
+        call_count = 0
+        
+        async def mock_ainvoke(messages, *args, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                # First turn: extraction
+                return MagicMock(content="EXTRACTED: class A, class B")
+            elif call_count == 2:
+                # Second turn: rendering
+                return MagicMock(content="classDiagram\n  class A\n  class B")
+            return MagicMock(content="")
+            
+        with patch.object(type(fake_llm), "ainvoke", side_effect=mock_ainvoke):
+            result = await generate_node(lane_state, run_config)
+        
+        assert call_count == 2
+        assert "diagram_content" in result
+        assert result["diagram_content"] == "classDiagram\n  class A\n  class B"
+        assert result.get("result_error") is None
+
+@pytest.mark.unit
+class TestBugFixes:
+    async def test_bug1_gap_fill_insufficient_context(self, run_config):
+        # Setup lane state with NO context chunks (will fail sufficiency)
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["full_context"] = [] 
+        
+        result = await gap_fill_node(lane_state, run_config)
+        
+        assert result.get("context_insufficient") is True
+        assert "Insufficient context" in result.get("result_error", "")
+        assert result.get("diagram_content") == ""
+
+    async def test_bug2_validate_node_empty_guard(self, run_config):
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["diagram_content"] = "too short"
+        
+        result = await validate_node(lane_state, run_config)
+        
+        # Should return empty dict (no changes to state)
+        assert result == {}
+
+    async def test_bug2_validate_node_structural_check(self, run_config, fake_llm, monkeypatch):
+        # Test that validate_node rejects LLM output if it breaks structure
+        lane_state = make_lane_state(DiagramType.CLASS)
+        # Needs to be > 50 chars to pass the guard
+        lane_state["diagram_content"] = "classDiagram\n  class AppController {\n    +handle() void\n  }\n" 
+
+        
+        # Mock LLM to return a broken diagram (no class keyword, etc.)
+        fake_llm.response = "this is not mermaid"
+        
+        # Mock _check_structural: original is OK, validated is NOT
+        def mock_check(raw, dtype):
+            if "classDiagram" in raw: return True, ""
+            return False, "broken structure"
+        
+        monkeypatch.setattr("app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes.check_structural", mock_check)
+        
+        result = await validate_node(lane_state, run_config)
+    
+        # Should discard 'validated' and keep original
+        assert "class AppController" in result["diagram_content"]
+
+
+    async def test_bug3_collect_result_elk_injection(self, run_config):
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["diagram_content"] = "classDiagram\n  class A"
+        lane_state["diagram_key"] = "cls"
+        
+        result = await collect_result_node(lane_state, run_config)
+        
+        content = result.get("result_content", "")
+        assert content.startswith("---\nconfig:\n  layout: elk\n---\n")
+
+    async def test_bug3_sanitize_node_no_elk_injection(self, run_config):
+        # Sanitize node should NO LONGER inject ELK
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["diagram_content"] = "classDiagram\n  class A"
+        
+        result = await sanitize_node(lane_state, run_config)
+        
+        content = result.get("diagram_content", "")
+        assert not content.startswith("---")
+
+    async def test_design6_memory_fix_moved_to_render_check(self, run_config, monkeypatch):
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import write_memories_hierarchical
+        
+        written_memories = []
+        def mock_write(store, domain, repo_id, memories, **kwargs):
+            written_memories.append(memories)
+            
+        monkeypatch.setattr("app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes.write_memories_hierarchical", mock_write)
+        
+        # Case: render_check_node success after attempt > 0
+        lane_state = make_lane_state(DiagramType.CLASS)
+        lane_state["render_fix_attempts"] = 1
+        lane_state["render_error_history"] = ["error 1"]
+        lane_state["diagram_content"] = "classDiagram\n  class A"
+        lane_state["diagram_key"] = "cls"
+        
+        # Mock successful syntax check
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.mermaid import MermaidGenerator
+        async def mock_check(self, content, dtype): return True, ""
+        monkeypatch.setattr(MermaidGenerator, "check_syntax", mock_check)
+        
+        await render_check_node(lane_state, run_config)
+        assert len(written_memories) == 1
+        assert written_memories[0][0]["type"] == "render_fix"
+
+    async def test_design8_clutter_check_triggers_llm(self, run_config, fake_llm, monkeypatch):
+        lane_state = make_lane_state(DiagramType.CLASS)
+        # 21 classes to trigger clutter check (> 20)
+        lane_state["diagram_content"] = "\n".join([f"class Class{i}" for i in range(21)])
+        lane_state["diagram_key"] = "cls"
+        
+        # Mock LLM to return a simplified diagram
+        fake_llm.response = "classDiagram\n  class Simplified"
+        
+        # Mock tracer
+        mock_tracer = MagicMock()
+        run_config["configurable"]["tracer"] = mock_tracer
+        
+        result = await sanitize_node(lane_state, run_config)
+        assert "Simplified" in result["diagram_content"]
+        assert mock_tracer.llm_prompt.called
+        assert mock_tracer.llm_response.called
+
+def test_check_structural_is_importable_as_public():
+    """check_structural must be importable without underscore prefix."""
+    from app.agents.DocSynthesizer.UMLDiagramAgent.checker import check_structural
+    ok, err = check_structural("classDiagram\n  class A", "class")
+    assert isinstance(ok, bool)
+    assert isinstance(err, str)
+
+def test_check_structural_private_name_gone():
+    """The private _check_structural name must no longer exist."""
+    import app.agents.DocSynthesizer.UMLDiagramAgent.checker as checker_mod
+    assert not hasattr(checker_mod, "_check_structural"), (
+        "_check_structural should be renamed to check_structural"
+    )

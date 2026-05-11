@@ -1,7 +1,14 @@
+import os
 from abc import ABC, abstractmethod
 from typing import Dict, List, Optional, Tuple
 
 from ..state import DiagramSpec
+
+# ── Clutter check thresholds ──────────────────────────────────────────
+# Environment-backed constants to allow dynamic adjustment of diagram complexity.
+UML_MAX_CLASS_NAMESPACES = int(os.environ.get("UML_MAX_CLASS_NAMESPACES", 5))
+UML_MAX_CLASS_ENTITIES = int(os.environ.get("UML_MAX_CLASS_ENTITIES", 20))
+UML_MAX_RENDER_FIX_RETRIES = int(os.environ.get("UML_RENDER_FIX_RETRIES", 3))
 
 class DiagramPromptBuilder(ABC):
     """Strategy interface: builds LLM prompts for a specific diagram syntax (Mermaid, PlantUML, etc.)"""

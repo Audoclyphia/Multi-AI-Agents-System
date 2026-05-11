@@ -192,3 +192,4 @@ class SpecificDiagramState(TypedDict, total=False):
     result_key: str
     result_content: str
     result_error: Optional[str]
+    context_insufficient: bool
