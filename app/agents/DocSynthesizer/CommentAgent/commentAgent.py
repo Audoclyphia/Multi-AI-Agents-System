@@ -311,7 +311,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "modified_files": [],
             "current_file_index": 0,
             "all_filtered_nodes": [],
-            "cluster_batches": [],
+            "batches": [],
             "current_batch_index": 0,
             "batch_comments": {},
             "nodes_to_retry": [],

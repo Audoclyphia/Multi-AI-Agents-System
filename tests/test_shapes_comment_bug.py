@@ -11,7 +11,6 @@ import os
 import asyncio
 import pytest
 from pathlib import Path
-from unittest.mock import patch, MagicMock
 
 # ── path setup ────────────────────────────────────────────────────────────────
 ROOT_DIR = Path(__file__).parent.parent
@@ -24,93 +23,74 @@ load_dotenv(ROOT_DIR / "app" / ".env")
 from app.infrastructure.llm.provider import get_chat_model
 from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
 from app.agents.DocSynthesizer.CommentAgent.tools import CommentKGTool
+from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 
-# ══════════════════════════════════════════════════════════════════════════════
-# INPUT MOCK DATA
-# ══════════════════════════════════════════════════════════════════════════════
 
-ORIGINAL_CONTENT = '''import math
 
-class Shape:
-    def __init__(self, name):
-        self.name = name
-    
-    def area(self):
-        raise NotImplementedError
-    
-    def perimeter(self):
-        raise NotImplementedError
-
-class Circle(Shape):
-    def __init__(self, radius):
-        super().__init__("Circle")
-        self.radius = radius
-    
-    def area(self):
-        return math.pi * self.radius ** 2
-    
-    def perimeter(self):
-        return 2 * math.pi * self.radius
-'''
-
-MOCK_NODES = {
-    "repo://1/shapes.py#Shape.perimeter": {
-        "uri": "repo://1/shapes.py#Shape.perimeter",
-        "name": "perimeter",
-        "kind": "FUNCTION",
-        "file_path": "shapes.py",
-        "language": "python",
-        "code_snippet": "    def perimeter(self):\n        raise NotImplementedError",
-        "summary": {"purpose": "Calculates the perimeter of the shape.", "feature_domain": "Math", "complexity_score": 1},
-        "metadata": {"start_line": 11, "end_line": 12}
-    },
-    "repo://1/shapes.py#Circle": {
-        "uri": "repo://1/shapes.py#Circle",
-        "name": "Circle",
-        "kind": "CLASS",
-        "file_path": "shapes.py",
-        "language": "python",
-        "code_snippet": "class Circle(Shape):\n    def __init__(self, radius):\n        ...",
-        "summary": {"purpose": "A circle shape defined by a radius.", "feature_domain": "Math", "complexity_score": 1},
-        "metadata": {"start_line": 14, "end_line": 23}
-    },
-    "repo://1/shapes.py#Circle.perimeter": {
-        "uri": "repo://1/shapes.py#Circle.perimeter",
-        "name": "perimeter",
-        "kind": "FUNCTION",
-        "file_path": "shapes.py",
-        "language": "python",
-        "code_snippet": "    def perimeter(self):\n        return 2 * math.pi * self.radius",
-        "summary": {"purpose": "Calculates the perimeter of the circle.", "feature_domain": "Math", "complexity_score": 1},
-        "metadata": {"start_line": 22, "end_line": 23}
-    }
-}
+REPOSITORY_ID = "AbanobEssam19/Test_Shape_Manager"
+FILE_PATH_CANDIDATES = ["shapes.py"]
+LOCAL_SHAPES_PATH = ROOT_DIR / "Test_Shape_Manager" / "shapes.py"
 
 # ══════════════════════════════════════════════════════════════════════════════
 
 @pytest.mark.asyncio
 async def test_shapes_comment_agent_bug_mock():
+    def _skip_or_return(reason: str) -> None:
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            pytest.skip(reason)
+        print(f"SKIPPED: {reason}")
+        return
+
+    if not os.getenv("NEO4J_URI"):
+        return _skip_or_return("NEO4J_URI not set")
+
     print("Loading LLM …")
     # Wrap in try/except so if you do not have an API KEY during this test, it still fails gracefully.
     llm = get_chat_model()
     
     print("Building CommentAgent …")
+    kg = Neo4jKG(REPOSITORY_ID)
+    kg_tool = CommentKGTool(kg)
+
+    file_path = None
+    nodes = []
+    for candidate in FILE_PATH_CANDIDATES:
+        nodes = kg_tool.get_nodes_for_file(REPOSITORY_ID, candidate)
+        if nodes:
+            file_path = candidate
+            break
+
+    if not nodes:
+        return _skip_or_return("No KG nodes found for shapes.py")
+
+    print("KG nodes for shapes.py:")
+    for node in nodes:
+        uri = node.get("uri")
+        name = node.get("name")
+        kind = node.get("kind")
+        meta = node.get("metadata", {}) or {}
+        start_line = meta.get("start_line")
+        end_line = meta.get("end_line")
+        print(f"- {kind} {name} uri={uri} start={start_line} end={end_line}")
+
+    input_node_uris = [n["uri"] for n in nodes if n.get("uri")]
+    if not input_node_uris:
+        return _skip_or_return("KG nodes missing URIs for shapes.py")
+
+    content = LOCAL_SHAPES_PATH.read_text(encoding="utf-8")
+
     agent = CommentAgent(
         llm=llm,
-        knowledge_graph=MagicMock(),
+        knowledge_graph=kg,
         store={}
     )
 
-    def mock_get_node(self, uri):
-        return MOCK_NODES.get(uri)
-
-    with patch.object(CommentKGTool, 'get_node_by_uri', new=mock_get_node):
-        print("\\nRunning CommentAgent on shapes.py mock …")
-        result = await agent.generate(
-            task_id="cli-shapes-bug-test-001",
-            input_node_uris=list(MOCK_NODES.keys()),
-            input_files=[{"filename": "shapes.py", "content": ORIGINAL_CONTENT}]
-        )
+    print("\\nRunning CommentAgent on shapes.py KG nodes …")
+    result = await agent.generate(
+        task_id="cli-shapes-bug-test-001",
+        input_node_uris=input_node_uris,
+        input_files=[{"path": file_path, "content": content}],
+    )
 
     print("=" * 60)
     print(f"Files processed : {result.get('files_processed', 0)}")
@@ -138,6 +118,8 @@ async def test_shapes_comment_agent_bug_mock():
     assert "raise NotImplementedError" in final_output, "The body of perimeter was deleted!"
     assert "class Circle(Shape):" in final_output, "The Circle class declaration was deleted!"
     assert "return 2 * math.pi * self.radius" in final_output, "The perimeter return statement was deleted!"
+    assert "return self.width * self.height" in final_output, "Rectangle area body was deleted!"
+    assert "return math.sqrt" in final_output, "Triangle area body was deleted!"
     
     print("\\n" + "=" * 60)
     print("Test passed successfully! LLM generated the comments and no code was deleted.")

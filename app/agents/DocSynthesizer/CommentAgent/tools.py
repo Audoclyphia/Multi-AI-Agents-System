@@ -352,19 +352,17 @@ class CommentDecisionEngine:
         complexity = summary.get("complexity_score", 1)
         
         # Rule 1: complex nodes always get comments
-        # if complexity and complexity >= config["complexity_threshold"]:
-        #     return True
+        if complexity and complexity >= config["complexity_threshold"]:
+            return True
 
         # Rule 2: name doesn't reflect purpose (from SemanticSummary)
         purpose = summary.get("purpose", "")
-        # if purpose and node.get("name", "").lower() not in purpose.lower():
-        #     return True
+        if purpose and node.get("name", "").lower() not in purpose.lower():
+            return True
 
-        # return False
+        return False
     
-        if not purpose or not complexity:
-            return False
-        return True
+       
 
     def filter_and_sort(
         self, nodes: List[KGNodeData], config: CommentConfig
