@@ -1,14 +1,21 @@
 .git
+**/.git
 .github
 .vscode
+**/.vscode
 .pytest_cache
 __pycache__/
+**/__pycache__
 *.py[cod]
 *$py.class
+*.hprof
+*.pyc
 
 # Environments
 venv/
 .venv/
+**/.venv
+**/venv
 env/
 ENV/
 
@@ -36,3 +43,30 @@ docker-compose.yml
 .DS_Store
 Thumbs.db
 
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual envs
+.venv
+venv
+
+# HuggingFace cache
+.cache
+huggingface
+
+# Git
+.git
+
+# Local env
+.env
+
+# Tests
+tests
+evals
+
+# Docs
+docs
+*.md
