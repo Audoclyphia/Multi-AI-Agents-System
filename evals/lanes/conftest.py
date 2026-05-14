@@ -1,0 +1,46 @@
+"""
+Shared fixtures for all eval lanes in evals/lanes/.
+Kept separate from tests/conftest.py so eval lanes can be run independently.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+# Make project root importable
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from dotenv import load_dotenv
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+@pytest.fixture(scope="session")
+def openrouter_config():
+    """OpenRouter configuration — session-scoped to avoid repeated setup."""
+    from tests.ragas_llm_setup import OpenRouterConfig
+    return OpenRouterConfig()
+
+
+@pytest.fixture(scope="session")
+def evaluation_llm(openrouter_config):
+    """
+    Session-scoped evaluation LLM fixture.
+    The LLM is wrapped as a RAGAS-compatible LLM where needed inside each lane.
+    """
+    return openrouter_config.get_eval_llm()
+
+
+@pytest.fixture(scope="session")
+def ragas_llm(openrouter_config):
+    """
+    RAGAS-wrapped LLM for metrics that require BaseRagasLLM
+    (Faithfulness, AnswerRelevancy, ContextPrecision, etc.).
+    """
+    from ragas.llms import LangchainLLMWrapper
+    raw_llm = openrouter_config.get_eval_llm()
+    langchain_llm = getattr(raw_llm, "langchain_llm", raw_llm)
+    return LangchainLLMWrapper(langchain_llm)
