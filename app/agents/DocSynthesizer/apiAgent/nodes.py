@@ -588,7 +588,7 @@ async def output_node(
     # Calculate processing time
     processing_time_ms = int((time.time() - start_time) * 1000)
     
-    documentation = {"yaml": updated_yaml_document}
+    documentation = updated_yaml_document
     
     # Build final output
     status = "error" if errors and not generated_docs_list else "success"

@@ -33,15 +33,22 @@ def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
     return slug or "diagram"
 
-def _should_run_agent(name: str, repo_ctx: Dict[str, Any]) -> bool:
+def _should_run_agent(name: str, repo_ctx: Dict[str, Any], state: DocSynthesizerState) -> bool:
     """Return True if ``name`` should run for this repository.
 
     Add new rules here when new agents or repo types are introduced.
     """
     if name == "api":
-        # Skip API docs for repos that don't expose an API.
-        # Default to True when unknown.
-        return True
+        added = state.get("added_nodes") or []
+        modified = state.get("modified_nodes") or []
+        deleted = state.get("deleted_nodes") or []
+        for node in added:
+            if "ENDPOINT" in node:
+                return True
+        for node in modified + deleted:
+            if node.get("kind") == "ENDPOINT":
+                return True
+        return False
     return True
 
 def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:
@@ -634,13 +641,13 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
     for name in canonical_order:
         if name not in sub_agents:
             continue
-        if not _should_run_agent(name, repo_ctx):
+        if not _should_run_agent(name, repo_ctx, state):
             continue
         planned.append(name)
 
     # Append any extra registered agents not in the canonical list
     for name in sub_agents:
-        if name not in planned and _should_run_agent(name, repo_ctx):
+        if name not in planned and _should_run_agent(name, repo_ctx, state):
             planned.append(name)
 
     # Build diagram placeholders and inject into readme config
