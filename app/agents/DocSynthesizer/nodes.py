@@ -149,12 +149,24 @@ async def shared_retrieval_node(
     modified_nodes = state.get("modified_nodes") or []
     
     added_uris = set()
-    for uri in added_nodes:
-        added_uris.add(uri)
+    for n in added_nodes:
+        if isinstance(n, dict):
+            if n.get("uri"):
+                added_uris.add(n["uri"])
+        elif hasattr(n, "uri") and n.uri:
+            added_uris.add(n.uri)
+        else:
+            added_uris.add(n)
 
     modified_uris = set()
     for n in modified_nodes:
-        modified_uris.add(n.get("uri"))
+        if isinstance(n, dict):
+            if n.get("uri"):
+                modified_uris.add(n["uri"])
+        elif hasattr(n, "uri") and n.uri:
+            modified_uris.add(n.uri)
+        else:
+            modified_uris.add(n)
 
     uris_to_fetch = list(added_uris | modified_uris)
     need_changed_nodes = bool(uris_to_fetch)
@@ -183,31 +195,28 @@ async def shared_retrieval_node(
             retrieval_tasks["modules"] = kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
 
         if need_changed_nodes:
-            changed_nodes_query = """
-            MATCH (n:KGNode)
-            WHERE n.uri IN $uris
-            RETURN n.uri AS uri,
-                   n.name AS name,
-                   n.kind AS kind,
-                   n.file_path AS file_path,
-                   n.code_snippet AS code_snippet,
-                   n.summary_purpose AS purpose,
-                   n.summary_feature_domain AS feature_domain
-            """
-            retrieval_tasks["changed_nodes"] = kg.execute_query(changed_nodes_query, {"uris": uris_to_fetch})
+            retrieval_tasks["changed_nodes"] = kg.get_nodes_details(uris_to_fetch)
 
         # 2. Execute all tasks concurrently
-        task_keys = list(retrieval_tasks.keys())
-        task_values = list(retrieval_tasks.values())
-        results_list = await asyncio.gather(*task_values, return_exceptions=True)
-        
+        task_keys = []
+        task_values = []
         batch_results = {}
-        for key, res in zip(task_keys, results_list):
-            if isinstance(res, Exception):
-                logger.warning("DocSynthesizer: query '%s' failed during batch retrieval: %s", key, res)
-                batch_results[key] = None
+        
+        for key, task in retrieval_tasks.items():
+            if asyncio.iscoroutine(task) or asyncio.isfuture(task):
+                task_keys.append(key)
+                task_values.append(task)
             else:
-                batch_results[key] = res
+                batch_results[key] = task
+                
+        if task_values:
+            results_list = await asyncio.gather(*task_values, return_exceptions=True)
+            for key, res in zip(task_keys, results_list):
+                if isinstance(res, Exception):
+                    logger.warning("DocSynthesizer: query '%s' failed during batch retrieval: %s", key, res)
+                    batch_results[key] = None
+                else:
+                    batch_results[key] = res
 
         # 3. Process overview results
         if need_overview:
@@ -286,8 +295,13 @@ async def shared_retrieval_node(
         if need_changed_nodes:
             changed_rows = batch_results.get("changed_nodes")
             if changed_rows:
-                added_rows = [r for r in changed_rows if dict(r).get("uri") in added_uris]
-                modified_rows = [r for r in changed_rows if dict(r).get("uri") in modified_uris]
+                added_rows = []
+                modified_rows = []
+                for uri, r in changed_rows.items():
+                    if uri in added_uris:
+                        added_rows.append(r)
+                    if uri in modified_uris:
+                        modified_rows.append(r)
 
                 if added_rows:
                     context_chunks.append(
@@ -313,6 +327,7 @@ async def shared_retrieval_node(
     return {
         "repository_context": repository_context,
         "retrieved_context": context_chunks,
+        "retrieval_tasks": retrieval_tasks
     }
 
 # ---------------------------------------------------------------------------
@@ -709,6 +724,7 @@ def fan_out_agents(
                 deleted_nodes=state.get("deleted_nodes") or [],
                 files=state.get("files") or [],
                 diagram_specs=state.get("diagram_specs") or [],
+                retrieval_tasks=state.get("retrieval_tasks") or {},
             ),
         )
         for name in planned

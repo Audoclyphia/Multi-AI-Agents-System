@@ -314,6 +314,7 @@ message Node {
   optional string language = 7;
   optional string code_snippet = 8;
   optional SemanticSummary semantic_summary = 9;
+  optional string metadata = 10;
 }
 
 message CodeFile {
