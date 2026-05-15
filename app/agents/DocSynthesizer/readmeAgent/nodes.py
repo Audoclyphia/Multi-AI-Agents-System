@@ -713,6 +713,7 @@ async def generate_sections_node(
                 memory_context=readme_memory_ctx,
                 modified_nodes_old=state.get("modified_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
+                added_nodes=state.get("added_nodes") or [],
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "

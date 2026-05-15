@@ -47,6 +47,7 @@ from .architecture import (
     is_context_sufficient as architecture_ctx_check,
     is_affected_by_changes as architecture_affected,
     GENERATION_GUIDANCE as ARCHITECTURE_GUIDANCE,
+    SYNTAX_RULES as ARCHITECTURE_SYNTAX_RULES,
 )
 from .base import DiagramPromptBuilder
 from .mermaid import MermaidGenerator
@@ -74,6 +75,7 @@ STRATEGY_REGISTRY: Dict[DiagramType, DiagramStrategy] = {
         generation_guidance=ARCHITECTURE_GUIDANCE,
         is_context_sufficient=architecture_ctx_check,
         is_affected_by_changes=architecture_affected,
+        syntax_rules=ARCHITECTURE_SYNTAX_RULES,
     ),
 }
 

@@ -20,6 +20,7 @@ from langchain_core.tools import tool
 from app.agents.DocSynthesizer.graph_tools import KGContext, build_common_kg_tools
 from app.agents.DocSynthesizer.tool_utils import pivot_rows, truncate_rows
 from app.infrastructure.knowledge_graph import queries as kg_queries
+from .checker import check_mermaid_syntax
 
 _MAX_RESULT_ROWS = 60
 
@@ -226,6 +227,16 @@ def create_diagram_tools(
         
         rows = await ctx.execute(q, {"uri": node_uri})
         return truncate_rows(rows, text_limit=None)
+    
+    @tool
+    def validate_mermaid(code: str) -> str:
+        """Validate Mermaid diagram syntax using the mmdc checker.
+        Returns 'VALID' or an error string with the exact problem.
+        Always call this after writing a diagram. Fix any errors and call again.
+        Only stop iterating when you receive 'VALID'.
+        """
+        ok, err = check_mermaid_syntax(code)
+        return "VALID" if ok else err
 
     return tools + [
         get_class_relationships,
@@ -233,4 +244,5 @@ def create_diagram_tools(
         get_architecture_components,
         get_node_code_snippets,
         get_function_logic,
+        validate_mermaid,
     ]

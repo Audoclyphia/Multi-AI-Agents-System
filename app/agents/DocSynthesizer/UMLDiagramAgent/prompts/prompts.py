@@ -325,6 +325,7 @@ def build_generation_prompt(
     repository_context: Dict[str, Any],
     context_data: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
+    syntax_rules: str = "",
 ) -> str:
     """Build the user-message prompt for single-pass diagram generation.
 
@@ -427,6 +428,11 @@ def build_generation_prompt(
         if memory_context else ""
     )
 
+    syntax_tail = (
+        f"\n\n---\n\n## Syntax Checklist — Read this last before writing the diagram\n\n"
+        f"{syntax_rules}"
+    ) if syntax_rules else ""
+
     return (
         f"{spec_block}\n"
         f"{context_block}"
@@ -434,6 +440,7 @@ def build_generation_prompt(
         f"{memory_block}\n\n"
         f"{constraints_block}\n"
         "---\n"
+        f"{syntax_tail}"
     )
 
 
@@ -444,6 +451,7 @@ def build_update_generation_prompt(
     context_data: List[Dict[str, Any]],
     existing_content: str,
     memory_context: str = "",
+    syntax_rules: str = "",
 ) -> str:
     """Build a generation prompt that asks the LLM to *update* an existing diagram.
 
@@ -455,6 +463,7 @@ def build_update_generation_prompt(
         repository_context=repository_context,
         context_data=context_data,
         memory_context=memory_context,
+        syntax_rules=syntax_rules,
     )
 
     diagram_type = spec["type"]

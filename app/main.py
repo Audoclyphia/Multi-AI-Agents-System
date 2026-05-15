@@ -378,7 +378,7 @@ class WorkflowRuntime:
             pass
 
         generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
-        # generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
+        generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
 
         return generated
 

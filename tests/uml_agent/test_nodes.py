@@ -265,23 +265,21 @@ class TestDiagramLane:
     """diagram_lane_node runs the full per-diagram pipeline for each type."""
 
     @pytest.mark.parametrize("dtype", ALL_TYPES, ids=lambda d: d.value)
-    async def test_produces_mermaid_output(self, dtype, run_config):
+    async def test_produces_valid_mermaid_output(self, dtype, run_config):
+        """Consolidated test: verifies lane produces output that looks like valid Mermaid."""
         lane_state = make_lane_state(dtype)
         result = await diagram_lane_node(lane_state, run_config)
 
-        assert "diagram_content" in result
         key = f"{dtype.value}_diagram"
-        assert key in result["diagram_content"]
-        assert len(result["diagram_content"][key]) > 20
-
-    @pytest.mark.parametrize("dtype", ALL_TYPES, ids=lambda d: d.value)
-    async def test_output_looks_like_mermaid(self, dtype, run_config):
-        lane_state = make_lane_state(dtype)
-        result = await diagram_lane_node(lane_state, run_config)
-
-        content = result["diagram_content"][f"{dtype.value}_diagram"].lower()
+        assert key in result["diagram_content"], f"Missing key {key} in result"
+        
+        content = result["diagram_content"][key]
+        assert len(content) > 20, f"Content too short: {len(content)} chars"
+        
+        # Verify it looks like Mermaid
+        content_lower = content.lower()
         assert any(
-            kw in content
+            kw in content_lower
             for kw in ("classdiagram", "sequencediagram", "graph",
                        "flowchart", "c4context", "architecture", "class ")
         ), f"{dtype.value} output doesn't look like Mermaid: {content[:100]}"
@@ -337,16 +335,18 @@ class TestGenerateNode:
             call_count += 1
             if call_count == 1:
                 # First turn: extraction
-                return MagicMock(content="EXTRACTED: class A, class B")
+                return MagicMock(content="EXTRACTED: class A, class B", tool_calls=None)
             elif call_count == 2:
-                # Second turn: rendering
-                return MagicMock(content="classDiagram\n  class A\n  class B")
-            return MagicMock(content="")
+                # Second turn: rendering - no tool calls to exit validation loop immediately
+                return MagicMock(content="classDiagram\n  class A\n  class B", tool_calls=None)
+            # Fallback for any additional calls (should not happen with correct mock)
+            return MagicMock(content="", tool_calls=None)
             
         with patch.object(type(fake_llm), "ainvoke", side_effect=mock_ainvoke):
             result = await generate_node(lane_state, run_config)
         
-        assert call_count == 2
+        # Should be exactly 2 calls: extraction + rendering (no validation loop iterations)
+        assert call_count == 2, f"Expected 2 LLM calls (extraction + rendering), got {call_count}"
         assert "diagram_content" in result
         assert result["diagram_content"] == "classDiagram\n  class A\n  class B"
         assert result.get("result_error") is None

@@ -84,6 +84,7 @@ class DiagramStrategy(NamedTuple):
     generation_guidance: str
     is_context_sufficient: ContextCheckFn
     is_affected_by_changes: AffectedFn
+    syntax_rules: str = ""
 
 
 # ============================================================================
@@ -192,4 +193,4 @@ class SpecificDiagramState(TypedDict, total=False):
     result_key: str
     result_content: str
     result_error: Optional[str]
-    context_insufficient: bool
+    context_insufficient: bool

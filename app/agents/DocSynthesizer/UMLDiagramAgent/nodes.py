@@ -158,8 +158,8 @@ async def shared_bulk_retrieval_node(
     # 3. Update mode: fetch details about changed files
     changed_files = [
         n.get("file_path")
-        for n in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
-        if n.get("file_path") # Probably won't have it, check this
+        for n in (state.get("added_nodes") or []) + (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        if n.get("file_path")
     ]
     if not changed_files:
         changed_files = [
@@ -170,7 +170,7 @@ async def shared_bulk_retrieval_node(
     
     # Query skipping: check if modified_nodes/deleted_nodes already have sufficient metadata
     if changed_files and not has_changed_detail and "cypher_query" in tool_map:
-        existing_nodes = (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        existing_nodes = (state.get("added_nodes") or []) + (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
         if existing_nodes:
             available_metadata = extract_node_metadata(existing_nodes)
             if has_sufficient_file_metadata(changed_files, available_metadata, threshold=0.7):
@@ -367,7 +367,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
     kg_changeset = state.get("kg_changeset")
     changed_uris: List[str] = [
         str(node.get("uri"))
-        for node in (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
+        for node in (state.get("added_nodes") or []) + (state.get("modified_nodes") or []) + (state.get("deleted_nodes") or [])
         if node.get("uri")
     ]
 

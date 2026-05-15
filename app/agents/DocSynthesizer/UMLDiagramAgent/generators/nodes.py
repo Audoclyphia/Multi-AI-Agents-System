@@ -53,6 +53,7 @@ def _load_gap_fill_rounds() -> int:
 
 _MAX_GAP_FILL_ROUNDS = _load_gap_fill_rounds()
 _MAX_RENDER_ERROR_CHARS = 1200
+_MAX_VALIDATE_ROUNDS = 4  # LLM gets max 4 turns to produce a valid diagram
 
 
 def _truncate_render_error(message: Any, max_chars: int = _MAX_RENDER_ERROR_CHARS) -> str:
@@ -341,6 +342,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     update_mode = state.get("update_mode", False)
     existing_content = state["existing_content"]
     guidance = strategy.generation_guidance if strategy else ""
+    syntax_rules = strategy.syntax_rules if strategy else ""
 
     # Resolve syntax-specific prompt builder from the diagram spec
     prompt_builder = get_prompt_builder(spec)
@@ -386,6 +388,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             context_data=full_context,
             existing_content=existing_content,
             memory_context=uml_memory_ctx,
+            syntax_rules=syntax_rules,
         )
     else:
         user_prompt = prompt_builder.build_generation_prompt(
@@ -393,18 +396,25 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             repository_context=repository_context,
             context_data=full_context,
             memory_context=uml_memory_ctx,
+            syntax_rules=syntax_rules,
         )
 
+    # Preparing the mermaid tool
+    tools: List = config.get("configurable", {}).get("tools", [])
+    validate_tool = next(
+        (t for t in tools if getattr(t, "name", None) == "validate_mermaid"),
+        None,
+    )
+
     try:
-        syntax_name = "PlantUML" if "plantuml" in type(prompt_builder).__name__.lower() else "Mermaid"
+        # 1) Extract the entities and relationships first
         extract_instruction = (
-            "Before generating the diagram, enumerate the entities and relationships "
+            "Before drawing, enumerate the entities and relationships "
             "you will include. Format:\n"
             "ENTITIES: <comma-separated list>\n"
             "RELATIONSHIPS: <from → to (type) for each>\n"
             "EXCLUDED: <what you're leaving out and why>\n"
         )
-        
         messages = [
             SystemMessage(content=system_prompt),
             HumanMessage(content=f"{user_prompt}\n\n{extract_instruction}"),
@@ -420,6 +430,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             )
             
         extract_response = await llm.ainvoke(messages)
+        messages.append(extract_response)
         
         if tracer:
             tracer.llm_response(
@@ -428,13 +439,32 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 label=f"Generation Extract LLM response for {diagram_key}",
             )
 
-        messages.append(extract_response)
-        
+        # 2) Generate + validate loop        
         action = "updated " if update_mode else ""
-        render_instruction = (
-            f"Good. Now generate the {action}{dtype_value} diagram using exactly those entities and "
-            f"relationships. Output ONLY the fenced {syntax_name} code block."
-        )
+        syntax_name = "PlantUML" if "plantuml" in type(prompt_builder).__name__.lower() else "Mermaid"
+        
+        if validate_tool:
+            # Tell the LLM it has a validate tool and must use it
+            render_instruction = (
+                f"Good. Now generate the {action}{dtype_value} diagram using exactly "
+                f"those entities and relationships.\n\n"
+                f"You have a `validate_mermaid` tool. You MUST:\n"
+                f"1. Write the diagram.\n"
+                f"2. Call validate_mermaid() on it immediately.\n"
+                f"3. If you get an error, fix it and call validate_mermaid() again.\n"
+                f"4. Only stop when validate_mermaid returns 'VALID'.\n"
+                f"5. Output ONLY the final fenced {syntax_name} code block."
+            )
+            llm_with_validate = llm.bind_tools([validate_tool])
+        else:
+            # Fallback: no validate tool, same behaviour as before
+            render_instruction = (
+                f"Good. Now generate the {action}{dtype_value} diagram using exactly "
+                f"those entities and relationships. "
+                f"Output ONLY the fenced {syntax_name} code block."
+            )
+            llm_with_validate = llm
+
         messages.append(HumanMessage(content=render_instruction))
 
         if tracer:
@@ -445,8 +475,30 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 label=f"Generation Render LLM prompt for {diagram_key}",
             )
 
-        response = await llm.ainvoke(messages)
-        diagram_content = (response.content or "").strip()
+        diagram_content = ""
+        for _round in range(_MAX_VALIDATE_ROUNDS):
+            response = await llm_with_validate.ainvoke(messages)
+            messages.append(response)
+
+            # If the LLM made tool calls, execute them and continue the loop
+            if hasattr(response, "tool_calls") and response.tool_calls:
+                for tc in response.tool_calls:
+                    if tc["name"] == "validate_mermaid":
+                        result = await validate_tool.ainvoke(tc["args"])
+                        if tracer:
+                            tracer.tool_result(
+                                "generate_validate", "validate_mermaid", result,
+                                diagram_key=diagram_key,
+                            )
+                        messages.append(ToolMessage(
+                            content=result,
+                            tool_call_id=tc.get("id", ""),
+                        ))
+                continue  # let the LLM see the validation result
+
+            # No tool call — LLM is done, extract the diagram content
+            diagram_content = (response.content or "").strip()
+            break
 
         if tracer:
             tracer.llm_response(

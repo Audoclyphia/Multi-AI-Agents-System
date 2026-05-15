@@ -15,11 +15,11 @@ class MermaidGenerator(DiagramPromptBuilder):
     def build_system_prompt(self, spec, guidance):
         return _build_mermaid_system(spec, guidance)   # still uses MERMAID_SYNTAX internally
 
-    def build_generation_prompt(self, spec, repository_context, context_data=None, memory_context=""):
-        return _build_mermaid_generation(spec, repository_context, context_data, memory_context=memory_context)
+    def build_generation_prompt(self, spec, repository_context, context_data=None, memory_context="", syntax_rules=""):
+        return _build_mermaid_generation(spec, repository_context, context_data, memory_context=memory_context, syntax_rules=syntax_rules)
 
-    def build_update_generation_prompt(self, spec, repository_context, context_data, existing_content, memory_context=""):
-        return _build_mermaid_update(spec, repository_context, context_data, existing_content, memory_context=memory_context)
+    def build_update_generation_prompt(self, spec, repository_context, context_data, existing_content, memory_context="", syntax_rules=""):
+        return _build_mermaid_update(spec, repository_context, context_data, existing_content, memory_context=memory_context, syntax_rules=syntax_rules)
 
     def build_validation_prompt(self, spec, diagram_content, context_data):
         return _build_mermaid_validation(spec, diagram_content, context_data)

@@ -107,9 +107,12 @@ class FakeChatModel(BaseChatModel):
     - ``bind_tools`` returns *self* so gap-fill sees no tool_calls
       and exits immediately.
     - Both sync and async generation return the same canned response.
+    - Can be configured with custom response for structural validation.
     """
 
     response: str = VALID_MERMAID
+    response_map: Optional[Dict[str, str]] = None
+    call_count: int = 0
 
     @property
     def _llm_type(self) -> str:
@@ -122,6 +125,17 @@ class FakeChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
+        self.call_count += 1
+        
+        # Check if there's a response map for this call
+        if self.response_map:
+            # Try to match based on message content
+            for pattern, response in self.response_map.items():
+                if any(pattern in str(msg.content) for msg in messages):
+                    return ChatResult(
+                        generations=[ChatGeneration(message=AIMessage(content=response))]
+                    )
+        
         return ChatResult(
             generations=[ChatGeneration(message=AIMessage(content=self.response))]
         )
@@ -139,6 +153,33 @@ class FakeChatModel(BaseChatModel):
         """Return self — gap-fill gets a plain text reply (no tool_calls)."""
         return self
 
+    def reset_call_count(self) -> None:
+        """Reset the call counter for testing."""
+        self.call_count = 0
+
+
+class StructuralValidationMockLLM(FakeChatModel):
+    """Mock LLM specifically for structural validation tests.
+    
+    Returns pre-defined responses based on diagram type and validation scenarios.
+    This avoids real LLM calls for non-critical structural validation paths.
+    """
+
+    def __init__(self, **kwargs: Any):
+        super().__init__(**kwargs)
+        self.response_map = {
+            # Validation responses for different diagram types
+            "class": "classDiagram\n  class ValidClass {\n    +validMethod()\n  }",
+            "sequence": "sequenceDiagram\n  participant A\n  participant B\n  A->>B: valid call",
+            "architecture": "graph TD\n  A[Component A]\n  B[Component B]\n  A-->B",
+            # Error scenarios
+            "invalid": "this is not valid mermaid syntax",
+            "empty": "",
+            # Sanitization scenarios
+            "cluttered": "classDiagram\n  " + "\n  ".join([f"class C{i}" for i in range(30)]),
+            "simplified": "classDiagram\n  class SimplifiedView",
+        }
+
 
 # ── Pytest fixtures ──────────────────────────────────────────────────
 
@@ -151,6 +192,16 @@ def fake_kg():
 @pytest.fixture
 def fake_llm():
     return FakeChatModel()
+
+
+@pytest.fixture
+def structural_validation_llm():
+    """Mock LLM for structural validation tests.
+    
+    Returns pre-defined responses based on diagram type and validation scenarios.
+    This avoids real LLM calls for non-critical structural validation paths.
+    """
+    return StructuralValidationMockLLM()
 
 
 @pytest.fixture
