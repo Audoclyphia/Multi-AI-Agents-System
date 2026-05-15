@@ -78,7 +78,7 @@ CODE CONTEXT (from Knowledge Graph):
 A commit is worth logging if it:
 - Adds/removes/changes user-visible functionality
 - Fixes a bug that affects users
-- Changes APIs or interfaces
+- Changes APIs or interfaces (even if not directly user-facing)
 - Has security implications
 - Changes configuration or behavior
 
@@ -126,16 +126,22 @@ A single commit can contain multiple kinds of changes at once — for example,
 it may add a new feature, update an existing one, AND remove deprecated code.
 Return a separate group for each distinct change type you detect.
 
+For commits that affect SINGLE FILES with MULTIPLE internal changes:
+- If a file removes one class and adds another, that's TWO changes (Removed + Added)
+- If a file changes multiple functions/classes, consider if these are conceptually related
+- Group related changes together, separate unrelated ones
+- Example: A file that converts Shape classes to FastAPI routes is a major refactor (Changed)
+
 COMMIT MESSAGE:
 {commit_message}
 
-CHANGES:
+FILES CHANGED:
 {files_info if files_info else "No file information available"}
 
 Categories:
-- Added: New features for the user
-- Changed: Changes in existing functionality
-- Removed: Removed features
+- Added: New features, classes, functions, endpoints, or models for the user
+- Changed: Changes in existing functionality, refactors, behavior updates, migrations
+- Removed: Removed features, deprecated classes, old endpoints, obsolete code
 
 Rules:
 - Include a group for EVERY distinct change type present in the commit.
@@ -144,13 +150,15 @@ Rules:
   "Added" group AND a "Removed" group.
 - Order groups by importance (most impactful type first).
 
+IMPORTANT: Generate more specific reasoning that explains WHAT is being added/changed/removed.
+
 Respond with this exact JSON (one or more groups):
 {{
     "change_groups": [
         {{
             "category": "Added|Changed|Removed",
-            "affected_areas": ["list", "of", "affected", "feature", "domains"],
-            "reasoning": "Brief explanation of why this change type is present"
+            "affected_areas": ["list", "of", "specific", "classes/functions/routes", "affected"],
+            "reasoning": "Specific explanation of what is being added/changed/removed and why it matters"
         }}
     ]
 }}"""
@@ -190,7 +198,7 @@ def build_description_prompt(
     
     memory_block = f"\nGOOD DESCRIPTION EXAMPLES FROM THIS REPOSITORY:\n{memory_context}\n" if memory_context else ""
 
-    return f"""Generate a clear, user-friendly changelog description for ONE change group in this commit.
+    return f"""Generate a clear, specific, user-friendly changelog description for ONE change group in this commit.
 {memory_block}
 COMMIT MESSAGE:
 {commit_message}
@@ -198,32 +206,32 @@ COMMIT MESSAGE:
 CATEGORY: {category}
 AFFECTED AREAS: {', '.join(affected_areas) if affected_areas else 'General'}
 
-CHANGES: {files_summary if files_summary else 'Multiple changes'}
+FILES CHANGED: {files_summary if files_summary else 'Multiple changes'}
 
-CODE PURPOSE (from analysis):
-{chr(10).join(purposes[:3]) if purposes else 'No additional context'}
+COMPONENT DETAILS (from analysis):
+{chr(10).join(purposes[:5]) if purposes else 'See files changed above'}
 
-Important:
-- Describe only the provided CATEGORY/group, not the entire commit.
-- If the commit contains multiple types of changes, keep this description scoped
-    to this single group.
-
-Requirements:
-1. Write for end-users, not developers
-2. Explain WHAT changed, not implementation details
-3. Use present tense verbs
-4. Be concise (1-2 sentences max)
-5. Mention affected feature if relevant
-6. Don't include commit hashes or technical references
+Instructions for high-quality descriptions:
+- Be SPECIFIC: mention class names, function names, API routes, or feature names when relevant
+- For ADDED: list what was added (classes, routes, models, components)
+- For REMOVED: list what was removed (deprecated classes, old endpoints, obsolete functions)
+- For CHANGED: describe what changed and how (behavior changes, parameter updates, refactoring)
+- Write for end-users who care about what functionality changed
+- Use clear, action-oriented language (Add, Remove, Change, Update, Rename)
+- Be concise (1-2 sentences max)
+- Don't include commit hashes or technical implementation details
+- DO list specific component/class/function/route names when relevant
 
 Example good descriptions:
 - "Add dark mode toggle to user preferences"
-- "Update profile settings behavior for avatar uploads"
-- "Remove legacy onboarding endpoint"
+- "Add FastAPI router with /time, /info, and /echo endpoints"
+- "Remove Circle class and replace with NotCircle implementation"
+- "Update Shape.area() exception handling from NotImplementedError to ValueError"
+- "Add EchoRequest Pydantic model for request validation"
 
 Respond with this exact JSON:
 {{
-    "description": "The user-friendly changelog entry description",
+    "description": "The specific, detailed user-friendly changelog entry description",
     "alternative": "An alternative phrasing if available"
 }}"""
 

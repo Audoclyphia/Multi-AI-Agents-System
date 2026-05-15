@@ -188,18 +188,7 @@ class ChangeEvaluatorTool:
         from .prompts import SYSTEM_PROMPT, build_worth_evaluation_prompt
         
         # Check if all changed nodes are docs/tests only
-        if kg_context:
-            all_docs_or_tests = all(
-                self._is_docs_or_test_node(node_ctx)
-                for node_ctx in kg_context.values()
-            )
-            if all_docs_or_tests:
-                return {
-                    "is_worth_logging": False,
-                    "reason": "Commit only affects documentation or test files",
-                    "confidence": 0.95
-                }
-        
+       
         if self.llm is None:
             # Default to logging without LLM
             return {
@@ -227,20 +216,7 @@ class ChangeEvaluatorTool:
             "confidence": 0.5
         })
 
-    def _is_docs_or_test_node(self, node_ctx: KGNodeContext) -> bool:
-        """Return True when node likely represents docs/tests only."""
-        identifier = f"{node_ctx.get('uri', '')} {node_ctx.get('name', '')}".lower()
-        return (
-            identifier.endswith((".md", ".txt", ".rst"))
-            or "/docs/" in identifier
-            or identifier.startswith("docs/")
-            or "/test" in identifier
-            or "\\test" in identifier
-            or "tests/" in identifier
-            or identifier.endswith("_test.py")
-            or identifier.endswith("_test.ts")
-        )
-    
+   
     def _parse_json_response(
         self, 
         content: str, 
@@ -345,6 +321,9 @@ class CommitCategorizerTool:
         2. The actual file statuses (ADDED / DELETED / MODIFIED) so that a commit
            which both adds *and* deletes files produces both an "Added" and a
            "Removed" group.
+           
+        Special case: A MODIFIED file that contains both removals and additions
+        (e.g., removed Circle class + added NotCircle) should produce multiple groups.
         """
         message = commit.get("message", "").lower()
 
@@ -366,7 +345,7 @@ class CommitCategorizerTool:
         if primary_category is None:
             if any(kw in message for kw in ["add", "new", "create", "implement"]):
                 primary_category = ChangeCategory.ADDED
-            elif any(kw in message for kw in ["fix", "bug", "issue", "resolve", "update", "change"]):
+            elif any(kw in message for kw in ["fix", "bug", "issue", "resolve", "update", "change", "refactor", "migrate"]):
                 primary_category = ChangeCategory.CHANGED
             elif any(kw in message for kw in ["remove", "delete", "drop"]):
                 primary_category = ChangeCategory.REMOVED
@@ -391,15 +370,29 @@ class CommitCategorizerTool:
 
         # If a conventional/keyword primary category was detected, add it first
         if primary_category is not None:
-            _add_group(primary_category, "Matched commit message")
+            _add_group(primary_category, "Matched commit message pattern")
 
         # Then supplement with file-status-driven groups
         if added_files:
-            _add_group(ChangeCategory.ADDED, "New files added in commit")
+            _add_group(ChangeCategory.ADDED, f"New files added ({len(added_files)} file{'s' if len(added_files) > 1 else ''})")
         if deleted_files:
-            _add_group(ChangeCategory.REMOVED, "Files deleted in commit")
+            _add_group(ChangeCategory.REMOVED, f"Files deleted ({len(deleted_files)} file{'s' if len(deleted_files) > 1 else ''})")
         if modified_files:
-            _add_group(ChangeCategory.CHANGED, "Files modified in commit")
+            _add_group(ChangeCategory.CHANGED, f"Files modified ({len(modified_files)} file{'s' if len(modified_files) > 1 else ''})")
+
+        # ── 4. Special handling: Modified files with both additions and deletions ────────
+        # This is a signal that the file might have both removals AND additions within it
+        if modified_files and (added_files or deleted_files):
+            # The file could be a "migration" or "refactor" that removes old code and adds new code
+            # This is already captured by the file status groups above
+            pass
+
+        # Check commit message for keywords indicating both removals and additions
+        if ("replac" in message or "migrat" in message or "convert" in message) and modified_files:
+            # High likelihood of both removal and addition within the file
+            if ChangeCategory.REMOVED.value not in seen_categories and ChangeCategory.ADDED.value not in seen_categories:
+                _add_group(ChangeCategory.REMOVED, "Code replacement detected")
+                _add_group(ChangeCategory.ADDED, "Code replacement detected")
 
         if not groups:
             return None
@@ -512,8 +505,15 @@ class DescriptionGeneratorTool:
                 if node.get("summary_purpose")
             ]
             if summaries:
+                if len(summaries) > 1:
+                    return f"Add {len(summaries)} new components: {', '.join([s.rstrip('.') for s in summaries[:3]])}"
                 return f"Add {summaries[0].rstrip('.')}"
-            return f"Add new functionality in {self._node_label(node_contexts[0])}"
+            
+            # Get more specific from node names
+            names = [self._node_label(n) for n in node_contexts if self._node_label(n)]
+            if names:
+                return f"Add {', '.join(names[:3])} ({len(names)} item{'s' if len(names) > 1 else ''})"
+            return f"Add new functionality"
 
         if cat == "removed":
             summaries = [
@@ -522,8 +522,15 @@ class DescriptionGeneratorTool:
                 if node.get("summary_purpose")
             ]
             if summaries:
+                if len(summaries) > 1:
+                    return f"Remove {len(summaries)} components: {', '.join([s.rstrip('.') for s in summaries[:3]])}"
                 return f"Remove {summaries[0].rstrip('.')}"
-            return f"Remove deprecated functionality from {self._node_label(node_contexts[0])}"
+            
+            # Get more specific from node names
+            names = [self._node_label(n) for n in node_contexts if self._node_label(n)]
+            if names:
+                return f"Remove {', '.join(names[:3])} ({len(names)} item{'s' if len(names) > 1 else ''})"
+            return f"Remove deprecated functionality"
 
         if cat == "changed":
             diffs: List[str] = []
@@ -537,8 +544,10 @@ class DescriptionGeneratorTool:
                     diffs.append(f"{label}: {new_summary.rstrip('.')}")
 
             if diffs:
-                return f"Update behavior in {diffs[0]}"
-            return f"Update existing functionality in {self._node_label(node_contexts[0])}"
+                if len(diffs) > 1:
+                    return f"Update {len(diffs)} components in {diffs[0].split(':')[0]} and others"
+                return f"Update {diffs[0]}"
+            return f"Update existing functionality"
 
         return None
 
@@ -558,9 +567,19 @@ class DescriptionGeneratorTool:
         """
         from .prompts import SYSTEM_PROMPT, build_description_prompt
 
+        # Try KG-based description first
         summary_description = self._summary_based_description(category, kg_context)
         if summary_description:
             return summary_description
+        
+        # If no KG context, try extracting from commit message
+        added, removed, changed = self._extract_components_from_message(commit.get("message", ""))
+        if category.lower() == "added" and added:
+            return f"Add {', '.join(added[:3])}"
+        elif category.lower() == "removed" and removed:
+            return f"Remove {', '.join(removed[:3])}"
+        elif category.lower() == "changed" and changed:
+            return f"Update {', '.join(changed[:3])}"
         
         if self.llm is None:
             # Clean up commit message as description
@@ -603,7 +622,75 @@ class DescriptionGeneratorTool:
         # Remove trailing period if present (we'll add consistently in formatting)
         cleaned = cleaned.rstrip(".")
         
+        # Extract component names (Class names, function names in CAPS)
+        components = re.findall(r'\b([A-Z][a-zA-Z]+(?:Class|Model|View|Controller|Agent)?)\b', cleaned)
+        
+        # Add specificity if possible
+        if components and len(components) <= 3:
+            if "remove" in cleaned.lower() or "delete" in cleaned.lower():
+                cleaned = f"{cleaned}: {', '.join(components[:3])}"
+            elif "add" in cleaned.lower() or "create" in cleaned.lower():
+                cleaned = f"{cleaned}: {', '.join(components[:3])}"
+        
         return cleaned or message
+    
+    def _extract_components_from_message(self, message: str) -> tuple[List[str], List[str], List[str]]:
+        """Extract added, removed, and changed components from commit message.
+        
+        Returns:
+            (added_components, removed_components, changed_components)
+        """
+        lower_msg = message.lower()
+        
+        # Extract class/function names (PascalCase)
+        all_components = re.findall(r'\b([A-Z][a-zA-Z]+(?:Class|Model|View|Controller|Agent|Function|Route)?)\b', message)
+        
+        added = []
+        removed = []
+        changed = []
+        
+        # Look for patterns like "add X", "remove X", "update X"
+        add_patterns = [
+            r"add(?:s|ed)?\s+(?:new\s+)?(\w+(?:\w+)?)",
+            r"creat(?:e|ed|es)\s+(\w+)",
+            r"implement(?:s|ed|ing)?\s+(\w+)",
+        ]
+        
+        remove_patterns = [
+            r"remov(?:e|ed|es)\s+(\w+(?:\s+\w+)?)",
+            r"delet(?:e|ed|es)\s+(\w+(?:\s+\w+)?)",
+            r"drop(?:s|ped)?\s+(\w+(?:\s+\w+)?)",
+        ]
+        
+        change_patterns = [
+            r"updat(?:e|ed|es)\s+(\w+(?:\s+\w+)?)",
+            r"chang(?:e|ed|es)\s+(\w+(?:\s+\w+)?)",
+            r"modif(?:y|ied)\s+(\w+(?:\s+\w+)?)",
+            r"refactor(?:s|ed)?\s+(\w+(?:\s+\w+)?)",
+        ]
+        
+        for pattern in add_patterns:
+            matches = re.findall(pattern, lower_msg, re.IGNORECASE)
+            added.extend(matches)
+        
+        for pattern in remove_patterns:
+            matches = re.findall(pattern, lower_msg, re.IGNORECASE)
+            removed.extend(matches)
+        
+        for pattern in change_patterns:
+            matches = re.findall(pattern, lower_msg, re.IGNORECASE)
+            changed.extend(matches)
+        
+        # Fall back to found PascalCase components if patterns didn't match
+        if not added and not removed and not changed and all_components:
+            if "add" in lower_msg or "new" in lower_msg or "create" in lower_msg:
+                added = all_components[:3]
+            elif "remov" in lower_msg or "delet" in lower_msg:
+                removed = all_components[:3]
+            elif "updat" in lower_msg or "chang" in lower_msg or "refactor" in lower_msg:
+                changed = all_components[:3]
+        
+        return list(set(added)), list(set(removed)), list(set(changed))
     
     def _parse_json_response(
         self, 
