@@ -712,7 +712,7 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
     if isinstance(readme_main, str) and readme_main.strip() and "readme.md" not in readme_outputs:
         readme_outputs["readme.md"] = readme_main
 
-    def _append_document(doc_type: str, file_path: str, content: str) -> None:
+    def _append_document(doc_type: str, file_path: str, content: str, specific_format: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None) -> None:
         normalized_path = file_path.replace("\\", "/").strip()
         if not normalized_path or not isinstance(content, str) or not content.strip():
             return
@@ -720,13 +720,16 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
         if key in seen:
             return
         seen.add(key)
-        documents.append(
-            {
-                "doc_type": doc_type,
-                "file_path": normalized_path,
-                "content": content,
-            }
-        )
+        doc_entry = {
+            "doc_type": doc_type,
+            "file_path": normalized_path,
+            "content": content,
+        }
+        if specific_format:
+            doc_entry["output_format"] = specific_format
+        if metadata:
+            doc_entry["metadata"] = metadata
+        documents.append(doc_entry)
 
     for artifact in artifact_plan:
         if not isinstance(artifact, dict):
@@ -759,6 +762,23 @@ def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[st
     if changelog_content.strip():
         _append_document("CHANGELOG", "CHANGELOG.md", changelog_content)
 
+    # Handle diagrams
+    sub_agent_results = doc_metadata.get("sub_agent_results") or {}
+    diagrams_result = sub_agent_results.get("diagrams") or {}
+    if diagrams_result.get("status") == "success":
+        diagrams_content_str = diagrams_result.get("content")
+        if diagrams_content_str:
+            try:
+                diagrams_content = json.loads(diagrams_content_str)
+                if isinstance(diagrams_content, dict):
+                    for key, mermaid_source in diagrams_content.items():
+                        if isinstance(mermaid_source, str) and mermaid_source.strip():
+                            # Extract syntax/type from sub-agent metadata if available
+                            diagram_meta = diagrams_result.get("metadata", {}).get("diagram_specs", {}).get(key, {})
+                            _append_document("DIAGRAM", f"docs/{key}.mermaid", mermaid_source, "MERMAID", metadata=diagram_meta)
+            except Exception as e:
+                logger.warning("Failed to parse diagrams content for persistence: %s", e)
+
     return documents
 
 
@@ -787,13 +807,17 @@ def _persist_documents(
             if isinstance(latest, dict) and latest.get("content_hash") == content_hash:
                 continue
 
+            doc_format = document.get("output_format") or output_format
+            doc_metadata = document.get("metadata")
+
             DocumentStore.save_generated_document(
                 repository_id=repository_id,
                 doc_type=doc_type,
-                output_format=output_format,
+                output_format=doc_format,
                 file_path=file_path,
                 content_hash=content_hash,
                 content=content,
+                metadata=doc_metadata,
             )
         except Exception as exc:
             logger.warning(

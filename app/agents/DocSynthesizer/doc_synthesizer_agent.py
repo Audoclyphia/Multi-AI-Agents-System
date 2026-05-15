@@ -387,7 +387,15 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     def _build_api_config(self, state: DocSynthesizerState) -> Dict[str, Any]:
         endpoint_operations = []
         
-        added_uri = [uri for uri in state.get("added_nodes", []) if "ENDPOINT" in uri]
+        added_uris = []
+        for n in state.get("added_nodes", []):
+            if isinstance(n, dict):
+                if n.get("kind") == "ENDPOINT":
+                    added_uris.append(n.get("uri"))
+            elif hasattr(n, "kind") and getattr(n, "kind") == "ENDPOINT":
+                added_uris.append(getattr(n, "uri", ""))
+            elif isinstance(n, str) and "ENDPOINT" in n:
+                added_uris.append(n)
         
         nodes = state.get("retrieval_tasks", {}).get("changed_nodes", {})
                 
@@ -399,7 +407,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 url = metadata.get("url", "")
                 method = metadata.get("http_method", "")
                 
-                if uri in added_uri:
+                if uri in added_uris:
                     endpoint_operations.append({
                         "operation": "add",
                         "endpoint": url,
@@ -424,10 +432,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                                 "code_snippets": node.code_snippet or ""
                             })
         
-        
         for node in state.get("deleted_nodes", []):
-            if node.get("kind") == "ENDPOINT":
-                metadata = node.get("metadata", {})
+            kind = node.get("kind") if isinstance(node, dict) else getattr(node, "kind", None)
+            if kind == "ENDPOINT":
+                metadata = node.get("metadata", {}) if isinstance(node, dict) else getattr(node, "metadata", {})
                 url = metadata.get("url", "")
                 method = metadata.get("http_method", "")
                 
@@ -439,8 +447,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         
         return {
             "endpoint": "",
-            "output_format": "ymal",
-            "endpoint_operations": endpoint_operations,
+            "output_format": "yaml",
+            "endpoint_operations": endpoint_operations
         }
 
     async def _invoke_readme(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:

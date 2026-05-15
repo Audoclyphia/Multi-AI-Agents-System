@@ -327,7 +327,7 @@ async def shared_retrieval_node(
     return {
         "repository_context": repository_context,
         "retrieved_context": context_chunks,
-        "retrieval_tasks": retrieval_tasks
+        "retrieval_tasks": batch_results
     }
 
 # ---------------------------------------------------------------------------

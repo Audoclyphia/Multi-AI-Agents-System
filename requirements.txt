@@ -43,3 +43,9 @@ requests
 pytoon-encoder
 supabase
 packaging
+
+# ---- Testing ----
+pytest
+pytest-cov
+pytest-xdist
+pytest-asyncio
