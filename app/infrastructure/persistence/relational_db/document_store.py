@@ -19,6 +19,8 @@ class DocumentStore:
         storage_url: Optional[str] = None,
         generation_started_at: Optional[str] = None,
         generation_completed_at: Optional[str] = None,
+        content: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Record a generated document row in `generated_documents`."""
         resolved_repository_id = RepositoryStore.resolve_repository_id(repository_id)
@@ -36,6 +38,8 @@ class DocumentStore:
             "storage_url": storage_url,
             "generation_started_at": generation_started_at,
             "generation_completed_at": generation_completed_at or now_iso,
+            "content": content,
+            "metadata": metadata,
         }
 
         # Drop None values for cleaner inserts.

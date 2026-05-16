@@ -383,6 +383,73 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
         names = {p.name for p in params}
         return "retrieved_context" in names and "repository_context" in names
+    
+    def _build_api_config(self, state: DocSynthesizerState) -> Dict[str, Any]:
+        endpoint_operations = []
+        
+        added_uris = []
+        for n in state.get("added_nodes", []):
+            if isinstance(n, dict):
+                if n.get("kind") == "ENDPOINT":
+                    added_uris.append(n.get("uri"))
+            elif hasattr(n, "kind") and getattr(n, "kind") == "ENDPOINT":
+                added_uris.append(getattr(n, "uri", ""))
+            elif isinstance(n, str) and "ENDPOINT" in n:
+                added_uris.append(n)
+        
+        nodes = state.get("retrieval_tasks", {}).get("changed_nodes", {})
+                
+        
+        
+        for uri, node in nodes.items():
+            if node.kind == "ENDPOINT":
+                metadata = node.metadata or {}
+                url = metadata.get("url", "")
+                method = metadata.get("http_method", "")
+                
+                if uri in added_uris:
+                    endpoint_operations.append({
+                        "operation": "add",
+                        "endpoint": url,
+                        "method": method,
+                        "summary": node.summary.purpose if node.summary else "",
+                        "code_snippets": node.code_snippet or ""
+                    })
+                else:
+                    for modified_node in state.get("modified_nodes", []):
+                        if modified_node.get("uri") == uri:
+                            # Use metadata from the original node for the old endpoint
+                            old_metadata = modified_node.get("metadata", {})
+                            old_endpoint = old_metadata.get("url", "")
+                            old_method = old_metadata.get("http_method", "")
+                    
+                            endpoint_operations.append({
+                                "operation": "modify",
+                                "old_endpoint": old_endpoint,
+                                "new_endpoint": url,
+                                "method": method, # Use new method
+                                "summary": node.summary.purpose if node.summary else "",
+                                "code_snippets": node.code_snippet or ""
+                            })
+        
+        for node in state.get("deleted_nodes", []):
+            kind = node.get("kind") if isinstance(node, dict) else getattr(node, "kind", None)
+            if kind == "ENDPOINT":
+                metadata = node.get("metadata", {}) if isinstance(node, dict) else getattr(node, "metadata", {})
+                url = metadata.get("url", "")
+                method = metadata.get("http_method", "")
+                
+                endpoint_operations.append({
+                    "operation": "delete",
+                    "endpoint": url,
+                    "method": method
+                })
+        
+        return {
+            "endpoint": "",
+            "output_format": "yaml",
+            "endpoint_operations": endpoint_operations
+        }
 
     async def _invoke_readme(self, agent: Any, state: DocSynthesizerState) -> Dict[str, Any]:
         """Invoke the README agent."""
@@ -684,7 +751,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         - If existing_api_document is provided, it updates incrementally
         - Otherwise, it generates fresh documentation
         """
-        agent_cfg = (state.get("agent_configs") or {}).get("api") or {}
+        agent_cfg = self._build_api_config(state)
         
         # Build request with essential parameters
         request = {
@@ -717,7 +784,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         # Normalize to a content string
         if isinstance(result, dict):
             doc_data = result.get("documentation") or result
-            if isinstance(doc_data, str):
+            if isinstance(doc_data, dict) and "yaml" in doc_data:
+                content = doc_data["yaml"]
+            elif isinstance(doc_data, dict) and "json" in doc_data:
+                content = doc_data["json"]
+            elif isinstance(doc_data, str):
                 content = doc_data
             else:
                 format_type = str(request.get("output_format", "openapi_json")).lower()

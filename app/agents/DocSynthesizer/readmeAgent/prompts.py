@@ -1114,6 +1114,7 @@ def build_update_readme_prompt(
     memory_context: str = "",
     modified_nodes_old: Optional[List[Any]] = None,
     deleted_nodes: Optional[List[Any]] = None,
+    added_nodes: Optional[List[Any]] = None,
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1164,6 +1165,15 @@ def build_update_readme_prompt(
             f"{nodes_list}\n"
         )
 
+    added_nodes_block = ""
+    if added_nodes:
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in added_nodes[:50])
+        added_nodes_block = (
+            "\n\n---\n\n## Added Nodes\n\n"
+            "The following components were NEWLY added. Ensure they are documented in the README:\n\n"
+            f"{nodes_list}\n"
+        )
+
     deleted_nodes_block = ""
     if deleted_nodes:
         nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes[:50])
@@ -1202,6 +1212,7 @@ def build_update_readme_prompt(
         f"{context_data_block}"
         f"{changed_files_block}"
         f"{modified_nodes_block}"
+        f"{added_nodes_block}"
         f"{deleted_nodes_block}"
         f"{memory_block}\n\n"
         f"{title_block}"

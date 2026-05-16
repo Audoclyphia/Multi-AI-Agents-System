@@ -156,16 +156,45 @@ async def query_knowledge_graph_node(
     
     endpoint_data = kg_tool.get_endpoints_data()
     
-    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
     ops = state.get("endpoint_operations", [])
-    kg_endpoints = {ep.get("endpoint") for ep in endpoint_data}
+    
+    # Filter out deleted endpoints (KG might be stale)
+    endpoints_to_delete = set()
+    for op in ops:
+        op_val = str(getattr(op.get("operation"), "value", op.get("operation"))).lower()
+        if op_val == "delete":
+            endpoints_to_delete.add(op.get("endpoint"))
+        elif op_val == "modify":
+            # Only remove the old endpoint if the URL is actually changing
+            old_ep = op.get("old_endpoint") or op.get("endpoint")
+            new_ep = op.get("endpoint") or op.get("new_endpoint")
+            if old_ep and old_ep != new_ep:
+                endpoints_to_delete.add(old_ep)
+                
+    endpoint_data = [ep for ep in endpoint_data if ep.get("endpoint") not in endpoints_to_delete]
+    
+    # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
+    kg_endpoints = {ep.get("endpoint"): i for i, ep in enumerate(endpoint_data)}
     
     for op in ops:
         raw_op = op.get("operation")
         op_val = getattr(raw_op, "value", raw_op)
         if str(op_val).lower() in ["add", "modify"]:
-            ep_path = op.get("endpoint") or ""
-            if ep_path and ep_path not in kg_endpoints:
+            ep_path = op.get("endpoint") or op.get("new_endpoint") or ""
+            if not ep_path:
+                continue
+                
+            if ep_path in kg_endpoints:
+                # Update existing KG data with any specific data from the operation
+                idx = kg_endpoints[ep_path]
+                if op.get("summary"):
+                    endpoint_data[idx]["summary"] = op.get("summary")
+                if op.get("code_snippets") or op.get("codeSnippets"):
+                    endpoint_data[idx]["codeSnippets"] = op.get("code_snippets") or op.get("codeSnippets")
+                if op.get("method"):
+                    endpoint_data[idx]["method"] = op.get("method")
+            else:
+                # Add new endpoint not yet in KG
                 endpoint_data.append({
                     "uri": op.get("uri") or f"mock_uri_{ep_path}",
                     "endpoint": ep_path,
@@ -173,7 +202,8 @@ async def query_knowledge_graph_node(
                     "codeSnippets": op.get("code_snippets") or op.get("codeSnippets") or "",
                     "method": op.get("method") or ""
                 })
-                kg_endpoints.add(ep_path)
+                # Update mapping for subsequent ops
+                kg_endpoints[ep_path] = len(endpoint_data) - 1
 
     # Query KG for related context nodes for all endpoints
     kg = kg_tool.get_kg()
@@ -588,7 +618,7 @@ async def output_node(
     # Calculate processing time
     processing_time_ms = int((time.time() - start_time) * 1000)
     
-    documentation = {"yaml": updated_yaml_document}
+    documentation = updated_yaml_document
     
     # Build final output
     status = "error" if errors and not generated_docs_list else "success"

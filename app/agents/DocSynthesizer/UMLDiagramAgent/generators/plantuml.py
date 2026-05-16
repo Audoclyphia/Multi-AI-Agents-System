@@ -5,6 +5,7 @@ Provides syntax checking via Kroki, sanitization, and prompt building.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -14,7 +15,11 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..state import DiagramSpec, DiagramType
-from .base import DiagramPromptBuilder
+from .base import (
+    DiagramPromptBuilder,
+    UML_MAX_CLASS_NAMESPACES,
+    UML_MAX_CLASS_ENTITIES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -363,9 +368,7 @@ class PlantUMLGenerator(DiagramPromptBuilder):
             f"{spec_block}\n"
             f"{context_block}\n\n"
             f"{constraints}{memory_block}\n"
-            "---\n\n"
-            f"Generate the **{diagram_type}** diagram using PlantUML syntax. "
-            "Output only the fenced code block.\n"
+            "---\n"
         )
 
     def build_update_generation_prompt(
@@ -391,8 +394,7 @@ class PlantUMLGenerator(DiagramPromptBuilder):
             "1. Preserve accurate elements.\n"
             "2. Add new components from the updated context.\n"
             "3. Remove obsolete elements.\n"
-            "4. Output only the final fenced PlantUML block.\n\n"
-            f"Generate the **updated {diagram_type}** diagram now.\n"
+            "4. Output only the final fenced PlantUML block.\n"
         )
         return base_prompt + update_section
 
@@ -479,7 +481,8 @@ class PlantUMLGenerator(DiagramPromptBuilder):
 
     async def check_syntax(self, diagram_content: str, diagram_type: Optional[str] = None) -> Tuple[bool, str]:
         """Check syntax via Kroki."""
-        return check_plantuml_syntax(diagram_content, diagram_type)
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, check_plantuml_syntax, diagram_content, diagram_type)
 
     # ------------------------------------------------------------------
     # Internal helpers (adapted from prompts.py)
@@ -561,7 +564,8 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         if diagram_type == "class":
             return (
                 "## Hard Constraints\n"
-                "- Use at most 20 classes.\n"
+                f"- Use at most {UML_MAX_CLASS_NAMESPACES} namespaces.\n"
+                f"- Use at most {UML_MAX_CLASS_ENTITIES} classes.\n"
                 "- Prefer relationships with clear evidence.\n"
                 "- Do not invent members.\n"
             )
