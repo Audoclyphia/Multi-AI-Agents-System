@@ -482,11 +482,6 @@ class TestIntegrationLifecyclePersistence:
             "get_latest_generated_document",
             staticmethod(lambda *args, **kwargs: None),
         )
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "save_generated_document",
-            staticmethod(lambda **kwargs: {"id": "mock-doc", **kwargs}),
-        )
 
         repository_id = "repo://test/lifecycle-repo"
 
@@ -605,11 +600,6 @@ class TestIntegrationParallelism:
             orchestrator_nodes.DocumentStore,
             "get_latest_generated_document",
             staticmethod(lambda *args, **kwargs: None),
-        )
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "save_generated_document",
-            staticmethod(lambda **kwargs: {"id": "mock-doc", **kwargs}),
         )
 
         doc = make_mock_doc_synthesizer(delay=self.DELAY)
