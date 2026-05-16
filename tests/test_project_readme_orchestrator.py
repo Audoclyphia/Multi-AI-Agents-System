@@ -1,7 +1,5 @@
 import pytest
 from unittest.mock import Mock, patch, AsyncMock
-from typing import Dict, Any, Optional
-import json
 from datetime import datetime, timezone, timedelta
 
 from app.agents.orchestrator.state import OrchestratorState
@@ -57,8 +55,6 @@ async def test_run_doc_synthesizer_debounce_skips_project_readme(
     agent_configs = call_kwargs["agent_configs"]
     assert agent_configs["readme"]["config"]["skip_project_readme"] is True
     
-    # Verify save wasn't called because we passed skip_project_readme
-    mock_doc_store.save_project_document.assert_not_called()
 
 @pytest.mark.asyncio
 @patch("app.agents.orchestrator.nodes.DocumentStore")
@@ -98,10 +94,3 @@ async def test_run_doc_synthesizer_generates_and_saves_project_readme(
     assert repo_ctx["project_readme"] == "Old project readme content"
     assert repo_ctx["topology_edge_snapshot"] == ["old_edge"]
     
-    # Check save was called!
-    mock_doc_store.save_project_document.assert_called_once()
-    save_kwargs = mock_doc_store.save_project_document.call_args.kwargs
-    assert save_kwargs["project_id"] == "proj-123"
-    assert save_kwargs["doc_type"] == "PROJECT_README"
-    assert save_kwargs["metadata"]["content"] == "New Project README"
-    assert save_kwargs["metadata"]["topology_edge_snapshot"] == ["edge1"]

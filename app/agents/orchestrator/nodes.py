@@ -29,7 +29,6 @@ from ..DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
 from ..changelogComposer.changelog_agent import ChangelogComposerAgent
 from ...infrastructure.persistence.relational_db.repository_store import RepositoryStore
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
-import hashlib
 
 from langchain_core.messages import (
     # AIMessage,
@@ -97,44 +96,8 @@ async def status_node(state: OrchestratorState, config: RunnableConfig) -> Dict[
 
 
 async def persist_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
-    """Side-effect node: persists generated documents and project artifacts to DB."""
-    logger.info("Orchestrator: running persist_node")
-    results = state.get("agent_results") or {}
-    repository_id = state.get("repository_id")
-    documentation_config = state.get("documentation_config", {})
-    output_format = documentation_config.get("format", "MARKDOWN")
-
-    # 1. Persist individual documents (README, API, etc.)
-    documents_to_persist = _collect_documents_for_persistence(state)
-    if documents_to_persist:
-        _persist_documents(
-            repository_id=repository_id,
-            output_format=output_format,
-            documents=documents_to_persist,
-        )
-
-    # 2. Persist project-level artifacts (moved from DocSynthesizerAgent)
-    doc_synth_meta = results.get("doc_synthesizer", {}).get("metadata", {})
-    project_readme = doc_synth_meta.get("project_readme")
-    topology_edge_snapshot = doc_synth_meta.get("topology_edge_snapshot")
-
-    if project_readme:
-        project_id = _extract_project_id(state, repository_id)
-
-        if project_id:
-            try:
-                content_hash = hashlib.sha256(project_readme.encode()).hexdigest()
-                DocumentStore.save_project_document(
-                    project_id=project_id,
-                    doc_type="PROJECT_README",
-                    output_format="MARKDOWN",
-                    content_hash=content_hash,
-                    metadata={"topology_edge_snapshot": topology_edge_snapshot or []},
-                )
-                logger.info("PersistNode: saved project README for project_id=%s", project_id)
-            except Exception as exc:
-                logger.warning("PersistNode: failed to save project README: %s", exc)
-
+    """No-op node: persistence disabled."""
+    logger.info("Orchestrator: running persist_node (persistence disabled)")
     return {}
 
 _README_TOP_LEVEL_KEYS = {
@@ -148,16 +111,6 @@ _README_TOP_LEVEL_KEYS = {
     "project_scope",
     "mode",
     "markdown",
-}
-
-_DOC_TYPE_BY_BASENAME = {
-    "readme.md": "README",
-    "contributing.md": "CONTRIBUTING_GUIDE",
-    "architecture.md": "ARCHITECTURE",
-    "security.md": "SECURITY",
-    "deployment.md": "DEPLOYMENT_GUIDE",
-    "troubleshooting.md": "TROUBLESHOOTING",
-    "changelog.md": "CHANGELOG",
 }
 
 
@@ -645,188 +598,6 @@ def _extract_agent_configs(documentation_config: Dict[str, Any]) -> Dict[str, An
             configs[agent_key] = dict(source[agent_key])
 
     return configs
-
-
-def _infer_doc_type_for_path(file_path: str) -> str:
-    normalized = file_path.replace("\\", "/").strip().lower()
-    basename = normalized.rsplit("/", 1)[-1]
-    if normalized.startswith("docs/modules/") and normalized.endswith(".md"):
-        return "MODULE_GUIDE"
-    return _DOC_TYPE_BY_BASENAME.get(basename, "README")
-
-
-def _extract_readme_outputs_by_path(doc_metadata: Dict[str, Any]) -> Dict[str, str]:
-    by_path: Dict[str, str] = {}
-
-    if not isinstance(doc_metadata, dict):
-        return by_path
-
-    sub_results = doc_metadata.get("sub_agent_results") or {}
-    readme_result = sub_results.get("readme") if isinstance(sub_results, dict) else {}
-
-    outputs = None
-    if isinstance(readme_result, dict):
-        outputs = readme_result.get("readme_outputs")
-        if not isinstance(outputs, list):
-            nested_meta = readme_result.get("metadata")
-            if isinstance(nested_meta, dict):
-                outputs = nested_meta.get("readme_outputs")
-
-    if not isinstance(outputs, list):
-        outputs = doc_metadata.get("readme_outputs")
-
-    if not isinstance(outputs, list):
-        return by_path
-
-    for output in outputs:
-        if not isinstance(output, dict):
-            continue
-        file_path = str(output.get("file_path") or output.get("filePath") or "").strip()
-        content = output.get("content")
-        if not file_path or not isinstance(content, str) or not content.strip():
-            continue
-        by_path[file_path.replace("\\", "/").lower()] = content
-
-    return by_path
-
-
-def _collect_documents_for_persistence(state: OrchestratorState) -> List[Dict[str, str]]:
-    documents: List[Dict[str, str]] = []
-    seen = set()
-
-    results = state.get("agent_results") or {}
-    artifact_plan = state.get("artifact_plan") or []
-
-    doc_synth_result = results.get("doc_synthesizer") or {}
-    doc_metadata = doc_synth_result.get("metadata") if isinstance(doc_synth_result, dict) else {}
-    doc_metadata = doc_metadata if isinstance(doc_metadata, dict) else {}
-
-    sections = doc_metadata.get("documentation_sections") or {}
-    sections = sections if isinstance(sections, dict) else {}
-
-    readme_main = sections.get("readme")
-    if not isinstance(readme_main, str) or not readme_main.strip():
-        readme_main = doc_synth_result.get("content", "") if isinstance(doc_synth_result, dict) else ""
-
-    readme_outputs = _extract_readme_outputs_by_path(doc_metadata)
-    if isinstance(readme_main, str) and readme_main.strip() and "readme.md" not in readme_outputs:
-        readme_outputs["readme.md"] = readme_main
-
-    def _append_document(doc_type: str, file_path: str, content: str, specific_format: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None) -> None:
-        normalized_path = file_path.replace("\\", "/").strip()
-        if not normalized_path or not isinstance(content, str) or not content.strip():
-            return
-        key = (doc_type, normalized_path.lower())
-        if key in seen:
-            return
-        seen.add(key)
-        doc_entry = {
-            "doc_type": doc_type,
-            "file_path": normalized_path,
-            "content": content,
-        }
-        if specific_format:
-            doc_entry["output_format"] = specific_format
-        if metadata:
-            doc_entry["metadata"] = metadata
-        documents.append(doc_entry)
-
-    for artifact in artifact_plan:
-        if not isinstance(artifact, dict):
-            continue
-        file_path = str(artifact.get("file_path") or "").strip()
-        if not file_path:
-            continue
-        content = readme_outputs.get(file_path.replace("\\", "/").lower())
-        if not isinstance(content, str) or not content.strip():
-            continue
-        doc_type = str(artifact.get("doc_type") or _infer_doc_type_for_path(file_path))
-        _append_document(doc_type, file_path, content)
-
-    for normalized_path, content in readme_outputs.items():
-        _append_document(_infer_doc_type_for_path(normalized_path), normalized_path, content)
-
-    # Handle API documentation separately (save to its own file)
-    api_content = ""
-    if isinstance(doc_metadata, dict):
-        api_content = str(doc_metadata.get("api_documentation") or "")
-    if api_content.strip():
-        _append_document("API", "api_documentation.yaml", api_content)
-
-    changelog_result = results.get("changelog") or {}
-    changelog_content = ""
-    if isinstance(changelog_result, dict):
-        changelog_content = str(
-            changelog_result.get("changelog_content") or changelog_result.get("content") or ""
-        )
-    if changelog_content.strip():
-        _append_document("CHANGELOG", "CHANGELOG.md", changelog_content)
-
-    # Handle diagrams
-    sub_agent_results = doc_metadata.get("sub_agent_results") or {}
-    diagrams_result = sub_agent_results.get("diagrams") or {}
-    if diagrams_result.get("status") == "success":
-        diagrams_content_str = diagrams_result.get("content")
-        if diagrams_content_str:
-            try:
-                diagrams_content = json.loads(diagrams_content_str)
-                if isinstance(diagrams_content, dict):
-                    for key, mermaid_source in diagrams_content.items():
-                        if isinstance(mermaid_source, str) and mermaid_source.strip():
-                            # Extract syntax/type from sub-agent metadata if available
-                            diagram_meta = diagrams_result.get("metadata", {}).get("diagram_specs", {}).get(key, {})
-                            _append_document("DIAGRAM", f"docs/{key}.mermaid", mermaid_source, "MERMAID", metadata=diagram_meta)
-            except Exception as e:
-                logger.warning("Failed to parse diagrams content for persistence: %s", e)
-
-    return documents
-
-
-def _persist_documents(
-    repository_id: Optional[str],
-    output_format: str,
-    documents: List[Dict[str, str]],
-) -> None:
-    if not repository_id:
-        return
-
-    for document in documents:
-        doc_type = document.get("doc_type")
-        file_path = document.get("file_path")
-        content = document.get("content")
-        if not doc_type or not file_path or not isinstance(content, str) or not content:
-            continue
-
-        try:
-            content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
-            latest = DocumentStore.get_latest_generated_document(
-                repository_id=repository_id,
-                doc_type=doc_type,
-                file_path=file_path,
-            )
-            if isinstance(latest, dict) and latest.get("content_hash") == content_hash:
-                continue
-
-            doc_format = document.get("output_format") or output_format
-            doc_metadata = document.get("metadata")
-
-            DocumentStore.save_generated_document(
-                repository_id=repository_id,
-                doc_type=doc_type,
-                output_format=doc_format,
-                file_path=file_path,
-                content_hash=content_hash,
-                content=content,
-                metadata=doc_metadata,
-            )
-        except Exception as exc:
-            logger.warning(
-                "Failed to persist generated document (%s:%s): %s",
-                doc_type,
-                file_path,
-                exc,
-            )
-
 # ---------------------------------------------------------------------------
 # planner_node
 # ---------------------------------------------------------------------------
@@ -1154,27 +925,6 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         content = agent_result.content
         metadata = agent_result.metadata
         
-        # Cross-repo Feature: Persistence
-        if not skip_project_readme and project_id:
-            project_readme = metadata.get("project_readme")
-            if project_readme:
-                topology_snap = metadata.get("topology_edge_snapshot", [])
-                meta_dict = {
-                    "content": project_readme,
-                    "topology_edge_snapshot": topology_snap
-                }
-                try:
-                    DocumentStore.save_project_document(
-                        project_id=project_id,
-                        doc_type="PROJECT_README",
-                        output_format="md",
-                        content_hash=hashlib.sha256(project_readme.encode('utf-8')).hexdigest(),
-                        metadata=meta_dict
-                    )
-                    logger.info("Orchestrator: successfully saved PROJECT_README to DocumentStore.")
-                except Exception as save_exc:
-                    logger.error("Orchestrator: failed to save PROJECT_README: %s", save_exc)
-
         logger.info("Orchestrator: doc_synthesizer succeeded (%d chars)", len(content or ""))
         return {"status": "success", "content": content or "", "metadata": metadata}
 

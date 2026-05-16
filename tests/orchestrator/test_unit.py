@@ -10,9 +10,6 @@ import pytest
 # Mark all tests in this file as unit tests
 pytestmark = pytest.mark.unit
 
-import asyncio
-import hashlib
-import time
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
 
@@ -432,111 +429,6 @@ class TestAssembleNode:
         assert fo["agents_ran"] == []
         assert fo["agents_succeeded"] == []
         assert fo["documentation"] == ""
-
-    async def test_persists_markdown_artifacts_from_plan(self, monkeypatch):
-        from app.agents.orchestrator import nodes as orchestrator_nodes
-
-        saved = []
-
-        def _fake_latest(*args, **kwargs):
-            return None
-
-        def _fake_save(**kwargs):
-            saved.append(kwargs)
-            return {"id": "row-1", **kwargs}
-
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "get_latest_generated_document",
-            staticmethod(_fake_latest),
-        )
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "save_generated_document",
-            staticmethod(_fake_save),
-        )
-
-        state = _base_state("initialize")
-        state["artifact_plan"] = [
-            {"doc_type": "README", "file_path": "README.md", "owner_agent": "readme"},
-            {
-                "doc_type": "CONTRIBUTING_GUIDE",
-                "file_path": "CONTRIBUTING.md",
-                "owner_agent": "readme",
-            },
-        ]
-        state["agent_results"] = {
-            "doc_synthesizer": {
-                "status": "success",
-                "content": "# README",
-                "metadata": {
-                    "documentation_sections": {"readme": "# README"},
-                    "sub_agent_results": {
-                        "readme": {
-                            "status": "success",
-                            "readme_outputs": [
-                                {"file_path": "README.md", "content": "# README"},
-                                {
-                                    "file_path": "CONTRIBUTING.md",
-                                    "content": "# Contributing\n\nUse pull requests.",
-                                },
-                            ],
-                        }
-                    },
-                },
-            }
-        }
-
-        await orchestrator_nodes.persist_node(state, {"configurable": {}})
-
-        by_path = {item["file_path"]: item for item in saved}
-        assert "README.md" in by_path
-        assert "CONTRIBUTING.md" in by_path
-        assert by_path["README.md"]["doc_type"] == "README"
-        assert by_path["CONTRIBUTING.md"]["doc_type"] == "CONTRIBUTING_GUIDE"
-
-    async def test_skips_persist_when_hash_is_unchanged(self, monkeypatch):
-        from app.agents.orchestrator import nodes as orchestrator_nodes
-
-        existing_content = "# README"
-        existing_hash = hashlib.sha256(existing_content.encode("utf-8")).hexdigest()
-        saved = []
-
-        def _fake_latest(repository_id, doc_type, file_path=None):
-            if doc_type == "README" and file_path == "README.md":
-                return {"content_hash": existing_hash}
-            return None
-
-        def _fake_save(**kwargs):
-            saved.append(kwargs)
-            return {"id": "row-1", **kwargs}
-
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "get_latest_generated_document",
-            staticmethod(_fake_latest),
-        )
-        monkeypatch.setattr(
-            orchestrator_nodes.DocumentStore,
-            "save_generated_document",
-            staticmethod(_fake_save),
-        )
-
-        state = _base_state("initialize")
-        state["artifact_plan"] = [{"doc_type": "README", "file_path": "README.md"}]
-        state["agent_results"] = {
-            "doc_synthesizer": {
-                "status": "success",
-                "content": existing_content,
-                "metadata": {
-                    "documentation_sections": {"readme": existing_content},
-                },
-            }
-        }
-
-        await orchestrator_nodes.assemble_node(state)
-
-        assert saved == []
 
 
 # ---------------------------------------------------------------------------
