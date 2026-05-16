@@ -186,19 +186,7 @@ class ChangeEvaluatorTool:
             Dict with is_worth_logging, reason, confidence
         """
         from .prompts import SYSTEM_PROMPT, build_worth_evaluation_prompt
-        
-        if kg_context:
-            all_docs_or_tests = all(
-                self._is_docs_or_test_node(node_ctx)
-                for node_ctx in kg_context.values()
-            )
-            if all_docs_or_tests:
-                return {
-                    "is_worth_logging": False,
-                    "reason": "Commit only affects documentation or test files",
-                    "confidence": 0.95
-                }
-        
+                
         if self.llm is None:
             # Default to logging without LLM
             return {
@@ -225,20 +213,6 @@ class ChangeEvaluatorTool:
             "reason": "Could not parse response",
             "confidence": 0.5
         })
-
-    def _is_docs_or_test_node(self, node_ctx: KGNodeContext) -> bool:
-        """Return True when node likely represents docs/tests only."""
-        identifier = f"{node_ctx.get('uri', '')} {node_ctx.get('name', '')}".lower()
-        return (
-            identifier.endswith((".md", ".txt", ".rst"))
-            or "/docs/" in identifier
-            or identifier.startswith("docs/")
-            or "/test" in identifier
-            or "\\test" in identifier
-            or "tests/" in identifier
-            or identifier.endswith("_test.py")
-            or identifier.endswith("_test.ts")
-        )
     
     def _parse_json_response(
         self, 
