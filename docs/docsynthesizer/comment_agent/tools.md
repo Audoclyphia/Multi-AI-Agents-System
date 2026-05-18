@@ -38,9 +38,8 @@ Acts as a fallback utility for the final patching phase. The agent natively rece
 Determines whether a KG node needs a comment based strictly on metadata—**no LLM required**. 
 
 ### Rule Hierarchy
-1. **Public-only mode:** If `comment_public_only` is true and the node is private, skip.
-2. **Complexity:** If the `complexity_score` breaches the config threshold, comment.
-3. **Naming Heuristics:** If the node's name does not clearly reflect its `summary.purpose`, comment.
+1. **Complexity:** If the `complexity_score` breaches the config threshold, comment.
+2. **Naming Heuristics:** If the node's name does not clearly reflect its `summary.purpose`, comment.
 
 *(Note: `is_modified` is intentionally excluded from this engine, as the orchestrator pre-filters the input URIs to only modified nodes prior to agent invocation.)*
 
