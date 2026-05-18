@@ -37,21 +37,9 @@ All these queries are defined in `app/infrastructure/knowledge_graph/queries.py`
   * `cluster_id`: The URI of the logical code cluster the node belongs to (retrieved via `BELONGS_TO` relation).
   * *Note: Coalesces `file_path` by checking the parent FILE node if the item itself lacks it.*
 
-## 4. `comment_get_modified_files`
-* **Where it is used:** `CommentKGTool.get_modified_files(repository_id)`
-* **Purpose:** Finds all files that contain at least one modified code node. This is used in differential/delta runs where the agent only comments on recently altered code.
-* **Outputs / Returned Columns:**
-  * `file_path`: A distinct list of relative paths for files containing modified commentable nodes. Ordered alphabetically.
 
-## 5. `comment_get_nodes_for_file`
-* **Where it is used:** `CommentKGTool.get_nodes_for_file(repository_id, file_path)`
-* **Purpose:** Retrieves all commentable structural code nodes (Functions, Classes, Interfaces, Modules, Endpoints) that reside inside a specific file. Used when doing a broader file-level documentation sweep.
-* **Outputs / Returned Columns:**
-  * `uri`, `name`, `kind`, `language`, `code_snippet`, `code_hash`, `file_path`
-  * `summary_purpose`, `summary_feature_domain`, `summary_complexity_score`, `metadata_json`
-  * `cluster_id`: URI representing the domain/cluster the function belongs to.
 
-## 6. `comment_get_file_content`
+## 4. `comment_get_file_content`
 * **Where it is used:** `CommentKGTool.get_file_content(repository_id, file_path)`
 * **Purpose:** Pulls the complete, raw, up-to-date source code of a specified file. Used by the agent to construct an accurate line-by-line patch/diff when injecting freshly generated comments back into the code.
 * **Outputs / Returned Columns:**
