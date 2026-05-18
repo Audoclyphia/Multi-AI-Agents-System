@@ -40,6 +40,7 @@ from langchain_core.messages import (
 logger = logging.getLogger(__name__)
 
 from .intent_classifier import classify_intent, IntentType
+from app.agents.DocSynthesizer.memory_manager import write_memories_hierarchical
 
 async def intent_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
     """Classifies the intent of the orchestrator request."""
@@ -77,6 +78,24 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
     documentation_config = _get_documentation_config_with_fallback(state, repo_id)
 
     artifact_plan = documentation_config.get("artifact_plan") or []
+
+    # Write negative memory if this is a feedback loop (rejection/retry)
+    if "diagrams" in agents or "doc_synthesizer" in agents:
+        agent_feedback = state.get("agent_feedback") or {}
+        feedback_text = agent_feedback.get("feedback", "")
+        if not feedback_text:
+            # Check intent_metadata or pr_review_comments if agent_feedback is slim
+            feedback_text = state.get("intent_metadata", {}).get("feedback", "")
+            
+        if feedback_text and repo_id:
+            store = config.get("configurable", {}).get("store")
+            write_memories_hierarchical(store, "uml", repo_id, [{
+                "type": "bad_diagram",
+                "feedback": feedback_text[:500],
+                "diagram_type": "unknown",
+                "scope": "user_rejection",
+            }], scope="repo", user_id=state.get("user_id"))
+            logger.info("Orchestrator: wrote bad_diagram memory for %s", repo_id)
 
     return {
         "agents_to_run": agents,
@@ -393,6 +412,19 @@ def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
+    from app.config.settings import get_settings
+    max_size = get_settings().max_artifact_plan_size
+    if len(artifacts) > max_size:
+        logger.warning(
+            "Artifact plan capped at %d (was %d). "
+            "Increase max_artifact_plan_size to generate more docs.",
+            max_size, len(artifacts)
+        )
+        # Always keep README (index 0), trim from the low-priority end
+        required = [a for a in artifacts if a.get("required")][:max_size]
+        optional = [a for a in artifacts if not a.get("required")]
+        artifacts = _dedupe_artifacts(required + optional)[:max_size]
+
     return artifacts
 
 
@@ -685,7 +717,10 @@ async def scheduler_node(state: OrchestratorState) -> Dict[str, Any]:
         else:
             remaining_steps.append(step)
             
-    agents_to_run = [s.get("agent_name") for s in next_steps if s.get("agent_name")]
+    agents_to_run = [
+        s.get("agent_name") for s in next_steps 
+        if s.get("agent_name") and s.get("agent_name") not in agents_ran
+    ]
 
     logger.info(
         "Scheduler: remaining_steps=%d, agents_ran=%s -> agents_to_run=%s",
@@ -893,6 +928,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 
         if task_type == "update":
             existing_docs = state.get("existing_docs") or {}
+            if not existing_docs:
+                existing_docs = _extract_existing_docs(task_data)
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -1010,6 +1047,8 @@ async def _run_qa_verifier(agent: Any, state: OrchestratorState) -> Dict[str, An
             document_content=content,
             doc_type="changelog",
             repository_id=repo_id,
+            task_id=state.get("task_id", ""),
+            user_id=state.get("user_id", ""),
         )
         metadata = result.metadata if hasattr(result, "metadata") else {}
         passed = metadata.get("verification_passed", False)

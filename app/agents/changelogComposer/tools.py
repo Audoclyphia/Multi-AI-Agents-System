@@ -54,6 +54,7 @@ class CommitFetcherTool:
             Tuple of (commit, added_uris, modified_nodes, deleted_nodes)
         """
         commit: Optional[CommitData] = None
+        config_data = task_data.get("config", {}) if isinstance(task_data.get("config"), dict) else {}
         
         # Get the last commit only
         raw_commits = task_data.get("commits", [])
@@ -70,10 +71,62 @@ class CommitFetcherTool:
                     sha="",
                     message=str(raw_commit),
                 )
+        else:
+            # Fallback to commit_message and commit_sha lists
+            messages = task_data.get("commit_message") or config_data.get("commit_message") or []
+            shas = task_data.get("commit_sha") or config_data.get("commit_sha") or []
+            if isinstance(messages, str):
+                messages = [messages]
+            if isinstance(shas, str):
+                shas = [shas]
+            
+            message = str(messages[-1]) if messages else ""
+            sha = str(shas[-1]) if shas else ""
+            if message or sha:
+                commit = CommitData(
+                    sha=sha,
+                    message=message,
+                )
 
-        added = list(task_data.get("added") or [])
-        modified_nodes = self._coerce_nodes(task_data.get("modified") or [])
-        deleted_nodes = self._coerce_nodes(task_data.get("deleted") or [])
+        added_raw = (
+            task_data.get("added") or
+            task_data.get("added_nodes") or
+            config_data.get("added") or
+            config_data.get("added_nodes") or
+            []
+        )
+        added: List[str] = []
+        for item in (added_raw if isinstance(added_raw, (list, tuple)) else [added_raw]):
+            if isinstance(item, str):
+                added.append(item)
+            elif isinstance(item, dict):
+                uri = item.get("uri") or item.get("path")
+                if uri:
+                    added.append(str(uri))
+            elif hasattr(item, "uri"):
+                added.append(str(item.uri))
+            elif hasattr(item, "path"):
+                added.append(str(item.path))
+            elif item is not None:
+                added.append(str(item))
+
+        raw_modified = (
+            task_data.get("modified") or
+            task_data.get("modified_nodes") or
+            config_data.get("modified") or
+            config_data.get("modified_nodes") or
+            []
+        )
+        modified_nodes = self._coerce_nodes(raw_modified)
+
+        raw_deleted = (
+            task_data.get("deleted") or
+            task_data.get("deleted_nodes") or
+            config_data.get("deleted") or
+            config_data.get("deleted_nodes") or
+            []
+        )
+        deleted_nodes = self._coerce_nodes(raw_deleted)
 
         return commit, added, modified_nodes, deleted_nodes
 
@@ -185,6 +238,37 @@ class ChangeEvaluatorTool:
         Returns:
             Dict with is_worth_logging, reason, confidence
         """
+        # Heuristic check for documentation-only changes
+        message = commit.get("message", "").lower().strip()
+        is_docs_message = message.startswith("docs:") or message.startswith("docs(")
+        
+        # Check if there are any non-doc files in kg_context
+        doc_extensions = (".md", ".txt", ".mmd", ".puml", "readme")
+        has_non_doc_files = False
+        if kg_context:
+            for node in kg_context.values():
+                uri_lower = str(node.get("uri") or "").lower()
+                name_lower = str(node.get("name") or "").lower()
+                if not any(ext in uri_lower or ext in name_lower for ext in doc_extensions):
+                    has_non_doc_files = True
+                    break
+
+        # Only skip if it's genuinely documentation-only:
+        # Either the message indicates docs and we have no non-doc files, or all files in kg_context are doc-like
+        is_docs_only = False
+        if kg_context:
+            if not has_non_doc_files:
+                is_docs_only = True
+        elif is_docs_message:
+            is_docs_only = True
+            
+        if is_docs_only:
+            return {
+                "is_worth_logging": False,
+                "reason": "Heuristic: documentation-only change",
+                "confidence": 0.95
+            }
+
         from .prompts import SYSTEM_PROMPT, build_worth_evaluation_prompt
                 
         if self.llm is None:

@@ -157,6 +157,14 @@ class Neo4jKG(KnowledgeGraphProvider):
                 self.query(statement, {})
             except Exception as exc:
                 logger.warning("Neo4j schema bootstrap statement failed: %s", exc)
+
+    def close(self) -> None:
+        """Close the underlying Neo4j driver connection pool."""
+        try:
+            if hasattr(self, "kg") and getattr(self.kg, "_driver", None):
+                self.kg._driver.close()
+        except Exception as e:
+            logger.warning("Failed to close Neo4j connection: %s", e)
         
     
     def get_all_nodes(self, node_type: str = None, limit: int = None) -> List[Node]:

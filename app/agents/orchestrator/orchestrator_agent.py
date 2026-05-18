@@ -223,9 +223,19 @@ class OrchestratorAgent:
             error=None,
         )
 
+        from app.config.settings import get_settings
         result = await self._graph.ainvoke(
             initial,
             config={
+                "run_name": "OrchestratorAgent",
+                "recursion_limit": get_settings().graph_recursion_limit,
+                "tags": ["orchestrator", "multi-agent-system"],
+                "metadata": {
+                    "repository_id": repository_id,
+                    "task_id": task_id,
+                    "task_type": task_type,
+                    "user_id": user_id or "",
+                },
                 "configurable": {
                     "llm": self.llm,
                     "doc_synthesizer": self._doc_synthesizer,

@@ -196,3 +196,4 @@ class CommentAgentState(TypedDict, total=False):
 
     # ── Error handling ──
     error: Optional[str]
+    qa_feedback: Optional[Dict[str, Any]]

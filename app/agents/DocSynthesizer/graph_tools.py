@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import asyncio
 from threading import Lock
 from typing import Any, Dict, List, Optional
 
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_RESULT_ROWS = 60
 _MAX_SEMANTIC_RESULTS = 15
-_MAX_OVERVIEW_FILES = 200
+_MAX_OVERVIEW_FILES = 50
 _EMBED_MODEL_CACHE: Dict[str, Any] = {}
 _EMBED_MODEL_CACHE_LOCK = Lock()
 
@@ -103,11 +104,12 @@ class KGContext:
     async def embed(self, text: str) -> Optional[List[float]]:
         if self.embed_fn is None:
             return None
+        loop = asyncio.get_running_loop()
         try:
             if callable(getattr(self.embed_fn, "embed_query", None)):
-                return self.embed_fn.embed_query(text)
+                return await loop.run_in_executor(None, self.embed_fn.embed_query, text)
             if callable(getattr(self.embed_fn, "encode", None)):
-                vec = self.embed_fn.encode(text)
+                vec = await loop.run_in_executor(None, self.embed_fn.encode, text)
                 return vec.tolist() if hasattr(vec, "tolist") else list(vec)
             return None
         except Exception:  # noqa: BLE001
@@ -330,17 +332,17 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         Args:
             repo_id: Repository ID, name, or URI.
         """
-        rows = await ctx.execute(kg_queries.repository_overview(), {"repo_id": repo_id})
+        rows, core, entries, detail_rows = await asyncio.gather(
+            ctx.execute(kg_queries.repository_overview(), {"repo_id": repo_id}),
+            ctx.execute(kg_queries.core_components(), {"repo_id": repo_id}),
+            ctx.execute(kg_queries.entry_points(), {"repo_id": repo_id}),
+            ctx.execute(kg_queries.entry_points_and_snippets(), {"repo_id": repo_id}),
+        )
 
         if not rows:
             return json.dumps({"note": "No repository found for this ID."})
 
         record = dict(rows[0])
-
-        core = await ctx.execute(kg_queries.core_components(), {"repo_id": repo_id})
-
-        entries = await ctx.execute(kg_queries.entry_points(), {"repo_id": repo_id})
-        detail_rows = await ctx.execute(kg_queries.entry_points_and_snippets(), {"repo_id": repo_id})
 
         files = [
             str(path).replace("\\", "/")

@@ -8,9 +8,9 @@ The QA Verifier Agent is built as a LangGraph workflow with a tiered verificatio
 Generated Document
         ↓
 ┌─────────────────────────────────────────────────────────────┐
-│ Tier 1: Deterministic Checks (~10ms)                         │
-│   - Entity existence check against KG inventory               │
-│   - Doc-type structural rules (headings, code blocks, etc.)   │
+│ Tier 1: Deterministic Checks (~10ms)                        │
+│   - Entity existence check against KG inventory             │
+│   - Doc-type structural rules (headings, code blocks, etc.) │
 └─────────────────────────────────────────────────────────────┘
         ↓
     FAIL → Return feedback immediately
@@ -18,11 +18,11 @@ Generated Document
     PASS
         ↓
 ┌─────────────────────────────────────────────────────────────┐
-│ Tier 2: Strategy-Based Verification (~200–500ms)              │
-│   - Dispatch to doc_type-specific strategy                   │
-│   - Claim decomposition (LLM)                                 │
-│   - Fresh KG retrieval (vector search or peripheral nodes)   │
-│   - NLI cross-encoder verification per claim                 │
+│ Tier 2: Strategy-Based Verification (~200–500ms)            │
+│   - Dispatch to doc_type-specific strategy                  │
+│   - Claim decomposition (LLM)                               │
+│   - Fresh KG retrieval (vector search or peripheral nodes)  │
+│   - NLI cross-encoder verification per claim                │
 └─────────────────────────────────────────────────────────────┘
         ↓
     FAIL → Return feedback
@@ -32,10 +32,10 @@ Generated Document
     PASS (low confidence)
         ↓
 ┌─────────────────────────────────────────────────────────────┐
-│ Tier 3: LLM Judge (~3–5s)                                    │
-│   - Sample peripheral KG nodes (2-hop from used URIs)         │
-│   - LLM evaluates document against unseen ground truth       │
-│   - Returns structured verdict with specific issues          │
+│ Tier 3: LLM Judge (~3–5s)                                   │
+│   - Sample peripheral KG nodes (2-hop from used URIs)       │
+│   - LLM evaluates document against unseen ground truth      │
+│   - Returns structured verdict with specific issues         │
 └─────────────────────────────────────────────────────────────┘
         ↓
     PASS/Fail → Final verdict + feedback

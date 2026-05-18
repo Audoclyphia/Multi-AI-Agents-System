@@ -192,6 +192,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             metadata["project_readme"] = project_readme
             metadata["topology_edge_snapshot"] = topology_edge_snapshot
 
+        # Extract readme_outputs from sub_agent_results
+        readme_outputs = final_state.get("sub_agent_results", {}).get("readme", {}).get("readme_outputs")
+        if not readme_outputs:
+            readme_outputs = readme_meta.get("readme_outputs")
+        if readme_outputs:
+            metadata["readme_outputs"] = readme_outputs
+
         return {
             "content": final_state.get("final_documentation", ""),
             "metadata": metadata,
@@ -202,7 +209,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     # Graph construction
     # ------------------------------------------------------------------
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
         """Pass the minimal set of objects each node needs via LangGraph's configurable dict.
 
         Nodes extract only what they use:
@@ -213,7 +220,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
           - qa_verify_node → qa_verifier
           - retry_dispatch_node → sub_agents, run_single_agent
         """
+        from app.config.settings import get_settings
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+        task_type = state.get("task_type") if hasattr(state, "get") else getattr(state, "task_type", "")
+
         return {
+            "run_name": "DocSynthesizerAgent",
+            "recursion_limit": get_settings().graph_recursion_limit,
+            "tags": ["doc-synthesizer", "sub-orchestrator"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+                "task_type": task_type or "",
+            },
             "configurable": {
                 "llm": self.llm,
                 "sub_agents": self.sub_agents,
@@ -464,6 +488,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         modified_nodes = state.get("modified_nodes")
         deleted_nodes = state.get("deleted_nodes")
         files = list(state.get("files") or [])
+        qa_feedback = state.get("agent_feedback", {}).get("readme")
 
         cls = agent.__class__
         is_native_readme_agent = (
@@ -489,6 +514,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
 
+            if qa_feedback:
+                init_kwargs["qa_feedback"] = qa_feedback
+
             # Pass project_context and existing project readme if any
             project_id = preloaded_repo_ctx.get("project_id")
             should_generate_project_readme = False
@@ -511,10 +539,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
                 if task_type == "update":
                     from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
-                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
                     
                     repo_id_clean = repo_id.removeprefix("repo://")
-                    kg_client = Neo4jKG(repo_id_clean)
+                    kg_client = agent._knowledge_graph
 
                     outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
                     inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
@@ -556,10 +583,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
                 if sibling_repositories:
                     indexed_repo_ids = set()
-                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
                     from app.infrastructure.knowledge_graph.queries import repository_overview
                     repo_id_clean = repo_id.removeprefix("repo://")
-                    kg_client = Neo4jKG(repo_id_clean)
+                    kg_client = agent._knowledge_graph
         
                     for repo in sibling_repositories:
                         sibling_id = repo.get("full_name") or repo.get("id")
@@ -600,27 +626,51 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if task_type == "update":
             existing_raw = (state.get("existing_docs") or {}).get("readme", "")
             existing = self._normalize_existing_readme(existing_raw)
+            
+            # Extract changed files for backward compatibility in mock agents
+            file_changes = state.get("file_changes") or []
+            changed_file_paths = [
+                fc.get("filename") or fc.get("path") 
+                for fc in file_changes 
+                if fc.get("filename") or fc.get("path")
+            ]
+            
             if user_id is not None:
                 content = await agent.update(
                     repo_id,
                     task_id,
                     existing,
+                    changed_file_paths,
                     config,
                     user_id=user_id,
+                    qa_feedback=qa_feedback,
                 )
             else:
                 content = await agent.update(
                     repo_id,
                     task_id,
                     existing,
+                    changed_file_paths,
                     config,
+                    qa_feedback=qa_feedback,
                 )
         else:
             # "initialize" or "regenerate" (README doesn't support feedback yet)
             if user_id is not None:
-                content = await agent.generate(repo_id, task_id, config, user_id=user_id)
+                content = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    user_id=user_id,
+                    qa_feedback=qa_feedback,
+                )
             else:
-                content = await agent.generate(repo_id, task_id, config)
+                content = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    qa_feedback=qa_feedback,
+                )
 
         return {"content": content}
 
@@ -646,6 +696,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             preloaded_kwargs["retrieved_context"] = list(state.get("retrieved_context") or [])
         if state.get("repository_context"):
             preloaded_kwargs["repository_context"] = dict(state.get("repository_context") or {})
+
+        qa_feedback = state.get("agent_feedback", {}).get("diagrams")
+        if qa_feedback:
+            preloaded_kwargs["qa_feedback"] = qa_feedback
 
         caller_config = (state.get("agent_configs") or {}).get("diagrams")
         if caller_config:
@@ -753,6 +807,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """
         agent_cfg = self._build_api_config(state)
         
+        qa_feedback = state.get("agent_feedback", {}).get("api")
+        
         # Build request with essential parameters
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
@@ -760,6 +816,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "user_id": state.get("user_id"),
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
+            "qa_feedback": qa_feedback,
         }
         
         # Extract existing API document from existing_docs passed from orchestrator
@@ -825,17 +882,46 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from added/modified nodes if not explicitly provided.
-        # Derive node URIs from added/modified nodes or state files if not explicitly provided.
-        if not node_uris:
+        # On INITIALIZE, comments only run when node URIs are explicitly configured.
+        if not node_uris and task_type == "update":
             added_nodes = list(state.get("added_nodes") or [])
             modified_nodes = list(state.get("modified_nodes") or [])
 
             # First, try to extract URIs directly from the node metadata (already available in state)
-            node_uris = []
-            
-            node_uris.extend(added_nodes)
-            
-            node_uris.extend([node.get("uri") for node in modified_nodes])
+            for node in added_nodes:
+                if isinstance(node, dict) and node.get("uri"):
+                    node_uris.append(node["uri"])
+                elif isinstance(node, str):
+                    node_uris.append(node)
+            for node in modified_nodes:
+                if isinstance(node, dict) and node.get("uri"):
+                    node_uris.append(node["uri"])
+                elif isinstance(node, str):
+                    node_uris.append(node)
+
+            # Second, if still empty on UPDATE tasks, query KG using file changes
+            if not node_uris:
+                file_changes = state.get("file_changes") or []
+                changed_files = [
+                    fc.get("filename") or fc.get("path") 
+                    for fc in file_changes 
+                    if fc.get("filename") or fc.get("path")
+                ]
+                if changed_files:
+                    try:
+                        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                        repo_id = state.get("repository_id", "").removeprefix("repo://")
+                        kg = Neo4jKG(repo_id)
+                        query = """
+                        MATCH (n:KGNode)
+                        WHERE n.file_path IN $changed_files
+                        RETURN n.uri AS uri
+                        """
+                        rows = await kg.execute_query(query, {"changed_files": changed_files})
+                        if rows:
+                            node_uris = [row.get("uri") for row in rows if row.get("uri")]
+                    except Exception as exc:
+                        logger.warning("DocSynthesizer: failed to derive node URIs from file changes: %s", exc)
             
 
         if not node_uris:
@@ -845,11 +931,14 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             )
             return {"content": ""}
 
+        qa_feedback = state.get("agent_feedback", {}).get("comments")
+
         result = await agent.generate(
             task_id=task_id,
             input_node_uris=node_uris,
             config=comments_cfg.get("config"),
             input_files=state.get("files") or [],
+            qa_feedback=qa_feedback,
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

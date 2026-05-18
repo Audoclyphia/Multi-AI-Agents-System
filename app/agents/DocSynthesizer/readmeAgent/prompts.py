@@ -180,8 +180,8 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         )
 
     return (
-        "You are the README Documentation Agent.\n\n"
-        "Your role is to generate professional README.md documentation sections.\n\n"
+        "You are the Documentation Agent.\n\n"
+        "Your role is to generate professional Markdown documentation files and sections (such as READMEs, module READMEs, feature guides, algorithm documents, deployment guides, etc.).\n\n"
         "## Configuration\n\n"
         f"{audience_instructions[config['audience']]}\n\n"
         f"{goal_instructions[config['goal']]}\n\n"
@@ -359,37 +359,38 @@ not perfect), mark it as having context.  Only flag truly empty sections.
 
 SECTION_PROMPTS: Dict[str, str] = {
     "project_overview": (
-        "Generate a Project Overview section that introduces the "
-        "whole multi-repository project this repository belongs to.\n\n"
+        "Generate an Overview section that introduces the scope of this document.\n\n"
         "### Requirements:\n"
-        "- Use `## Project Overview` as header\n"
-        "- Briefly explain the project's purpose and how the sibling "
-        "repositories fit together\n"
-        "- List every sibling repository with a one-line description\n"
-        "- Clarify this repository's role within the project\n"
+        "- Use an appropriate header based on the document's scope (e.g., '## Overview', "
+        "'## Module Overview', or '## Feature Overview'). Do NOT hardcode '## Project Overview' "
+        "unless this is the root README for an entire repository or multi-repository project.\n"
+        "- Briefly explain the purpose of the code, feature, module, or project this document covers.\n"
+        "- If this describes a multi-repository project, explain how the sibling repositories fit together.\n"
+        "- Clarify the role of the components being documented.\n"
         "- {verbosity_instruction}\n\n"
         "### Verbosity Guidance:\n"
-        "- MINIMAL: One paragraph + bullet list of repos\n"
-        "- STANDARD: Purpose paragraph + table of repos with descriptions\n"
-        "- DETAILED: Purpose, architecture sketch of how repos interact, "
-        "table with descriptions, and links"
+        "- MINIMAL: One concise paragraph summarizing the scope.\n"
+        "- STANDARD: Purpose paragraph + list of main components or repositories.\n"
+        "- DETAILED: Deep dive into the purpose, architecture sketch or interaction summary, "
+        "and detailed list of components."
     ),
 
     "title_description": (
-        "Generate the README title and description section.\n\n"
+        "Generate the Document Title and Description section.\n\n"
         "### Requirements:\n"
-        "- Project name as H1 header (`# Project Name`)\n"
-        "- One-line tagline immediately after title\n"
+        "- H1 header representing the document's subject (e.g., `# Feature Name`, `# Module Name`, "
+        "or `# Project Name`). If a 'Document Title Override' is provided in the prompt context, use that exactly.\n"
+        "- One-line tagline immediately after the title.\n"
         "- {badge_instructions}\n"
-        "- Short description paragraph (2-4 sentences based on verbosity)\n\n"
+        "- Short description paragraph (2-4 sentences based on verbosity).\n\n"
         "### Content to Include:\n"
-        "- What the project does\n"
-        "- Key benefit or unique value\n"
-        "- Primary use case\n\n"
+        "- What this module, feature, or project does.\n"
+        "- Key benefit or primary responsibility.\n"
+        "- Primary use case.\n\n"
         "### Verbosity Guidance:\n"
-        "- MINIMAL: Title + one sentence description\n"
-        "- STANDARD: Title + tagline + 2-3 sentence paragraph\n"
-        "- DETAILED: Title + tagline + paragraph + key highlights"
+        "- MINIMAL: Title + one sentence description.\n"
+        "- STANDARD: Title + tagline + 2-3 sentence paragraph.\n"
+        "- DETAILED: Title + tagline + paragraph + key highlights."
     ),
 
     "features": (
@@ -430,9 +431,9 @@ SECTION_PROMPTS: Dict[str, str] = {
     ),
 
     "installation": (
-        "Generate the Installation section.\n\n"
+        "Generate the Installation or Setup section.\n\n"
         "### Requirements:\n"
-        "- Use `## Installation` as header\n"
+        "- Use an appropriate header based on the document's scope (e.g., `## Installation`, `## Setup`, or `## Integration`).\n"
         "- Step-by-step installation commands\n"
         "- Use code blocks with appropriate language tags\n"
         "- {verbosity_instruction}\n\n"
@@ -565,33 +566,34 @@ SECTION_PROMPTS: Dict[str, str] = {
     "architecture": (
         "Generate the Architecture section.\n\n"
         "### Requirements:\n"
-        "- Use `## Architecture` as header\n"
-        "- High-level system overview\n"
+        "- Use an appropriate header like `## Architecture` or `## Design`.\n"
+        "- High-level overview of the system, module, or feature design.\n"
         "- {verbosity_instruction}\n\n"
         "### Content to Include:\n"
-        "- Main components and their responsibilities\n"
-        "- How components interact\n"
-        "- Data flow (if applicable)\n"
-        "- Key design decisions\n\n"
+        "- Main components and their responsibilities.\n"
+        "- How components interact (if applicable to the document's scope).\n"
+        "- Data flow (if applicable).\n"
+        "- Key design decisions.\n\n"
         "### Verbosity Guidance:\n"
-        "- MINIMAL: One paragraph + simple component list\n"
-        "- STANDARD: Component descriptions + interaction summary\n"
-        "- DETAILED: Full architecture explanation + ASCII diagram + design rationale\n\n"
+        "- MINIMAL: One paragraph + simple component list.\n"
+        "- STANDARD: Component descriptions + interaction summary.\n"
+        "- DETAILED: Full architecture/design explanation + ASCII diagram + design rationale.\n\n"
         "### ASCII Diagram Example (for STANDARD/DETAILED):\n"
         "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```\n"
         "┌─────────────┐     ┌─────────────┐     ┌─────────────┐\n"
-        "│   Client    │────▶│   Server    │────▶│  Database   │\n"
+        "│   Client    │────▶│   Server    │────▶│  Database  │\n"
         "└─────────────┘     └─────────────┘     └─────────────┘\n"
         "```"
     ),
 
     "project_structure": (
-        "Generate the Project Structure section.\n\n"
+        "Generate the Structure section.\n\n"
         "### Requirements:\n"
-        "- Use `## Project Structure` as header\n"
-        "- Show directory tree\n"
-        "- Explain purpose of key directories and files\n"
+        "- Use an appropriate header based on scope (e.g., `## Directory Structure`, `## Component Structure`, "
+        "or `## Project Structure`).\n"
+        "- Show the directory tree or component hierarchy relevant to this document.\n"
+        "- Explain the purpose of key directories, files, or sub-components.\n"
         "- {verbosity_instruction}\n\n"
         "### Format:\n"
         "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
@@ -997,11 +999,11 @@ def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]]) -> str:
     images_list = "\n".join(f"- {line}" for line in lines)
     return (
         "\n\n---\n\n## Diagram Images to Embed\n\n"
-        "The following diagram images will be generated and saved alongside "
-        "the README.  You MUST embed each one at an appropriate location "
-        "(usually inside the Architecture section, or wherever it best "
-        "illustrates the content).  Copy the exact Markdown image reference "
-        "— do not alter the path or alt-text:\n\n"
+        "The following diagram images will be generated and saved alongside the document. "
+        "Review these diagrams and embed them at appropriate locations (usually inside the "
+        "Architecture section, or where they best illustrate the text) ONLY if they are relevant "
+        "to the scope of this specific document. If a diagram is not relevant, do NOT embed it. "
+        "When embedding, copy the exact Markdown image reference — do not alter the path or alt-text:\n\n"
         f"{images_list}\n"
     )
 
@@ -1014,6 +1016,7 @@ def build_full_readme_prompt(
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
+    qa_feedback: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
@@ -1068,19 +1071,33 @@ def build_full_readme_prompt(
         title_block = (
             "---\n\n"
             f"## Document Title Override\n\n"
-            f"Use this exact document title as the H1 heading: {document_title}\n\n"
+            f"Use this exact document title as the H1 heading: **{document_title}**\n\n"
+            "IMPORTANT: This document is scoped to the module or feature described by the "
+            "title above — NOT the whole repository or project. Tailor all section headers, "
+            "descriptions, and examples to be specific to this scope. Do NOT use "
+            "'## Project Overview' as a header; use '## Overview' instead.\n\n"
         )
 
     memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
+
+    feedback_block = ""
+    if qa_feedback:
+        issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+        feedback_block = (
+            "\n\n---\n\n### ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
+            "Your previous attempt failed Quality Assurance validation.\n"
+            "You MUST fix the following issues:\n"
+            f"{issues}\n\n"
+        )
 
     return (
         "Important: Section prompts contain format examples only. "
         "Every structural or factual claim MUST be derived from the Repository Context and Retrieved Context blocks. "
         "If a fact is not in those blocks, omit it entirely.\n\n"
-        "Generate a complete, professional README.md for this repository.\n"
-        "The README must contain EXACTLY the sections listed below, in the "
+        "Generate a complete, professional Markdown document based on the provided scope.\n"
+        "The document must contain EXACTLY the sections listed below, in the "
         "order given.  Output **only** valid Markdown — no meta-commentary, "
-        "no wrapping ```markdown fences, no explanations outside the README "
+        "no wrapping ```markdown fences, no explanations outside the document "
         "itself.\n\n"
         "Each section should flow naturally into the next so the document "
         "reads as a cohesive whole (not isolated fragments).\n\n"
@@ -1088,13 +1105,14 @@ def build_full_readme_prompt(
         f"{diagrams_block}"
         f"{title_block}"
         f"{context_data_block}"
-        f"{memory_block}\n\n"
+        f"{memory_block}"
+        f"{feedback_block}\n\n"
         "---\n\n"
         "## Sections to Generate (in order)\n\n"
         f"{sections_instructions}\n\n"
         "---\n\n"
         f"{verbosity_instruction}\n\n"
-        "Begin the README now.\n"
+        "Begin the document now.\n"
     )
 
 
@@ -1115,6 +1133,7 @@ def build_update_readme_prompt(
     modified_nodes_old: Optional[List[Any]] = None,
     deleted_nodes: Optional[List[Any]] = None,
     added_nodes: Optional[List[Any]] = None,
+    qa_feedback: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1170,7 +1189,7 @@ def build_update_readme_prompt(
         nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in added_nodes[:50])
         added_nodes_block = (
             "\n\n---\n\n## Added Nodes\n\n"
-            "The following components were NEWLY added. Ensure they are documented in the README:\n\n"
+            "The following components were NEWLY added. Ensure they are documented in the document:\n\n"
             f"{nodes_list}\n"
         )
 
@@ -1179,7 +1198,7 @@ def build_update_readme_prompt(
         nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes[:50])
         deleted_nodes_block = (
             "\n\n---\n\n## Deleted Nodes\n\n"
-            "The following components were deleted and should be removed from the README if mentioned:\n\n"
+            "The following components were deleted and should be removed from the document if mentioned:\n\n"
             f"{nodes_list}\n"
         )
 
@@ -1197,8 +1216,18 @@ def build_update_readme_prompt(
 
     memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
 
+    feedback_block = ""
+    if qa_feedback:
+        issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+        feedback_block = (
+            "\n\n---\n\n### ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
+            "Your previous attempt failed Quality Assurance validation.\n"
+            "You MUST fix the following issues:\n"
+            f"{issues}\n\n"
+        )
+
     return (
-        "You are updating an **existing** README.md for this repository.\n\n"
+        "You are updating an **existing** Markdown document.\n\n"
         "## Rules\n"
         "1. **Preserve** sections and content that are still accurate.\n"
         "2. **Update** sections affected by the changed files or new context.\n"
@@ -1214,16 +1243,17 @@ def build_update_readme_prompt(
         f"{modified_nodes_block}"
         f"{added_nodes_block}"
         f"{deleted_nodes_block}"
-        f"{memory_block}\n\n"
+        f"{memory_block}"
+        f"{feedback_block}\n\n"
         f"{title_block}"
         "---\n\n"
-        f"## Expected Sections\n\n{sections_csv}\n\n"
+        "## Expected Sections\n\n{sections_csv}\n\n"
         "---\n\n"
-        "## Current README to Update\n\n"
+        "## Current Markdown document to Update\n\n"
         f"{existing_readme}\n\n"
         "---\n\n"
         f"{verbosity_instruction}\n\n"
-        "Return the structured README patch JSON detailing modifications, additions, and deletions.\n"
+        "Return the structured Markdown document patch JSON detailing modifications, additions, and deletions.\n"
         "DO NOT return the entire markdown file."
     )
 
@@ -1233,8 +1263,8 @@ def build_update_needed_prompt(
 ) -> str:
     """Prompt to decide if an update is materially necessary."""
     return (
-        "You are a README update reviewer.\n\n"
-        "Review the proposed changes (unified diff) to the README.\n"
+        "You are a Markdown Document update reviewer.\n\n"
+        "Review the proposed changes (unified diff) to the document.\n"
         "Return JSON only in this format:\n"
         '{"should_update": true|false, "reason": "short explanation"}\n\n'
         "Decision rules:\n"
@@ -1243,7 +1273,7 @@ def build_update_needed_prompt(
         "- Return false if changes are purely cosmetic, rewording, or "
         "minor formatting tweaks.\n"
         "- Be conservative: avoid updates unless meaningful.\n\n"
-        "## Proposed README Diff\n"
+        "## Proposed Document Diff\n"
         f"{readme_diff}\n"
     )
 
@@ -1276,12 +1306,11 @@ def build_grounded_validation_prompt(
         )
 
     return (
-        "You are a README reviewer.  You will receive a README draft.\n"
-        "Your ONLY job is to return an improved version of the README itself.\n\n"
+        "You are a Markdown Document reviewer.  You will receive a document draft.\n"
+        "Your ONLY job is to return an improved version of the document itself.\n\n"
         "Do NOT include any validation checklists, instructions, meta-commentary, "
         "scoring rubrics, or review notes in your output.  The output must be "
-        "the README and nothing else — pure Markdown that can be saved directly "
-        "as README.md.\n\n"
+        "the document and nothing else — pure Markdown that can be saved directly.\n\n"
         "While revising, silently check:\n"
         "- Completeness: all sections present and substantive\n"
         "- Accuracy: code examples syntactically correct, claims match context\n"
@@ -1293,7 +1322,7 @@ def build_grounded_validation_prompt(
         "- Markdown quality: proper headers, code blocks, tables\n"
         "- Factual grounding: every claim is supported by the context below\n\n"
         "Fix any problems you find, keep the same section order, and return "
-        "ONLY the improved README Markdown.\n"
+        "ONLY the improved document Markdown.\n"
         f"{context_section}"
     )
 

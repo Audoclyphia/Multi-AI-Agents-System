@@ -12,6 +12,11 @@ Recent architectural changes have introduced **Upfront Batch Generation** and **
 
 The state machine progresses linearly with nested iterators. Crucially, the LLM work is bulk-executed upfront via `generate_batch_comments`, and a subsequent per-file/per-node loop consumes, formats, and verifies those generated comments.
 
+![mermaid_afc6705c](..\..\diagrams\architecture/mermaid_afc6705c.svg)
+
+<details>
+<summary>View Mermaid Source</summary>
+
 ```mermaid
 flowchart TD
     Start([Start]) --> M[retrieve_memories]
@@ -43,6 +48,9 @@ flowchart TD
     HR --> UM[update_memories]
     UM --> End([__end__])
 ```
+
+</details>
+
 
 ### 1. Memory Retrieval Phase (`retrieve_memories`)
 - Interfaces with the external key-value `store` partitioned by `namespace=("comment_agent", REPOSITORY_ID)`.

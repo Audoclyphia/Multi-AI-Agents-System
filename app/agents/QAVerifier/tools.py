@@ -11,17 +11,31 @@ _IDENTIFIER_RE = re.compile(
     r'\b([A-Z][a-zA-Z0-9]{2,}|[a-z][a-z0-9_]*[A-Z][a-zA-Z0-9]*|[a-z_]{3,})\b'
 )
 
-_STOP_WORDS = {"the", "and", "for", "with", "this", "that", "are", "not",
-             "use", "can", "may", "will", "from", "into", "via", "its",
-             "each", "has", "all", "any", "you", "how", "see", "etc"}
+_STOP_WORDS = {
+    "the", "and", "for", "with", "this", "that", "are", "not",
+    "use", "can", "may", "will", "from", "into", "via", "its",
+    "each", "has", "all", "any", "you", "how", "see", "etc",
+    "project", "install", "run", "generate", "create", "update",
+    "delete", "read", "write", "start", "stop", "test", "build",
+    "deploy", "configure", "config", "setup", "features", "usage",
+    "quickstart", "overview", "architecture", "structure", "api",
+    "reference", "license", "contributing", "requirements"
+}
 
 def extract_entity_tokens(text: str) -> Set[str]:
     """
     Extract candidate code entity names from generated documentation.
-    Returns identifiers likely to be class/function/module names.
-    Filters out common English stop-words and short tokens.
+    Restricts extraction to code spans (backticks or code fences) to avoid
+    flagging regular English prose as hallucinated entities.
     """
-    raw = set(_IDENTIFIER_RE.findall(text))
+    # Extract content from ```code blocks```
+    triple_blocks = re.findall(r'```(?:[\s\S]*?)```', text)
+    # Extract content from `inline code`
+    single_blocks = re.findall(r'`([^`]+)`', text)
+    
+    combined_code_text = " ".join(triple_blocks + single_blocks)
+    
+    raw = set(_IDENTIFIER_RE.findall(combined_code_text))
     return {t for t in raw if t.lower() not in _STOP_WORDS and len(t) >= 3}
 
 

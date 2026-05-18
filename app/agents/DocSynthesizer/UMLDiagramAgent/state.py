@@ -165,6 +165,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
 
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
+    qa_feedback: Optional[Dict[str, Any]]
 
 
 class SpecificDiagramState(TypedDict, total=False):
@@ -194,3 +195,4 @@ class SpecificDiagramState(TypedDict, total=False):
     result_content: str
     result_error: Optional[str]
     context_insufficient: bool
+    qa_feedback: Optional[Dict[str, Any]]

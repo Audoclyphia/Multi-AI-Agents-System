@@ -135,6 +135,11 @@ class ProtobufMapper:
             except json.JSONDecodeError:
                 pass
         
+        if pb_node.project_id:
+            metadata["project_id"] = pb_node.project_id
+        if pb_node.repo_id:
+            metadata["repo_id"] = pb_node.repo_id
+
         return Node(
             uri=pb_node.uri,
             project_id=pb_node.project_id if pb_node.project_id else "",
@@ -262,6 +267,18 @@ class ProtobufMapper:
                     "state": state,
                 }
             )
+
+        existing_paths = {f["path"] for f in code_files}
+        for path in pb_task.added:
+            path_str = str(path).strip()
+            if path_str and path_str not in existing_paths:
+                code_files.append({
+                    "path": path_str,
+                    "content": "",
+                    "language": "",
+                    "state": "ADDED"
+                })
+                existing_paths.add(path_str)
 
         errors: List[Dict[str, Any]] = []
         for error in pb_task.errors:
@@ -484,18 +501,34 @@ class ProtobufMapper:
         if generated_files:
             for file_info in generated_files:
                 pb_file = result.generated_files.add()
-                pb_file.path = file_info.path
-                pb_file.content = file_info.content
-                pb_file.format = cls._output_format_from_value(file_info.format)
-                pb_file.doc_type = cls._doc_type_from_value(file_info.doc_type, pb_file.path)
-                pb_file.is_main_readme = file_info.is_main_readme
+                
+                if isinstance(file_info, dict):
+                    path = file_info.get("path")
+                    content = file_info.get("content")
+                    fmt = file_info.get("format")
+                    doc_type = file_info.get("doc_type")
+                    is_main_readme = file_info.get("is_main_readme", False)
+                    metadata = file_info.get("metadata")
+                    warnings = file_info.get("warnings")
+                else:
+                    path = getattr(file_info, "path", None)
+                    content = getattr(file_info, "content", None)
+                    fmt = getattr(file_info, "format", None)
+                    doc_type = getattr(file_info, "doc_type", None)
+                    is_main_readme = getattr(file_info, "is_main_readme", False)
+                    metadata = getattr(file_info, "metadata", None)
+                    warnings = getattr(file_info, "warnings", None)
 
-                metadata = file_info.metadata
+                pb_file.path = str(path or "")
+                pb_file.content = str(content or "")
+                pb_file.format = cls._output_format_from_value(fmt)
+                pb_file.doc_type = cls._doc_type_from_value(doc_type, pb_file.path)
+                pb_file.is_main_readme = bool(is_main_readme)
+
                 if isinstance(metadata, dict):
                     for key, value in metadata.items():
                         pb_file.metadata[str(key)] = str(value)
 
-                warnings = file_info.warnings
                 if isinstance(warnings, list):
                     pb_file.warnings.extend(str(w) for w in warnings)
 

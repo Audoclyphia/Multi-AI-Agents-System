@@ -17,6 +17,10 @@ from ...state import ContextChunk
 
 GENERATION_GUIDANCE: str = (
     "## Generation Guidance — Sequence Diagram\n\n"
+    "CRITICAL PROMPT SAFETY: You MUST ONLY include participants, classes, functions, and modules that explicitly exist in the provided repository context. "
+    "DO NOT invent or assume generic actors, web servers, databases, client endpoints, or third-party gateways (e.g. 'Web Server', 'Browser', 'Client', 'Database', 'API Gateway') unless they are explicitly defined in the provided context or entry points. "
+    "The sequence must strictly represent simple classes/functions calling one another starting from the entry point. "
+    "If the scope or code is completely irrelevant to sequence flows, or if there are no dynamic object invocations to trace, you must skip generating this sequence diagram entirely.\n\n"
     "Extract the following from the repository context:\n"
     "- **Participants**: user/s, modules, services, classes, or external systems involved "
     "in the flow described by the scope.\n"

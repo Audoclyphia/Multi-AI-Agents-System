@@ -403,6 +403,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             result_error=None,
             change_type=change_type,
             changed_uris=changed_uris if delta_mode else [],
+            qa_feedback=state.get("qa_feedback"),
         )))
 
     logger.info(

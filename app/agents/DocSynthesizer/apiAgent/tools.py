@@ -296,6 +296,7 @@ class DocumentationGeneratorTool:
         method: str = "",
         context_nodes: List[Dict[str, Any]] = None,
         memory_context: str = "",
+        qa_feedback: Optional[str] = None,
     ) -> GeneratedDocumentation:
         """
         Generate complete OpenAPI documentation from endpoint + summary + code snippets.
@@ -309,6 +310,7 @@ class DocumentationGeneratorTool:
             method: HTTP method (GET, POST, PUT, DELETE, PATCH)
             context_nodes: Related nodes from KG (siblings/neighbors) for additional context
             memory_context: Optional memory context with prior good/failure patterns
+            qa_feedback: Optional QA feedback to address in the generation
         Returns:
             GeneratedDocumentation with all fields inferred by LLM
         """
@@ -338,6 +340,7 @@ class DocumentationGeneratorTool:
             method,
             context_nodes,
             memory_context=memory_context,
+            qa_feedback=qa_feedback,
         )
         
         messages = [

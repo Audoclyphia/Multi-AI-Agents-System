@@ -1,4 +1,4 @@
-﻿"""
+"""
 Base agent  compile-once pattern with BaseChatModel.
 
 Subclasses implement _build_workflow and _get_system_prompt.
@@ -109,11 +109,18 @@ class BaseAgent(ABC, Generic[S]):
         public helper such as ``generate`` / ``update``) **or** arbitrary
         kwargs forwarded to ``create_initial_state``.
         """
+        provided_initial_state = kwargs.pop("initial_state", None)
+        initial_state = provided_initial_state or self.create_initial_state(**kwargs)
+
         for attempt in range(self.max_retries):
             try:
-                initial_state = kwargs.pop("initial_state", None) or self.create_initial_state(**kwargs)
-                processed_state = await self._pre_process(initial_state)
-                final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=self._get_run_config())
+                # Copy state dynamically to avoid mutating lists (e.g. messages) across retries
+                state_to_run = dict(initial_state)
+                if "messages" in state_to_run:
+                    state_to_run["messages"] = list(state_to_run["messages"])
+
+                processed_state = await self._pre_process(state_to_run)
+                final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=self._get_run_config(processed_state))
 
                 if final_state.get("error"):
                     raise RuntimeError(final_state["error"])
@@ -146,7 +153,7 @@ class BaseAgent(ABC, Generic[S]):
     # Pre / post hooks (overridable)
     # ------------------------------------------------------------------
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
         """Return the config dict passed to ``ainvoke``.
 
         Override in subclasses that need to inject tools or other values
