@@ -24,6 +24,8 @@ import time
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.messages import AIMessage
+
 from tests.doc_synthesizer.conftest import (
     _base_state,
     make_mock_readme_agent,
@@ -44,6 +46,9 @@ from app.agents.DocSynthesizer.nodes import (
     assemble_node,
 )
 from app.agents.DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
+from app.agents.DocSynthesizer.state import DocSynthesizerState
+from app.agents.DocSynthesizer.CommentAgent.nodes import generate_batch_comments_node
+from app.agents.DocSynthesizer.CommentAgent.state import CommentAgentState
 
 
 # ===========================================================================
@@ -87,6 +92,59 @@ class TestBuildPlaceholders:
         assert ph["path"].startswith("assets/")
 
 
+@pytest.fixture
+def many_large_nodes():
+    large_snippet = "x" * 10_000
+    return [
+        {
+            "uri": f"repo://test/repo/src/large_{index}.py#FUNCTION:large_{index}",
+            "kind": "FUNCTION",
+            "name": f"large_{index}",
+            "file_path": "src/large.py",
+            "language": "python",
+            "code_snippet": large_snippet,
+            "summary": {
+                "purpose": f"Large node {index}",
+                "feature_domain": "Testing",
+            },
+            "metadata": {},
+        }
+        for index in range(5)
+    ]
+
+
+@pytest.fixture
+def batch_prompt_llm():
+    llm = MagicMock()
+    llm.bind = MagicMock(return_value=llm)
+    return llm
+
+
+class TestBatchPromptAssembly:
+    async def test_batch_prompt_respects_token_limit(self, many_large_nodes, batch_prompt_llm):
+        """generate_batch_comments_node must keep assembled prompts under a safe ceiling."""
+        captured = []
+
+        async def _record_calls(msgs):
+            captured.append(sum(len(str(m.content)) for m in msgs))
+            return AIMessage(content="{}")
+
+        batch_prompt_llm.ainvoke = AsyncMock(side_effect=_record_calls)
+
+        state: CommentAgentState = {
+            "batches": [many_large_nodes],
+            "current_batch_index": 0,
+            "batch_comments": {},
+            "memories": [],
+            "config": {"llm": batch_prompt_llm},
+        }
+
+        await generate_batch_comments_node(state)
+
+        assert captured, "LLM was not called for batch generation"
+        assert captured[0] < 30_000, f"Prompt too large: {captured[0]} chars"
+
+
 # ===========================================================================
 # 2.  _should_run_agent
 # ===========================================================================
@@ -105,13 +163,23 @@ class TestShouldRunAgent:
         result = _should_run_agent("api", {})
         assert result is True
 
-    def test_other_agents_always_run(self):
-        for name in ("readme", "diagrams", "comments"):
+    def test_non_comment_agents_always_run(self):
+        for name in ("readme", "diagrams"):
             assert _should_run_agent(name, {"has_api": False}) is True
 
     def test_unknown_agent_always_runs(self):
         # Future agents not yet in the rules default to True
         assert _should_run_agent("qa_verifier", {}) is True
+
+    def test_comments_only_run_on_update_with_changes(self):
+        assert _should_run_agent("comments", {"has_api": False}) is False
+        assert _should_run_agent("comments", {"has_api": False}, {"task_type": "initialize"}) is False
+        assert _should_run_agent("comments", {"has_api": False}, {"task_type": "update"}) is False
+        assert _should_run_agent(
+            "comments",
+            {"has_api": False},
+            {"task_type": "update", "added_nodes": ["uri:file:src/main.py"]},
+        ) is True
 
 
 # ===========================================================================
@@ -132,7 +200,7 @@ class TestPlanNode:
         assert "readme" in result["planned_agents"]
         assert "diagrams" in result["planned_agents"]
         assert "api" in result["planned_agents"]
-        assert "comments" in result["planned_agents"]
+        assert "comments" not in result["planned_agents"]
 
     async def test_api_skipped_for_no_api_repo(self, doc_synthesizer, state_no_api):
         result = await plan_node(state_no_api, self._config(doc_synthesizer))
@@ -187,6 +255,12 @@ class TestPlanNode:
         state["diagram_specs"] = [DiagramSpec(diagram_type="class", label="Core", description="")]
         result = await plan_node(state, config)
         assert result["diagram_placeholders"] == []
+
+    async def test_comments_planned_for_update_tasks_with_changed_nodes(self, doc_synthesizer):
+        state = _base_state("update")
+        state["added_nodes"] = [{"uri": "repo://test/repo/src/main.py#CLASS:Main"}]
+        result = await plan_node(state, self._config(doc_synthesizer))
+        assert "comments" in result["planned_agents"]
 
 
 class TestSharedRetrievalNode:
@@ -369,6 +443,16 @@ class TestInvokeApi:
 
 
 class TestInvokeComments:
+    async def test_comments_skipped_on_initialize(self, doc_synthesizer):
+        """Comment agent must not be invoked for initialize tasks."""
+        comment_agent_mock = doc_synthesizer.sub_agents["comments"]
+        state = _base_state("initialize")
+        state["added_nodes"] = ["repo://test/file.py#FILE:file.py"] * 50
+        state["planned_agents"] = ["readme", "comments"]
+        result = await doc_synthesizer._invoke_comments(comment_agent_mock, state)
+        comment_agent_mock.generate.assert_not_called()
+        assert result == {"content": ""}
+
     async def test_skips_without_node_uris(self, doc_synthesizer, state_init):
         """CommentAgent must not be called when input_node_uris is absent."""
         comments = doc_synthesizer.sub_agents["comments"]

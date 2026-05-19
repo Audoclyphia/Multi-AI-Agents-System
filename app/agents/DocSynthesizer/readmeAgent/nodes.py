@@ -278,7 +278,7 @@ async def agentic_retrieval_node(
     schema_info = KG_CONCEPTUAL_SCHEMA
     planned = state.get("planned_sections") or list(ALL_AVAILABLE_SECTIONS)
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
-    messages: list = list(state.get("messages", []))
+    new_messages: list = []
     readme_config = state.get("config", {})
     changed_files = _changed_file_paths_from_state(state)
     
@@ -496,7 +496,7 @@ async def agentic_retrieval_node(
                         relevant_sections=[],
                     ))
 
-            messages.extend(gap_messages)
+            new_messages.extend(gap_messages)
 
         except Exception:
             logger.warning(
@@ -508,9 +508,9 @@ async def agentic_retrieval_node(
     logger.info("Retrieval complete: %d context chunks total", len(context_chunks))
 
     return {
-        "messages": messages,
+        "messages": new_messages,
         "retrieved_context": context_chunks,
-        "retrieval_rounds": state.get("retrieval_rounds", 0) + 1,
+        "retrieval_rounds": (state.get("retrieval_rounds") or 0) + 1,
         "current_step": "verify_context",
     }
 
@@ -539,7 +539,7 @@ async def verify_context_node(
     to ``agentic_retrieval`` for one more attempt.
     """
     context_chunks = state.get("retrieved_context", [])
-    rounds = state.get("retrieval_rounds", 0)
+    rounds = state.get("retrieval_rounds") or 0
 
     # Collect which source categories we have with non-error data
     present_sources: set = set()
@@ -663,6 +663,7 @@ async def generate_sections_node(
     changed_files = _changed_file_paths_from_state(state)
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
+    qa_feedback = state.get("qa_feedback")
 
     # ── Memory: load hierarchical memories (global + repo + user prefs) ────
     store = config.get("configurable", {}).get("store")
@@ -714,6 +715,7 @@ async def generate_sections_node(
                 modified_nodes_old=state.get("modified_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
+                qa_feedback=qa_feedback,
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
@@ -730,6 +732,7 @@ async def generate_sections_node(
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
                 memory_context=readme_memory_ctx,
+                qa_feedback=qa_feedback,
             )
 
         try:
@@ -783,14 +786,22 @@ async def generate_sections_node(
                         context_data=None, # drop heavy context on retry
                         document_title=document_title,
                         diagram_placeholders=diagram_placeholders,
+                        memory_context=readme_memory_ctx,
                         modified_nodes_old=state.get("modified_nodes") or [],
                         deleted_nodes=state.get("deleted_nodes") or [],
+                        added_nodes=state.get("added_nodes") or [],
+                        qa_feedback=qa_feedback,
                     )
                 else:
                     user_prompt = build_full_readme_prompt(
-                        sections, local_config, context, context_data=None,
+                        sections,
+                        local_config,
+                        context,
+                        context_data=None,  # Omit KG context
                         document_title=document_title,
                         diagram_placeholders=diagram_placeholders,
+                        memory_context=readme_memory_ctx,
+                        qa_feedback=qa_feedback,
                     )
                 response2 = await llm.ainvoke([
                     SystemMessage(content=system_prompt),

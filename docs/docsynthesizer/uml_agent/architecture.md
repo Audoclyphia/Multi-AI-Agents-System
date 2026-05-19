@@ -38,6 +38,11 @@ All branching happens via LangGraph’s `Send` API. `fan_out_node` returns one `
 
 ## Overall Workflow State Diagram
 
+![mermaid_522c8c8f](..\..\diagrams\architecture/mermaid_522c8c8f.svg)
+
+<details>
+<summary>View Mermaid Source</summary>
+
 ```mermaid
 stateDiagram-v2
 
@@ -73,6 +78,9 @@ stateDiagram-v2
     diagram_lane --> [*] : diagram_content merged via reducer
 ```
 
+</details>
+
+
 ---
 
 ## Parallelism Model
@@ -84,6 +92,11 @@ LangGraph executes all `Send` targets in parallel at the framework level. `fan_o
 ## Per-Diagram Pipeline
 
 Each coroutine runs `_generate_single_diagram()`, which is an internal sequential pipeline of five phases:
+
+![mermaid_a4e0dc8e](..\..\diagrams\architecture/mermaid_a4e0dc8e.svg)
+
+<details>
+<summary>View Mermaid Source</summary>
 
 ```mermaid
 stateDiagram-v2
@@ -118,6 +131,9 @@ stateDiagram-v2
 
     collect_result --> [*] : result_key / result_content
 ```
+
+</details>
+
 
 ### Phase Details
 

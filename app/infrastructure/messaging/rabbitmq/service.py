@@ -13,6 +13,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import asyncio
+import aio_pika
+import os
 from typing import Callable, Optional, Dict, Any, List
 
 try:
@@ -362,6 +365,7 @@ class RabbitMQService:
         """Handle a single message from the queue."""
         task = None
         wrapper = None
+        acked = False
         
         try:
             # Parse the protobuf message
@@ -374,6 +378,10 @@ class RabbitMQService:
             repo_name = task.repository.full_name if getattr(task, 'repository', None) else "unknown"
             logger.info(f"⚡ Received task: {task.task_id} (type: {task.metadata.task_type.value})")
             logger.info(f"   Repository: {repo_name}")
+            
+            # Acknowledge early to prevent RabbitMQ consumer timeout (15-30 minutes) on long runs
+            channel.basic_ack(delivery_tag=method.delivery_tag)
+            acked = True
             
             # Execute the handler (documentation generation via orchestrator)
             result = handler(task)
@@ -403,13 +411,11 @@ class RabbitMQService:
                     status,
                 )
             
-            # Acknowledge the message
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-            
         except DecodeError as e:
             logger.error(f"❌ Failed to parse protobuf message: {e}")
             self._log_failed_message(body, f"Protobuf decode error: {e}", properties)
-            channel.basic_ack(delivery_tag=method.delivery_tag)
+            if not acked:
+                channel.basic_ack(delivery_tag=method.delivery_tag)
             
         except Exception as e:
             logger.error(f"❌ Error processing task: {e}", exc_info=True)
@@ -429,8 +435,151 @@ class RabbitMQService:
                 self._log_failed_message(body, f"Processing error: {e}", properties)
             
             # Acknowledge to prevent requeue loops
-            # In production, you might want to implement retry logic
-            channel.basic_ack(delivery_tag=method.delivery_tag)
+            if not acked:
+                try:
+                    channel.basic_ack(delivery_tag=method.delivery_tag)
+                except Exception:
+                    pass
+
+    async def start_consuming_async(
+        self, 
+        handler: Callable
+    ) -> None:
+        if not hasattr(self, "_TASK_SEM"):
+            self._TASK_SEM = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_TASKS", "4")))
+
+        self._is_consuming = True
+        max_retry_delay = 60
+        retry_count = 0
+        
+        while self._is_consuming:
+            try:
+                connection = await aio_pika.connect_robust(self.settings.url)
+                channel = await connection.channel()
+                await channel.set_qos(prefetch_count=self.settings.prefetch_count)
+                
+                # Input queue
+                queue = await channel.declare_queue(self.settings.input_queue, durable=True)
+                
+                # Output exchange/routing key
+                exchange = channel.default_exchange
+
+                logger.info(f"📥 Waiting for tasks on {self.settings.input_queue} (async)...")
+                retry_count = 0
+                
+                async with queue.iterator() as messages:
+                    async for message in messages:
+                        # process each message concurrently
+                        asyncio.create_task(self._handle_message_async(message, handler, exchange))
+                        
+            except asyncio.CancelledError:
+                logger.info("🛑 Consumer task cancelled")
+                self._is_consuming = False
+                break
+            except Exception as e:
+                retry_count += 1
+                delay = min(self.settings.retry_delay_seconds * retry_count, max_retry_delay)
+                logger.error(f"❌ Connection lost or error in async consumer: {e}")
+                logger.info(f"🔄 Reconnecting in {delay}s (attempt {retry_count})...")
+                await asyncio.sleep(delay)
+
+    async def _handle_message_async(self, message: aio_pika.IncomingMessage, handler: Callable, exchange: aio_pika.Exchange):
+        async with self._TASK_SEM:
+            task = None
+            wrapper = None
+            try:
+                wrapper = self._parse_task_wrapper(message.body)
+                task = self._task_from_protobuf(
+                    wrapper,
+                    correlation_id=message.correlation_id,
+                )
+                
+                repo_name = task.repository.full_name if getattr(task, 'repository', None) else "unknown"
+                logger.info(f"⚡ Received task: {task.task_id} (type: {task.metadata.task_type.value})")
+                
+                # Acknowledge early to prevent RabbitMQ consumer timeout (15-30 minutes) on long runs
+                await message.ack()
+                
+                result = await handler(task)
+                
+                if result:
+                    generated_files = result.get('generated_files', [])
+                    repo_id = result.get('repo_id')
+                    project_id = result.get('project_id')
+                    status = result.get('status', TaskStatus.FAILED)
+                    errors = result.get('errors')
+                    
+                    task_result = self.mapper.create_task_result(
+                        task=task,
+                        status=status,
+                        commit_sha=task.config.get("commit_sha") if task.config else None,
+                        commit_message=task.commit_message,
+                        generated_files=generated_files,
+                        pull_request_url=None,
+                        errors=errors,
+                        repo_id=repo_id,
+                        project_id=project_id,
+                        original_task=wrapper,
+                    )
+                    payload = self._serialize_task_result(task_result)
+                    effective_correlation_id = task.metadata.correlation_id or task_result.correlation_id or None
+                    
+                    await exchange.publish(
+                        aio_pika.Message(
+                            body=payload,
+                            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                            content_type='application/x-protobuf',
+                            content_encoding='binary',
+                            headers={
+                                'protobuf_message_type': 'documentation.TaskResult',
+                                'protobuf_schema': 'documentation_service.proto',
+                            },
+                            correlation_id=effective_correlation_id,
+                        ),
+                        routing_key=self.settings.output_queue
+                    )
+                    logger.info(f"✅ Task {task.task_id} processed and result published")
+            except Exception as e:
+                logger.error(f"❌ Error processing task asynchronously: {e}", exc_info=True)
+                # If we encountered an error BEFORE acknowledging, nack it so it doesn't get lost
+                try:
+                    await message.nack(requeue=False)
+                except Exception:
+                    pass
+                
+                # Publish failure result so the system is notified of the failure
+                if task:
+                    try:
+                        task_result = self.mapper.create_task_result(
+                            task=task,
+                            status=TaskStatus.FAILED,
+                            commit_sha=task.config.get("commit_sha") if task.config else None,
+                            commit_message=task.commit_message,
+                            generated_files=[],
+                            pull_request_url=None,
+                            errors=[{'code': 'PROCESSING_ERROR', 'message': str(e)}],
+                            repo_id=task.config.get("repo_id") or task.repository.full_name,
+                            project_id=task.config.get("project_id"),
+                            original_task=wrapper,
+                        )
+                        payload = self._serialize_task_result(task_result)
+                        effective_correlation_id = task.metadata.correlation_id or task_result.correlation_id or None
+                        await exchange.publish(
+                            aio_pika.Message(
+                                body=payload,
+                                delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                                content_type='application/x-protobuf',
+                                content_encoding='binary',
+                                headers={
+                                    'protobuf_message_type': 'documentation.TaskResult',
+                                    'protobuf_schema': 'documentation_service.proto',
+                                },
+                                correlation_id=effective_correlation_id,
+                            ),
+                            routing_key=self.settings.output_queue
+                        )
+                    except Exception as pub_ex:
+                        logger.error("Failed to publish async task error: %s", pub_ex)
     
 # ==================== Singleton Instance ====================
 

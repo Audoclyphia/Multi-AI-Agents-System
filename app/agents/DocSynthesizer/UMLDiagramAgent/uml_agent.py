@@ -149,6 +149,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "context_sufficient": False,
             "retry_count": 0,
             "error": None,
+            "qa_feedback": kwargs.get("qa_feedback"),
         }
 
 
@@ -192,13 +193,20 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         }
 
 
-    def _get_run_config(self) -> Dict[str, Any]:
+    def _get_run_config(self, state: Any = None) -> Dict[str, Any]:
         """Build LangGraph run config.
 
         Top-level keys (``run_name``, ``tags``, ``metadata``) are read by
         LangSmith and appear directly in the trace UI.
         ``configurable`` carries runtime objects to node functions.
         """
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+        task_type = state.get("task_type") if hasattr(state, "get") else getattr(state, "task_type", "")
+
         cfg: Dict[str, Any] = {
             # ── LangSmith trace metadata ───────────────────────────
             "run_name": "UMLDiagramAgent",
@@ -206,6 +214,10 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "metadata": {
                 "agent": "UMLDiagramAgent",
                 "workflow": "shared_bulk_retrieval → fan_out → diagram_lane(xN)",
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+                "task_type": task_type or "",
             },
             # ── Node-level runtime objects ─────────────────────────
             "configurable": {
@@ -273,6 +285,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         user_id: Optional[str] = None,
         retrieved_context: Optional[List[Dict[str, Any]]] = None,
         repository_context: Optional[Dict[str, Any]] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> AgentResult:
         """Generate UML diagrams for a repository.
 
@@ -299,6 +312,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             config=config or {"diagrams": {}},
             retrieved_context=retrieved_context,
             repository_context=repository_context,
+            qa_feedback=qa_feedback,
         )
         return await self.execute(initial_state=state)
 
@@ -318,6 +332,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         user_id: Optional[str] = None,
         retrieved_context: Optional[List[Dict[str, Any]]] = None,
         repository_context: Optional[Dict[str, Any]] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> AgentResult:
         """Update existing UML diagrams based on new context.
 
@@ -362,6 +377,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
 
             retrieved_context=retrieved_context,
             repository_context=repository_context,
+            qa_feedback=qa_feedback,
         )
         return await self.execute(initial_state=state)
 

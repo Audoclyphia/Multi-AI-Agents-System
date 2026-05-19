@@ -12,20 +12,22 @@ from typing import Optional
 def get_cross_repo_outbound_edges() -> str:
     """Outbound: this repo calls others"""
     return """
-    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    MATCH (a:KGNode)-[r:EXTERNAL_REPO_CALL|USES]->(b:KGNode)
     WHERE a.repo_id = $repo_id AND b.repo_id <> $repo_id
     RETURN a.file_path AS from_file, type(r) AS call_type,
            b.repo_id AS target_repo_id, b.name AS target_name
+    LIMIT 200
     """
 
 
 def get_cross_repo_inbound_edges() -> str:
     """Inbound: others call this repo"""
     return """
-    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    MATCH (a:KGNode)-[r:EXTERNAL_REPO_CALL|USES]->(b:KGNode)
     WHERE b.repo_id = $repo_id AND a.repo_id <> $repo_id
     RETURN a.repo_id AS source_repo_id, a.name AS source_name,
            type(r) AS call_type, b.file_path AS to_file
+    LIMIT 200
     """
 
 
@@ -761,15 +763,13 @@ def repository_overview() -> str:
     MATCH (r:KGNode {kind: 'REPOSITORY'})
         WHERE r.repo_id = $repo_id
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
             RETURN count(DISTINCT f) AS file_count,
                          collect(DISTINCT f.language) AS languages
         }
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
             WITH DISTINCT f.file_path AS file_path
             WHERE file_path IS NOT NULL
@@ -778,8 +778,7 @@ def repository_overview() -> str:
             RETURN collect(file_path) AS files
         }
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
                                          -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
             WHERE dep.kind = 'MODULE'
@@ -983,7 +982,6 @@ def comment_get_repository() -> str:
 def comment_get_node_by_uri() -> str:
     return """
     MATCH (n:KGNode {uri: $uri})
-    WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'ENDPOINT', 'FILE']
     OPTIONAL MATCH (n)<-[:CONTAINS]-(f:KGNode {kind: 'FILE'})
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
     RETURN n.uri AS uri,
@@ -1003,7 +1001,6 @@ def comment_get_nodes_by_uris() -> str:
     return """
     UNWIND $uris AS target_uri
     MATCH (n:KGNode {uri: target_uri})
-    WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
     RETURN n.uri AS uri,

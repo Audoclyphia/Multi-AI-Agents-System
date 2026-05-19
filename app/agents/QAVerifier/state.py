@@ -31,6 +31,8 @@ class QAVerifierState(TypedDict, total=False):
     requesting_agent: AgentType
     doc_type: str                   # "readme" | "api" | "uml" | "comments" | "changelog"
     repository_id: str
+    task_id: Optional[str]
+    user_id: Optional[str]
 
     # ---- Input: what we are verifying ----
     document_content: str           # the generated document text

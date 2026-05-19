@@ -80,6 +80,8 @@ def _route_after_collect_nodes(state: CommentAgentState) -> str:
 
 def _route_after_generate_batch_comments(state: CommentAgentState) -> str:
     """Loop until all batches done, then go to process_file."""
+    if state.get("error"):
+        return "update_memories"
     if state.get("current_batch_index", 0) >= len(state.get("batches", [])):
         return "process_file"
     return "generate_batch_comments"
@@ -103,6 +105,12 @@ def _route_after_process_node(state: CommentAgentState) -> str:
     if step == "generate_batch_diff":
         return "generate_batch_diff"
     return "process_file"
+
+def _route_after_generate_comment(state: CommentAgentState) -> str:
+    """generate_comment -> reflect, unless critical error stops the agent."""
+    if state.get("error"):
+        return "update_memories"
+    return "reflect"
 
 
 def _route_after_reflect(state: CommentAgentState) -> str:
@@ -166,7 +174,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         workflow.add_conditional_edges(
             "generate_batch_comments",
             _route_after_generate_batch_comments,
-            {"generate_batch_comments": "generate_batch_comments", "process_file": "process_file"},
+            {"generate_batch_comments": "generate_batch_comments", "process_file": "process_file", "update_memories": "update_memories"},
         )
         workflow.add_conditional_edges(
             "process_file",
@@ -179,7 +187,11 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             {"build_prompt": "build_prompt", "generate_batch_diff": "generate_batch_diff", "process_file": "process_file"},
         )
         workflow.add_edge("build_prompt", "generate_comment")
-        workflow.add_edge("generate_comment", "reflect")
+        workflow.add_conditional_edges(
+            "generate_comment",
+            _route_after_generate_comment,
+            {"reflect": "reflect", "update_memories": "update_memories"},
+        )
         workflow.add_conditional_edges(
             "reflect",
             _route_after_reflect,
@@ -196,6 +208,24 @@ class CommentAgent(BaseAgent[CommentAgentState]):
 
     def _get_system_prompt(self) -> str:
         return ""
+
+    def _get_run_config(self, state: Any = None) -> dict:
+        from app.config.settings import get_settings
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+
+        return {
+            "run_name": f"CommentAgent-{task_id}" if task_id else "CommentAgent",
+            "recursion_limit": get_settings().graph_recursion_limit,
+            "tags": ["comment-agent", str(task_id)] if task_id else ["comment-agent"],
+            "metadata": {
+                "repository_id": str(repo_id or ""),
+                "task_id": str(task_id or ""),
+                "agent": "CommentAgent",
+            }
+        }
 
     def _get_node_definitions(self) -> Dict[str, Any]:
         return {
@@ -225,12 +255,13 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "repository_id": self.knowledge_graph.repo_id,
             "task_id": kwargs.get("task_id", ""),
             "input_node_uris": kwargs.get("input_node_uris", []),
+            "input_files": kwargs.get("input_files", []),
             "config": kwargs.get("config", self._get_default_config()),
             "memories": [],
             "modified_files": [],
             "current_file_index": 0,
             "all_filtered_nodes": [],
-            "cluster_batches": [],
+            "batches": [],
             "current_batch_index": 0,
             "batch_comments": {},
             "nodes_to_retry": [],
@@ -251,6 +282,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "all_patches": [],
             "current_step": "retrieve_memories",
             "error": None,
+            "qa_feedback": kwargs.get("qa_feedback"),
         }
 
     # ------------------------------------------------------------------
@@ -263,6 +295,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         input_node_uris: List[str],
         config: Optional[CommentConfig] = None,
         input_files: Optional[List[Dict[str, Any]]] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Generate comments for the specified node URIs.
 
@@ -301,55 +334,30 @@ class CommentAgent(BaseAgent[CommentAgentState]):
                 "total_comments": 0,
             }
 
-        initial_state: CommentAgentState = {
-            "repository_id": self.knowledge_graph.repo_id,
-            "task_id": task_id,
-            "input_node_uris": input_node_uris,
-            "input_files": input_files or [],
-            "config": config,
-            "memories": [],
-            "modified_files": [],
-            "current_file_index": 0,
-            "all_filtered_nodes": [],
-            "batches": [],
-            "current_batch_index": 0,
-            "batch_comments": {},
-            "nodes_to_retry": [],
-            "current_file_path": None,
-            "current_file_content": None,
-            "current_file_nodes": [],
-            "current_node_index": 0,
-            "current_node": None,
-            "current_prompt": None,
-            "generated_comment": None,
-            "current_retry_count": 0,
-            "last_failure_reason": None,
-            "current_style": None,
-            "formatted_comment": None,
-            "pending_edits": [],
-            "generated_diff": None,
-            "file_results": [],
-            "all_patches": [],
+        initial_state = self.create_initial_state(
+            task_id=task_id,
+            input_node_uris=input_node_uris,
+            input_files=input_files or [],
+            config=config,
+            qa_feedback=qa_feedback,
+        )
+
+        initial_state.update({
             "current_step": "retrieve_memories",
-            "error": None,
-        }
+            "qa_feedback": qa_feedback,
+        })
 
         logger.info(
             "CommentAgent: starting generation — task=%s, uris=%d",
             task_id, len(input_node_uris),
         )
 
+        run_config = self._get_run_config(initial_state)
+        run_config.setdefault("metadata", {})["num_uris"] = len(input_node_uris)
+
         result = await self._compiled_graph.ainvoke(
             initial_state,
-            config={
-                "metadata": {
-                    "agent": "CommentAgent",
-                    "task_id": task_id,
-                    "num_uris": len(input_node_uris),
-                },
-                "tags": ["comment-agent", task_id],
-                "run_name": f"CommentAgent-{task_id}",
-            },
+            config=run_config,
         )
 
         files_processed = len(result.get("file_results", []))
@@ -382,7 +390,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             language="python",
             check_grammar=False,
             relevance_threshold=0.4,
-            batch_size=20,
+            batch_size=10,
         )
 
     @staticmethod
@@ -396,7 +404,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         language: str = "python",
         check_grammar: bool = False,
         relevance_threshold: float = 0.4,
-        batch_size: int = 20,
+        batch_size: int = 10,
     ) -> CommentConfig:
         """Create a CommentConfig with the given parameters."""
         return CommentConfig(

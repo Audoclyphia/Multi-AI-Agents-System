@@ -39,6 +39,10 @@ from .tools import (
 logger = logging.getLogger(__name__)
 
 
+_MAX_SNIPPET_CHARS = 1_200
+_MAX_BATCH_PROMPT_CHARS = 28_000
+
+
 # ============================================================================
 # Helpers
 # ============================================================================
@@ -174,6 +178,43 @@ async def retrieve_memories_node(
 # 3. Resolve Nodes from URIs (replaces get_modified_files)
 # ============================================================================
 
+def _extract_relative_path(uri: str, repo_id: str) -> str:
+    """Extract relative file path from a node URI or a file path that might be a URI."""
+    if not uri:
+        return ""
+    # Strip the fragment identifier (#...)
+    path_part = uri.split("#")[0]
+    # Strip repo_id prefix if present
+    if repo_id:
+        repo_prefix = repo_id
+        if not repo_prefix.endswith("/"):
+            repo_prefix += "/"
+        if path_part.startswith(repo_prefix):
+            return path_part[len(repo_prefix):]
+    # Fallback: remove prefix repo:// and then skip owner/repo
+    clean_path = path_part.removeprefix("repo://")
+    if "://" in clean_path or not clean_path:
+        return clean_path
+    parts = clean_path.split("/")
+    if len(parts) > 2:
+        return "/".join(parts[2:])
+    return clean_path
+
+
+def _truncate_snippet(snippet: str, max_chars: int = _MAX_SNIPPET_CHARS) -> str:
+    """Keep batch prompts bounded while preserving the start and end of long snippets."""
+    if len(snippet) <= max_chars:
+        return snippet
+
+    marker = "\n    # ... (truncated) ...\n"
+    available = max_chars - len(marker)
+    if available <= 0:
+        return snippet[:max_chars]
+
+    head_chars = max(1, available // 2)
+    tail_chars = max(1, available - head_chars)
+    return snippet[:head_chars] + marker + snippet[-tail_chars:]
+
 async def resolve_nodes_from_uris_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
@@ -185,6 +226,7 @@ async def resolve_nodes_from_uris_node(
     """
     kg_tool: CommentKGTool = state["config"]["kg_tool"]
     input_uris = state["input_node_uris"]
+    repo_id = state.get("repository_id", "")
 
     # Fetch full node data for each URI
     resolved_nodes: List[Dict[str, Any]] = []
@@ -207,7 +249,52 @@ async def resolve_nodes_from_uris_node(
             len(failed_uris), len(input_uris), failed_uris[:5],
         )
 
-    modified_files = state["input_files"]
+    # Derive unique file paths from the resolved nodes first to prevent function URIs as file paths.
+    derived_files = []
+    seen_files = set()
+    
+    # Map input_files to preserve their existing fields (language, state, content)
+    input_files_dict = {}
+    for f in state.get("input_files") or []:
+        if isinstance(f, dict) and f.get("path"):
+            input_files_dict[f["path"]] = f
+            normalized_p = _extract_relative_path(f["path"], repo_id)
+            input_files_dict[normalized_p] = f
+
+    for node in resolved_nodes:
+        f_path = node.get("file_path")
+        if f_path and f_path not in seen_files:
+            seen_files.add(f_path)
+            matching_file = input_files_dict.get(f_path)
+            if matching_file:
+                # Retain the exact dict structure
+                derived_files.append(matching_file)
+            else:
+                derived_files.append({
+                    "path": f_path,
+                    "language": node.get("language") or "",
+                    "state": "MODIFIED",
+                })
+
+    # Fallback to input_files if no nodes resolved successfully
+    if not derived_files:
+        for f in state.get("input_files") or []:
+            if isinstance(f, dict) and f.get("path"):
+                p = _extract_relative_path(f["path"], repo_id)
+                derived_files.append({
+                    "path": p,
+                    "language": f.get("language") or "",
+                    "state": f.get("state") or "MODIFIED",
+                })
+            elif isinstance(f, str):
+                p = _extract_relative_path(f, repo_id)
+                derived_files.append({
+                    "path": p,
+                    "language": "",
+                    "state": "MODIFIED",
+                })
+
+    modified_files = derived_files
 
     logger.info(
         "CommentAgent: resolved %d/%d URIs across %d files",
@@ -278,10 +365,14 @@ async def collect_all_nodes_node(
 async def prepare_batches_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Group all_filtered_nodes by cluster and split into batches."""
+    """Group all_filtered_nodes by file_path and split into initial batches.
+
+    Prompt assembly can further subdivide oversized batches at runtime if a
+    generated prompt still exceeds the batch token budget.
+    """
     all_nodes = state.get("all_filtered_nodes", [])
     comment_config = state["config"]
-    BATCH_SIZE = comment_config.get("batch_size", 20)
+    BATCH_SIZE = max(1, int(comment_config.get("batch_size", 20)))
 
     # Group by file_path (assume metadata contains "file_path")
     files = {}
@@ -378,7 +469,7 @@ async def generate_batch_comments_node(
     for node in batch:
         summary = node.get("summary", {})
         purpose = summary.get("purpose", "No purpose available")
-        snippet = node.get("code_snippet", "")
+        snippet = _truncate_snippet(node.get("code_snippet", ""))
         lang    = node.get("language", "text")
 
         # Per-node memory: find examples relevant to THIS node's purpose
@@ -410,12 +501,43 @@ Code snippet:
 ```
 """)
 
-    prompt = f"""Generate a documentation comment for each of the following code elements.
+    qa_feedback = state.get("qa_feedback")
+    feedback_text = ""
+    if qa_feedback:
+        issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+        feedback_text = (
+            f"\n\n### ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
+            f"Your previous attempt failed Quality Assurance validation.\n"
+            f"You MUST fix the following issues:\n"
+            f"{issues}\n\n"
+        )
+
+    prompt = f"""Generate a documentation comment for each of the following code elements.{feedback_text}
 Output a JSON object where keys are node URIs and values are the comment text.
 Do not include any other text.
 
 {chr(10).join(nodes_section)}
 """
+
+    batch_updates: Dict[str, Any] = {}
+    if len(prompt) > _MAX_BATCH_PROMPT_CHARS and len(batch) > 1:
+        logger.warning(
+            "Batch %d prompt too large (%d chars) — splitting batch before LLM call",
+            idx,
+            len(prompt),
+        )
+        half = len(batch) // 2 or 1
+        batches = list(state.get("batches", []))
+        batches.insert(idx + 1, batch[half:])
+        batch = batch[:half]
+        nodes_section = nodes_section[:half]
+        prompt = f"""Generate a documentation comment for each of the following code elements.{feedback_text}
+Output a JSON object where keys are node URIs and values are the comment text.
+Do not include any other text.
+
+{chr(10).join(nodes_section)}
+"""
+        batch_updates["batches"] = batches
 
     messages = [
         SystemMessage(content=(
@@ -427,7 +549,8 @@ Do not include any other text.
     ]
 
     try:
-        response = await llm.ainvoke(messages)
+        # Bind a smaller max_tokens (4096) to prevent sum(input+output) context length limit errors on large prompts
+        response = await llm.bind(max_tokens=4096).ainvoke(messages)
         raw = response.content.strip() if response.content else ""
 
         # Strip markdown code fences the LLM sometimes adds (```json ... ```)
@@ -447,7 +570,14 @@ Do not include any other text.
         if not isinstance(comments, dict):
             raise ValueError(f"Expected JSON object, got {type(comments).__name__}")
     except Exception as e:
-        logger.error("Batch comment generation failed for batch %d: %s", idx, e)
+        exc_str = str(e)
+        logger.error("Batch comment generation failed for batch %d: %s", idx, exc_str)
+        # If API is fundamentally broken (e.g., HTTP 400 routing error, rate limit, etc.)
+        if "400" in exc_str or "Provider returned error" in exc_str or "BadRequestError" in exc_str:
+            return {
+                "error": f"Fatal API error in batch generation: {exc_str}",
+                "current_step": "update_memories"
+            }
         comments = {}
 
     # Update batch_comments
@@ -463,6 +593,7 @@ Do not include any other text.
         "batch_comments": batch_comments,
         "current_batch_index": idx + 1,
         "current_step": "generate_batch_comments",
+        **batch_updates,
     }
 
 
@@ -488,10 +619,13 @@ async def process_file_node(
     content = ""
     for f in input_files:
         # Account for both 'filename' (gRPC payload style) and 'path'
-        f_name = f.get("path")
-        if f_name == file_path:
-            content = f.get("content", "")
-            break
+        f_name = f.get("path") or f.get("filename")
+        if f_name:
+            if "://" in f_name or "#" in f_name:
+                f_name = _extract_relative_path(f_name, state.get("repository_id", ""))
+            if f_name == file_path:
+                content = f.get("content", "")
+                break
 
     if not content:
         logger.warning("CommentAgent: %s missing from orchestrator file payload", file_path)
@@ -740,6 +874,9 @@ async def build_prompt_node(
     snippet = node.get("code_snippet", "")
     if snippet:
         lines = snippet.split("\n")
+        # Defensive: truncate extremely long snippets to keep prompt within context budget
+        if len(lines) > 80:
+            lines = lines[:80] + ["... [code truncated for length] ..."]
         code_ctx = "\n## Code (for context only — do NOT repeat it)\n\n" + "\n".join(lines) + "\n"
 
     # ── Failure reason (if retrying) ──
@@ -748,8 +885,19 @@ async def build_prompt_node(
     if failure_reason:
         failure_instruction = f"\n## Previous attempt was rejected because: {failure_reason}\nPlease address this issue in your new comment."
 
+    qa_feedback = state.get("qa_feedback")
+    feedback_text = ""
+    if qa_feedback:
+        issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+        feedback_text = (
+            f"\n\n## ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
+            f"Your previous attempt failed Quality Assurance validation.\n"
+            f"You MUST fix the following issues:\n"
+            f"{issues}\n"
+        )
+
     prompt = f"""Generate a comment for this code element.
-{failure_instruction}
+{failure_instruction}{feedback_text}
 
 ## Element
   Kind: {node.get('kind', 'FUNCTION')}
@@ -820,14 +968,24 @@ async def generate_comment_node(
     try:
         response = await llm.ainvoke(messages)
         comment_text = response.content.strip()
+        is_fatal_error = False
     except Exception as exc:
-        logger.error("CommentAgent: LLM generation failed: %s", exc)
+        exc_str = str(exc)
+        logger.error("CommentAgent: LLM generation failed: %s", exc_str)
         comment_text = ""
+        # Detect deterministic provider/configuration errors (e.g., HTTP 400, "Provider returned error")
+        is_fatal_error = "400" in exc_str or "Provider returned error" in exc_str or "BadRequestError" in exc_str
 
-    return {
+    result = {
         "generated_comment": comment_text,
         "current_step": "reflect",
     }
+    
+    if is_fatal_error:
+        # Halt the agent across all nodes/files instantly.
+        result["error"] = f"Fatal LLM API Error: {exc_str}"
+
+    return result
 
 
 def _strip_comment_markers(text: str) -> str:
@@ -1140,11 +1298,15 @@ async def store_edit_node(
     code_lines = len(node.get("code_snippet").split('\n'))
     
     if node.get("kind") == 'FILE':
-        for file in state.get("input_files"):
-            if file.get("path") == node.get("file_path"):
-                content = file.get("content", "")
-                code_lines = len(content.split('\n'))
-                break
+        for file in state.get("input_files") or []:
+            f_name = file.get("path")
+            if f_name:
+                if "://" in f_name or "#" in f_name:
+                    f_name = _extract_relative_path(f_name, state.get("repository_id", ""))
+                if f_name == node.get("file_path"):
+                    content = file.get("content", "")
+                    code_lines = len(content.split('\n'))
+                    break
     raw_end_line   = meta.get("end_line", raw_start_line + code_lines - 1)       # stored in metadata_json same as start_line
     language = node.get("language") or state["config"].get("language", "python")
 
@@ -1577,11 +1739,17 @@ async def handle_retries_node(
                     response = await llm.ainvoke(messages)
                     comment_text = response.content.strip()
                 except Exception as exc:
+                    exc_str = str(exc)
                     logger.error(
                         "CommentAgent retry: LLM call failed for '%s': %s",
-                        node.get("name"), exc,
+                        node.get("name"), exc_str,
                     )
                     comment_text = ""
+                    if "400" in exc_str or "Provider returned error" in exc_str or "BadRequestError" in exc_str:
+                        return {
+                            "error": f"Fatal API error during handle_retries: {exc_str}",
+                            "current_step": "update_memories"
+                        }
 
             # Quick quality checks (mirrors reflect_node)
             reasons: List[str] = []

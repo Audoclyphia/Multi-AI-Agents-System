@@ -8,7 +8,7 @@ import json
 import logging
 import re
 import asyncio
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Union, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -33,22 +33,44 @@ def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
     return slug or "diagram"
 
-def _should_run_agent(name: str, repo_ctx: Dict[str, Any], state: DocSynthesizerState) -> bool:
+def _should_run_agent(name: str, repo_ctx: Dict[str, Any], state: Optional[DocSynthesizerState] = None) -> bool:
     """Return True if ``name`` should run for this repository.
 
     Add new rules here when new agents or repo types are introduced.
     """
-    if name == "api":
+    if name == "comments":
+        # Comments are a change-tracking feature: only run on update tasks
+        # where there are actual changed nodes to comment on.
+        state = state or {}
+        task_type = state.get("task_type", "initialize")
+        if task_type != "update":
+            return False
+        # Even on update, only run if there are changed nodes
         added = state.get("added_nodes") or []
         modified = state.get("modified_nodes") or []
-        deleted = state.get("deleted_nodes") or []
-        for node in added:
-            if "ENDPOINT" in node:
-                return True
-        for node in modified + deleted:
-            if node.get("kind") == "ENDPOINT":
-                return True
-        return False
+        return bool(added or modified)
+    if name == "api":
+        # If has_api is explicitly False, always skip
+        if repo_ctx.get("has_api") is False:
+            return False
+
+        # If it is an update task and we have state, check for ENDPOINT node changes
+        if state is not None and state.get("task_type") == "update":
+            added = state.get("added_nodes") or []
+            modified = state.get("modified_nodes") or []
+            deleted = state.get("deleted_nodes") or []
+            for node in added:
+                if isinstance(node, dict) and any("ENDPOINT" in str(k) or "ENDPOINT" in str(v) for k, v in node.items()):
+                    return True
+                elif "ENDPOINT" in str(node):
+                    return True
+            for node in modified + deleted:
+                if isinstance(node, dict) and node.get("kind") == "ENDPOINT":
+                    return True
+            return False
+
+        # Default to True for initialize tasks or if no state is provided
+        return True
     return True
 
 def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:
@@ -115,6 +137,7 @@ async def shared_retrieval_node(
 
     context_chunks: List[Dict[str, Any]] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
+    batch_results: Dict[str, Any] = {}
 
     def _has_usable_context_chunk(*, source: str, query: str) -> bool:
         chunk = _find_context_chunk(context_chunks, source=source, query=query)
@@ -200,7 +223,7 @@ async def shared_retrieval_node(
         # 2. Execute all tasks concurrently
         task_keys = []
         task_values = []
-        batch_results = {}
+        batch_results.clear()
         
         for key, task in retrieval_tasks.items():
             if asyncio.iscoroutine(task) or asyncio.isfuture(task):
@@ -818,18 +841,15 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     # Exclude non-document artifacts from final_documentation assembly.
     # Diagrams appear in README via markdown image refs, never as raw JSON.
     # Comments are patch artifacts, not documentation text.
-    # API is excluded because it should be in a separate file (e.g., API_Documentation.md).
-    excluded_sections = {"diagrams", "comments", "api"}
+    excluded_sections = {"diagrams", "comments"}
     api_content = ""
+    api_val = sections.get("api")
+    if api_val and isinstance(api_val, str):
+        api_content = api_val.strip()
 
     valid_sections = []
     for k in ordered_keys:
         if k in excluded_sections:
-            # Extract API separately
-            if k == "api":
-                val = sections.get(k)
-                if val and isinstance(val, str):
-                    api_content = val.strip()
             continue
         val = sections.get(k)
         if val and isinstance(val, str):
@@ -891,6 +911,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
 
     qa_results = dict(state.get("qa_results") or {})
     qa_attempts = state.get("qa_attempts", 0)
+    MAX_QA_ATTEMPTS = 1
     completed = state.get("completed_agents") or []
     sections = state.get("documentation_sections") or {}
     sub_results = state.get("sub_agent_results") or {}
@@ -904,12 +925,25 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         if name in qa_results:
             # Already verified (e.g. on a previous pass through this node)
             if not qa_results[name].get("verification_passed", True):
-                failed_agents.append(name)
+                if qa_attempts < MAX_QA_ATTEMPTS:
+                    failed_agents.append(name)
             continue
 
         content = sections.get(name) or sub_results.get(name, {}).get("content", "")
         if not content:
             continue
+
+        if name == "uml" and content:
+            try:
+                if isinstance(content, str):
+                    import json
+                    diagrams = json.loads(content)
+                else:
+                    diagrams = content
+                if isinstance(diagrams, dict):
+                    content = "\n\n".join(f"## {key}\n\n{val}" for key, val in diagrams.items() if val)
+            except Exception as e:
+                logger.warning("DocSynthesizer: Failed to parse UML diagram_content JSON in QA node: %s", e)
 
         # Isolate context per-agent to prevent cross-contamination checks
         agent_retrieved_context = sub_results.get(name, {}).get("retrieved_context")
@@ -937,6 +971,8 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 document_content=str(content),
                 doc_type=doc_type,
                 repository_id=repo_id,
+                task_id=state.get("task_id", ""),
+                user_id=state.get("user_id", ""),
                 generated_node_uris=agent_node_uris,
                 modified_nodes=state.get("modified_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
@@ -964,7 +1000,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
             }
 
     # Decide whether to retry
-    if failed_agents and qa_attempts < 1:
+    if failed_agents and qa_attempts < MAX_QA_ATTEMPTS:
         logger.info("DocSynthesizer: QA failed for %s — scheduling retry (attempt %d)", failed_agents, qa_attempts + 1)
         return {
             "qa_results": qa_results,
@@ -976,6 +1012,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
     logger.info("DocSynthesizer: QA complete — no retry needed")
     return {
         "qa_results": qa_results,
+        "planned_agents": [],
         "agent_feedback": agent_feedback,
     }
 
@@ -1002,7 +1039,15 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
 
     logger.info("DocSynthesizer: retry_dispatch running %d agent(s): %s", len(planned), planned)
 
-    updates: Dict[str, Any] = {"planned_agents": []}
+    qa_results = dict(state.get("qa_results") or {})
+    for name in planned:
+        if name in qa_results:
+            del qa_results[name]
+
+    updates: Dict[str, Any] = {
+        "planned_agents": [],
+        "qa_results": qa_results,
+    }
     for name in planned:
         agent = sub_agents.get(name)
         if agent is None:

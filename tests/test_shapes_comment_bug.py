@@ -11,6 +11,9 @@ import os
 import asyncio
 import pytest
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+from langchain_core.messages import AIMessage
 
 # ── path setup ────────────────────────────────────────────────────────────────
 ROOT_DIR = Path(__file__).parent.parent
@@ -32,6 +35,74 @@ FILE_PATH_CANDIDATES = ["shapes.py"]
 LOCAL_SHAPES_PATH = ROOT_DIR / "Test_Shape_Manager" / "shapes.py"
 
 # ══════════════════════════════════════════════════════════════════════════════
+
+
+@pytest.fixture
+def mock_llm():
+    llm = MagicMock()
+    llm.bind = MagicMock(return_value=llm)
+    llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"uri1": "A comment"}'))
+    return llm
+
+
+@pytest.fixture
+def kg_with_nodes():
+    kg = MagicMock()
+    kg.repo_id = "test/repo"
+
+    def _query(_query, params):
+        uri = params.get("uri")
+        node_map = {
+            "uri1": {
+                "uri": "uri1",
+                "name": "Circle",
+                "kind": "CLASS",
+                "file_path": "shapes.py",
+                "language": "python",
+                "code_snippet": "class Circle:\n    pass",
+                "code_hash": "hash-1",
+                "summary_purpose": "Represents a circle shape",
+                "summary_feature_domain": "Shapes",
+                "summary_complexity_score": 3,
+                "metadata": {
+                    "has_existing_comment": False,
+                    "is_public": True,
+                    "complexity_cyclomatic": 2,
+                    "is_modified": True,
+                    "start_line": 1,
+                    "end_line": 2,
+                },
+            },
+            "uri2": {
+                "uri": "uri2",
+                "name": "Rectangle",
+                "kind": "CLASS",
+                "file_path": "shapes.py",
+                "language": "python",
+                "code_snippet": "class Rectangle:\n    pass",
+                "code_hash": "hash-2",
+                "summary_purpose": "Represents a rectangle shape",
+                "summary_feature_domain": "Shapes",
+                "summary_complexity_score": 3,
+                "metadata": {
+                    "has_existing_comment": False,
+                    "is_public": True,
+                    "complexity_cyclomatic": 2,
+                    "is_modified": True,
+                    "start_line": 3,
+                    "end_line": 4,
+                },
+            },
+        }
+        return [node_map[uri]] if uri in node_map else []
+
+    kg.query = MagicMock(side_effect=_query)
+    return kg
+
+
+@pytest.fixture
+def comment_agent(mock_llm, kg_with_nodes):
+    return CommentAgent(llm=mock_llm, knowledge_graph=kg_with_nodes, store={})
 
 @pytest.mark.asyncio
 async def test_shapes_comment_agent_bug_mock():
@@ -124,6 +195,37 @@ async def test_shapes_comment_agent_bug_mock():
     print("\\n" + "=" * 60)
     print("Test passed successfully! LLM generated the comments and no code was deleted.")
     print("=" * 60)
+
+
+@pytest.mark.asyncio
+async def test_batch_generation_is_invoked(comment_agent, mock_llm):
+    """Batch comment generation must run, not be silently skipped."""
+    call_log = []
+
+    async def _record_calls(msgs):
+        call_log.append(msgs)
+        return AIMessage(content='{"uri1": "A comment", "uri2": "Another comment"}')
+
+    mock_llm.ainvoke = AsyncMock(side_effect=_record_calls)
+
+    always_relevant = MagicMock()
+    always_relevant.is_relevant = MagicMock(return_value=(True, 1.0))
+
+    result = await comment_agent.generate(
+        task_id="t1",
+        input_node_uris=["uri1", "uri2"],
+        input_files=[
+            {
+                "path": "shapes.py",
+                "content": "class Circle:\n    pass\n\nclass Rectangle:\n    pass\n",
+            }
+        ],
+        config={"embedding_checker": always_relevant},
+    )
+
+    # At least one batch LLM call must have happened
+    assert len(call_log) >= 1, "Batch generation was silently skipped"
+    assert result.get("total_comments", 0) > 0, "Batch generation ran but produced no comments"
 
 if __name__ == "__main__":
     asyncio.run(test_shapes_comment_agent_bug_mock())

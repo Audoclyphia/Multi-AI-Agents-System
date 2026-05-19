@@ -92,6 +92,8 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
             "requesting_agent": self.requesting_agent_type,
             "doc_type": kwargs.get("doc_type", "readme"),
             "repository_id": kwargs.get("repository_id", ""),
+            "task_id": kwargs.get("task_id", ""),
+            "user_id": kwargs.get("user_id", ""),
             "document_content": kwargs.get("document_content", ""),
             "generated_node_uris": list(kwargs.get("generated_node_uris") or []),
             "modified_nodes": list(kwargs.get("modified_nodes") or []),
@@ -137,8 +139,21 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
     # Run config — inject KG so nodes can access it
     # ------------------------------------------------------------------
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+
         return {
+            "run_name": "QAVerifierAgent",
+            "tags": ["qa-verifier-agent", "doc-synthesizer"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+            },
             "configurable": {
                 "llm": self.llm,
                 "judge_llm": self._judge_llm,

@@ -26,8 +26,9 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.graph import add_messages
 
 from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
 from app.agents.DocSynthesizer.readmeAgent.state import (
@@ -439,6 +440,73 @@ class TestAgenticRetrievalNode:
         overview_data = json.loads(overview_chunk["data"])
         assert overview_data["entry_points"] == ["src/main.py"]
         assert overview_data["entry_point_details"][0]["file_path"] == "src/main.py"
+
+    @pytest.mark.asyncio
+    async def test_messages_dont_explode_across_retrieval_rounds(self):
+        """Message list must not double on each agentic_retrieval invocation."""
+        from langchain_core.messages import SystemMessage, ToolMessage
+        
+        # Mock LLM that returns tool calls to trigger gap-fill phase
+        class GapFillLLM(BaseChatModel):
+            model_name: str = "gap-fill-llm"
+            
+            @property
+            def _llm_type(self) -> str:
+                return "gap-fill"
+            
+            def bind_tools(self, tools, **kwargs):
+                return self
+            
+            def _generate(self, messages, stop=None, **kwargs):
+                # Return an AIMessage with no tool calls to simulate a finished gap-fill round
+                return ChatResult(generations=[
+                    ChatGeneration(message=AIMessage(
+                        content="done"
+                    ))
+                ])
+            
+            async def _agenerate(self, messages, stop=None, **kwargs):
+                return self._generate(messages, stop, **kwargs)
+        
+        # Mock tools that return some data
+        overview_tool = _ToolStub("get_repository_overview", lambda _a: json.dumps({"name": "test"}))
+        clusters_tool = _ToolStub("get_cluster_summaries", lambda _a: json.dumps([{"cluster_name": "core"}]))
+        cypher_tool = _ToolStub("cypher_query", lambda _a: json.dumps([]))
+        
+        mock_config = {
+            "configurable": {
+                "llm": GapFillLLM(),
+                "tools": [overview_tool, clusters_tool, cypher_tool],
+            }
+        }
+        
+        state: ReadmeAgentState = {
+            "repository_id": "repo://test",
+            "task_id": "t-1",
+            "config": _default_config(),
+            "messages": [HumanMessage(content="prior message")],
+            "retrieved_context": [],
+            "retrieval_rounds": 0,
+            "context_sufficient": False,
+            "current_step": "agentic_retrieval",
+        }
+        
+        result1 = await agentic_retrieval_node(state, mock_config)
+        print(f"Round 1 - result messages: {len(result1['messages'])}")
+        # Simulate LangGraph applying add_messages reducer
+        state["messages"] = add_messages(state["messages"], result1["messages"])
+        print(f"Round 1 - state messages after reducer: {len(state['messages'])}")
+        state["retrieval_rounds"] = result1["retrieval_rounds"]
+        
+        result2 = await agentic_retrieval_node(state, mock_config)
+        print(f"Round 2 - result messages: {len(result2['messages'])}")
+        state["messages"] = add_messages(state["messages"], result2["messages"])
+        print(f"Round 2 - state messages after reducer: {len(state['messages'])}")
+        
+        # After 2 rounds, should not have 4× the original message count
+        # With the bug, we'd have: 1 original + 3 new (round 1) + 4 accumulated + 3 new (round 2) = 11+
+        # Without the bug, we'd have: 1 original + 3 new (round 1) + 3 new (round 2) = 7
+        assert len(state["messages"]) < 10, f"Message explosion: {len(state['messages'])} messages"
 
 
 class TestVerifyContextNode:
@@ -980,7 +1048,7 @@ class TestFullPipeline:
         """When configurable LLM is None, every node should use its fallback path."""
 
         class NoLlmAgent(ReadmeAgent):
-            def _get_run_config(self):
+            def _get_run_config(self, state: Any = None):
                 return {"configurable": {
                     "llm": None,
                     "tools": [],

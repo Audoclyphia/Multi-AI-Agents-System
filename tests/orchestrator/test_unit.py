@@ -814,3 +814,37 @@ class TestUpdateWorkflowDataFlow:
 
         assert "docs/openapi.yaml" in result
         assert "openapi: 3.0.0" in result["docs/openapi.yaml"]
+
+
+async def test_graph_has_recursion_limit():
+    """Every graph invocation must carry a recursion_limit in its config."""
+    from app.agents.DocSynthesizer.readmeAgent.readme_agent import ReadmeAgent
+    mock_llm = MagicMock()
+    agent = ReadmeAgent(llm=mock_llm)
+    config = agent._get_run_config({})
+    assert "recursion_limit" in config, "recursion_limit missing from run config"
+    assert config["recursion_limit"] <= 500, "recursion_limit is unbounded"
+
+
+def test_artifact_plan_is_bounded():
+    """Artifact plan must not exceed the configured maximum."""
+    from app.agents.orchestrator.nodes import _infer_artifact_plan
+    from app.config.settings import get_settings
+    
+    # Set a custom max to verify capping
+    original_max = get_settings().max_artifact_plan_size
+    get_settings().max_artifact_plan_size = 6
+    try:
+        large_repo_context = {
+            "key_features": [f"feature_{i}" for i in range(20)],  # 20 modules
+            "has_api": True,
+            "has_tests": True,
+            "tech_stack": ["docker"],
+            "project_types": ["api", "infrastructure"],
+        }
+        plan = _infer_artifact_plan(large_repo_context)
+        assert len(plan) <= 6, f"Artifact plan too large: {len(plan)} items"
+    finally:
+        get_settings().max_artifact_plan_size = original_max
+
+

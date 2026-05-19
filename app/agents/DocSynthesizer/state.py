@@ -27,6 +27,16 @@ def _append_list(a: List, b: List) -> List:
     return list(a) + list(b)
 
 
+def _append_unique(a: List, b: List) -> List:
+    """Append, deduplicating by value."""
+    if not a:
+        a = []
+    if not b:
+        b = []
+    existing = set(a)
+    return list(a) + [x for x in b if x not in existing]
+
+
 # -----------------------------------------------------------------------
 # Shared KG retrieval types  (used by README agent, UML agent, etc.)
 # -----------------------------------------------------------------------
@@ -260,7 +270,7 @@ class DocSynthesizerState(TypedDict, total=False):
 
     # Sub-agent coordination  (parallel)
     planned_agents: List[str]              # agents selected during planning
-    completed_agents: Annotated[List[str], _append_list]           # agents that have finished
+    completed_agents: Annotated[List[str], _append_unique]           # agents that have finished
     sub_agent_results: Annotated[Dict[str, Any], _merge_dicts]     # agent_name -> result dict
 
     # Per-agent overrides  (caller-supplied)
