@@ -35,6 +35,7 @@ from .tools import (
     DiffApplicator,
     EmbeddingRelevanceChecker,
 )
+from app.agents.DocSynthesizer import memory_manager
 
 logger = logging.getLogger(__name__)
 
@@ -155,21 +156,35 @@ def _find_declaration_line(file_content: str, start_line: int, language: str) ->
 async def retrieve_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Load past comment-generation memories from LangMem store."""
+    """Load past comment-generation memories from hierarchical scopes."""
     store = state["config"].get("store")
     repository_id = state["repository_id"]
+    user_id = state.get("user_id")
 
-    memories: List[Dict[str, Any]] = []
+    global_mems, repo_mems, user_prefs = ((), ()), ((), ()), []
     if store is not None:
         try:
-            namespace = ("comment_agent", repository_id)
-            memories = store.get(namespace, [])
-            logger.info("CommentAgent: retrieved %d memories", len(memories))
+            global_mems, repo_mems, user_prefs = memory_manager.read_memories_hierarchical(
+                store=store,
+                agent_name="comment",
+                repository_id=repository_id,
+                user_id=user_id,
+            )
+            logger.info(
+                "CommentAgent: retrieved memories (global: %d/%d, repo: %d/%d, user: %d)",
+                len(global_mems[0]), len(global_mems[1]),
+                len(repo_mems[0]), len(repo_mems[1]),
+                len(user_prefs)
+            )
         except Exception as exc:
             logger.warning("CommentAgent: failed to retrieve memories: %s", exc)
 
+    # Flatten memories for the agent's semantic search inside build_prompt_node
+    flat_memories = list(global_mems[0]) + list(global_mems[1]) + list(repo_mems[0]) + list(repo_mems[1])
+
     return {
-        "memories": memories,
+        "memories": flat_memories,
+        "user_preferences": user_prefs,
         "current_step": "resolve_nodes_from_uris",
     }
 
@@ -812,10 +827,18 @@ async def build_prompt_node(
     node = state["current_node"]
     comment_config = state["config"]
     memories = state.get("memories", [])
+    user_prefs = state.get("user_preferences", [])
 
     summary = node.get("summary", {})
     purpose = summary.get("purpose", "No purpose available")
     feature_domain = summary.get("feature_domain", "")
+
+    # ── User Preferences Context ──
+    user_pref_ctx = ""
+    if user_prefs:
+        user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+        if user_pref_ctx:
+            user_pref_ctx = "\n" + user_pref_ctx + "\n"
 
     # ── Memory context — find examples relevant to THIS node's purpose ────────
     memory_ctx = ""
@@ -898,7 +921,7 @@ async def build_prompt_node(
 
     prompt = f"""Generate a comment for this code element.
 {failure_instruction}{feedback_text}
-
+{user_pref_ctx}
 ## Element
   Kind: {node.get('kind', 'FUNCTION')}
   Name: {node.get('name', 'unknown')}
@@ -1899,22 +1922,11 @@ async def update_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
     """
-    Persist memory entries collected during this run to the LangMem store.
+    Persist memory entries collected during this run to hierarchical scopes.
 
-    Stores two types of entries under namespace ("comment_agent", repository_id):
-
+    Stores two types of entries under namespace ("comment", repository_id) and globally:
       good_example — a comment that passed all quality checks.
-        Key:   good_{kind}_{hash}
-        Value: {type, kind, language, purpose, comment}
-        Use:   injected as few-shot examples in future build_prompt_node calls.
-
       failure_pattern — a comment that failed with a reason.
-        Key:   fail_{kind}_{hash}
-        Value: {type, kind, language, failure_reason, bad_comment, purpose}
-        Use:   injected as negative examples so the LLM avoids the same mistake.
-
-    Only the top 10 good examples and top 5 failure patterns are kept per
-    repository to avoid polluting the prompt with stale data.
     """
     store = state["config"].get("store")
     repository_id = state["repository_id"]
@@ -1923,51 +1935,30 @@ async def update_memories_node(
     if store is None or not memory_entries:
         return {"current_step": "complete"}
 
-    namespace = ("comment_agent", repository_id)
-    import hashlib
-
-    good_stored = 0
-    fail_stored = 0
-
     try:
-        # Load existing entries, deduplicate by key, cap at 10 good + 5 failures
-        existing: List[Dict[str, Any]] = store.get(namespace, [])
-        existing_keys = {e.get("_key") for e in existing}
-
-        new_entries = list(existing)
-        for entry in memory_entries:
-            kind    = entry.get("kind", "UNKNOWN")
-            comment = entry.get("comment", entry.get("bad_comment", ""))
-            h       = hashlib.md5(comment.encode()).hexdigest()[:8]
-
-            if entry["type"] == "good_example":
-                key = f"good_{kind}_{h}"
-                if key not in existing_keys:
-                    entry["_key"] = key
-                    new_entries.append(entry)
-                    existing_keys.add(key)
-                    good_stored += 1
-
-            elif entry["type"] == "failure_pattern":
-                key = f"fail_{kind}_{h}"
-                if key not in existing_keys:
-                    entry["_key"] = key
-                    new_entries.append(entry)
-                    existing_keys.add(key)
-                    fail_stored += 1
-
-        # Cap pool size: keep the 10 most recent good examples + 5 failure patterns
-        good_pool    = [e for e in new_entries if e.get("type") == "good_example"][-10:]
-        failure_pool = [e for e in new_entries if e.get("type") == "failure_pattern"][-5:]
-        store[namespace] = good_pool + failure_pool
-
-        logger.info(
-            "CommentAgent: saved %d good examples and %d failure patterns to memory",
-            good_stored, fail_stored,
+        # Write to repository scope
+        repo_stored = memory_manager.write_memories_hierarchical(
+            store=store,
+            agent_name="comment",
+            repository_id=repository_id,
+            entries=memory_entries,
+            scope="repo",
         )
-        print(f"  [memory] saved {good_stored} good examples + {fail_stored} failure patterns "
-              f"(pool: {len(good_pool)} good, {len(failure_pool)} failures)")
-
+        
+        # Write to global scope
+        global_stored = memory_manager.write_memories_hierarchical(
+            store=store,
+            agent_name="comment",
+            repository_id=repository_id,
+            entries=memory_entries,
+            scope="global",
+        )
+        
+        logger.info(
+            "CommentAgent: saved %d memories to repo and %d to global scope",
+            repo_stored, global_stored,
+        )
+        print(f"  [memory] saved {repo_stored} repo memories and {global_stored} global memories")
     except Exception as exc:
         logger.warning("CommentAgent: failed to update memories: %s", exc)
 

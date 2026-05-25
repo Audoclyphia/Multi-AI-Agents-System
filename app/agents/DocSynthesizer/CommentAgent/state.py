@@ -115,12 +115,14 @@ class CommentAgentState(TypedDict, total=False):
     # ── Task identifiers ──
     repository_id: str
     task_id: str
+    user_id: Optional[str]
 
     # ── Configuration ──
     config: CommentConfig
 
     # ── Memory (from LangMem) ──
     memories: List[Dict[str, Any]]
+    user_preferences: List[Dict[str, Any]]
 
     # ── Memory entries collected during this run (written to store at the end) ──
     memory_entries: List[Dict[str, Any]]

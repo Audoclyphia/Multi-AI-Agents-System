@@ -54,7 +54,9 @@ class RabbitMQService:
     def __init__(self):
         self.settings = get_settings().rabbitmq
         self.connection: Optional[pika.BlockingConnection] = None
-        self.channel: Optional[pika.adapters.blocking_connection.BlockingChannel] = None
+        # Use separate channels for consuming and publishing to avoid blocking
+        self.consume_channel: Optional[pika.adapters.blocking_connection.BlockingChannel] = None
+        self.publish_channel: Optional[pika.adapters.blocking_connection.BlockingChannel] = None
         self.mapper = ProtobufMapper()
         self._is_consuming = False
         self._lock = threading.Lock()
@@ -81,13 +83,15 @@ class RabbitMQService:
                 params.blocked_connection_timeout = 300
                 
                 self.connection = pika.BlockingConnection(params)
-                self.channel = self.connection.channel()
-                
-                # Declare queues (durable for persistence)
+                # Create separate consume and publish channels
+                self.consume_channel = self.connection.channel()
+                self.publish_channel = self.connection.channel()
+
+                # Declare queues (durable for persistence) using consume channel
                 self._declare_queues()
-                
-                # Set QoS for fair dispatch
-                self.channel.basic_qos(prefetch_count=self.settings.prefetch_count)
+
+                # Set QoS for fair dispatch on consume channel
+                self.consume_channel.basic_qos(prefetch_count=self.settings.prefetch_count)
                 
                 logger.info("✅ Connected to RabbitMQ")
                 logger.info(f"   📥 Listening on: {self.settings.input_queue}")
@@ -107,7 +111,7 @@ class RabbitMQService:
         """
         try:
             # Ensure the input queue exists (audoc_generation - from Indexing Pipeline)
-            self.channel.queue_declare(
+            self.consume_channel.queue_declare(
                 queue=self.settings.input_queue,
                 durable=True,
                 passive=False
@@ -118,7 +122,7 @@ class RabbitMQService:
         
         try:
             # Ensure output queue exists (audoc_results - to GitHub Integration Service)
-            self.channel.queue_declare(
+            self.consume_channel.queue_declare(
                 queue=self.settings.output_queue,
                 durable=True,
                 passive=False
@@ -132,11 +136,16 @@ class RabbitMQService:
         with self._lock:
             self._is_consuming = False
             
-            if self.channel and self.channel.is_open:
+            if self.consume_channel and self.consume_channel.is_open:
                 try:
-                    self.channel.close()
+                    self.consume_channel.close()
                 except Exception as e:
-                    logger.warning(f"Error closing channel: {e}")
+                    logger.warning(f"Error closing consume channel: {e}")
+            if self.publish_channel and self.publish_channel.is_open:
+                try:
+                    self.publish_channel.close()
+                except Exception as e:
+                    logger.warning(f"Error closing publish channel: {e}")
             
             if self.connection and self.connection.is_open:
                 try:
@@ -152,10 +161,13 @@ class RabbitMQService:
         """Ensure we have a valid connection, reconnect if needed."""
         if not self.connection or self.connection.is_closed:
             self.connect()
-        if not self.channel or self.channel.is_closed:
-            self.channel = self.connection.channel()
+        if not self.consume_channel or self.consume_channel.is_closed:
+            self.consume_channel = self.connection.channel()
             self._declare_queues()
-            self.channel.basic_qos(prefetch_count=self.settings.prefetch_count)
+            self.consume_channel.basic_qos(prefetch_count=self.settings.prefetch_count)
+        # Ensure a dedicated publish channel exists as well
+        if not self.publish_channel or getattr(self.publish_channel, "is_closed", False):
+            self.publish_channel = self.connection.channel()
     
     # ==================== Message Parsing ====================
     
@@ -203,7 +215,12 @@ class RabbitMQService:
             payload = self._serialize_task_result(result)
             effective_correlation_id = correlation_id or result.correlation_id or None
             
-            self.channel.basic_publish(
+            # Publish over a dedicated publish channel to avoid interfering with consume QoS
+            publish_chan = getattr(self, "publish_channel", None) or getattr(self, "channel", None)
+            if publish_chan is None:
+                raise RuntimeError("No publish channel available for RabbitMQ")
+
+            publish_chan.basic_publish(
                 exchange='',
                 routing_key=self.settings.output_queue,
                 body=payload,
@@ -327,14 +344,14 @@ class RabbitMQService:
                 # Define the callback
                 def on_message(ch, method, properties, body):
                     self._handle_message(ch, method, properties, body, handler)
-                
-                self.channel.basic_consume(
+
+                self.consume_channel.basic_consume(
                     queue=self.settings.input_queue,
                     on_message_callback=on_message,
                     auto_ack=False
                 )
-                
-                self.channel.start_consuming()
+
+                self.consume_channel.start_consuming()
                 
             except KeyboardInterrupt:
                 logger.info("🛑 Received interrupt, stopping consumer...")
@@ -379,10 +396,6 @@ class RabbitMQService:
             logger.info(f"⚡ Received task: {task.task_id} (type: {task.metadata.task_type.value})")
             logger.info(f"   Repository: {repo_name}")
             
-            # Acknowledge early to prevent RabbitMQ consumer timeout (15-30 minutes) on long runs
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-            acked = True
-            
             # Execute the handler (documentation generation via orchestrator)
             result = handler(task)
 
@@ -410,6 +423,10 @@ class RabbitMQService:
                     task.task_id,
                     status,
                 )
+            
+            # Acknowledge after successful processing
+            channel.basic_ack(delivery_tag=method.delivery_tag)
+            acked = True
             
         except DecodeError as e:
             logger.error(f"❌ Failed to parse protobuf message: {e}")
@@ -497,9 +514,6 @@ class RabbitMQService:
                 repo_name = task.repository.full_name if getattr(task, 'repository', None) else "unknown"
                 logger.info(f"⚡ Received task: {task.task_id} (type: {task.metadata.task_type.value})")
                 
-                # Acknowledge early to prevent RabbitMQ consumer timeout (15-30 minutes) on long runs
-                await message.ack()
-                
                 result = await handler(task)
                 
                 if result:
@@ -539,6 +553,9 @@ class RabbitMQService:
                         routing_key=self.settings.output_queue
                     )
                     logger.info(f"✅ Task {task.task_id} processed and result published")
+                
+                # Acknowledge after successful processing
+                await message.ack()
             except Exception as e:
                 logger.error(f"❌ Error processing task asynchronously: {e}", exc_info=True)
                 # If we encountered an error BEFORE acknowledging, nack it so it doesn't get lost

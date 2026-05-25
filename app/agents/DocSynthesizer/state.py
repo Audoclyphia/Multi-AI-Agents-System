@@ -277,6 +277,8 @@ class DocSynthesizerState(TypedDict, total=False):
     agent_configs: Dict[str, Any]          # agent_name -> kwargs forwarded to that agent
     existing_docs: Dict[str, str]          # agent_name -> prior output (update mode)
     agent_feedback: Dict[str, Any]         # agent_name -> QA feedback (regenerate mode)
+    pr_feedback: Optional[List[Any]]       # PR review feedback
+    user_feedback: Optional[List[Any]]     # Explicit user feedback
 
     # Diagram configuration  (user-supplied or LLM-determined)
     diagram_specs: List[DiagramSpec]       # requested diagrams

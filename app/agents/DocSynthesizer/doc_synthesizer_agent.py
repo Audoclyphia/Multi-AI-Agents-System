@@ -932,6 +932,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             return {"content": ""}
 
         qa_feedback = state.get("agent_feedback", {}).get("comments")
+        user_id = state.get("user_id")
+        user_preferences = None
+        if user_id and self.store:
+            from app.agents.DocSynthesizer import memory_manager
+            user_preferences = memory_manager.read_user_preferences(self.store, user_id)
 
         result = await agent.generate(
             task_id=task_id,
@@ -939,6 +944,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             config=comments_cfg.get("config"),
             input_files=state.get("files") or [],
             qa_feedback=qa_feedback,
+            user_id=user_id,
+            user_preferences=user_preferences,
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (
