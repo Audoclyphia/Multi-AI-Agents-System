@@ -201,8 +201,8 @@ class DiagramPlaceholder(TypedDict):
 
     Built automatically from a ``DiagramSpec`` during planning:
     - ``key``      unique slug  (e.g. ``"sequence_auth_flow"``)
-    - ``markdown`` image ref    (e.g. ``![Auth Flow](docs/sequence_auth_flow.svg)``)
-    - ``path``     expected file path (e.g. ``docs/sequence_auth_flow.svg``)
+    - ``markdown`` image ref    (e.g. ``![Auth Flow](docs/sequence_auth_flow.mmd)``)
+    - ``path``     expected file path (e.g. ``docs/sequence_auth_flow.mmd``)
     """
     key: str
     markdown: str

@@ -791,7 +791,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         diagrams: Dict[str, str] = {}
         metadata = result.metadata if hasattr(result, "metadata") else {}
         for key in metadata.get("diagrams_generated", []):
-            diagrams[key] = f"docs/{key}.svg"
+            diagrams[key] = f"docs/{key}.mmd"
 
         payload = {"content": content, "diagrams": diagrams}
         if "retrieved_context" in metadata:

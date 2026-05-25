@@ -161,6 +161,7 @@ enum TaskType {
   REGENERATE = 3;
   VALIDATE = 4;
   REPARSE = 5;
+  DELETE = 6;
 }
 
 message TaskMetadata {
@@ -208,12 +209,31 @@ message UpdateTask {
   optional string config_id = 8;
 }
 
+message RepoDelete {
+  string repo_id = 1;
+}
+
+message ProjectDelete {
+  bool delete_project = 1;
+}
+
+message DeleteTask {
+  TaskMetadata metadata = 1;
+  string project_id = 2;
+
+  oneof target {
+    RepoDelete repo = 3;
+    ProjectDelete project = 4;
+  }
+}
+
 message InitRepository{
   string repository_id = 1;
   string installation_id = 2;
   string github_repo_id = 3;
   string full_name = 4;
   string default_branch = 5;
+  map<string, double> language_percentages = 6;
 }
 
 message ProjectInitTask {
@@ -234,6 +254,7 @@ message TaskWrapper {
     UpdateTask update_task = 2;
     ProjectInitTask project_init_task = 6;
     MultiAgentTask multi_agent_task = 7;
+    DeleteTask delete_task = 9;
   }
 
   // Retry bookkeeping
@@ -410,6 +431,11 @@ message PlatformSyncRequest {
   string delivery_id = 2;
   string user_id = 3;
   repeated InitRepository repositories = 4;
+  repeated string removed_repository_ids = 5;
+  // When true, the GitHub App was fully uninstalled from this account.
+  // The backend must delete all repositories and the installation record.
+  // Repositories and removed_repository_ids are ignored when this is true.
+  bool installation_deleted = 6;
 }
 
 message InitializeRequest {

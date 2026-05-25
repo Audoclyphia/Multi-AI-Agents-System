@@ -168,7 +168,7 @@ async def type_retrieval_node(
 
     if change_type == "delta_update" and changed_uris and "cypher_query" in tool_map:
         delta_cypher = kg_queries.changed_node_neighborhood()
-        params_json = json.dumps({"uris": changed_uris, "limit": 200})
+        params_json = json.dumps({"uris": changed_uris, "limit": 200, "repo_id": repo_id})
         if tracer:
             tracer.tool_call(
                 "type_retrieval", "cypher_query",
