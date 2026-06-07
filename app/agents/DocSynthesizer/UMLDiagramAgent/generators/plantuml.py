@@ -352,6 +352,7 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         repository_context: Dict[str, Any],
         context_data: Optional[List[Dict[str, Any]]] = None,
         memory_context: str = "",
+        cross_repo_topology: Optional[Dict] = None,
     ) -> str:
         """Build the user prompt for generating a PlantUML diagram."""
         # Reuse the same structure as Mermaid prompts, but with PlantUML-specific notes.
@@ -363,11 +364,21 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         context_block = self._build_context_block(repository_context, context_data)
         constraints = self._build_constraints(diagram_type)
         memory_block = f"\n\n---\n\n## Past Learnings for This Repository\n\n{memory_context}" if memory_context else ""
+        topology_block = ""
+        if cross_repo_topology:
+            import json as _json
+            topology_block = (
+                "\n\n---\n\n## Cross-Repository Topology\n\n"
+                "Use this topology data to model cross-service dependencies:\n\n"
+                f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
+            )
 
         return (
             f"{spec_block}\n"
             f"{context_block}\n\n"
-            f"{constraints}{memory_block}\n"
+            f"{memory_block}\n\n"
+            f"{topology_block}"
+            f"{constraints}\n"
             "---\n"
         )
 
@@ -378,9 +389,10 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         context_data: List[Dict[str, Any]],
         existing_content: str,
         memory_context: str = "",
+        cross_repo_topology: Optional[Dict] = None,
     ) -> str:
         """Build the prompt for updating an existing PlantUML diagram."""
-        base_prompt = self.build_generation_prompt(spec, repository_context, context_data, memory_context)
+        base_prompt = self.build_generation_prompt(spec, repository_context, context_data, memory_context, cross_repo_topology=cross_repo_topology)
         diagram_type = spec["type"]
         if isinstance(diagram_type, DiagramType):
             diagram_type = diagram_type.value

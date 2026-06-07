@@ -35,6 +35,7 @@ def build_endpoint_prompt(
     context_nodes: list = None,
     memory_context: str = "",
     qa_feedback: str = "",
+    cross_repo_topology: dict = None,
 ) -> str:
     """Build prompt for LLM to generate documentation from endpoint + summary + code snippets + context nodes."""
     
@@ -69,11 +70,16 @@ CODE SNIPPETS (use these to infer accurate parameters and request body):
     if qa_feedback:
         feedback_section = f"\n\nQA FEEDBACK (address these specific issues in the generation):\n{qa_feedback}"
 
+    topology_section = ""
+    if cross_repo_topology:
+        import json
+        topology_section = f"\n\nCROSS-REPOSITORY TOPOLOGY (use to infer cross-service calls/dependencies):\n```json\n{json.dumps(cross_repo_topology, indent=2)}\n```"
+
     return f"""Generate OpenAPI 3.0.3 documentation for this endpoint.
  
 ENDPOINT: {endpoint}
 METHOD: {method if method else "infer from endpoint"}
-SUMMARY: {summary if summary else "No summary provided - infer from endpoint path"}{code_section}{context_section}{memory_section}{feedback_section}
+SUMMARY: {summary if summary else "No summary provided - infer from endpoint path"}{code_section}{context_section}{memory_section}{feedback_section}{topology_section}
 
 Return ONLY valid JSON in this exact OpenAPI structure:
 {{

@@ -326,13 +326,14 @@ async def llm_processing_node(
 
         try:
             generated_doc = await doc_generator.generate(
-                endpoint, 
-                enhanced_summary, 
-                code_snippets, 
+                endpoint,
+                enhanced_summary,
+                code_snippets,
                 method,
                 context_nodes=endpoint_context,
                 memory_context=api_memory_ctx,
                 qa_feedback=qa_feedback,
+                cross_repo_topology=state.get("cross_repo_topology"),
             )
             all_generated_docs.append({
                 "endpoint": endpoint,

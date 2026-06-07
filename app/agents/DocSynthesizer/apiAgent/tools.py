@@ -297,6 +297,7 @@ class DocumentationGeneratorTool:
         context_nodes: List[Dict[str, Any]] = None,
         memory_context: str = "",
         qa_feedback: Optional[str] = None,
+        cross_repo_topology: Optional[Dict] = None,
     ) -> GeneratedDocumentation:
         """
         Generate complete OpenAPI documentation from endpoint + summary + code snippets.
@@ -341,6 +342,7 @@ class DocumentationGeneratorTool:
             context_nodes,
             memory_context=memory_context,
             qa_feedback=qa_feedback,
+            cross_repo_topology=cross_repo_topology,
         )
         
         messages = [

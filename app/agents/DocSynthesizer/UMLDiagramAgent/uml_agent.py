@@ -132,6 +132,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
             "retrieved_context": kwargs.get("retrieved_context") or [],
             "retrieval_rounds": 0,
             "repository_context": kwargs.get("repository_context") or {},
+            "cross_repo_topology": kwargs.get("cross_repo_topology") or {},
             "current_step": "shared_retrieval",
             "diagram_content": {},
             "diagram_files": {},

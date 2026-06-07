@@ -145,6 +145,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "retrieval_rounds": 0,
             "context_sufficient": False,
             "repository_context": kwargs.get("repository_context") or {},
+            "cross_repo_topology": kwargs.get("cross_repo_topology") or {},
             # Generation state
             "planned_sections": [],
             "readme_content": "",

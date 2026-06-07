@@ -230,6 +230,7 @@ class AgentLaneState(TypedDict, total=False):
     user_id: Optional[str]
     task_type: str
     repository_context: Dict[str, Any]
+    cross_repo_topology: Dict[str, Any]
     retrieved_context: List[ContextChunk]
     agent_configs: Dict[str, Any]
     existing_docs: Dict[str, str]
@@ -266,6 +267,7 @@ class DocSynthesizerState(TypedDict, total=False):
     task_id: str
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]
+    cross_repo_topology: Dict[str, Any]
     retrieved_context: List[ContextChunk]
     added_nodes: List[Dict[str, Any]]
     modified_nodes: List[Dict[str, Any]]

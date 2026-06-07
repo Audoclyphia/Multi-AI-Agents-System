@@ -128,6 +128,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
 
     # ---- Structured context (built from context chunks) -----------------
     repository_context: RepositoryContext
+    cross_repo_topology: Dict[str, Any]
 
     # ---- Generation state ------------------------------------------------
     current_step: Literal[
@@ -175,6 +176,7 @@ class SpecificDiagramState(TypedDict, total=False):
     diagram_key: str
     spec: DiagramSpec
     repository_context: RepositoryContext
+    cross_repo_topology: Dict[str, Any]
     update_mode: bool
     existing_content: Optional[str]
     # How this lane should retrieve context:

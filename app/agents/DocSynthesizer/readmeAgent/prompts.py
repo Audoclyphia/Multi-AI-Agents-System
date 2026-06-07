@@ -1017,6 +1017,7 @@ def build_full_readme_prompt(
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
     qa_feedback: Optional[Dict[str, Any]] = None,
+    cross_repo_topology: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
@@ -1090,6 +1091,16 @@ def build_full_readme_prompt(
             f"{issues}\n\n"
         )
 
+    topology_block = ""
+    if cross_repo_topology:
+        import json as _json
+        topology_block = (
+            "\n\n---\n\n## Cross-Repository Topology\n\n"
+            "This component interacts with external repositories. "
+            "Use this topology data to explain cross-service dependencies:\n\n"
+            f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
+        )
+
     return (
         "Important: Section prompts contain format examples only. "
         "Every structural or factual claim MUST be derived from the Repository Context and Retrieved Context blocks. "
@@ -1106,6 +1117,7 @@ def build_full_readme_prompt(
         f"{title_block}"
         f"{context_data_block}"
         f"{memory_block}"
+        f"{topology_block}"
         f"{feedback_block}\n\n"
         "---\n\n"
         "## Sections to Generate (in order)\n\n"
@@ -1134,6 +1146,7 @@ def build_update_readme_prompt(
     deleted_nodes: Optional[List[Any]] = None,
     added_nodes: Optional[List[Any]] = None,
     qa_feedback: Optional[Dict[str, Any]] = None,
+    cross_repo_topology: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1226,6 +1239,16 @@ def build_update_readme_prompt(
             f"{issues}\n\n"
         )
 
+    topology_block = ""
+    if cross_repo_topology:
+        import json as _json
+        topology_block = (
+            "\n\n---\n\n## Cross-Repository Topology\n\n"
+            "This component interacts with external repositories. "
+            "Use this topology data to explain cross-service dependencies:\n\n"
+            f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
+        )
+
     return (
         "You are updating an **existing** Markdown document.\n\n"
         "## Rules\n"
@@ -1244,6 +1267,7 @@ def build_update_readme_prompt(
         f"{added_nodes_block}"
         f"{deleted_nodes_block}"
         f"{memory_block}"
+        f"{topology_block}"
         f"{feedback_block}\n\n"
         f"{title_block}"
         "---\n\n"

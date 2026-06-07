@@ -716,6 +716,7 @@ async def generate_sections_node(
                 deleted_nodes=state.get("deleted_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
                 qa_feedback=qa_feedback,
+                cross_repo_topology=state.get("cross_repo_topology"),
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
@@ -733,6 +734,7 @@ async def generate_sections_node(
                 diagram_placeholders=diagram_placeholders,
                 memory_context=readme_memory_ctx,
                 qa_feedback=qa_feedback,
+                cross_repo_topology=state.get("cross_repo_topology"),
             )
 
         try:
@@ -791,6 +793,7 @@ async def generate_sections_node(
                         deleted_nodes=state.get("deleted_nodes") or [],
                         added_nodes=state.get("added_nodes") or [],
                         qa_feedback=qa_feedback,
+                        cross_repo_topology=state.get("cross_repo_topology"),
                     )
                 else:
                     user_prompt = build_full_readme_prompt(
@@ -802,6 +805,7 @@ async def generate_sections_node(
                         diagram_placeholders=diagram_placeholders,
                         memory_context=readme_memory_ctx,
                         qa_feedback=qa_feedback,
+                        cross_repo_topology=state.get("cross_repo_topology"),
                     )
                 response2 = await llm.ainvoke([
                     SystemMessage(content=system_prompt),

@@ -160,6 +160,7 @@ class ReadmeAgentState(TypedDict, total=False):
 
     # ---- Structured context (built from context chunks) -----------------
     repository_context: RepositoryContext
+    cross_repo_topology: Dict[str, Any]
 
     # ---- Section planning ------------------------------------------------
     planned_sections: List[str]
