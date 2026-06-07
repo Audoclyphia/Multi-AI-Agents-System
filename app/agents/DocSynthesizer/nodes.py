@@ -22,6 +22,7 @@ from .context_utils import (
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata
 from app.agents.DocSynthesizer import memory_manager
+from .graph_tools import fetch_cross_repo_topology
 logger = logging.getLogger(__name__)
 
 
@@ -594,8 +595,17 @@ async def shared_retrieval_node(
     except Exception as exc:
         logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
 
+    try:
+        tools = config.get("configurable", {}).get("tools", [])
+        tool_map = {getattr(t, "name", ""): t for t in tools}
+        topology = await fetch_cross_repo_topology(tool_map, repo_id)
+    except Exception as exc:
+        logger.warning("DocSynthesizer: fetch_cross_repo_topology failed: %s", exc)
+        topology = {"outbound": [], "inbound": []}
+
     return {
         "repository_context": repository_context,
+        "cross_repo_topology": topology,
         "retrieved_context": context_chunks,
         "retrieval_tasks": batch_results
     }
@@ -986,6 +996,7 @@ def fan_out_agents(
                 user_id=state.get("user_id"),
                 task_type=state.get("task_type", "initialize"),
                 repository_context=state.get("repository_context") or {},
+                cross_repo_topology=state.get("cross_repo_topology") or {},
                 retrieved_context=state.get("retrieved_context") or [],
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},

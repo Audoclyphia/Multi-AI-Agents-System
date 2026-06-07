@@ -160,6 +160,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             "endpoint_path": endpoint,
             "repository_id": repository,
             "user_id": kwargs.get("user_id"),
+            "cross_repo_topology": kwargs.get("cross_repo_topology") or {},
             "existing_api_document": existing_api_document,
             "api_yaml_spec": {},
             "endpoint_operations": endpoint_operations,

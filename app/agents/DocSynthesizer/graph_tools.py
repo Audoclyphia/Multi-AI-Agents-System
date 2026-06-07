@@ -22,7 +22,7 @@ from threading import Lock
 from typing import Any, Dict, List, Optional
 
 from app.infrastructure.knowledge_graph import queries as kg_queries
-from .tool_utils import truncate_rows
+from .tool_utils import truncate_rows, invoke_tool
 
 from langchain_core.tools import tool
 
@@ -429,3 +429,68 @@ def create_common_kg_tools(
 ) -> List:
     ctx = KGContext(kg_client, embed_model, vector_index_name)
     return build_common_kg_tools(ctx)
+
+# ---------------------------------------------------------------------------
+# Cross-repo topology fetch
+# ---------------------------------------------------------------------------
+
+async def fetch_cross_repo_topology(
+    tool_map: dict,
+    repo_id: str,
+    *,
+    _invoke=None,          # injectable for testing
+) -> dict:
+    """
+    Fetch a compact cross-repo topology summary using EXTERNAL_REPO_CALL edges.
+
+    Returns:
+        {
+            "outbound": [{"remote_repo_id", "call_type", "sample_endpoints", "remote_summaries"}, ...],
+            "inbound":  [{"remote_repo_id", "call_type", "sample_endpoints", "remote_summaries"}, ...],
+        }
+    Returns {"outbound": [], "inbound": []} on any failure (non-fatal).
+    """
+    import json as _json
+    from app.agents.utils import safe_json_loads
+
+    _fn = _invoke or invoke_tool
+
+    if "cypher_query" not in tool_map:
+        logger.debug("fetch_cross_repo_topology: cypher_query tool not available, skipping")
+        return {"outbound": [], "inbound": []}
+
+    try:
+        query = kg_queries.cross_repo_calls()
+        params = _json.dumps({"repo_id": repo_id})
+        raw = await _fn(tool_map, "cypher_query", {"query": query.strip(), "params": params})
+
+        rows = safe_json_loads(raw)
+        if not isinstance(rows, list):
+            return {"outbound": [], "inbound": []}
+
+        outbound, inbound = [], []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            entry = {
+                "remote_repo_id":  str(row.get("remote_repo_id") or ""),
+                "call_type":       str(row.get("call_type") or "UNKNOWN"),
+                "sample_endpoints": row.get("sample_endpoints") or [],
+                "remote_summaries": row.get("remote_summaries") or [],
+            }
+            if not entry["remote_repo_id"]:
+                continue
+            if row.get("direction") == "outbound":
+                outbound.append(entry)
+            elif row.get("direction") == "inbound":
+                inbound.append(entry)
+
+        logger.info(
+            "fetch_cross_repo_topology [%s]: %d outbound, %d inbound connections",
+            repo_id, len(outbound), len(inbound),
+        )
+        return {"outbound": outbound, "inbound": inbound}
+
+    except Exception as exc:
+        logger.warning("fetch_cross_repo_topology: failed for %s — %s", repo_id, exc)
+        return {"outbound": [], "inbound": []}

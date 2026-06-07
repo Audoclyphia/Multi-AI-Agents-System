@@ -326,6 +326,7 @@ def build_generation_prompt(
     context_data: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
     syntax_rules: str = "",
+    cross_repo_topology: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build the user-message prompt for single-pass diagram generation.
 
@@ -428,6 +429,14 @@ def build_generation_prompt(
         if memory_context else ""
     )
 
+    topology_block = ""
+    if cross_repo_topology:
+        topology_block = (
+            "\n\n---\n\n## Cross-Repository Topology\n\n"
+            "Use this topology data to model cross-service dependencies:\n\n"
+            f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
+        )
+
     syntax_tail = (
         f"\n\n---\n\n## Syntax Checklist — Read this last before writing the diagram\n\n"
         f"{syntax_rules}"
@@ -438,6 +447,7 @@ def build_generation_prompt(
         f"{context_block}"
         f"{raw_block}"
         f"{memory_block}\n\n"
+        f"{topology_block}"
         f"{constraints_block}\n"
         "---\n"
         f"{syntax_tail}"
@@ -452,6 +462,7 @@ def build_update_generation_prompt(
     existing_content: str,
     memory_context: str = "",
     syntax_rules: str = "",
+    cross_repo_topology: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a generation prompt that asks the LLM to *update* an existing diagram.
 
@@ -464,6 +475,7 @@ def build_update_generation_prompt(
         context_data=context_data,
         memory_context=memory_context,
         syntax_rules=syntax_rules,
+        cross_repo_topology=cross_repo_topology,
     )
 
     diagram_type = spec["type"]

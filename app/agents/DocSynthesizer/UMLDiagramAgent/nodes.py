@@ -393,6 +393,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             diagram_key=key,
             spec=spec,
             repository_context=repository_context,
+            cross_repo_topology=state.get("cross_repo_topology") or {},
             update_mode=update_mode,
             existing_content=existing.get(key, ""),
             full_context=list(shared_context),

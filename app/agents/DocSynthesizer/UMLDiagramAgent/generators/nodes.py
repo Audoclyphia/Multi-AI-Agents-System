@@ -389,6 +389,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             existing_content=existing_content,
             memory_context=uml_memory_ctx,
             syntax_rules=syntax_rules,
+            cross_repo_topology=state.get("cross_repo_topology"),
         )
     else:
         user_prompt = prompt_builder.build_generation_prompt(
@@ -397,6 +398,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             context_data=full_context,
             memory_context=uml_memory_ctx,
             syntax_rules=syntax_rules,
+            cross_repo_topology=state.get("cross_repo_topology"),
         )
 
     # Preparing the mermaid tool

@@ -1103,3 +1103,45 @@ def relationship_exists_query() -> str:
         (r1 IS NOT NULL) AS has_forward,
         (r2 IS NOT NULL) AS has_reverse
     """
+
+def cross_repo_calls() -> str:
+    """
+    Return outbound and inbound EXTERNAL_REPO_CALL edges for a repository,
+    aggregated at the remote-service level for a compact topology summary.
+
+    Params: repo_id (str)
+
+    Returns rows with:
+      direction       — "outbound" | "inbound"
+      remote_repo_id  — repo_id of the connected service
+      call_type       — edge property: HTTP | gRPC | QUEUE | etc.
+      sample_endpoints — up to 3 distinct endpoint/topic values from edge props
+      remote_summaries — up to 2 distinct summary_purpose strings from remote nodes
+    """
+    return """
+MATCH (local:KGNode {repo_id: $repo_id})-[r:EXTERNAL_REPO_CALL]->(remote:KGNode)
+WHERE local.repo_id <> remote.repo_id
+WITH remote.repo_id            AS remote_repo_id,
+     r.call_type               AS call_type,
+     collect(DISTINCT coalesce(r.endpoint, r.topic, ''))[0..3]  AS sample_endpoints,
+     collect(DISTINCT remote.summary_purpose)[0..2]             AS remote_summaries
+RETURN 'outbound'     AS direction,
+       remote_repo_id,
+       call_type,
+       sample_endpoints,
+       remote_summaries
+
+UNION
+
+MATCH (remote:KGNode)-[r:EXTERNAL_REPO_CALL]->(local:KGNode {repo_id: $repo_id})
+WHERE remote.repo_id <> local.repo_id
+WITH remote.repo_id            AS remote_repo_id,
+     r.call_type               AS call_type,
+     collect(DISTINCT coalesce(r.endpoint, r.topic, ''))[0..3]  AS sample_endpoints,
+     collect(DISTINCT remote.summary_purpose)[0..2]             AS remote_summaries
+RETURN 'inbound'      AS direction,
+       remote_repo_id,
+       call_type,
+       sample_endpoints,
+       remote_summaries
+"""
