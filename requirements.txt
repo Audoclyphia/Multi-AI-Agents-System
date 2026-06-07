@@ -16,12 +16,12 @@ langchain-openai>=0.3
 langchain-community>=0.3
 langsmith
 
-# ---- LangGraph persistence (optional, install for production) ----
-# langgraph-checkpoint-postgres
-# langgraph-store-postgres
+# ---- LangGraph persistence ----
+asyncpg>=0.29          # used by SupabaseMemoryStore for async Postgres access
+# langgraph-checkpoint-postgres  # uncomment if using LangGraph's built-in Postgres checkpointer
 
-# ---- LangMem (optional) ----
-# langmem
+# ---- LangMem ----
+langmem>=0.0.30
 
 # ---- Vector store ----
 chromadb>=0.5

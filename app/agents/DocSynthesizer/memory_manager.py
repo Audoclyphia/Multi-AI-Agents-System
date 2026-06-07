@@ -292,7 +292,7 @@ def _entries_from_item(item: Any) -> List[Dict[str, Any]]:
     return []
 
 
-def _load_namespace_entries(store: Any, namespace: Tuple[str, str]) -> List[Dict[str, Any]]:
+async def _load_namespace_entries(store: Any, namespace: Tuple[str, str]) -> List[Dict[str, Any]]:
     """Load a namespace list from either dict-like or LangGraph store backends."""
     if store is None:
         return []
@@ -311,11 +311,7 @@ def _load_namespace_entries(store: Any, namespace: Tuple[str, str]) -> List[Dict
         try:
             item = store.get(namespace, _NAMESPACE_ENTRIES_KEY)
             if inspect.isawaitable(item):
-                logger.warning(
-                    "memory_manager.load_namespace: async store.get detected; "
-                    "sync memory manager cannot await it"
-                )
-                return []
+                item = await item
             return _entries_from_item(item)
         except Exception:
             # Fall back to search() when get() is unavailable or incompatible.
@@ -325,11 +321,7 @@ def _load_namespace_entries(store: Any, namespace: Tuple[str, str]) -> List[Dict
         try:
             items = store.search(namespace)
             if inspect.isawaitable(items):
-                logger.warning(
-                    "memory_manager.load_namespace: async store.search detected; "
-                    "sync memory manager cannot await it"
-                )
-                return []
+                items = await items
             for item in items or []:
                 key = getattr(item, "key", None)
                 if key == _NAMESPACE_ENTRIES_KEY:
@@ -342,7 +334,7 @@ def _load_namespace_entries(store: Any, namespace: Tuple[str, str]) -> List[Dict
     return []
 
 
-def _save_namespace_entries(
+async def _save_namespace_entries(
     store: Any,
     namespace: Tuple[str, str],
     entries: List[Dict[str, Any]],
@@ -363,11 +355,7 @@ def _save_namespace_entries(
         try:
             result = store.put(namespace, _NAMESPACE_ENTRIES_KEY, {"entries": entries})
             if inspect.isawaitable(result):
-                logger.warning(
-                    "memory_manager.save_namespace: async store.put detected; "
-                    "sync memory manager cannot await it"
-                )
-                return False
+                await result
             return True
         except Exception as exc:
             logger.warning("memory_manager.save_namespace(put): failed (%s)", exc)
@@ -376,11 +364,12 @@ def _save_namespace_entries(
     return False
 
 
+
 # ═══════════════════════════════════════════════════════════════════════
 # READ
 # ═══════════════════════════════════════════════════════════════════════
 
-def read_memories(
+async def read_memories(
     store: Any,
     agent_name: str,
     repository_id: str,
@@ -392,7 +381,7 @@ def read_memories(
     if store is None:
         return []
     namespace = (agent_name, repository_id)
-    return _load_namespace_entries(store, namespace)
+    return await _load_namespace_entries(store, namespace)
 
 
 def filter_memories(
@@ -426,7 +415,7 @@ def filter_memories(
 # WRITE
 # ═══════════════════════════════════════════════════════════════════════
 
-def write_memories(
+async def write_memories(
     store: Any,
     agent_name: str,
     repository_id: str,
@@ -441,13 +430,13 @@ def write_memories(
 
     namespace = (agent_name, repository_id)
     try:
-        existing: List[Dict[str, Any]] = _load_namespace_entries(store, namespace)
+        existing: List[Dict[str, Any]] = await _load_namespace_entries(store, namespace)
         combined = _compact_pool(existing, new_entries, agent_name)
 
         # Apply caps — keep most recent entries
         good_pool = [e for e in combined if e.get("type") in _GOOD_TYPES][-_GOOD_CAP:]
         bad_pool  = [e for e in combined if e.get("type") in _BAD_TYPES ][-_BAD_CAP:]
-        if not _save_namespace_entries(store, namespace, good_pool + bad_pool):
+        if not await _save_namespace_entries(store, namespace, good_pool + bad_pool):
             return 0
 
         logger.info(
@@ -554,7 +543,7 @@ _GLOBAL_BAD_CAP = 25
 _USER_PREF_CAP = 20
 
 
-def read_global_memories(
+async def read_global_memories(
     store: Any,
     agent_name: str,
 ) -> List[Dict[str, Any]]:
@@ -566,10 +555,10 @@ def read_global_memories(
     if store is None:
         return []
     namespace = ("_global_", agent_name)
-    return _load_namespace_entries(store, namespace)
+    return await _load_namespace_entries(store, namespace)
 
 
-def write_global_memories(
+async def write_global_memories(
     store: Any,
     agent_name: str,
     new_entries: List[Dict[str, Any]],
@@ -584,13 +573,13 @@ def write_global_memories(
 
     namespace = ("_global_", agent_name)
     try:
-        existing: List[Dict[str, Any]] = _load_namespace_entries(store, namespace)
+        existing: List[Dict[str, Any]] = await _load_namespace_entries(store, namespace)
         combined = _compact_pool(existing, new_entries, agent_name)
 
         # Apply global caps (larger than repo-specific caps)
         good_pool = [e for e in combined if e.get("type") in _GOOD_TYPES][-_GLOBAL_GOOD_CAP:]
         bad_pool = [e for e in combined if e.get("type") in _BAD_TYPES][-_GLOBAL_BAD_CAP:]
-        if not _save_namespace_entries(store, namespace, good_pool + bad_pool):
+        if not await _save_namespace_entries(store, namespace, good_pool + bad_pool):
             return 0
 
         logger.info(
@@ -604,7 +593,7 @@ def write_global_memories(
         return 0
 
 
-def read_user_preferences(
+async def read_user_preferences(
     store: Any,
     user_id: str,
 ) -> List[Dict[str, Any]]:
@@ -616,10 +605,10 @@ def read_user_preferences(
     if store is None:
         return []
     namespace = ("_user_", user_id)
-    return _load_namespace_entries(store, namespace)
+    return await _load_namespace_entries(store, namespace)
 
 
-def write_user_preferences(
+async def write_user_preferences(
     store: Any,
     user_id: str,
     preferences: List[Dict[str, Any]],
@@ -637,7 +626,7 @@ def write_user_preferences(
 
     namespace = ("_user_", user_id)
     try:
-        existing: List[Dict[str, Any]] = _load_namespace_entries(store, namespace)
+        existing: List[Dict[str, Any]] = await _load_namespace_entries(store, namespace)
 
         added = 0
         for pref in preferences:
@@ -656,7 +645,7 @@ def write_user_preferences(
 
         # Apply cap
         updated = existing[-_USER_PREF_CAP:]
-        if not _save_namespace_entries(store, namespace, updated):
+        if not await _save_namespace_entries(store, namespace, updated):
             return 0
 
         if added:
@@ -700,7 +689,7 @@ def build_user_preference_context(
     return "\n".join(lines)
 
 
-def read_memories_hierarchical(
+async def read_memories_hierarchical(
     store: Any,
     agent_name: str,
     repository_id: str,
@@ -738,13 +727,13 @@ def read_memories_hierarchical(
     Tuple of (global_good, global_bad), (repo_good, repo_bad), user_preferences
     """
     # Read global memories (cross-repo)
-    global_memories = read_global_memories(store, agent_name)
+    global_memories = await read_global_memories(store, agent_name)
     global_good, global_bad = filter_memories(
         global_memories, limit_good=limit_global_good, limit_bad=limit_global_bad
     )
 
     # Read repo-specific memories
-    repo_memories = read_memories(store, agent_name, repository_id)
+    repo_memories = await read_memories(store, agent_name, repository_id)
     repo_good, repo_bad = filter_memories(
         repo_memories, limit_good=limit_repo_good, limit_bad=limit_repo_bad
     )
@@ -752,12 +741,12 @@ def read_memories_hierarchical(
     # Read user preferences
     user_prefs = []
     if user_id:
-        user_prefs = read_user_preferences(store, user_id)
+        user_prefs = await read_user_preferences(store, user_id)
 
     return (global_good, global_bad), (repo_good, repo_bad), user_prefs
 
 
-def write_memories_hierarchical(
+async def write_memories_hierarchical(
     store: Any,
     agent_name: str,
     repository_id: str,
@@ -790,12 +779,12 @@ def write_memories_hierarchical(
         allowed_entries = _filter_global_write_entries(agent_name, entries)
         if not allowed_entries:
             return 0
-        return write_global_memories(store, agent_name, allowed_entries)
+        return await write_global_memories(store, agent_name, allowed_entries)
     elif scope == "user" and user_id:
-        return write_user_preferences(store, user_id, entries)
+        return await write_user_preferences(store, user_id, entries)
     else:
         # Default to repo scope
-        return write_memories(store, agent_name, repository_id, entries)
+        return await write_memories(store, agent_name, repository_id, entries)
 
 
 def build_hierarchical_memory_context(
