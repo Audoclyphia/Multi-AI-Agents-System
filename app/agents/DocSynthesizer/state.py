@@ -105,7 +105,7 @@ class KGSchemaInfo(TypedDict, total=False):
 KG_SCHEMA: KGSchemaInfo = {
     "node_kinds": [
         "REPOSITORY", "MODULE", "FILE", "CLASS",
-        "INTERFACE", "FUNCTION", "CLUSTER",
+        "INTERFACE", "FUNCTION", "CLUSTER", "ENDPOINT"
     ],
     "relationship_types": [
         "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS", "BELONGS_TO", "EXTERNAL_REPO_CALL",
@@ -129,6 +129,10 @@ KG_SCHEMA: KGSchemaInfo = {
                        "summary_purpose", "summary_feature_domain", "summary_complexity_score",
                        "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
                        "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "ENDPOINT":   ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
         "CLUSTER":    ["name", "uri", "repo_id", "project_id", "centroid", "summary_purpose", "summary_feature_domain",
                        "metadata_json", "created_at", "updated_at"],
     },
@@ -143,6 +147,7 @@ KG_CONCEPTUAL_SCHEMA: Dict[str, Any] = {
         {"kind": "CLASS", "description": "A class definition with methods and attributes"},
         {"kind": "INTERFACE", "description": "An interface or abstract contract"},
         {"kind": "FUNCTION", "description": "A standalone function or method"},
+        {"kind": "ENDPOINT", "description": "An API route or web endpoint definition"},
         {"kind": "CLUSTER", "description": "A semantic grouping of related code by feature domain"},
     ],
     "relationship_types": [

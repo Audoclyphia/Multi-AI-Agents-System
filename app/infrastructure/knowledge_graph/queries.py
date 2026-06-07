@@ -153,22 +153,28 @@ def api_endpoints_and_routes() -> str:
     code_snippet – first 500 chars of the handler source
     """
     return """
-    MATCH (f:KGNode {kind: 'FILE'})
-    WHERE f.repo_id = $repo_id
-    AND (toLower(f.file_path) CONTAINS 'api'
-       OR toLower(f.file_path) CONTAINS 'route'
-       OR toLower(f.file_path) CONTAINS 'endpoint'
-       OR toLower(f.file_path) CONTAINS 'view'
-       OR toLower(f.file_path) CONTAINS 'handler')
-    MATCH (f)-[:CONTAINS]->(n:KGNode)
-    WHERE n.kind IN ['ENDPOINT', 'FUNCTION']
-    RETURN f.file_path                              AS file_path,
+    MATCH (n:KGNode)
+    WHERE n.repo_id = $repo_id
+      AND (
+        n.kind = 'ENDPOINT'
+        OR (
+          n.kind = 'FUNCTION'
+          AND (
+             toLower(n.file_path) CONTAINS 'api'
+             OR toLower(n.file_path) CONTAINS 'route'
+             OR toLower(n.file_path) CONTAINS 'endpoint'
+             OR toLower(n.file_path) CONTAINS 'view'
+             OR toLower(n.file_path) CONTAINS 'handler'
+          )
+        )
+      )
+    RETURN n.file_path                              AS file_path,
            n.name                                   AS handler_name,
            n.kind                                   AS kind,
            n.summary_purpose                        AS purpose,
            n.metadata_json                          AS metadata_json,
            left(coalesce(n.code_snippet, ''), 500)  AS code_snippet
-    ORDER BY f.file_path, n.name
+    ORDER BY n.file_path, n.name
     LIMIT 40
     """
 
