@@ -222,10 +222,20 @@ class MemoryStoreSettings(BaseSettings):
     backend: str = Field(default="memory", description="memory | postgres")
     postgres_uri: Optional[str] = Field(
         default=None,
-        description="PostgreSQL connection string for PostgresStore",
+        validation_alias=AliasChoices("MEMORYSTORE_POSTGRES_URI", "DATABASE_URL"),
+        description="PostgreSQL connection string for SupabaseMemoryStore. "
+                    "Falls back to DATABASE_URL if MEMORYSTORE_POSTGRES_URI is not set.",
     )
 
     model_config = SettingsConfigDict(env_prefix="MEMORYSTORE_")
+
+
+class LangMemSettings(BaseSettings):
+    """Settings for LangMem agent memory client."""
+    api_url: Optional[str] = Field(default=None, validation_alias=AliasChoices("LANGMEM_API_URL"))
+    api_key: Optional[str] = Field(default=None, validation_alias=AliasChoices("LANGMEM_API_KEY"))
+
+    model_config = SettingsConfigDict(env_prefix="LANGMEM_")
 
 
 class Settings(BaseSettings):
@@ -246,6 +256,7 @@ class Settings(BaseSettings):
     relational_db: RelationalDBSettings = Field(default_factory=RelationalDBSettings)
     checkpoint: CheckpointSettings = Field(default_factory=CheckpointSettings)
     memory_store: MemoryStoreSettings = Field(default_factory=MemoryStoreSettings)
+    langmem: LangMemSettings = Field(default_factory=LangMemSettings)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -281,6 +292,12 @@ def _apply_langsmith_env(s: Settings) -> None:
     if lc.api_key:
         _set("LANGCHAIN_API_KEY", lc.api_key)
     _set("LANGCHAIN_PROJECT", lc.project)
+
+    lm = s.langmem
+    if lm.api_key:
+        _set("LANGMEM_API_KEY", lm.api_key)
+    if lm.api_url:
+        _set("LANGMEM_API_URL", lm.api_url)
 
 
 _apply_langsmith_env(settings)

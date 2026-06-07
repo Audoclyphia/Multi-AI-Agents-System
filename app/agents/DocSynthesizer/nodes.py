@@ -21,6 +21,8 @@ from .context_utils import (
 )
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata
+from app.agents.DocSynthesizer import memory_manager
+from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
 
@@ -102,6 +104,265 @@ def _build_repository_context_from_overview(
         ctx["files"] = list(overview.get("files") or [])
 
     return ctx
+
+
+def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
+    """
+    Parse pr_feedback and user_feedback from the state, and write them to either
+    user_preferences or repository-level memories via memory_manager.
+    """
+    repository_id = state.get("repository_id")
+    user_id = state.get("user_id")
+    if not repository_id:
+        return
+
+    # Ingest user_feedback (usually style/formatting/tonal preferences) -> user_preferences
+    user_feedbacks = state.get("user_feedback") or []
+    user_pref_entries = []
+    repo_negative_entries = {}  # mapping from agent_name -> list of entries
+
+    for item in user_feedbacks:
+        if not item:
+            continue
+        # Standardise to dict or parse from dict
+        if isinstance(item, str):
+            # Parse simple string preference
+            user_pref_entries.append({
+                "type": "preference",
+                "category": "style",
+                "value": item,
+            })
+        elif isinstance(item, dict):
+            val = item.get("value") or item.get("feedback") or item.get("comment") or item.get("text")
+            if not val:
+                continue
+            cat = item.get("category") or "style"
+            user_pref_entries.append({
+                "type": "preference",
+                "category": cat,
+                "value": val,
+            })
+
+    # Ingest pr_feedback (usually PR review comments identifying issues/failures) -> repository-level memories as negative examples
+    pr_feedbacks = state.get("pr_feedback") or []
+    for item in pr_feedbacks:
+        if not item:
+            continue
+        text = ""
+        agent_target = "readme"  # default target
+        
+        if isinstance(item, str):
+            text = item
+            # Try to guess the agent from keywords in the feedback
+            text_lower = text.lower()
+            if "comment" in text_lower or "docstring" in text_lower:
+                agent_target = "comment"
+            elif "uml" in text_lower or "diagram" in text_lower or "plantuml" in text_lower or "mermaid" in text_lower:
+                agent_target = "uml"
+            elif "api" in text_lower or "endpoint" in text_lower or "swagger" in text_lower or "openapi" in text_lower:
+                agent_target = "api"
+            elif "changelog" in text_lower or "change log" in text_lower:
+                agent_target = "changelog"
+        elif isinstance(item, dict):
+            text = item.get("feedback") or item.get("comment") or item.get("text") or ""
+            target = item.get("agent") or item.get("agent_name")
+            if target:
+                agent_target = target.lower().replace("_agent", "").replace("comments", "comment")
+            else:
+                # Guess from text
+                text_lower = text.lower()
+                if "comment" in text_lower or "docstring" in text_lower:
+                    agent_target = "comment"
+                elif "uml" in text_lower or "diagram" in text_lower or "plantuml" in text_lower or "mermaid" in text_lower:
+                    agent_target = "uml"
+                elif "api" in text_lower or "endpoint" in text_lower or "swagger" in text_lower or "openapi" in text_lower:
+                    agent_target = "api"
+                elif "changelog" in text_lower or "change log" in text_lower:
+                    agent_target = "changelog"
+
+        if not text:
+            continue
+
+        # Form a negative entry according to the agent's schema
+        entry = {}
+        if agent_target == "comment":
+            entry = {
+                "type": "failure_pattern",
+                "kind": "FUNCTION",
+                "language": "python",
+                "failure_reason": text,
+                "bad_comment": "",
+                "purpose": "PR review feedback correction",
+            }
+        elif agent_target == "uml":
+            entry = {
+                "type": "render_fix",
+                "diagram_type": "architecture",
+                "error": text,
+                "fix_applied": "Manual correction based on PR review",
+            }
+        elif agent_target == "api":
+            entry = {
+                "type": "reflection_fix",
+                "endpoint_pattern": "general",
+                "issue_type": "PR feedback",
+                "fix_applied": text,
+            }
+        elif agent_target == "changelog":
+            entry = {
+                "type": "false_positive",
+                "commit_pattern": "general",
+                "reason_not_worth_logging": text,
+            }
+        else:  # readme
+            entry = {
+                "type": "bad_section",
+                "section": "general",
+                "failure_reason": text,
+                "bad_content_preview": "",
+            }
+
+        repo_negative_entries.setdefault(agent_target, []).append(entry)
+
+    # Write to user preferences if we have user_id
+    if user_pref_entries and user_id:
+        try:
+            memory_manager.write_memories_hierarchical(
+                store=store,
+                agent_name="general",
+                repository_id=repository_id,
+                entries=user_pref_entries,
+                scope="user",
+                user_id=user_id,
+            )
+            logger.info("ingest_user_feedback: stored %d user preference entries", len(user_pref_entries))
+        except Exception as e:
+            logger.warning("ingest_user_feedback user_prefs error: %s", e)
+
+    # Write to repository-level negative memory entries
+    for agent, entries in repo_negative_entries.items():
+        try:
+            memory_manager.write_memories_hierarchical(
+                store=store,
+                agent_name=agent,
+                repository_id=repository_id,
+                entries=entries,
+                scope="repo",
+            )
+            logger.info("ingest_user_feedback: stored %d repository level negative memories for agent %s", len(entries), agent)
+        except Exception as e:
+            logger.warning("ingest_user_feedback repo memories error for %s: %s", agent, e)
+
+
+async def log_qa_failure_memory(
+    agent_name: str,
+    feedback: Dict[str, Any],
+    state: DocSynthesizerState,
+    store: Any,
+) -> None:
+    """
+    Log QA validation failure critique pattern to repository-level and global scopes.
+    """
+    repository_id = state.get("repository_id")
+    if not repository_id:
+        return
+
+    # Extract all issues / critiques to form a failure reason string
+    issues = feedback.get("issues") or []
+    if isinstance(issues, str):
+        issues = [issues]
+    
+    critique = feedback.get("critique") or feedback.get("message") or ""
+    
+    reasons = []
+    if critique:
+        reasons.append(str(critique))
+    for iss in issues:
+        if str(iss) not in reasons:
+            reasons.append(str(iss))
+            
+    failure_text = "; ".join(reasons) if reasons else "QA validation failed"
+
+    # Map the failed agent to its corresponding memory schema and entry type
+    entry = {}
+    name = agent_name.lower().replace("_agent", "").replace("comments", "comment")
+    if name == "comment":
+        entry = {
+            "type": "failure_pattern",
+            "kind": "FUNCTION",
+            "language": "python",
+            "failure_reason": failure_text,
+            "bad_comment": "",
+            "purpose": "QA verifier failure correction",
+        }
+    elif name == "uml":
+        entry = {
+            "type": "render_fix",
+            "diagram_type": "architecture",
+            "error": failure_text,
+            "fix_applied": "QA correction",
+        }
+    elif name == "api":
+        entry = {
+            "type": "reflection_fix",
+            "endpoint_pattern": "general",
+            "issue_type": "QA failure",
+            "fix_applied": failure_text,
+        }
+    elif name == "changelog":
+        entry = {
+            "type": "false_positive",
+            "commit_pattern": "general",
+            "reason_not_worth_logging": failure_text,
+        }
+    else:  # readme
+        entry = {
+            "type": "bad_section",
+            "section": "general",
+            "failure_reason": failure_text,
+            "bad_content_preview": "",
+        }
+
+    # Write to repository scope
+    try:
+        await memory_manager.write_memories_hierarchical(
+            store=store,
+            agent_name=name,
+            repository_id=repository_id,
+            entries=[entry],
+            scope="repo",
+        )
+        logger.info("log_qa_failure_memory: saved repo memory failure entry for agent %s", name)
+    except Exception as e:
+        logger.warning("log_qa_failure_memory repo scope error: %s", e)
+
+    # Write to global scope if it passes signal gates
+    try:
+        await memory_manager.write_memories_hierarchical(
+            store=store,
+            agent_name=name,
+            repository_id=repository_id,
+            entries=[entry],
+            scope="global",
+        )
+        logger.info("log_qa_failure_memory: saved global memory failure entry for agent %s", name)
+    except Exception as e:
+        logger.warning("log_qa_failure_memory global scope error: %s", e)
+
+    # Also record as episodic memory via LangMem for future consolidation into ProceduralRules
+    project_id = state.get("project_id") or repository_id
+    try:
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repository_id,
+            content=f"[QA failure] Agent: {name}. Reason: {failure_text}",
+            metadata={"agent": name, "source": "qa_verifier"},
+        )
+        logger.info("log_qa_failure_memory: episodic memory recorded for agent %s", name)
+    except Exception as e:
+        logger.warning("log_qa_failure_memory episodic record error: %s", e)
+
 
 
 async def shared_retrieval_node(
@@ -951,6 +1212,8 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 failed_agents.append(name)
                 feedback = qa_meta.get("feedback", {})
                 agent_feedback[name] = feedback if isinstance(feedback, dict) else {"message": str(feedback)}
+                if store is not None:
+                    await log_qa_failure_memory(name, agent_feedback[name], state, store)
         except Exception as exc:
             logger.error(
                 "DocSynthesizer: QA verification raised for '%s' — treating as inconclusive: %s",
@@ -974,6 +1237,24 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         }
 
     logger.info("DocSynthesizer: QA complete — no retry needed")
+
+    # Trigger LangMem consolidation: distill episodic QA failures into ProceduralRules.
+    # Runs only when QA is fully done (no more retries) and there were failures this cycle.
+    if store is not None and agent_feedback:
+        project_id = state.get("project_id") or repo_id
+        for agent_name in agent_feedback:
+            try:
+                consolidated = await langmem_manager.trigger_memory_consolidation(
+                    store=store,
+                    project_id=project_id,
+                    repo_id=repo_id,
+                    agent_name=agent_name,
+                )
+                if consolidated:
+                    logger.info("DocSynthesizer: LangMem consolidation complete for agent '%s'", agent_name)
+            except Exception as exc:
+                logger.warning("DocSynthesizer: LangMem consolidation failed for '%s': %s", agent_name, exc)
+
     return {
         "qa_results": qa_results,
         "agent_feedback": agent_feedback,
