@@ -10,10 +10,13 @@ __pycache__/
 *$py.class
 *.hprof
 *.pyc
+*.pyo
+*.pyd
 
 # Environments
 venv/
 .venv/
+venv311/
 **/.venv
 **/venv
 env/
@@ -36,6 +39,9 @@ evals/
 scripts/
 project&repoConfig.json
 
+# Windows lock files (we generate them in Docker)
+requirements.lock
+
 # Docker and OS specific
 .dockerignore
 Dockerfile
@@ -43,30 +49,6 @@ docker-compose.yml
 .DS_Store
 Thumbs.db
 
-# Python cache
-__pycache__
-*.pyc
-*.pyo
-*.pyd
-
-# Virtual envs
-.venv
-venv
-
 # HuggingFace cache
 .cache
 huggingface
-
-# Git
-.git
-
-# Local env
-.env
-
-# Tests
-tests
-evals
-
-# Docs
-docs
-*.md

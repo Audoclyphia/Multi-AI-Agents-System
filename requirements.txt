@@ -53,3 +53,7 @@ pytest
 pytest-cov
 pytest-xdist
 pytest-asyncio
+
+# ---- Compatibility Fixes ----
+pyarrow<15.0.0
+numpy<2.0.0

@@ -17,6 +17,21 @@ try:
 except ImportError:
     pass  # python-dotenv is optional; env vars must then be set externally
 
+try:
+    import yaml
+    _config_path = Path(__file__).resolve().parents[2] / "config.yaml"
+    if _config_path.exists():
+        with open(_config_path, "r", encoding="utf-8") as f:
+            config_data = yaml.safe_load(f) or {}
+            for k, v in config_data.items():
+                if k.upper() not in os.environ:
+                    if isinstance(v, bool):
+                        os.environ[k.upper()] = str(v).lower()
+                    else:
+                        os.environ[k.upper()] = str(v)
+except ImportError:
+    pass
+
 
 class RabbitMQSettings(BaseSettings):
     url: str = Field(
