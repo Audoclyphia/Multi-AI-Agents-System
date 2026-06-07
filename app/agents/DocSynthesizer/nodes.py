@@ -22,6 +22,7 @@ from .context_utils import (
 from .state import AgentLaneState, DiagramPlaceholder, DiagramSpec, DocSynthesizerState
 from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_metadata
 from app.agents.DocSynthesizer import memory_manager
+from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
 
@@ -272,7 +273,7 @@ def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
             logger.warning("ingest_user_feedback repo memories error for %s: %s", agent, e)
 
 
-def log_qa_failure_memory(
+async def log_qa_failure_memory(
     agent_name: str,
     feedback: Dict[str, Any],
     state: DocSynthesizerState,
@@ -343,7 +344,7 @@ def log_qa_failure_memory(
 
     # Write to repository scope
     try:
-        memory_manager.write_memories_hierarchical(
+        await memory_manager.write_memories_hierarchical(
             store=store,
             agent_name=name,
             repository_id=repository_id,
@@ -356,7 +357,7 @@ def log_qa_failure_memory(
 
     # Write to global scope if it passes signal gates
     try:
-        memory_manager.write_memories_hierarchical(
+        await memory_manager.write_memories_hierarchical(
             store=store,
             agent_name=name,
             repository_id=repository_id,
@@ -366,6 +367,21 @@ def log_qa_failure_memory(
         logger.info("log_qa_failure_memory: saved global memory failure entry for agent %s", name)
     except Exception as e:
         logger.warning("log_qa_failure_memory global scope error: %s", e)
+
+    # Also record as episodic memory via LangMem for future consolidation into ProceduralRules
+    project_id = state.get("project_id") or repository_id
+    try:
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repository_id,
+            content=f"[QA failure] Agent: {name}. Reason: {failure_text}",
+            metadata={"agent": name, "source": "qa_verifier"},
+        )
+        logger.info("log_qa_failure_memory: episodic memory recorded for agent %s", name)
+    except Exception as e:
+        logger.warning("log_qa_failure_memory episodic record error: %s", e)
+
 
 
 async def shared_retrieval_node(
@@ -1324,7 +1340,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 feedback = qa_meta.get("feedback", {})
                 agent_feedback[name] = feedback if isinstance(feedback, dict) else {"message": str(feedback)}
                 if store is not None:
-                    log_qa_failure_memory(name, agent_feedback[name], state, store)
+                    await log_qa_failure_memory(name, agent_feedback[name], state, store)
         except Exception as exc:
             logger.error(
                 "DocSynthesizer: QA verification raised for '%s' — treating as inconclusive: %s",
@@ -1348,6 +1364,24 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         }
 
     logger.info("DocSynthesizer: QA complete — no retry needed")
+
+    # Trigger LangMem consolidation: distill episodic QA failures into ProceduralRules.
+    # Runs only when QA is fully done (no more retries) and there were failures this cycle.
+    if store is not None and agent_feedback:
+        project_id = state.get("project_id") or repo_id
+        for agent_name in agent_feedback:
+            try:
+                consolidated = await langmem_manager.trigger_memory_consolidation(
+                    store=store,
+                    project_id=project_id,
+                    repo_id=repo_id,
+                    agent_name=agent_name,
+                )
+                if consolidated:
+                    logger.info("DocSynthesizer: LangMem consolidation complete for agent '%s'", agent_name)
+            except Exception as exc:
+                logger.warning("DocSynthesizer: LangMem consolidation failed for '%s': %s", agent_name, exc)
+
     return {
         "qa_results": qa_results,
         "planned_agents": [],
