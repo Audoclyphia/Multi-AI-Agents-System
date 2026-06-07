@@ -175,8 +175,7 @@ def _safe_get_documentation_config(repository_id: Optional[str]) -> Dict[str, An
 def _extract_repository_context(task_data: Dict[str, Any]) -> Dict[str, Any]:
     """Extract repository context from task_data with fallback to proto repo."""
     return (
-        task_data.get("repository_context")
-        or _proto_repo_to_context(task_data.get("repository"))
+        _proto_repo_to_context(task_data.get("repository"))
         or {}
     )
 

@@ -239,6 +239,39 @@ class WorkflowRuntime:
                     "state": f_state,
                 })
 
+        has_api = task.config.get("has_api", False)
+        has_cli = task.config.get("has_cli", False)
+        has_tests = task.config.get("has_tests", False)
+
+        if repo_config_id:
+            try:
+                from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                kg_client = Neo4jKG(repo_id=repo_config_id)
+                cypher = """
+                MATCH (n:KGNode)
+                WHERE n.repo_id = $repo_id
+                WITH coalesce(toLower(n.file_path), "") AS p, coalesce(n.kind, "") AS kind
+                RETURN 
+                  max(CASE WHEN kind = 'ENDPOINT' OR p CONTAINS '/api/' OR p STARTS WITH 'api/' OR p CONTAINS '/routes/' OR p STARTS WITH 'routes/' THEN 1 ELSE 0 END) = 1 AS kg_has_api,
+                  max(CASE WHEN p CONTAINS '/cli/' OR p STARTS WITH 'cli/' OR p ENDS WITH '__main__.py' THEN 1 ELSE 0 END) = 1 AS kg_has_cli,
+                  max(CASE WHEN p CONTAINS '/tests/' OR p STARTS WITH 'tests/' OR p CONTAINS '/test/' OR p STARTS WITH 'test/' OR p CONTAINS 'test_' OR p ENDS WITH '_test.py' THEN 1 ELSE 0 END) = 1 AS kg_has_tests
+                """
+                rows = kg_client.query(cypher, {"repo_id": repo_config_id})
+                if rows:
+                    if rows[0].get("kg_has_api"): has_api = True
+                    if rows[0].get("kg_has_cli"): has_cli = True
+                    if rows[0].get("kg_has_tests"): has_tests = True
+                kg_client.close()
+            except Exception as e:
+                logger.warning("Failed to query KG for task_data traits: %s", e)
+
+        project_types = list(task.config.get("project_types") or [])
+        tech_stack = list(task.config.get("tech_stack") or [])
+        if has_api and "api" not in project_types:
+            project_types.append("api")
+        if has_cli and "cli" not in project_types:
+            project_types.append("cli")
+
         return {
             "repository": {
                 "name": task.repository.name,
@@ -250,6 +283,11 @@ class WorkflowRuntime:
                 "default_branch": task.repository.default_branch,
                 "clone_url": task.repository.clone_url,
                 "html_url": task.repository.html_url,
+                "has_api": has_api,
+                "has_cli": has_cli,
+                "has_tests": has_tests,
+                "project_types": project_types,
+                "tech_stack": tech_stack,
             },
             "commits": commits,
             "added": list(task.added_nodes or []),
@@ -262,10 +300,6 @@ class WorkflowRuntime:
             "current_change_log_file": current_changelog_content,
             "agent_configs": task.config.get("agent_configs", {}),
         }
-
-    @staticmethod
-    def _normalize_repository_uri(full_name: str) -> str:
-        return full_name if full_name.startswith("repo://") else f"repo://{full_name}"
 
     @staticmethod
     def _extract_comment_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
@@ -514,7 +548,7 @@ class WorkflowRuntime:
 
     async def _run_task_async(self, task: DocumentationTask) -> Dict[str, Any]:
         repository_full_name = task.repository.full_name
-        repository_uri = self._normalize_repository_uri(repository_full_name)
+        repository_uri = repository_full_name
         task_type = self._resolve_task_type(task)
         task_data = await self._build_task_data_async(task)
         logger.debug("Task Files: %s", task_data["files"])
