@@ -2,6 +2,8 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from app.agents.orchestrator.nodes import _run_qa_verifier, _fallback_plan
 from app.agents.orchestrator.state import OrchestratorState
+from app.agents.DocSynthesizer.nodes import qa_verify_node
+from app.agents.DocSynthesizer.state import DocSynthesizerState
 
 @pytest.mark.asyncio
 class TestOrchestratorQAIntegration:
@@ -68,3 +70,25 @@ class TestOrchestratorQAIntegration:
         # qa_verifier should NOT be here if only doc_synthesizer is running 
         # (because doc_synthesizer has its own internal QA)
         assert "qa_verifier" not in agent_names
+
+    async def test_qa_does_not_retry_already_maxed_agents(self):
+        """Agents at qa_attempts >= 1 must not be re-added to failed_agents."""
+        state = DocSynthesizerState(
+            completed_agents=["readme", "diagrams"],
+            qa_results={
+                "readme": {"verification_passed": False, "overall_score": 0.4},
+                "diagrams": {"verification_passed": True, "overall_score": 0.9},
+            },
+            qa_attempts=1,  # Already used our one retry
+            documentation_sections={"readme": "# Test", "diagrams": "{}"},
+            repository_id="test_repo",
+            task_id="test_task",
+        )
+        
+        # Mock verifier that won't be called since agents are already in qa_results
+        mock_verifier = AsyncMock()
+        mock_config = {"configurable": {"qa_verifier": mock_verifier}}
+        result = await qa_verify_node(state, mock_config)
+        
+        # Should NOT schedule another retry since qa_attempts >= 1
+        assert result.get("planned_agents") == []

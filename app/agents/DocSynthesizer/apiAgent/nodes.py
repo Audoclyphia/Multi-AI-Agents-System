@@ -322,6 +322,8 @@ async def llm_processing_node(
         if endpoints_to_regenerate and endpoint in endpoints_to_regenerate:
             enhanced_summary = f"{summary}\n\nIMPORTANT: Previous generation had errors. HTTP method MUST be {method}. Generate accurate documentation matching this method."
         
+        qa_feedback = state.get("qa_feedback")
+
         try:
             generated_doc = await doc_generator.generate(
                 endpoint, 
@@ -330,6 +332,7 @@ async def llm_processing_node(
                 method,
                 context_nodes=endpoint_context,
                 memory_context=api_memory_ctx,
+                qa_feedback=qa_feedback,
             )
             all_generated_docs.append({
                 "endpoint": endpoint,

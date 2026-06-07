@@ -27,6 +27,11 @@ from .metrics import (
     evaluate_readme_document,
     evaluate_uml_documents,
 )
+from .clear_metrics_integration import (
+    aggregate_clear_summary,
+    compute_clear_composite_score,
+    load_clear_metrics_for_repo,
+)
 
 METHODOLOGY_METADATA: Dict[str, Any] = {
     "version": "paper-aligned-v1",
@@ -156,6 +161,17 @@ def main() -> int:
             for document_type, entity_set in sorted(kg_entities_by_document_type.items())
         }
 
+        # Load CLEAR metrics for this repository
+        clear_metrics_data = load_clear_metrics_for_repo(repo_artifacts.repo_dir)
+        clear_metrics = None
+        if clear_metrics_data:
+            clear_scores = compute_clear_composite_score(clear_metrics_data)
+            clear_metrics = {
+                "metrics": clear_metrics_data,
+                "scores": clear_scores,
+                "_source": clear_metrics_data.get("_source", "unknown"),
+            }
+        
         repo_reports.append(
             {
                 "repo_name": repo_artifacts.repo_name,
@@ -177,10 +193,12 @@ def main() -> int:
                 },
                 "overall": overall,
                 "categories": {name: result.to_dict() for name, result in categories.items()},
+                "clear_metrics": clear_metrics,
             }
         )
 
     summary = _build_summary(repo_reports)
+    clear_summary = aggregate_clear_summary(repo_reports)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "evaluation_track": "deterministic-runtime",
@@ -191,6 +209,7 @@ def main() -> int:
         "metric_profile_path": str(args.metric_profile) if args.metric_profile else None,
         "methodology": dict(METHODOLOGY_METADATA),
         "summary": summary,
+        "clear_summary": clear_summary,
         "repositories": repo_reports,
     }
 
@@ -271,13 +290,34 @@ def _print_console_summary(report: Dict[str, Any], output_path: Path) -> None:
         for category_name in sorted(category_averages):
             print(f"  {category_name}: {category_averages[category_name]:.4f}")
 
+    # Print CLEAR metrics summary if available
+    clear_summary = report.get("clear_summary", {})
+    if clear_summary and clear_summary.get("repo_count", 0) > 0:
+        print("\nCLEAR Framework summary")
+        print("----------------------")
+        print(f"Repositories with CLEAR metrics: {clear_summary['repo_count']}")
+        print(f"  Measured: {clear_summary['measured_count']}")
+        print(f"  Inferred: {clear_summary['inferred_count']}")
+        print(f"CLEAR composite average: {clear_summary['composite_average']:.4f}")
+        
+        dimension_averages = clear_summary.get("dimension_averages", {})
+        if dimension_averages:
+            print("CLEAR dimension averages:")
+            for dim_name in sorted(dimension_averages):
+                print(f"  {dim_name}: {dimension_averages[dim_name]:.4f}")
+
     print("\nPer-repository scores:")
     for repo in report["repositories"]:
         overall = repo["overall"]
-        print(
-            f"  {repo['repo_name']}: {overall['score']:.4f} "
-            f"(rubric {overall['rubric_level']} - {overall['rubric_label']})"
-        )
+        clear_score = None
+        if repo.get("clear_metrics") and repo["clear_metrics"].get("scores"):
+            clear_score = repo["clear_metrics"]["scores"].get("composite")
+        
+        score_line = f"  {repo['repo_name']}: {overall['score']:.4f} "
+        score_line += f"(rubric {overall['rubric_level']} - {overall['rubric_label']})"
+        if clear_score is not None:
+            score_line += f" | CLEAR: {clear_score:.4f}"
+        print(score_line)
 
     print(f"\nSaved report: {output_path}")
 

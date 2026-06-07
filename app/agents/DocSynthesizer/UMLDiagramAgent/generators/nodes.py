@@ -168,7 +168,7 @@ async def type_retrieval_node(
 
     if change_type == "delta_update" and changed_uris and "cypher_query" in tool_map:
         delta_cypher = kg_queries.changed_node_neighborhood()
-        params_json = json.dumps({"uris": changed_uris, "limit": 200})
+        params_json = json.dumps({"uris": changed_uris, "limit": 200, "repo_id": repo_id})
         if tracer:
             tracer.tool_call(
                 "type_retrieval", "cypher_query",
@@ -428,6 +428,16 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 diagram_key=diagram_key,
                 label=f"Generation Extract LLM prompt for {diagram_key}",
             )
+
+        qa_feedback = state.get("qa_feedback")
+        if qa_feedback:
+            issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+            feedback_instruction = (
+                f"\n\n### ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
+                f"Your previous attempt failed Quality Assurance validation.\n"
+                f"You MUST fix the following issues:\n{issues}\n"
+            )
+            messages.append(SystemMessage(content=feedback_instruction))
             
         extract_response = await llm.ainvoke(messages)
         messages.append(extract_response)

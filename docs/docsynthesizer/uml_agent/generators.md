@@ -169,6 +169,11 @@ No scope narrowing is applied: if any sensitive kind changed in the repository, 
 
 ## Strategy Dispatch Flow
 
+![mermaid_410b1b83](..\..\diagrams\generators/mermaid_410b1b83.svg)
+
+<details>
+<summary>View Mermaid Source</summary>
+
 ```mermaid
 flowchart TD
     A[_type_specific_retrieval called\nwith diagram_type] --> B{STRATEGY_REGISTRY.get\ndiagram_type}
@@ -190,6 +195,9 @@ flowchart TD
     L -->|True| M[proceed to generation]
     L -->|False| N[return error result]
 ```
+
+</details>
+
 
 ---
 

@@ -17,6 +17,21 @@ try:
 except ImportError:
     pass  # python-dotenv is optional; env vars must then be set externally
 
+try:
+    import yaml
+    _config_path = Path(__file__).resolve().parents[2] / "config.yaml"
+    if _config_path.exists():
+        with open(_config_path, "r", encoding="utf-8") as f:
+            config_data = yaml.safe_load(f) or {}
+            for k, v in config_data.items():
+                if k.upper() not in os.environ:
+                    if isinstance(v, bool):
+                        os.environ[k.upper()] = str(v).lower()
+                    else:
+                        os.environ[k.upper()] = str(v)
+except ImportError:
+    pass
+
 
 class RabbitMQSettings(BaseSettings):
     url: str = Field(
@@ -25,7 +40,7 @@ class RabbitMQSettings(BaseSettings):
     )
     input_queue: str = Field(default="audoc_generation")
     output_queue: str = Field(default="audoc_results")
-    prefetch_count: int = Field(default=1)
+    prefetch_count: int = Field(default=10)
     retry_delay_seconds: int = Field(default=5)
 
     model_config = SettingsConfigDict(
@@ -45,10 +60,14 @@ class LLMSettings(BaseSettings):
     )
     model_name: str = Field(
         default="google/gemini-2.5-flash-lite",
-        validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME"),
+        validation_alias=AliasChoices("LLM_MODEL", "LLM_MODEL_NAME", "OPENROUTER_MODEL"),
     )
     temperature: float = Field(default=0.7)
-    max_tokens: int = Field(default=4096)
+    max_tokens: int = Field(default=16_384)
+    context_window: int = Field(
+        default=128_000,
+        description="Max INPUT tokens allowed per request. Enforced client-side before sending.",
+    )
 
     # --- Embeddings ---
     embedding_model_name: Optional[str] = Field(
@@ -247,6 +266,18 @@ class Settings(BaseSettings):
         default=10,
         validation_alias=AliasChoices("PROJECT_README_DEBOUNCE_MINUTES"),
         description="Minimum minutes between project-level README generations.",
+    )
+
+    graph_recursion_limit: int = Field(
+        default=200,
+        validation_alias=AliasChoices("GRAPH_RECURSION_LIMIT"),
+        description="Max LangGraph steps per graph invocation. CommentAgent needs ~10 steps per node x max nodes per run.",
+    )
+
+    max_artifact_plan_size: int = Field(
+        default=10,
+        validation_alias=AliasChoices("MAX_ARTIFACT_PLAN_SIZE"),
+        description="Max number of markdown docs generated per run. README.md is always index 0.",
     )
 
     rabbitmq: RabbitMQSettings = Field(default_factory=RabbitMQSettings)

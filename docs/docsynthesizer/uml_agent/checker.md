@@ -32,6 +32,11 @@ Returns `(bool, str)`: `(True, "")` means valid or unchecked; `(False, error_tex
 
 ## Backend Priority
 
+![mermaid_a2c9530d](..\..\diagrams\checker/mermaid_a2c9530d.svg)
+
+<details>
+<summary>View Mermaid Source</summary>
+
 ```mermaid
 flowchart TD
     A[check_mermaid_syntax called] --> B{MERMAID_CHECKER\nenv var set?}
@@ -53,6 +58,9 @@ flowchart TD
     I -->|ok| J[return True, '']
     I -->|fail| K[return False, error_text]
 ```
+
+</details>
+
 
 The `MERMAID_CHECKER` environment variable overrides the auto-detection:
 

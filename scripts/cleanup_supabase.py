@@ -51,11 +51,11 @@ def cleanup_database():
     # DELETE ORPHANED DOCUMENTS (If table exists and is populated)
     # ---------------------------------------------------------
     try:
-        all_docs = client.table("documents").select("id, repository_id").execute().data
+        all_docs = client.table("generated_documents").select("id, repository_id").execute().data
         delete_doc_ids = [d["id"] for d in all_docs if d.get("repository_id") not in keep_repo_ids]
         if delete_doc_ids:
-            client.table("documents").delete().in_("id", delete_doc_ids).execute()
-            print(f"Deleted {len(delete_doc_ids)} unused documents.")
+            client.table("generated_documents").delete().in_("id", delete_doc_ids).execute()
+            print(f"Deleted {len(delete_doc_ids)} unused generated_documents.")
     except Exception:
         # Table might not exist or error during fetch, safely ignore
         pass

@@ -18,9 +18,11 @@ Usage::
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, Any, List
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import BaseMessage
+from langchain_core.outputs import ChatResult
 
 from app.config.settings import get_settings
 
@@ -56,16 +58,22 @@ def get_chat_model(
     logger.info("Creating LLM  provider=%s  model=%s", provider, model)
 
     if provider == "huggingface":
-        return _build_huggingface(model, temperature, max_tokens)
+        raw_llm = _build_huggingface(model, temperature, max_tokens)
     elif provider == "openrouter":
-        return _build_openrouter(model, temperature, max_tokens)
+        raw_llm = _build_openrouter(model, temperature, max_tokens)
     elif provider == "local":
-        return _build_local(model, temperature, max_tokens)
+        raw_llm = _build_local(model, temperature, max_tokens)
     else:
         raise ValueError(
             f"Unknown LLM provider '{provider}'. "
             "Supported: huggingface, openrouter, local"
         )
+
+    # Wrap raw LLM with context budget enforcement dynamically
+    return ContextBudgetedLLM(
+        wrapped=raw_llm,
+        max_input_tokens=settings.llm.context_window,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -104,6 +112,7 @@ def _build_openrouter(
     max_tokens: int,
 ) -> BaseChatModel:
     """OpenRouter via ``ChatOpenAI`` with a custom ``base_url``."""
+    import os
     from langchain_openai import ChatOpenAI
 
     settings = get_settings()
@@ -114,12 +123,24 @@ def _build_openrouter(
             "Set LLM_OPENROUTER_API_KEY in your environment."
         )
 
+    # Dynamically resolve referer and app title to prevent hardcoding undeployed production domains
+    app_title = getattr(settings, "app_name", "Audoclyphia-AI")
+    referer = os.getenv("OPENROUTER_REFERER", "http://localhost:3000")
+
+    headers = {}
+    if referer:
+        headers["HTTP-Referer"] = referer
+    if app_title:
+        headers["X-Title"] = app_title
+
     return ChatOpenAI(
         model=model,
         openai_api_key=api_key,
         openai_api_base="https://openrouter.ai/api/v1",
         temperature=temperature,
         max_tokens=max_tokens,
+        max_retries=1,
+        default_headers=headers if headers else None,
     )
 
 
@@ -141,3 +162,78 @@ def _build_local(
         temperature=temperature,
         max_tokens=max_tokens,
     )
+
+
+# ---------------------------------------------------------------------------
+# Context Budgeted Wrapper
+# ---------------------------------------------------------------------------
+
+_CHARS_PER_TOKEN = 4  # conservative estimate
+
+def _enforce_context_budget(messages: List[BaseMessage], max_tokens: int) -> List[BaseMessage]:
+    """Drop oldest HumanMessage/AIMessage/ToolMessage entries until within budget."""
+    from langchain_core.messages import SystemMessage
+    
+    budget = max_tokens * _CHARS_PER_TOKEN
+    total = sum(len(str(m.content)) for m in messages)
+    if total <= budget:
+        return messages
+    
+    # Separate system messages (never truncated) from conversation history
+    system_msgs = [m for m in messages if isinstance(m, SystemMessage)]
+    history = [m for m in messages if not isinstance(m, SystemMessage)]
+    
+    system_size = sum(len(str(m.content)) for m in system_msgs)
+    allowed = budget - system_size
+    
+    # Drop from oldest history entries first
+    original_len = len(messages)
+    while history and sum(len(str(m.content)) for m in history) > allowed:
+        history.pop(0)
+    
+    truncated_count = original_len - (len(system_msgs) + len(history))
+    if truncated_count > 0:
+        logger.warning("Context budget exceeded (%d chars) - truncated %d messages", total, truncated_count)
+    return system_msgs + history
+
+
+class ContextBudgetedLLM(BaseChatModel):
+    """Wraps any BaseChatModel and truncates oldest non-system messages when over budget."""
+    
+    wrapped: BaseChatModel
+    max_input_tokens: int
+
+    @property
+    def _llm_type(self) -> str:
+        return f"budgeted-{self.wrapped._llm_type}"
+
+    def _generate(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        budgeted_messages = _enforce_context_budget(messages, self.max_input_tokens)
+        return self.wrapped._generate(budgeted_messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    async def _agenerate(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        budgeted_messages = _enforce_context_budget(messages, self.max_input_tokens)
+        return await self.wrapped._agenerate(budgeted_messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    def bind_tools(
+        self,
+        tools: Any,
+        **kwargs: Any,
+    ) -> Any:
+        """Delegate tool binding to the wrapped model and wrap the kwargs on self."""
+        bound_wrapped = self.wrapped.bind_tools(tools, **kwargs)
+        # bound_wrapped is a RunnableBinding holding the tools in its kwargs.
+        # We bind those same kwargs to self so that context budgeting is preserved.
+        return self.bind(**bound_wrapped.kwargs)

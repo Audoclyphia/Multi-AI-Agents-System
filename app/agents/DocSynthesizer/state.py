@@ -27,6 +27,16 @@ def _append_list(a: List, b: List) -> List:
     return list(a) + list(b)
 
 
+def _append_unique(a: List, b: List) -> List:
+    """Append, deduplicating by value."""
+    if not a:
+        a = []
+    if not b:
+        b = []
+    existing = set(a)
+    return list(a) + [x for x in b if x not in existing]
+
+
 # -----------------------------------------------------------------------
 # Shared KG retrieval types  (used by README agent, UML agent, etc.)
 # -----------------------------------------------------------------------
@@ -95,7 +105,7 @@ class KGSchemaInfo(TypedDict, total=False):
 KG_SCHEMA: KGSchemaInfo = {
     "node_kinds": [
         "REPOSITORY", "MODULE", "FILE", "CLASS",
-        "INTERFACE", "FUNCTION", "CLUSTER",
+        "INTERFACE", "FUNCTION", "CLUSTER", "ENDPOINT"
     ],
     "relationship_types": [
         "CONTAINS", "INHERITS", "USES", "IMPLEMENTS", "DEPENDS", "BELONGS_TO", "EXTERNAL_REPO_CALL",
@@ -119,6 +129,10 @@ KG_SCHEMA: KGSchemaInfo = {
                        "summary_purpose", "summary_feature_domain", "summary_complexity_score",
                        "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
                        "text_embedding", "metadata_json", "created_at", "updated_at"],
+        "ENDPOINT":   ["name", "uri", "repo_id", "project_id", "file_path", "language", "code_snippet", "code_hash",
+                       "summary_purpose", "summary_feature_domain", "summary_complexity_score",
+                       "summary_is_cross_repo_candidate", "summary_outbound_calls", "summary_inbound_contracts",
+                       "text_embedding", "metadata_json", "created_at", "updated_at"],
         "CLUSTER":    ["name", "uri", "repo_id", "project_id", "centroid", "summary_purpose", "summary_feature_domain",
                        "metadata_json", "created_at", "updated_at"],
     },
@@ -133,6 +147,7 @@ KG_CONCEPTUAL_SCHEMA: Dict[str, Any] = {
         {"kind": "CLASS", "description": "A class definition with methods and attributes"},
         {"kind": "INTERFACE", "description": "An interface or abstract contract"},
         {"kind": "FUNCTION", "description": "A standalone function or method"},
+        {"kind": "ENDPOINT", "description": "An API route or web endpoint definition"},
         {"kind": "CLUSTER", "description": "A semantic grouping of related code by feature domain"},
     ],
     "relationship_types": [
@@ -191,8 +206,8 @@ class DiagramPlaceholder(TypedDict):
 
     Built automatically from a ``DiagramSpec`` during planning:
     - ``key``      unique slug  (e.g. ``"sequence_auth_flow"``)
-    - ``markdown`` image ref    (e.g. ``![Auth Flow](docs/sequence_auth_flow.svg)``)
-    - ``path``     expected file path (e.g. ``docs/sequence_auth_flow.svg``)
+    - ``markdown`` image ref    (e.g. ``![Auth Flow](docs/sequence_auth_flow.mmd)``)
+    - ``path``     expected file path (e.g. ``docs/sequence_auth_flow.mmd``)
     """
     key: str
     markdown: str
@@ -260,13 +275,15 @@ class DocSynthesizerState(TypedDict, total=False):
 
     # Sub-agent coordination  (parallel)
     planned_agents: List[str]              # agents selected during planning
-    completed_agents: Annotated[List[str], _append_list]           # agents that have finished
+    completed_agents: Annotated[List[str], _append_unique]           # agents that have finished
     sub_agent_results: Annotated[Dict[str, Any], _merge_dicts]     # agent_name -> result dict
 
     # Per-agent overrides  (caller-supplied)
     agent_configs: Dict[str, Any]          # agent_name -> kwargs forwarded to that agent
     existing_docs: Dict[str, str]          # agent_name -> prior output (update mode)
     agent_feedback: Dict[str, Any]         # agent_name -> QA feedback (regenerate mode)
+    pr_feedback: Optional[List[Any]]       # PR review feedback
+    user_feedback: Optional[List[Any]]     # Explicit user feedback
 
     # Diagram configuration  (user-supplied or LLM-determined)
     diagram_specs: List[DiagramSpec]       # requested diagrams

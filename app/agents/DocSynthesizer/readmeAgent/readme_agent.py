@@ -159,6 +159,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "project_context": kwargs.get("project_context"),
             "project_readme": kwargs.get("project_readme"),
             "topology_edge_snapshot": kwargs.get("topology_edge_snapshot"),
+            "qa_feedback": kwargs.get("qa_feedback"),
         }
 
     async def _pre_process(self, state: ReadmeAgentState) -> ReadmeAgentState:
@@ -189,9 +190,26 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "intermediate_steps": [],
         }
 
-    def _get_run_config(self) -> Dict[str, Any]:
+    def _get_run_config(self, state: Any = None) -> Dict[str, Any]:
         """Pass LLM and tools to nodes via the LangGraph configurable dict."""
+        from app.config.settings import get_settings
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+        task_type = state.get("config", {}).get("mode", "") if hasattr(state, "get") else ""
+
         return {
+            "run_name": "ReadmeAgent",
+            "recursion_limit": get_settings().graph_recursion_limit,
+            "tags": ["readme-agent", "doc-synthesizer"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+                "task_type": task_type or "",
+            },
             "configurable": {
                 "llm": self.llm,
                 "tools": self._tools_list,
@@ -297,6 +315,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         task_id: str,
         config: Optional[ReadmeConfig] = None,
         user_id: Optional[str] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Generate README for a repository.
 
@@ -319,6 +338,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             task_id=task_id,
             user_id=user_id,
             config=config,
+            qa_feedback=qa_feedback,
         )
         result: AgentResult = await self.execute(initial_state=state)
         return result.content
@@ -334,6 +354,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         changed_files: Optional[List[str]] = None,
         config: Optional[ReadmeConfig] = None,
         user_id: Optional[str] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Update an existing README based on new context.
 
@@ -376,6 +397,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             deleted_nodes=deleted_nodes,
             files=files,
             changed_files=changed_files,
+            qa_feedback=qa_feedback,
         )
         result: AgentResult = await self.execute(initial_state=state)
         return result.content

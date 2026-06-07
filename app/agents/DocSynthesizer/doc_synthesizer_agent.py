@@ -192,6 +192,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             metadata["project_readme"] = project_readme
             metadata["topology_edge_snapshot"] = topology_edge_snapshot
 
+        # Extract readme_outputs from sub_agent_results
+        readme_outputs = final_state.get("sub_agent_results", {}).get("readme", {}).get("readme_outputs")
+        if not readme_outputs:
+            readme_outputs = readme_meta.get("readme_outputs")
+        if readme_outputs:
+            metadata["readme_outputs"] = readme_outputs
+
         return {
             "content": final_state.get("final_documentation", ""),
             "metadata": metadata,
@@ -202,7 +209,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     # Graph construction
     # ------------------------------------------------------------------
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
         """Pass the minimal set of objects each node needs via LangGraph's configurable dict.
 
         Nodes extract only what they use:
@@ -213,7 +220,24 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
           - qa_verify_node → qa_verifier
           - retry_dispatch_node → sub_agents, run_single_agent
         """
+        from app.config.settings import get_settings
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+        task_type = state.get("task_type") if hasattr(state, "get") else getattr(state, "task_type", "")
+
         return {
+            "run_name": "DocSynthesizerAgent",
+            "recursion_limit": get_settings().graph_recursion_limit,
+            "tags": ["doc-synthesizer", "sub-orchestrator"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+                "task_type": task_type or "",
+            },
             "configurable": {
                 "llm": self.llm,
                 "sub_agents": self.sub_agents,
@@ -464,6 +488,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         modified_nodes = state.get("modified_nodes")
         deleted_nodes = state.get("deleted_nodes")
         files = list(state.get("files") or [])
+        qa_feedback = state.get("agent_feedback", {}).get("readme")
 
         cls = agent.__class__
         is_native_readme_agent = (
@@ -489,95 +514,96 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if user_id is not None:
                 init_kwargs["user_id"] = user_id
 
+            if qa_feedback:
+                init_kwargs["qa_feedback"] = qa_feedback
+
             # Pass project_context and existing project readme if any
             project_id = preloaded_repo_ctx.get("project_id")
             should_generate_project_readme = False
             
-            if project_id:
-                from app.config.settings import get_settings
-                debounce_minutes = get_settings().project_readme_debounce_minutes
-                latest = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
-                if latest is None:
-                    should_generate_project_readme = True
-                else:
-                    generated_at_str = latest.get("generated_at")
-                    if generated_at_str:
-                        generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
-                        age = datetime.now(timezone.utc) - generated_at
-                        if age > timedelta(minutes=debounce_minutes):
-                            should_generate_project_readme = True
-                    else:
-                        should_generate_project_readme = True
+            # if project_id:
+            #     from app.config.settings import get_settings
+            #     debounce_minutes = get_settings().project_readme_debounce_minutes
+            #     latest = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+            #     if latest is None:
+            #         should_generate_project_readme = True
+            #     else:
+            #         generated_at_str = latest.get("generated_at")
+            #         if generated_at_str:
+            #             generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+            #             age = datetime.now(timezone.utc) - generated_at
+            #             if age > timedelta(minutes=debounce_minutes):
+            #                 should_generate_project_readme = True
+            #         else:
+            #             should_generate_project_readme = True
 
-                if task_type == "update":
-                    from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
-                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+            #     if task_type == "update":
+            #         from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
                     
-                    repo_id_clean = repo_id.removeprefix("repo://")
-                    kg_client = Neo4jKG(repo_id_clean)
+            #         repo_id_clean = repo_id.removeprefix("repo://")
+            #         kg_client = agent._knowledge_graph
 
-                    outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
-                    inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
+            #         outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
+            #         inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
                     
-                    current_edge_snapshot = []
-                    for row in (outbound_rows or []):
-                        current_edge_snapshot.append(f"{repo_id_clean}→{row.get('target_repo_id')}:{row.get('call_type')}")
-                    for row in (inbound_rows or []):
-                        current_edge_snapshot.append(f"{row.get('source_repo_id')}→{repo_id_clean}:{row.get('call_type')}")
+            #         current_edge_snapshot = []
+            #         for row in (outbound_rows or []):
+            #             current_edge_snapshot.append(f"{repo_id_clean}→{row.get('target_repo_id')}:{row.get('call_type')}")
+            #         for row in (inbound_rows or []):
+            #             current_edge_snapshot.append(f"{row.get('source_repo_id')}→{repo_id_clean}:{row.get('call_type')}")
 
-                    stored_snapshot = set()
-                    if latest and latest.get("metadata"):
-                        stored_snapshot = set(latest["metadata"].get("topology_edge_snapshot", []))
+            #         stored_snapshot = set()
+            #         if latest and latest.get("metadata"):
+            #             stored_snapshot = set(latest["metadata"].get("topology_edge_snapshot", []))
                     
-                    current_snapshot = set(current_edge_snapshot)
-                    if current_snapshot == stored_snapshot:
-                        logger.info("Project README topology unchanged — skipping update for project=%s", project_id)
-                        should_generate_project_readme = False
-                    else:
-                        logger.info(
-                            "Project README topology changed (%d edges differ) — scheduling patch",
-                            len(current_snapshot.symmetric_difference(stored_snapshot))
-                        )
-                        should_generate_project_readme = True
+            #         current_snapshot = set(current_edge_snapshot)
+            #         if current_snapshot == stored_snapshot:
+            #             logger.info("Project README topology unchanged — skipping update for project=%s", project_id)
+            #             should_generate_project_readme = False
+            #         else:
+            #             logger.info(
+            #                 "Project README topology changed (%d edges differ) — scheduling patch",
+            #                 len(current_snapshot.symmetric_difference(stored_snapshot))
+            #             )
+            #             should_generate_project_readme = True
 
             if task_type == "update":
                 init_kwargs["existing_readme"] = existing
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
             
-            if should_generate_project_readme and project_id:
-                project_context = {
-                    "project_id": project_id,
-                    "project_name": preloaded_repo_ctx.get("project_name"),
-                    "project_description": preloaded_repo_ctx.get("project_description"),
-                    "topology": {"cross_repo_topology": preloaded_repo_ctx.get("cross_repo_topology", {})},
-                    "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
-                }
+            # if should_generate_project_readme and project_id:
+            #     project_context = {
+            #         "project_id": project_id,
+            #         "project_name": preloaded_repo_ctx.get("project_name"),
+            #         "project_description": preloaded_repo_ctx.get("project_description"),
+            #         "topology": {"cross_repo_topology": preloaded_repo_ctx.get("cross_repo_topology", {})},
+            #         "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
+            #     }
                 
-                sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
-                if sibling_repositories:
-                    indexed_repo_ids = set()
-                    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
-                    from app.infrastructure.knowledge_graph.queries import repository_overview
-                    repo_id_clean = repo_id.removeprefix("repo://")
-                    kg_client = Neo4jKG(repo_id_clean)
+            #     sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
+            #     if sibling_repositories:
+            #         indexed_repo_ids = set()
+            #         from app.infrastructure.knowledge_graph.queries import repository_overview
+            #         repo_id_clean = repo_id.removeprefix("repo://")
+            #         kg_client = agent._knowledge_graph
         
-                    for repo in sibling_repositories:
-                        sibling_id = repo.get("full_name") or repo.get("id")
-                        rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
-                        if rows:
-                            indexed_repo_ids.add(repo.get("id"))
+            #         for repo in sibling_repositories:
+            #             sibling_id = repo.get("full_name") or repo.get("id")
+            #             rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
+            #             if rows:
+            #                 indexed_repo_ids.add(repo.get("id"))
         
-                    project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
+            #         project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
 
-                if task_type == "update":
-                    project_context["topology_diff"] = True
+            #     if task_type == "update":
+            #         project_context["topology_diff"] = True
                 
-                init_kwargs["project_context"] = project_context
+            #     init_kwargs["project_context"] = project_context
                 
-                # Also pass the existing project readme for the update diffing logic
-                if task_type == "update" and latest and latest.get("metadata"):
-                    init_kwargs["project_readme"] = latest["metadata"].get("project_readme")
-                    init_kwargs["topology_edge_snapshot"] = latest["metadata"].get("topology_edge_snapshot")
+            #     # Also pass the existing project readme for the update diffing logic
+            #     if task_type == "update" and latest and latest.get("metadata"):
+            #         init_kwargs["project_readme"] = latest["metadata"].get("project_readme")
+            #         init_kwargs["topology_edge_snapshot"] = latest["metadata"].get("topology_edge_snapshot")
 
             initial_state = agent.create_initial_state(**init_kwargs)
             result = await agent.execute(initial_state=initial_state)
@@ -600,27 +626,51 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if task_type == "update":
             existing_raw = (state.get("existing_docs") or {}).get("readme", "")
             existing = self._normalize_existing_readme(existing_raw)
+            
+            # Extract changed files for backward compatibility in mock agents
+            file_changes = state.get("file_changes") or []
+            changed_file_paths = [
+                fc.get("filename") or fc.get("path") 
+                for fc in file_changes 
+                if fc.get("filename") or fc.get("path")
+            ]
+            
             if user_id is not None:
                 content = await agent.update(
                     repo_id,
                     task_id,
                     existing,
+                    changed_file_paths,
                     config,
                     user_id=user_id,
+                    qa_feedback=qa_feedback,
                 )
             else:
                 content = await agent.update(
                     repo_id,
                     task_id,
                     existing,
+                    changed_file_paths,
                     config,
+                    qa_feedback=qa_feedback,
                 )
         else:
             # "initialize" or "regenerate" (README doesn't support feedback yet)
             if user_id is not None:
-                content = await agent.generate(repo_id, task_id, config, user_id=user_id)
+                content = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    user_id=user_id,
+                    qa_feedback=qa_feedback,
+                )
             else:
-                content = await agent.generate(repo_id, task_id, config)
+                content = await agent.generate(
+                    repo_id,
+                    task_id,
+                    config,
+                    qa_feedback=qa_feedback,
+                )
 
         return {"content": content}
 
@@ -646,6 +696,10 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             preloaded_kwargs["retrieved_context"] = list(state.get("retrieved_context") or [])
         if state.get("repository_context"):
             preloaded_kwargs["repository_context"] = dict(state.get("repository_context") or {})
+
+        qa_feedback = state.get("agent_feedback", {}).get("diagrams")
+        if qa_feedback:
+            preloaded_kwargs["qa_feedback"] = qa_feedback
 
         caller_config = (state.get("agent_configs") or {}).get("diagrams")
         if caller_config:
@@ -737,7 +791,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         diagrams: Dict[str, str] = {}
         metadata = result.metadata if hasattr(result, "metadata") else {}
         for key in metadata.get("diagrams_generated", []):
-            diagrams[key] = f"docs/{key}.svg"
+            diagrams[key] = f"docs/{key}.mmd"
 
         payload = {"content": content, "diagrams": diagrams}
         if "retrieved_context" in metadata:
@@ -753,6 +807,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         """
         agent_cfg = self._build_api_config(state)
         
+        qa_feedback = state.get("agent_feedback", {}).get("api")
+        
         # Build request with essential parameters
         request = {
             "endpoint": agent_cfg.get("endpoint", ""),
@@ -760,6 +816,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "user_id": state.get("user_id"),
             "output_format": agent_cfg.get("output_format", "openapi_json"),
             "endpoint_operations": agent_cfg.get("endpoint_operations") or [],
+            "qa_feedback": qa_feedback,
         }
         
         # Extract existing API document from existing_docs passed from orchestrator
@@ -825,17 +882,46 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
         # On UPDATE, derive node URIs from added/modified nodes if not explicitly provided.
-        # Derive node URIs from added/modified nodes or state files if not explicitly provided.
-        if not node_uris:
+        # On INITIALIZE, comments only run when node URIs are explicitly configured.
+        if not node_uris and task_type == "update":
             added_nodes = list(state.get("added_nodes") or [])
             modified_nodes = list(state.get("modified_nodes") or [])
 
             # First, try to extract URIs directly from the node metadata (already available in state)
-            node_uris = []
-            
-            node_uris.extend(added_nodes)
-            
-            node_uris.extend([node.get("uri") for node in modified_nodes])
+            for node in added_nodes:
+                if isinstance(node, dict) and node.get("uri"):
+                    node_uris.append(node["uri"])
+                elif isinstance(node, str):
+                    node_uris.append(node)
+            for node in modified_nodes:
+                if isinstance(node, dict) and node.get("uri"):
+                    node_uris.append(node["uri"])
+                elif isinstance(node, str):
+                    node_uris.append(node)
+
+            # Second, if still empty on UPDATE tasks, query KG using file changes
+            if not node_uris:
+                file_changes = state.get("file_changes") or []
+                changed_files = [
+                    fc.get("filename") or fc.get("path") 
+                    for fc in file_changes 
+                    if fc.get("filename") or fc.get("path")
+                ]
+                if changed_files:
+                    try:
+                        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                        repo_id = state.get("repository_id", "").removeprefix("repo://")
+                        kg = Neo4jKG(repo_id)
+                        query = """
+                        MATCH (n:KGNode)
+                        WHERE n.file_path IN $changed_files
+                        RETURN n.uri AS uri
+                        """
+                        rows = await kg.execute_query(query, {"changed_files": changed_files})
+                        if rows:
+                            node_uris = [row.get("uri") for row in rows if row.get("uri")]
+                    except Exception as exc:
+                        logger.warning("DocSynthesizer: failed to derive node URIs from file changes: %s", exc)
             
 
         if not node_uris:
@@ -845,11 +931,21 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             )
             return {"content": ""}
 
+        qa_feedback = state.get("agent_feedback", {}).get("comments")
+        user_id = state.get("user_id")
+        user_preferences = None
+        if user_id and self.store:
+            from app.agents.DocSynthesizer import memory_manager
+            user_preferences = memory_manager.read_user_preferences(self.store, user_id)
+
         result = await agent.generate(
             task_id=task_id,
             input_node_uris=node_uris,
             config=comments_cfg.get("config"),
             input_files=state.get("files") or [],
+            qa_feedback=qa_feedback,
+            user_id=user_id,
+            user_preferences=user_preferences,
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

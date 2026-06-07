@@ -21,11 +21,11 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
         "notes": "Baseline profile preserved for backward compatibility; intended to be replaced by calibrated profiles.",
     },
     "category_weights": {
-        "api": 0.35,
-        "readme": 0.30,
+        "api": 0.30,
+        "readme": 0.25,
         "uml": 0.20,
         "orchestration": 0.15,
-        "retrieval": 0.15,
+        "retrieval": 0.10,
     },
     "categories": {
         "api": {

@@ -10,8 +10,11 @@ import asyncio
 import json
 import os
 import ssl
+import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
@@ -37,12 +40,22 @@ from app.infrastructure.persistence.relational_db.document_store import Document
 logger = get_logger(__name__)
 
 
+@dataclass
+class CachedOrchestrator:
+    orchestrator: OrchestratorAgent
+    last_used: float = field(default_factory=time.monotonic)
+
+
 class WorkflowRuntime:
     """Runtime container for orchestrator dependencies and task handling."""
 
+    _MAX_CACHED_ORCHESTRATORS = int(os.getenv("MAX_ORCHESTRATOR_CACHE", "20"))
+    _ORCHESTRATOR_TTL_SECONDS = int(os.getenv("ORCHESTRATOR_TTL_SECONDS", "1800"))
+
     def __init__(self) -> None:
         self._llm = get_chat_model()
-        self._orchestrator_cache: Dict[str, OrchestratorAgent] = {}
+        self._orchestrator_cache: OrderedDict[str, CachedOrchestrator] = OrderedDict()
+        self._cache_lock = asyncio.Lock()
 
     def _build_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
         kg: Optional[Neo4jKG] = None
@@ -87,12 +100,60 @@ class WorkflowRuntime:
         
         return orchestrator
 
-    def _get_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
-        orchestrator = self._orchestrator_cache.get(repository_full_name)
-        if orchestrator is None:
+    async def _close_orchestrator(self, repository_full_name: str) -> None:
+        """Close drivers and free memory of cached orchestrator."""
+        cached = self._orchestrator_cache.get(repository_full_name)
+        if not cached:
+            return
+        
+        orchestrator = cached.orchestrator
+        # Close KG drivers in all sub-agents to release connection pools
+        agents_to_check = []
+        if hasattr(orchestrator, "doc_synthesizer") and orchestrator.doc_synthesizer:
+            ds = orchestrator.doc_synthesizer
+            if hasattr(ds, "sub_agents") and isinstance(ds.sub_agents, dict):
+                agents_to_check.extend(ds.sub_agents.values())
+        if hasattr(orchestrator, "changelog_agent") and orchestrator.changelog_agent:
+            agents_to_check.append(orchestrator.changelog_agent)
+            
+        for agent in agents_to_check:
+            if hasattr(agent, "knowledge_graph") and agent.knowledge_graph:
+                kg = agent.knowledge_graph
+                if hasattr(kg, "kg") and hasattr(kg.kg, "_driver"):
+                    try:
+                        kg.kg._driver.close()
+                    except Exception:
+                        pass
+
+    async def _get_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
+        async with self._cache_lock:
+            now = time.monotonic()
+            # Evict stale entries
+            stale = [
+                k for k, v in self._orchestrator_cache.items()
+                if now - v.last_used > self._ORCHESTRATOR_TTL_SECONDS
+            ]
+            for k in stale:
+                logger.info("Evicting stale orchestrator from cache for repo: %s", k)
+                await self._close_orchestrator(k)
+                del self._orchestrator_cache[k]
+
+            if repository_full_name in self._orchestrator_cache:
+                entry = self._orchestrator_cache[repository_full_name]
+                entry.last_used = now
+                self._orchestrator_cache.move_to_end(repository_full_name)
+                return entry.orchestrator
+
+            # LRU eviction when at capacity
+            if len(self._orchestrator_cache) >= self._MAX_CACHED_ORCHESTRATORS:
+                oldest_key, _ = next(iter(self._orchestrator_cache.items()))
+                logger.info("Evicting LRU oldest orchestrator from cache for repo: %s", oldest_key)
+                await self._close_orchestrator(oldest_key)
+                del self._orchestrator_cache[oldest_key]
+
             orchestrator = self._build_orchestrator(repository_full_name)
-            self._orchestrator_cache[repository_full_name] = orchestrator
-        return orchestrator
+            self._orchestrator_cache[repository_full_name] = CachedOrchestrator(orchestrator)
+            return orchestrator
 
     @staticmethod
     def _resolve_task_type(task: DocumentationTask) -> str:
@@ -108,7 +169,7 @@ class WorkflowRuntime:
         return "update" if has_update_payload else "initialize"
 
     @staticmethod
-    def _build_task_data(task: DocumentationTask) -> Dict[str, Any]:
+    async def _build_task_data_async(task: DocumentationTask) -> Dict[str, Any]:
         commits: List[Dict[str, Any]] = []
         commit_messages = list(task.commit_message or [])
         commit_shas = task.config.get("commit_sha") or []
@@ -154,10 +215,62 @@ class WorkflowRuntime:
         api_candidates = ["API_REFERENCE", "API_DOCUMENTATION", "API", "api"]
         diagram_candidates = ["DIAGRAM", "DIAGRAMS", "diagram", "diagrams", "uml"]
 
-        current_readme_contents = _latest_contents_list(repo_config_id, readme_candidates)
-        current_diagram_contents = _latest_contents_list(repo_config_id, diagram_candidates)
-        current_api_contents = _latest_contents_list(repo_config_id, api_candidates)
-        current_changelog_content = _latest_content_for_types(repo_config_id, changelog_candidates) or {}
+        # Run Supebase fetches concurrently to prevent event loop blocking
+        current_readme_contents, current_diagram_contents, current_api_doc_files, current_changelog_content = await asyncio.gather(
+            asyncio.to_thread(_latest_contents_list, repo_config_id, readme_candidates),
+            asyncio.to_thread(_latest_contents_list, repo_config_id, diagram_candidates),
+            asyncio.to_thread(_latest_contents_list, repo_config_id, api_candidates),
+            asyncio.to_thread(_latest_content_for_types, repo_config_id, changelog_candidates),
+        )
+        if current_changelog_content is None:
+            current_changelog_content = {}
+
+        # Strip file content from state and only retain modified/changed files (change-set optimization)
+        # The agents will fetch actual content on-demand from KG to reduce memory copy overhead.
+        changed_files = []
+        for f in (task.files or []):
+            f_path = f.get("path") if isinstance(f, dict) else getattr(f, "path", "")
+            f_state = f.get("state") if isinstance(f, dict) else getattr(f, "state", "")
+            f_lang = f.get("language") if isinstance(f, dict) else getattr(f, "language", "")
+            if f_state != "UNCHANGED":
+                changed_files.append({
+                    "path": f_path,
+                    "language": f_lang,
+                    "state": f_state,
+                })
+
+        has_api = task.config.get("has_api", False)
+        has_cli = task.config.get("has_cli", False)
+        has_tests = task.config.get("has_tests", False)
+
+        if repo_config_id:
+            try:
+                from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+                kg_client = Neo4jKG(repo_id=repo_config_id)
+                cypher = """
+                MATCH (n:KGNode)
+                WHERE n.repo_id = $repo_id
+                WITH coalesce(toLower(n.file_path), "") AS p, coalesce(n.kind, "") AS kind
+                RETURN 
+                  max(CASE WHEN kind = 'ENDPOINT' OR p CONTAINS '/api/' OR p STARTS WITH 'api/' OR p CONTAINS '/routes/' OR p STARTS WITH 'routes/' THEN 1 ELSE 0 END) = 1 AS kg_has_api,
+                  max(CASE WHEN p CONTAINS '/cli/' OR p STARTS WITH 'cli/' OR p ENDS WITH '__main__.py' THEN 1 ELSE 0 END) = 1 AS kg_has_cli,
+                  max(CASE WHEN p CONTAINS '/tests/' OR p STARTS WITH 'tests/' OR p CONTAINS '/test/' OR p STARTS WITH 'test/' OR p CONTAINS 'test_' OR p ENDS WITH '_test.py' THEN 1 ELSE 0 END) = 1 AS kg_has_tests
+                """
+                rows = kg_client.query(cypher, {"repo_id": repo_config_id})
+                if rows:
+                    if rows[0].get("kg_has_api"): has_api = True
+                    if rows[0].get("kg_has_cli"): has_cli = True
+                    if rows[0].get("kg_has_tests"): has_tests = True
+                kg_client.close()
+            except Exception as e:
+                logger.warning("Failed to query KG for task_data traits: %s", e)
+
+        project_types = list(task.config.get("project_types") or [])
+        tech_stack = list(task.config.get("tech_stack") or [])
+        if has_api and "api" not in project_types:
+            project_types.append("api")
+        if has_cli and "cli" not in project_types:
+            project_types.append("cli")
 
         return {
             "repository": {
@@ -170,22 +283,23 @@ class WorkflowRuntime:
                 "default_branch": task.repository.default_branch,
                 "clone_url": task.repository.clone_url,
                 "html_url": task.repository.html_url,
+                "has_api": has_api,
+                "has_cli": has_cli,
+                "has_tests": has_tests,
+                "project_types": project_types,
+                "tech_stack": tech_stack,
             },
             "commits": commits,
             "added": list(task.added_nodes or []),
             "modified": list(task.modified_nodes or []),
             "deleted": list(task.deleted_nodes or []),
-            "files": list(task.files or []),
+            "files": changed_files,
             "current_readme_files": current_readme_contents,
             "current_diagram_files": current_diagram_contents,
-            "current_api_doc_files": current_api_contents,
+            "current_api_doc_files": current_api_doc_files,
             "current_change_log_file": current_changelog_content,
             "agent_configs": task.config.get("agent_configs", {}),
         }
-
-    @staticmethod
-    def _normalize_repository_uri(full_name: str) -> str:
-        return full_name if full_name.startswith("repo://") else f"repo://{full_name}"
 
     @staticmethod
     def _extract_comment_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
@@ -246,8 +360,8 @@ class WorkflowRuntime:
         return generated
 
     @staticmethod
-    def _extract_diagram_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
-        generated: List[Dict[str, Any]] = []
+    def _extract_diagram_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
+        generated: List[DocumentationFile] = []
 
         agent_results = orchestrator_result.get("agent_results")
         if not isinstance(agent_results, dict):
@@ -310,37 +424,61 @@ class WorkflowRuntime:
             if diagram_spec and isinstance(diagram_spec, dict):
                 syntax = str(diagram_spec.get("syntax", "mermaid")).lower()
             
-            try:
-                # Route to correct Kroki endpoint based on syntax
-                if "plantuml" in syntax:
-                    url = f"{base_url}/plantuml/svg"
-                else:
-                    url = f"{base_url}/mermaid/svg"
-                    
-                body = diagram_raw.encode("utf-8")
-                req = urllib.request.Request(
-                    url,
-                    data=body,
-                    method="POST",
-                    headers={
-                        "Content-Type": "text/plain; charset=utf-8",
-                        "Accept": "image/svg+xml"
-                    }
-                )
-                with urllib.request.urlopen(req, timeout=30, context=context) as resp:
-                    if resp.status == 200:
-                        svg_content = resp.read().decode("utf-8")
-                        generated.append({
-                            "path": path,
-                            "content": svg_content,
-                            "format": "svg",
-                            "metadata": {
-                                "artifact_type": "diagram",
-                                "source_agent": "uml_agent",
-                            }
-                        })
-            except Exception as e:
-                logger.error("Failed to render diagram '%s' with Kroki: %s", key, e)
+            # 1. Always commit the raw DSL
+            out_format = OutputFormat.MERMAID if "mermaid" in syntax else OutputFormat.PLANTUML
+            ext = ".mmd" if "mermaid" in syntax else (".puml" if "plantuml" in syntax else ".txt")
+            mmd_path = os.path.splitext(path)[0] + ext
+            generated.append(DocumentationFile(
+                path=mmd_path,
+                content=diagram_raw,
+                format=out_format,
+                doc_type=DocumentationType.DIAGRAM,
+                metadata={
+                    "artifact_type": "diagram_source",
+                    "source_agent": "uml_agent",
+                    "diagram_key": key,
+                }
+            ))
+
+            # KROKI SVG RENDERING BYPASSED:
+            # The user prefers to always send the raw diagram DSL (e.g. .mmd, .puml) directly 
+            # as it is natively supported by GitHub and avoids unuseful Kroki rendering/network dependencies.
+            # To revert back to Kroki SVG rendering, simply uncomment the try-except block below:
+            # 
+            # try:
+            #     # Route to correct Kroki endpoint based on syntax
+            #     if "plantuml" in syntax:
+            #         url = f"{base_url}/plantuml/svg"
+            #     else:
+            #         url = f"{base_url}/mermaid/svg"
+            #         
+            #     body = diagram_raw.encode("utf-8")
+            #     req = urllib.request.Request(
+            #         url,
+            #         data=body,
+            #         method="POST",
+            #         headers={
+            #             "Content-Type": "text/plain; charset=utf-8",
+            #             "Accept": "image/svg+xml"
+            #         }
+            #     )
+            #     with urllib.request.urlopen(req, timeout=30, context=context) as resp:
+            #         if resp.status == 200:
+            #             svg_content = resp.read().decode("utf-8")
+            #             generated.append(DocumentationFile(
+            #                 path=path,
+            #                 content=svg_content,
+            #                 format=OutputFormat.HTML, # SVG mapping
+            #                 doc_type=DocumentationType.DIAGRAM,
+            #                 metadata={
+            #                     "artifact_type": "diagram",
+            #                     "source_agent": "uml_agent",
+            #                 }
+            #             ))
+            # except Exception as e:
+            #     logger.error("Failed to render diagram '%s' with Kroki: %s. Preserving source file.", key, e)
+            #     # No fallback .md file is generated, since we already output the DSL file above,
+            #     # which GitHub natively supports. This avoids cluttering the user's PR.
 
         return generated
 
@@ -354,6 +492,32 @@ class WorkflowRuntime:
             generated.append(DocumentationFile(path="README.md", content= documentation, doc_type=DocumentationType.README, format=OutputFormat.MARKDOWN, is_main_readme=True))
         if changelog:
             generated.append(DocumentationFile(path="CHANGELOG.md", content= changelog, doc_type=DocumentationType.CHANGELOG, format=OutputFormat.MARKDOWN))
+
+        # Include additional markdown files (module READMEs, feature docs, etc.)
+        # from readme_outputs produced by the README agent's markdown_outputs config.
+        try:
+            agent_results = orchestrator_result.get("agent_results") or {}
+            doc_result = agent_results.get("doc_synthesizer") if isinstance(agent_results, dict) else {}
+            doc_meta = doc_result.get("metadata") if isinstance(doc_result, dict) else {}
+            if isinstance(doc_meta, dict):
+                readme_outputs = doc_meta.get("readme_outputs") or []
+                for idx, ro in enumerate(readme_outputs):
+                    if not isinstance(ro, dict):
+                        continue
+                    file_path = ro.get("file_path") or ""
+                    content = ro.get("content") or ""
+                    # Skip the primary README.md — already added above via `documentation`
+                    if not file_path or not content or file_path.lower() in ("readme.md", ""):
+                        continue
+                    generated.append(DocumentationFile(
+                        path=file_path,
+                        content=content,
+                        doc_type=DocumentationType.README,
+                        format=OutputFormat.MARKDOWN,
+                        is_main_readme=False,
+                    ))
+        except Exception:
+            pass  # non-fatal — additional MDs are supplementary
 
         # Include API documentation if present in doc_synthesizer metadata
         try:
@@ -384,37 +548,42 @@ class WorkflowRuntime:
 
     async def _run_task_async(self, task: DocumentationTask) -> Dict[str, Any]:
         repository_full_name = task.repository.full_name
-        repository_uri = self._normalize_repository_uri(repository_full_name)
+        repository_uri = repository_full_name
         task_type = self._resolve_task_type(task)
-        task_data = self._build_task_data(task)
+        task_data = await self._build_task_data_async(task)
         logger.debug("Task Files: %s", task_data["files"])
         user_id = task.config.get("user_id")
 
-        orchestrator = self._get_orchestrator(repository_full_name)
-        result = await orchestrator.run(
-            task_id=str(task.task_id),
-            repository_id=repository_uri,
-            task_type=task_type,
-            task_data=task_data,
-            user_id=user_id,
-        )
+        orchestrator = await self._get_orchestrator(repository_full_name)
+        try:
+            result = await orchestrator.run(
+                task_id=str(task.task_id),
+                repository_id=repository_uri,
+                task_type=task_type,
+                task_data=task_data,
+                user_id=user_id,
+            )
 
-        generated_files = self._extract_generated_files(result)
+            generated_files = self._extract_generated_files(result)
 
-        failed_agents = result.get("agents_failed", [])
-        if failed_agents and generated_files:
-            status = TaskStatus.PARTIAL_SUCCESS
-        elif failed_agents:
-            status = TaskStatus.FAILED
-        else:
-            status = TaskStatus.COMPLETED
+            failed_agents = result.get("agents_failed", [])
+            if failed_agents and generated_files:
+                status = TaskStatus.PARTIAL_SUCCESS
+            elif failed_agents:
+                status = TaskStatus.FAILED
+            else:
+                status = TaskStatus.COMPLETED
 
-        return {
-            "status": status,
-            "generated_files": generated_files,
-            "repo_id": task.config.get("repo_id") or task.repository.full_name,
-            "project_id": task.config.get("project_id"),
-        }
+            return {
+                "status": status,
+                "generated_files": generated_files,
+                "repo_id": task.config.get("repo_id") or task.repository.full_name,
+                "project_id": task.config.get("project_id"),
+            }
+        finally:
+            kg_client = task_data.get("kg")
+            if kg_client and hasattr(kg_client, "close"):
+                kg_client.close()
 
     def handle_task(self, task: DocumentationTask) -> Dict[str, Any]:
         try:
@@ -435,8 +604,11 @@ def main() -> None:
     runtime = WorkflowRuntime()
     mq_service = get_mq_service()
 
-    logger.info("Starting workflow service consumer")
-    mq_service.start_consuming(runtime.handle_task)
+    logger.info("Starting workflow service consumer (async mode)")
+    try:
+        asyncio.run(mq_service.start_consuming_async(runtime._run_task_async))
+    except KeyboardInterrupt:
+        logger.info("🛑 Service shutting down gracefully")
 
 
 if __name__ == "__main__":

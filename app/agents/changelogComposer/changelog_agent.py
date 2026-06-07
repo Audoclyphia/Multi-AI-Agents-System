@@ -121,8 +121,21 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         """Skip base system-prompt injection; ChangelogAgentState has no messages."""
         return state
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+
         return {
+            "run_name": "ChangelogComposerAgent",
+            "tags": ["changelog-agent", "orchestrator"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+            },
             "configurable": {
                 "commit_fetcher": self._tool_registry.get("commit_fetcher"),
                 "kg_query": self._tool_registry.get("kg_query"),
@@ -205,7 +218,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
             existing_changelog=existing_changelog,
         )
 
-        run_config = self._get_run_config()
+        run_config = self._get_run_config(initial_state)
         run_config.setdefault("configurable", {}).update(
             {
                 "task_data": task_data,

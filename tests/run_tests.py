@@ -279,8 +279,17 @@ def main():
     parser.add_argument("--metrics-only", action="store_true", help="Test metrics without agent")
     parser.add_argument("--agent-only", action="store_true", help="Test agent only")
     parser.add_argument("--eval", action="store_true", help="Run quick evaluation without pytest")
+    parser.add_argument("--competitor-report", action="store_true", help="Generate competitor report using evals.competitor_report")
     
     args = parser.parse_args()
+    
+    if args.competitor_report:
+        print("\n" + "="*60)
+        print("GENERATING COMPETITOR REPORT")
+        print("="*60 + "\n")
+        import subprocess
+        result = subprocess.run([sys.executable, "-m", "evals.competitor_report"], cwd=PROJECT_ROOT)
+        return result.returncode
     
     print("\n" + "="*60)
     print("API DOCUMENTATION AGENT - RAGAS TEST SUITE")

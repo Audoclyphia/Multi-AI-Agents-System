@@ -27,7 +27,15 @@ Use these conventions only if code/context doesn't specify:
 Always respond with valid JSON matching the exact schema requested. Keep responses minimal - only description field."""
 
 
-def build_endpoint_prompt(endpoint: str, summary: str, code_snippets: str = "", method: str = "", context_nodes: list = None, memory_context: str = "") -> str:
+def build_endpoint_prompt(
+    endpoint: str,
+    summary: str,
+    code_snippets: str = "",
+    method: str = "",
+    context_nodes: list = None,
+    memory_context: str = "",
+    qa_feedback: str = "",
+) -> str:
     """Build prompt for LLM to generate documentation from endpoint + summary + code snippets + context nodes."""
     
     if context_nodes is None:
@@ -57,11 +65,15 @@ CODE SNIPPETS (use these to infer accurate parameters and request body):
 
     memory_section = f"\n\nPAST LEARNINGS FROM THIS CODEBASE (use to avoid known mistakes):\n{memory_context}" if memory_context else ""
     
-    return f"""Generate OpenAPI 3.0.3 documentation for this endpoint.
+    feedback_section = ""
+    if qa_feedback:
+        feedback_section = f"\n\nQA FEEDBACK (address these specific issues in the generation):\n{qa_feedback}"
 
+    return f"""Generate OpenAPI 3.0.3 documentation for this endpoint.
+ 
 ENDPOINT: {endpoint}
 METHOD: {method if method else "infer from endpoint"}
-SUMMARY: {summary if summary else "No summary provided - infer from endpoint path"}{code_section}{context_section}{memory_section}
+SUMMARY: {summary if summary else "No summary provided - infer from endpoint path"}{code_section}{context_section}{memory_section}{feedback_section}
 
 Return ONLY valid JSON in this exact OpenAPI structure:
 {{

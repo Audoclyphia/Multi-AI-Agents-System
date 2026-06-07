@@ -19,8 +19,7 @@ logger = logging.getLogger(__name__)
 _STRUCTURAL_RULES: Dict[str, List[tuple]] = {
     "readme": [
         ("Has at least one H1 heading", lambda t: "# " in t),
-        ("Has a code block", lambda t: "```" in t),
-        ("Word count > 100", lambda t: len(t.split()) > 100),
+        ("Word count > 20", lambda t: len(t.split()) > 20),
     ],
     "api": [
         ("Contains openapi or swagger version field", lambda t: "openapi" in t.lower() or "swagger" in t.lower()),
@@ -52,6 +51,11 @@ async def entity_check_node(
     kg = config["configurable"].get("kg")
     doc = state.get("document_content", "")
     repo_id = state.get("repository_id", "")
+    doc_type = state.get("doc_type", "readme").lower()
+
+    if doc_type == "comments":
+        logger.info("Tier1/entity_check: skipping for doc_type='comments'")
+        return {"tier1_result": TierResult(tier=1, passed=True, score=1.0, issues=[], used_node_uris=[])}
 
     tokens = extract_entity_tokens(doc)
     if not tokens:

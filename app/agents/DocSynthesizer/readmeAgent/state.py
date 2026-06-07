@@ -193,3 +193,6 @@ class ReadmeAgentState(TypedDict, total=False):
 
     # ---- Error handling --------------------------------------------------
     error: Optional[str]
+
+    # ---- Feedback --------------------------------------------------------
+    qa_feedback: Optional[Dict[str, Any]]

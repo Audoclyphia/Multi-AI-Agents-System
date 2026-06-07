@@ -29,10 +29,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install dependencies FIRST (cacheable layer)
 # ---------------------------------------------------------
 
-COPY requirements.lock .
+COPY requirements.txt .
+
+# Regenerate lock file inside Linux builder to eliminate Windows-specific packages (like pywin32)
+# The original requirements.txt already includes --extra-index-url for CPU PyTorch
+RUN uv pip compile requirements.txt -o requirements.lock
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install -r requirements.lock \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
     --system
 
 # ---------------------------------------------------------
@@ -48,21 +53,25 @@ FROM python:${PYTHON_VERSION}-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    HF_HOME=/app/.cache/huggingface
 
 WORKDIR /app
 
-# Runtime-only libs
+# Runtime-only libs + procps for healthcheck
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user
+# Non-root user + Cache Dir Permissions
 RUN addgroup --system --gid 1000 appgroup \
     && adduser --system --uid 1000 \
        --ingroup appgroup \
        --home /home/appuser \
-       appuser
+       appuser \
+    && mkdir -p /app/logs /app/.cache/huggingface \
+    && chown -R appuser:appgroup /app
 
 # Copy installed packages from builder
 COPY --from=builder /usr/local /usr/local
@@ -72,7 +81,7 @@ COPY --from=builder --chown=appuser:appgroup /app/app ./app
 
 USER appuser
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD python -c "import app.main"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD pgrep -f "python -m app.main" || exit 1
 
 CMD ["python", "-m", "app.main"]

@@ -39,6 +39,13 @@ def create_diagram_tools(
     ctx = KGContext(kg_client, embed_model, vector_index_name)
     tools = build_common_kg_tools(ctx)
 
+    def _resolve_repo_id(explicit: str) -> str:
+        if explicit:
+            return explicit
+        if ctx.kg_client is not None:
+            return str(getattr(ctx.kg_client, "repo_id", "") or "")
+        return ""
+
     @tool
     async def get_class_relationships(
         repo_id: str,
@@ -132,6 +139,14 @@ def create_diagram_tools(
         if direction not in {"outbound", "inbound", "both"}:
             direction = "outbound"
 
+        repo_id = _resolve_repo_id(repo_id)
+        if not repo_id:
+            return json.dumps({
+                "note": "repo_id is required for call-chain retrieval.",
+                "node_uri": node_uri,
+                "function_name": function_name,
+            })
+
         if not node_uri and repo_id and function_name:
             resolved = await ctx.execute(
                 kg_queries.resolve_function_uri(),
@@ -149,7 +164,7 @@ def create_diagram_tools(
 
         q = kg_queries.call_chain(direction, depth)
 
-        rows = await ctx.execute(q, {"node_uri": node_uri, "limit": limit})
+        rows = await ctx.execute(q, {"node_uri": node_uri, "limit": limit, "repo_id": repo_id})
         # Group rows by caller identity so each caller entry lists its callees.
         rows = pivot_rows(rows, ["from_func", "from_class", "from_file"], "callees")
         return truncate_rows(rows, text_limit=500)
@@ -191,6 +206,7 @@ def create_diagram_tools(
     @tool
     async def get_node_code_snippets(
         node_uris: List[str],
+        repo_id: str = "",
     ) -> str:
         """Fetch code snippets for an arbitrary list of KG node URIs.
 
@@ -205,15 +221,20 @@ def create_diagram_tools(
 
         Args:
             node_uris: List of KGNode URIs to fetch (globally unique identifiers).
+            repo_id: Repository ID to scope results. Defaults to the active KG repo.
         """
+        repo_id = _resolve_repo_id(repo_id)
+        if not repo_id:
+            return json.dumps({"note": "repo_id is required for code snippet retrieval."})
         q = kg_queries.node_code_snippets()
-        rows = await ctx.execute(q, {"node_uris": node_uris})
+        rows = await ctx.execute(q, {"node_uris": node_uris, "repo_id": repo_id})
         # text_limit=None: return full code_snippet values without additional clipping.
         return truncate_rows(rows, text_limit=None)
 
     @tool
     async def get_function_logic(
         node_uri: str,
+        repo_id: str = "",
     ) -> str:
         """Fetch all enclosed FUNCTION implementations for a given FILE or CLASS URI.
         
@@ -222,10 +243,13 @@ def create_diagram_tools(
         
         Args:
             node_uri: The URI of the FILE or CLASS node.
+            repo_id: Repository ID to scope results. Defaults to the active KG repo.
         """
+        repo_id = _resolve_repo_id(repo_id)
+        if not repo_id:
+            return json.dumps({"note": "repo_id is required for function logic retrieval."})
         q = kg_queries.get_function_implementations()
-        
-        rows = await ctx.execute(q, {"uri": node_uri})
+        rows = await ctx.execute(q, {"uri": node_uri, "repo_id": repo_id})
         return truncate_rows(rows, text_limit=None)
     
     @tool

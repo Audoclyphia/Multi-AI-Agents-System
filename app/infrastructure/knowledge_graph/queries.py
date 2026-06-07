@@ -12,20 +12,22 @@ from typing import Optional
 def get_cross_repo_outbound_edges() -> str:
     """Outbound: this repo calls others"""
     return """
-    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    MATCH (a:KGNode)-[r:EXTERNAL_REPO_CALL|USES]->(b:KGNode)
     WHERE a.repo_id = $repo_id AND b.repo_id <> $repo_id
     RETURN a.file_path AS from_file, type(r) AS call_type,
            b.repo_id AS target_repo_id, b.name AS target_name
+    LIMIT 200
     """
 
 
 def get_cross_repo_inbound_edges() -> str:
     """Inbound: others call this repo"""
     return """
-    MATCH (a:KGNode)-[r:OUTBOUND_CALL|IMPORTS|DEPENDS_ON]->(b:KGNode)
+    MATCH (a:KGNode)-[r:EXTERNAL_REPO_CALL|USES]->(b:KGNode)
     WHERE b.repo_id = $repo_id AND a.repo_id <> $repo_id
     RETURN a.repo_id AS source_repo_id, a.name AS source_name,
            type(r) AS call_type, b.file_path AS to_file
+    LIMIT 200
     """
 
 
@@ -77,10 +79,16 @@ def entity_resolution_query() -> str:
 def get_function_implementations() -> str:
     """
     Fetch all enclosed FUNCTION implementations for a given FILE or CLASS URI.
+
+        Cypher parameters
+        -----------------
+        $repo_id : str – repository identifier.
+        $uri     : str – URI of the FILE or CLASS node.
     """
     return """
     MATCH (n:KGNode {uri: $uri})
-    WHERE (n.kind IN ['FILE', 'CLASS'])
+        WHERE (n.kind IN ['FILE', 'CLASS'])
+            AND n.repo_id = $repo_id
     MATCH (n)-[:CONTAINS*1..2]->(f:KGNode {kind: 'FUNCTION'})
     RETURN f.name AS name,
            f.code_snippet AS implementation,
@@ -145,22 +153,28 @@ def api_endpoints_and_routes() -> str:
     code_snippet – first 500 chars of the handler source
     """
     return """
-    MATCH (f:KGNode {kind: 'FILE'})
-    WHERE f.repo_id = $repo_id
-    AND (toLower(f.file_path) CONTAINS 'api'
-       OR toLower(f.file_path) CONTAINS 'route'
-       OR toLower(f.file_path) CONTAINS 'endpoint'
-       OR toLower(f.file_path) CONTAINS 'view'
-       OR toLower(f.file_path) CONTAINS 'handler')
-    MATCH (f)-[:CONTAINS]->(n:KGNode)
-    WHERE n.kind IN ['ENDPOINT', 'FUNCTION']
-    RETURN f.file_path                              AS file_path,
+    MATCH (n:KGNode)
+    WHERE n.repo_id = $repo_id
+      AND (
+        n.kind = 'ENDPOINT'
+        OR (
+          n.kind = 'FUNCTION'
+          AND (
+             toLower(n.file_path) CONTAINS 'api'
+             OR toLower(n.file_path) CONTAINS 'route'
+             OR toLower(n.file_path) CONTAINS 'endpoint'
+             OR toLower(n.file_path) CONTAINS 'view'
+             OR toLower(n.file_path) CONTAINS 'handler'
+          )
+        )
+      )
+    RETURN n.file_path                              AS file_path,
            n.name                                   AS handler_name,
            n.kind                                   AS kind,
            n.summary_purpose                        AS purpose,
            n.metadata_json                          AS metadata_json,
            left(coalesce(n.code_snippet, ''), 500)  AS code_snippet
-    ORDER BY f.file_path, n.name
+    ORDER BY n.file_path, n.name
     LIMIT 40
     """
 
@@ -509,6 +523,7 @@ def call_chain(direction: str = "outbound", depth: int = 3) -> str:
     Cypher parameters
     -----------------
     $node_uri : str – URI of the entry-point FUNCTION or ENDPOINT.
+    $repo_id  : str – repository identifier.
     $limit    : int – maximum number of direct call edges to return.
 
     Returns columns
@@ -534,9 +549,11 @@ def call_chain(direction: str = "outbound", depth: int = 3) -> str:
     MATCH (start:KGNode)
     WHERE start.uri = $node_uri
       AND start.kind IN ['FUNCTION', 'ENDPOINT']
+            AND start.repo_id = $repo_id
 
     MATCH (start){traverse}(reachable:KGNode)
     WHERE reachable.kind IN ['FUNCTION', 'ENDPOINT']
+            AND reachable.repo_id = $repo_id
 
     WITH collect(DISTINCT reachable) AS chain_nodes
 
@@ -545,13 +562,16 @@ def call_chain(direction: str = "outbound", depth: int = 3) -> str:
     MATCH (caller)-[:USES]->(callee:KGNode)
     WHERE callee IN chain_nodes
       AND callee.kind IN ['FUNCTION', 'ENDPOINT']
+            AND callee.repo_id = $repo_id
 
     // Resolve the owning CLASS or FILE for Mermaid participant labels
     OPTIONAL MATCH (caller_parent:KGNode)-[:CONTAINS]->(caller)
     WHERE caller_parent.kind IN ['CLASS', 'FILE']
+            AND caller_parent.repo_id = $repo_id
 
     OPTIONAL MATCH (callee_parent:KGNode)-[:CONTAINS]->(callee)
     WHERE callee_parent.kind IN ['CLASS', 'FILE']
+            AND callee_parent.repo_id = $repo_id
 
     RETURN DISTINCT
            caller.name         AS from_func,
@@ -649,6 +669,7 @@ def function_body() -> str:
     Cypher parameters
     -----------------
     $node_uri : str – URI of the function / endpoint.
+    $repo_id  : str – repository identifier.
 
     Returns columns
     ---------------
@@ -667,6 +688,7 @@ def function_body() -> str:
     MATCH (fn:KGNode)
     WHERE fn.uri = $node_uri
       AND fn.kind IN ['FUNCTION', 'ENDPOINT']
+            AND fn.repo_id = $repo_id
 
     // Walk up one CONTAINS step to find the owning class or file
     OPTIONAL MATCH (parent:KGNode)-[:CONTAINS]->(fn)
@@ -696,6 +718,7 @@ def node_code_snippets() -> str:
     Cypher parameters
     -----------------
     $node_uris : List[str] – list of URIs to fetch.
+    $repo_id   : str – repository identifier.
 
     Returns columns
     ---------------
@@ -712,7 +735,8 @@ def node_code_snippets() -> str:
     """
     return """
     MATCH (n:KGNode)
-    WHERE n.uri IN $node_uris
+        WHERE n.uri IN $node_uris
+            AND n.repo_id = $repo_id
 
     OPTIONAL MATCH (parent:KGNode)-[:CONTAINS]->(n)
     WHERE parent.kind IN ['CLASS', 'FILE']
@@ -761,15 +785,13 @@ def repository_overview() -> str:
     MATCH (r:KGNode {kind: 'REPOSITORY'})
         WHERE r.repo_id = $repo_id
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
             RETURN count(DISTINCT f) AS file_count,
                          collect(DISTINCT f.language) AS languages
         }
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
             WITH DISTINCT f.file_path AS file_path
             WHERE file_path IS NOT NULL
@@ -778,8 +800,7 @@ def repository_overview() -> str:
             RETURN collect(file_path) AS files
         }
 
-        CALL {
-            WITH r
+        CALL (r) {
             OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
                                          -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
             WHERE dep.kind = 'MODULE'
@@ -912,14 +933,16 @@ def nodes_by_uris() -> str:
 
     Parameters (Cypher):
         $uris:  List of KGNode URIs provided by the upstream KG indexer.
+        $repo_id: Repository identifier.
 
     Used by ``triage_node`` to resolve raw URIs into node metadata so the
     triage logic can determine which diagram types are affected by this commit.
-    No ``$repo_id`` filter is needed — KGNode URIs are globally unique.
+    Results are scoped to ``$repo_id`` to avoid cross-repo leakage.
     """
     return """
     MATCH (n:KGNode)
-    WHERE n.uri IN $uris
+        WHERE n.uri IN $uris
+            AND n.repo_id = $repo_id
     RETURN n.uri          AS uri,
            n.kind         AS kind,
            n.name         AS name,
@@ -934,6 +957,7 @@ def changed_node_neighborhood(depth: int = 1) -> str:
     Parameters (Cypher):
         $uris:  List of KGNode URIs that changed in this commit.
         $limit: Maximum rows to return (default 60).
+        $repo_id: Repository identifier.
 
     Returns the changed nodes themselves plus all nodes reachable within
     ``depth`` relationship hops via CONTAINS / USES / DEPENDS / INHERITS /
@@ -946,10 +970,12 @@ def changed_node_neighborhood(depth: int = 1) -> str:
     depth = max(1, min(depth, 2))
     return f"""
     MATCH (n:KGNode)
-    WHERE n.uri IN $uris
+        WHERE n.uri IN $uris
+            AND n.repo_id = $repo_id
     WITH collect(n) AS changed_nodes
     UNWIND changed_nodes AS n
-    OPTIONAL MATCH (n)-[rel:CONTAINS|USES|DEPENDS|INHERITS|IMPLEMENTS*1..{depth}]-(nb:KGNode)
+        OPTIONAL MATCH (n)-[rel:CONTAINS|USES|DEPENDS|INHERITS|IMPLEMENTS*1..{depth}]-(nb:KGNode)
+        WHERE nb.repo_id = $repo_id
     WITH n, nb, rel
     UNWIND (CASE WHEN nb IS NOT NULL THEN [nb] ELSE [] END + [n]) AS node
     WITH DISTINCT node, n.uri AS source_uri
@@ -983,7 +1009,6 @@ def comment_get_repository() -> str:
 def comment_get_node_by_uri() -> str:
     return """
     MATCH (n:KGNode {uri: $uri})
-    WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'ENDPOINT', 'FILE']
     OPTIONAL MATCH (n)<-[:CONTAINS]-(f:KGNode {kind: 'FILE'})
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
     RETURN n.uri AS uri,
@@ -1003,7 +1028,6 @@ def comment_get_nodes_by_uris() -> str:
     return """
     UNWIND $uris AS target_uri
     MATCH (n:KGNode {uri: target_uri})
-    WHERE n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
     OPTIONAL MATCH (n)-[:BELONGS_TO]->(c:KGNode {kind: 'CLUSTER'})
     RETURN n.uri AS uri,

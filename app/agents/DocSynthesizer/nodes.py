@@ -8,7 +8,7 @@ import json
 import logging
 import re
 import asyncio
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Union, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -35,22 +35,41 @@ def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
     return slug or "diagram"
 
-def _should_run_agent(name: str, repo_ctx: Dict[str, Any], state: DocSynthesizerState) -> bool:
+def _should_run_agent(name: str, repo_ctx: Dict[str, Any], state: Optional[DocSynthesizerState] = None) -> bool:
     """Return True if ``name`` should run for this repository.
 
     Add new rules here when new agents or repo types are introduced.
     """
-    if name == "api":
+    if name == "comments":
+        # Comments are a change-tracking feature: only run on update tasks
+        # where there are actual changed nodes to comment on.
+        state = state or {}
+        task_type = state.get("task_type", "initialize")
+        if task_type != "update":
+            return False
+        # Even on update, only run if there are changed nodes
         added = state.get("added_nodes") or []
         modified = state.get("modified_nodes") or []
-        deleted = state.get("deleted_nodes") or []
-        for node in added:
-            if "ENDPOINT" in node:
-                return True
-        for node in modified + deleted:
-            if node.get("kind") == "ENDPOINT":
-                return True
-        return False
+        return bool(added or modified)
+    if name == "api":
+        # If has_api is explicitly False, always skip
+        if repo_ctx.get("has_api") is False:
+            return False
+
+        # If it is an update task and we have state, check for ENDPOINT node changes
+        if state is not None and state.get("task_type") == "update":
+            added = state.get("added_nodes") or []
+            modified = state.get("modified_nodes") or []
+            deleted = state.get("deleted_nodes") or []
+            for node in added:
+                if isinstance(node, dict) and any("ENDPOINT" in str(k) or "ENDPOINT" in str(v) for k, v in node.items()):
+                    return True
+                elif "ENDPOINT" in str(node):
+                    return True
+            for node in modified + deleted:
+                if isinstance(node, dict) and node.get("kind") == "ENDPOINT":
+                    return True
+            return False
     return True
 
 def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List[DiagramPlaceholder]:
@@ -68,7 +87,7 @@ def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List
         key = base_key if count == 0 else f"{base_key}_{count + 1}"
         seen[base_key] = count + 1
 
-        path = f"{docs_dir}/{key}.svg"
+        path = f"{docs_dir}/{key}.mmd"
         label = spec.get("label", key)
         placeholders.append({"key": key, "markdown": f"![{label}]({path})", "path": path})
 
@@ -374,8 +393,14 @@ async def shared_retrieval_node(
     if not repo_id:
         return {}
 
+    cfg = config.get("configurable", {})
+    store = cfg.get("store")
+    if store is not None:
+        ingest_user_feedback(state, store)
+
     context_chunks: List[Dict[str, Any]] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
+    batch_results: Dict[str, Any] = {}
 
     def _has_usable_context_chunk(*, source: str, query: str) -> bool:
         chunk = _find_context_chunk(context_chunks, source=source, query=query)
@@ -461,7 +486,7 @@ async def shared_retrieval_node(
         # 2. Execute all tasks concurrently
         task_keys = []
         task_values = []
-        batch_results = {}
+        batch_results.clear()
         
         for key, task in retrieval_tasks.items():
             if asyncio.iscoroutine(task) or asyncio.isfuture(task):
@@ -1036,27 +1061,115 @@ async def agent_lane_node(
 
 
 async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
-    """Patch README placeholder paths with the actual generated diagram paths."""
+    """Replace README diagram placeholders with inline Mermaid fenced code blocks.
+
+    Each placeholder ``![label](docs/key.mmd)`` is replaced by a rendered
+    Mermaid block so the diagram is visible directly in the markdown file::
+
+        ```mermaid
+        <mermaid source>
+        ```
+
+    Matching is done by the deterministic ``.mmd`` file path, NOT the alt-text
+    label, so the replacement works even when the LLM rewrites the image label.
+
+    If the Mermaid source is not available for a given key (e.g. the diagram
+    agent failed), the original path-swap fallback is used so the image link
+    still points to the correct file.
+    
+    This replacement is applied to the main README as well as any auxiliary
+    markdown files generated by the readme agent (``readme_outputs``).
+    """
     sections = dict(state.get("documentation_sections") or {})
     readme = sections.get("readme", "")
     generated = state.get("generated_diagrams") or {}
     placeholders = state.get("diagram_placeholders") or []
+    
+    readme_results = state.get("sub_agent_results", {}).get("readme", {})
+    readme_outputs = readme_results.get("readme_outputs") or []
+    
+    # Also check metadata inside sub_agent_results["readme"] if present
+    if not readme_outputs and "metadata" in readme_results:
+        readme_outputs = readme_results["metadata"].get("readme_outputs") or []
 
-    if not readme or not generated or not placeholders:
+    if not placeholders or (not readme and not readme_outputs):
         return {}
 
-    logger.info("DocSynthesizer: binding %d diagram paths into README", len(generated))
+    # Extract the actual Mermaid source code produced by the UML agent.
+    # sub_agent_results["diagrams"]["content"] is a JSON string of {key: mermaid_code}.
+    diagram_mermaid_map: Dict[str, str] = {}
+    diagrams_result = (state.get("sub_agent_results") or {}).get("diagrams", {})
+    raw_content = diagrams_result.get("content", "")
+    if raw_content:
+        try:
+            parsed = json.loads(raw_content)
+            if isinstance(parsed, dict):
+                diagram_mermaid_map = {k: v for k, v in parsed.items() if isinstance(v, str) and v.strip()}
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    logger.info(
+        "DocSynthesizer: binding %d diagram placeholder(s) into markdown files "
+        "(%d with inline Mermaid source available)",
+        len(placeholders),
+        sum(1 for ph in placeholders if ph["key"] in diagram_mermaid_map),
+    )
+
+    def _replace_diagrams_in_text(text: str) -> str:
+        if not text:
+            return text
+        result_text = text
+        for ph in placeholders:
+            key = ph["key"]
+            escaped_path = re.escape(ph["path"])
+            img_pattern = re.compile(r"!\[[^\]]*\]\(" + escaped_path + r"\)")
+
+            mermaid_src = diagram_mermaid_map.get(key, "").strip()
+            if mermaid_src:
+                mermaid_src = re.sub(r"^---\n.*?\n---\n", "", mermaid_src, flags=re.DOTALL).strip()
+                inline_block = f"```mermaid\n{mermaid_src}\n```"
+                result_text = img_pattern.sub(inline_block, result_text)
+            elif generated:
+                actual_path = generated.get(key)
+                if actual_path and actual_path != ph["path"]:
+                    old_path = ph["path"]
+                    result_text = img_pattern.sub(lambda m, o=old_path, a=actual_path: m.group(0).replace(o, a), result_text)
+        return result_text
+
     original_readme = readme
-    for ph in placeholders:
-        actual_path = generated.get(ph["key"])
-        if actual_path and actual_path != ph["path"]:
-            readme = readme.replace(ph["path"], actual_path)
+    readme = _replace_diagrams_in_text(readme)
+    
+    modified_outputs = []
+    outputs_changed = False
+    for output in readme_outputs:
+        content = output.get("content", "")
+        new_content = _replace_diagrams_in_text(content)
+        if new_content != content:
+            outputs_changed = True
+        
+        modified_output = dict(output)
+        modified_output["content"] = new_content
+        modified_outputs.append(modified_output)
 
-    if readme == original_readme:
-        return {}  # Nothing changed — no state update needed
+    updates = {}
+    if readme != original_readme:
+        sections["readme"] = readme
+        updates["documentation_sections"] = sections
+        
+    if outputs_changed:
+        # Update the readme_outputs inside sub_agent_results
+        readme_update = dict(readme_results)
+        readme_update["readme_outputs"] = modified_outputs
+        
+        # If it was originally in metadata, update it there too
+        if "metadata" in readme_update and readme_update["metadata"].get("readme_outputs"):
+            meta_update = dict(readme_update["metadata"])
+            meta_update["readme_outputs"] = modified_outputs
+            readme_update["metadata"] = meta_update
+            
+        updates["sub_agent_results"] = {"readme": readme_update}
 
-    sections["readme"] = readme
-    return {"documentation_sections": sections}
+    return updates
 
 
 async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[str, Any]:
@@ -1079,18 +1192,15 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     # Exclude non-document artifacts from final_documentation assembly.
     # Diagrams appear in README via markdown image refs, never as raw JSON.
     # Comments are patch artifacts, not documentation text.
-    # API is excluded because it should be in a separate file (e.g., API_Documentation.md).
-    excluded_sections = {"diagrams", "comments", "api"}
+    excluded_sections = {"diagrams", "comments"}
     api_content = ""
+    api_val = sections.get("api")
+    if api_val and isinstance(api_val, str):
+        api_content = api_val.strip()
 
     valid_sections = []
     for k in ordered_keys:
         if k in excluded_sections:
-            # Extract API separately
-            if k == "api":
-                val = sections.get(k)
-                if val and isinstance(val, str):
-                    api_content = val.strip()
             continue
         val = sections.get(k)
         if val and isinstance(val, str):
@@ -1146,12 +1256,14 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
     """
     cfg = config.get("configurable", {})
     verifier = cfg.get("qa_verifier")
+    store = cfg.get("store")
     if verifier is None:
         logger.info("DocSynthesizer: no qa_verifier registered, skipping QA")
         return {}
 
     qa_results = dict(state.get("qa_results") or {})
     qa_attempts = state.get("qa_attempts", 0)
+    MAX_QA_ATTEMPTS = 1
     completed = state.get("completed_agents") or []
     sections = state.get("documentation_sections") or {}
     sub_results = state.get("sub_agent_results") or {}
@@ -1165,12 +1277,25 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         if name in qa_results:
             # Already verified (e.g. on a previous pass through this node)
             if not qa_results[name].get("verification_passed", True):
-                failed_agents.append(name)
+                if qa_attempts < MAX_QA_ATTEMPTS:
+                    failed_agents.append(name)
             continue
 
         content = sections.get(name) or sub_results.get(name, {}).get("content", "")
         if not content:
             continue
+
+        if name == "uml" and content:
+            try:
+                if isinstance(content, str):
+                    import json
+                    diagrams = json.loads(content)
+                else:
+                    diagrams = content
+                if isinstance(diagrams, dict):
+                    content = "\n\n".join(f"## {key}\n\n{val}" for key, val in diagrams.items() if val)
+            except Exception as e:
+                logger.warning("DocSynthesizer: Failed to parse UML diagram_content JSON in QA node: %s", e)
 
         # Isolate context per-agent to prevent cross-contamination checks
         agent_retrieved_context = sub_results.get(name, {}).get("retrieved_context")
@@ -1198,6 +1323,8 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 document_content=str(content),
                 doc_type=doc_type,
                 repository_id=repo_id,
+                task_id=state.get("task_id", ""),
+                user_id=state.get("user_id", ""),
                 generated_node_uris=agent_node_uris,
                 modified_nodes=state.get("modified_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
@@ -1227,7 +1354,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
             }
 
     # Decide whether to retry
-    if failed_agents and qa_attempts < 1:
+    if failed_agents and qa_attempts < MAX_QA_ATTEMPTS:
         logger.info("DocSynthesizer: QA failed for %s — scheduling retry (attempt %d)", failed_agents, qa_attempts + 1)
         return {
             "qa_results": qa_results,
@@ -1257,6 +1384,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
 
     return {
         "qa_results": qa_results,
+        "planned_agents": [],
         "agent_feedback": agent_feedback,
     }
 
@@ -1283,7 +1411,15 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
 
     logger.info("DocSynthesizer: retry_dispatch running %d agent(s): %s", len(planned), planned)
 
-    updates: Dict[str, Any] = {"planned_agents": []}
+    qa_results = dict(state.get("qa_results") or {})
+    for name in planned:
+        if name in qa_results:
+            del qa_results[name]
+
+    updates: Dict[str, Any] = {
+        "planned_agents": [],
+        "qa_results": qa_results,
+    }
     for name in planned:
         agent = sub_agents.get(name)
         if agent is None:

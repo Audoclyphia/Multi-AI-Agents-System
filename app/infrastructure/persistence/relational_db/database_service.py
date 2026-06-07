@@ -6,6 +6,15 @@ load_dotenv()
 
 
 class DatabaseService:
+    """
+    Shared singleton provider for the Supabase (PostgREST) client.
+    
+    Security note: If SUPABASE_SERVICE_ROLE_KEY is provided, all operations
+    bypass Row-Level Security (RLS). This is intended for cross-repository
+    backend administrative queries. If only SUPABASE_ANON_KEY is available,
+    operations are subject to the project's RLS policies and might fail if
+    reading/writing protected tables.
+    """
     _instance: Client = None
 
     @classmethod

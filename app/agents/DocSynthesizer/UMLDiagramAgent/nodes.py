@@ -257,6 +257,8 @@ async def triage_node(
     if not state.get("update_mode") or not changed_node_uris:
         return {}
 
+    repo_id = state.get("repository_id") or ""
+
     tools: List = config.get("configurable", {}).get("tools", [])
     tool_map = build_tool_map(tools)
 
@@ -266,7 +268,7 @@ async def triage_node(
 
     # 1. Resolve URIs → node kinds
     cypher = kg_queries.nodes_by_uris()
-    params_json = json.dumps({"uris": changed_node_uris})
+    params_json = json.dumps({"uris": changed_node_uris, "repo_id": repo_id})
     raw = await invoke_tool(tool_map, "cypher_query", {"query": cypher.strip(), "params": params_json})
 
     node_records = safe_json_loads(raw)
@@ -403,6 +405,7 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             result_error=None,
             change_type=change_type,
             changed_uris=changed_uris if delta_mode else [],
+            qa_feedback=state.get("qa_feedback"),
         )))
 
     logger.info(

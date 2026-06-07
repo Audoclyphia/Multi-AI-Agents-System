@@ -125,8 +125,21 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         """Skip base system-prompt injection; ApiAgentState has no messages."""
         return state
 
-    def _get_run_config(self) -> dict:
+    def _get_run_config(self, state: Any = None) -> dict:
+        if state is None:
+            state = {}
+        repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
+        task_id = state.get("task_id") if hasattr(state, "get") else getattr(state, "task_id", "")
+        user_id = state.get("user_id") if hasattr(state, "get") else getattr(state, "user_id", "")
+
         return {
+            "run_name": "ApiDocumentationAgent",
+            "tags": ["api-agent", "doc-synthesizer"],
+            "metadata": {
+                "repository_id": repo_id or "",
+                "task_id": task_id or "",
+                "user_id": user_id or "",
+            },
             "configurable": {
                 "kg_tool": self._tool_registry.get("kg_tool"),
                 "doc_generator": self._tool_registry.get("doc_generator"),
@@ -166,6 +179,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             "current_step": "process_deletes",
             "errors": [],
             "start_time": time.time(),
+            "qa_feedback": kwargs.get("qa_feedback"),
         }
     
     async def document_endpoint(
@@ -177,6 +191,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         max_regenerations: int = 2,
         user_id: Optional[str] = None,
         existing_api_document: str = "",
+        qa_feedback: Optional[str] = None,
     ) -> AgentOutput:
         """
         Generate documentation for a single endpoint.
@@ -199,9 +214,10 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             endpoint_operations=endpoint_operations,
             max_regenerations=max_regenerations,
             existing_api_document=existing_api_document,
+            qa_feedback=qa_feedback,
         )
 
-        run_config = self._get_run_config()
+        run_config = self._get_run_config(initial_state)
         run_config.setdefault("configurable", {}).update(
             {
                 "existing_api_document": existing_api_document or "",
@@ -252,6 +268,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             output_format = "openapi_yaml"
         endpoint_operations = request.get("endpoint_operations", [])
         existing_api_document = request.get("existing_api_document", "")
+        qa_feedback = request.get("qa_feedback")
         
         result = await self.document_endpoint(
             endpoint=endpoint,
@@ -260,6 +277,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
             output_format=output_format,
             endpoint_operations=endpoint_operations,
             existing_api_document=existing_api_document,
+            qa_feedback=qa_feedback,
         )
         
         if isinstance(result, dict):

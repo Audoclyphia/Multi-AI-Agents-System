@@ -32,6 +32,7 @@ langchain_neo4j
 
 # ---- Messaging ----
 pika>=1.3
+aio-pika
 
 # ---- ML / Embeddings ----
 sentence-transformers>=3.0
@@ -44,8 +45,15 @@ pytoon-encoder
 supabase
 packaging
 
+# ---- Serialization ----
+protobuf==6.33.5
+
 # ---- Testing ----
 pytest
 pytest-cov
 pytest-xdist
 pytest-asyncio
+
+# ---- Compatibility Fixes ----
+pyarrow<15.0.0
+numpy<2.0.0

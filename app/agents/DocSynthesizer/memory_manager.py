@@ -78,6 +78,119 @@ _GLOBAL_WRITE_ALLOWLIST: Dict[str, set[str]] = {
 }
 _GLOBAL_MIN_TEXT_LEN = 3
 
+
+def _entry_scope_key(entry: Dict[str, Any], agent_name: str) -> Optional[Tuple[Any, ...]]:
+    """Determine the scope key for a given entry to group/compact related entries."""
+    name = agent_name.lower().replace("_agent", "")
+    entry_type = entry.get("type", "")
+    
+    if name == "readme":
+        section = entry.get("section")
+        if section:
+            return ("readme", entry_type, section)
+    elif name == "uml":
+        diag_type = entry.get("diagram_type")
+        if diag_type:
+            return ("uml", entry_type, diag_type)
+    elif name == "api":
+        pattern = entry.get("endpoint_pattern")
+        if pattern:
+            return ("api", entry_type, pattern)
+    elif name == "comment":
+        kind = entry.get("kind")
+        lang = entry.get("language")
+        if kind and lang:
+            return ("comment", entry_type, kind, lang)
+    elif name == "changelog":
+        cat = entry.get("category")
+        pat = entry.get("commit_pattern")
+        scope_val = cat or pat
+        if scope_val:
+            return ("changelog", entry_type, scope_val)
+            
+    return None
+
+
+def _merge_entries(old_entry: Dict[str, Any], new_entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge text fields of two conflicting/overlapping entries and keep latest non-text fields."""
+    merged = old_entry.copy()
+    text_fields = {
+        "failure_reason", "bad_content_preview", "bad_comment", "error",
+        "fix_applied", "reason_not_worth_logging", "issue_type",
+        "content_preview", "doc_preview", "description", "comment", "purpose"
+    }
+    for key, val in new_entry.items():
+        if key in text_fields:
+            old_val = str(old_entry.get(key) or "").strip()
+            new_val = str(val or "").strip()
+            if not old_val:
+                merged[key] = new_val
+            elif not new_val:
+                merged[key] = old_val
+            elif old_val == new_val:
+                merged[key] = old_val
+            else:
+                old_parts = [p.strip() for p in old_val.split("; ") if p.strip()]
+                new_parts = [p.strip() for p in new_val.split("; ") if p.strip()]
+                combined = list(old_parts)
+                for p in new_parts:
+                    if p not in combined:
+                        combined.append(p)
+                merged[key] = "; ".join(combined)
+        else:
+            merged[key] = val
+    return merged
+
+
+def _compact_pool(
+    existing: List[Dict[str, Any]],
+    new_entries: List[Dict[str, Any]],
+    agent_name: str,
+) -> List[Dict[str, Any]]:
+    """Compact the combined pool of existing and new memories by scope key."""
+    compacted_by_scope: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
+    no_scope_entries: List[Dict[str, Any]] = []
+    
+    # 1. Process existing
+    for entry in existing:
+        skey = _entry_scope_key(entry, agent_name)
+        if skey is not None:
+            if skey in compacted_by_scope:
+                compacted_by_scope[skey] = _merge_entries(compacted_by_scope[skey], entry)
+            else:
+                compacted_by_scope[skey] = entry
+        else:
+            no_scope_entries.append(entry)
+            
+    # 2. Process new entries
+    for entry in new_entries:
+        skey = _entry_scope_key(entry, agent_name)
+        if skey is not None:
+            if skey in compacted_by_scope:
+                compacted_by_scope[skey] = _merge_entries(compacted_by_scope[skey], entry)
+            else:
+                compacted_by_scope[skey] = entry
+        else:
+            no_scope_entries.append(entry)
+            
+    # 3. Construct and fingerprint final pool
+    final_entries: List[Dict[str, Any]] = []
+    for skey, entry in compacted_by_scope.items():
+        text = _entry_signal_text(entry) or str(entry)
+        fp = _fingerprint(text)
+        entry["_key"] = _key(entry.get("type", "unknown"), fp)
+        final_entries.append(entry)
+        
+    for entry in no_scope_entries:
+        if "_key" not in entry:
+            text = _entry_signal_text(entry) or str(entry)
+            fp = _fingerprint(text)
+            entry["_key"] = _key(entry.get("type", "unknown"), fp)
+        final_entries.append(entry)
+        
+    return final_entries
+
+
 # Key used when persisting namespace pools into LangGraph BaseStore-like
 # backends that use (namespace, key, value) semantics.
 _NAMESPACE_ENTRIES_KEY = "_entries"
@@ -116,10 +229,14 @@ def _passes_global_quality_gate(entry: Dict[str, Any]) -> bool:
         return False
 
     entry_type = str(entry.get("type", "")).strip()
-    if entry_type in {"render_fix", "reflection_fix", "failure_pattern"}:
+    if entry_type in {"render_fix", "reflection_fix"}:
         has_problem = bool(str(entry.get("error") or entry.get("failure_reason") or "").strip())
         has_fix = bool(str(entry.get("fix_applied") or "").strip())
         return has_problem and has_fix
+
+    if entry_type == "failure_pattern":
+        has_problem = bool(str(entry.get("error") or entry.get("failure_reason") or "").strip())
+        return has_problem
 
     if entry_type == "false_positive":
         return bool(str(entry.get("reason_not_worth_logging") or "").strip())
@@ -304,7 +421,7 @@ async def write_memories(
     repository_id: str,
     new_entries: List[Dict[str, Any]],
 ) -> int:
-    """Append new_entries to the namespace pool, respecting caps.
+    """Append new_entries to the namespace pool, respecting caps and compacting.
 
     Returns the number of entries actually stored.
     """
@@ -322,12 +439,11 @@ async def write_memories(
         if not await _save_namespace_entries(store, namespace, good_pool + bad_pool):
             return 0
 
-        if added:
-            logger.info(
-                "memory_manager.write [%s/%s]: +%d entries (pool: %d good, %d bad)",
-                agent_name, repository_id, added, len(good_pool), len(bad_pool),
-            )
-        return added
+        logger.info(
+            "memory_manager.write [%s/%s]: processed %d new entries (pool: %d good, %d bad)",
+            agent_name, repository_id, len(new_entries), len(good_pool), len(bad_pool),
+        )
+        return len(new_entries)
 
     except Exception as exc:
         logger.warning("memory_manager.write: failed (%s)", exc)
@@ -466,12 +582,11 @@ async def write_global_memories(
         if not await _save_namespace_entries(store, namespace, good_pool + bad_pool):
             return 0
 
-        if added:
-            logger.info(
-                "memory_manager.write_global [%s]: +%d entries (pool: %d good, %d bad)",
-                agent_name, added, len(good_pool), len(bad_pool),
-            )
-        return added
+        logger.info(
+            "memory_manager.write_global [%s]: processed %d new entries (pool: %d good, %d bad)",
+            agent_name, len(new_entries), len(good_pool), len(bad_pool),
+        )
+        return len(new_entries)
 
     except Exception as exc:
         logger.warning("memory_manager.write_global: failed (%s)", exc)

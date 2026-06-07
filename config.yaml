@@ -1,0 +1,44 @@
+# LLM Models & APIs
+LLM_PROVIDER: "openrouter"
+LLM_BACKEND: "openrouter"
+HUGGINGFACE_REPO_ID: "deepseek-ai/DeepSeek-V3.1-Terminus"
+HUGGINGFACE_TASK: "text-generation"
+EMBEDDING_MODEL_NAME: "sentence-transformers/all-mpnet-base-v2"
+CODE_EMBEDDING_MODEL_NAME: "sentence-transformers/all-mpnet-base-v2"
+OPENROUTER_MODEL: "meta-llama/llama-3.3-70b-instruct:free"
+OPENROUTER_EVAL_MODEL: "deepseek/deepseek-v3.2"
+LOCAL_HF_MODEL: "Qwen/Qwen2.5-3B-Instruct"
+GEMINI_MODEL: "gemini-2.5-flash"
+BENCHMARK_MODELS: "google/gemini-2.5-flash-lite,google/gemini-2.5-flash,qwen/qwen-2.5-72b-instruct,openai/gpt-4o-mini"
+
+# Semantic Node & Batching
+SEMANTIC_NODE_BATCH_MAX_INPUT_TOKENS: 12000
+SEMANTIC_NODE_BATCH_MAX_NODES: 10
+
+# Knowledge Graph (Aura Config)
+
+
+# RabbitMQ
+RABBITMQ_INPUT_QUEUE: "audoc_generation"
+RABBITMQ_OUTPUT_QUEUE: "audoc_results"
+RABBITMQ_PREFETCH_COUNT: 10
+RABBITMQ_RETRY_DELAY_SECONDS: 5
+
+# LangChain & LangSmith
+LANGCHAIN_TRACING_V2: true
+LANGCHAIN_PROJECT: "UML-Diagram-Agent"
+
+# Subabase Project
+
+
+# App & Evaluation Flags
+RAGAS_REGENERATE: 1
+UML_REGENERATE: 1
+PYTHONDONTWRITEBYTECODE: 1
+
+# UML Specifics
+UML_TEST_REPO_ID: "repo://AbanobEssam19/Test_LMS"
+UML_CACHE_DIR: "tests/artifacts/uml"
+SMOKE_MAX_REPOS: 6
+UML_RENDER_FIX_RETRIES: 3
+MERMAID_CHECKER: "mmdc"
