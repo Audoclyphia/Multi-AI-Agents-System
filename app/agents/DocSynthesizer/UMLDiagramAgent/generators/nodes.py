@@ -35,11 +35,8 @@ from ..state import (
     SpecificDiagramState,
 )
 from ....utils import safe_json_loads
-from app.agents.DocSynthesizer.memory_manager import (
-    read_memories_hierarchical,
-    write_memories_hierarchical,
-    build_hierarchical_memory_context,
-)
+from app.agents.DocSynthesizer import memory_manager
+from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
@@ -352,34 +349,46 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     store = config.get("configurable", {}).get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
-        store,
-        "uml",
-        repo_id,
-        user_id,
-        limit_global_good=1,
-        limit_global_bad=2,
-        limit_repo_good=2,
-        limit_repo_bad=3,
-    )
+    
+    # ── Memory: Read user preferences only (LangMem handles learning) ────
+    user_prefs = []
+    if user_id and store:
+        user_prefs = await memory_manager.read_user_preferences(store, user_id)
+    
+    user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+    uml_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
-    # Prefer examples/errors for the same diagram type.
-    def _same_type(mem: Dict[str, Any]) -> bool:
-        mtype = mem.get("diagram_type")
-        return (not mtype) or (str(mtype).lower() == str(dtype_value).lower())
-
-    global_good = [m for m in global_good if _same_type(m)]
-    global_bad = [m for m in global_bad if _same_type(m)]
-    repo_good = [m for m in repo_good if _same_type(m)]
-    repo_bad = [m for m in repo_bad if _same_type(m)]
-
-    uml_memory_ctx = build_hierarchical_memory_context(
-        global_good,
-        global_bad,
-        repo_good,
-        repo_bad,
-        user_prefs,
-    )
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    project_id = state.get("project_id") or repo_id
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            agent_name="uml",
+            doc_type="uml",
+            language=str(dtype_value).lower(),
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            uml_memory_ctx = (uml_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            logger.info(
+                "UMLDiagramAgent: injected %d LangMem procedural rules for %s",
+                len(procedural_rules), dtype_value,
+            )
+    except Exception as _lm_exc:
+        logger.warning("UMLDiagramAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
 
     if update_mode and existing_content:
         user_prompt = prompt_builder.build_update_generation_prompt(
@@ -725,12 +734,23 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
         if attempt > 0 and render_error_history:
             store = config.get("configurable", {}).get("store")
             repo_id = state.get("repository_id", "")
-            write_memories_hierarchical(store, "uml", repo_id, [{
-                "type": "render_fix",
-                "diagram_type": dtype_value,
-                "error": render_error_history[-1][:300],
-                "fix_applied": diagram_content[:300],
-            }], scope="repo", user_id=state.get("user_id"))
+            project_id = state.get("project_id") or repo_id
+            
+            # Record episodic memory of render fix
+            await langmem_manager.record_episodic_memory(
+                store=store,
+                project_id=project_id,
+                repo_id=repo_id,
+                content=f"[UML render fix] Diagram type: {dtype_value}. "
+                       f"Error: {render_error_history[-1][:200]}. "
+                       f"Fixed after {attempt} attempt(s).",
+                metadata={
+                    "agent": "uml",
+                    "event": "render_fix",
+                    "diagram_type": dtype_value,
+                    "attempts": attempt,
+                },
+            )
 
         return {
             "render_error": None,
@@ -885,18 +905,30 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
 
     if diagram_content:
         logger.info("Lane '%s' complete: %d chars", diagram_key, len(diagram_content))
-        # ── Memory: store successful diagram as a structural hint ──────
+        # ── Memory: record successful diagram generation ──────
         store = config.get("configurable", {}).get("store")
         repo_id = state.get("repository_id", "")
+        project_id = state.get("project_id") or repo_id
         spec = state.get("spec", {})
         raw_type = spec.get("type", "")
         dtype_val = raw_type.value if isinstance(raw_type, DiagramType) else str(raw_type).lower()
-        write_memories_hierarchical(store, "uml", repo_id, [{
-            "type": "good_diagram",
-            "diagram_type": dtype_val,
-            "scope": spec.get("scope", ""),
-            "content_preview": diagram_content[:400],
-        }], scope="repo", user_id=state.get("user_id"))
+        
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            content=f"[UML success] Generated {dtype_val} diagram. "
+                   f"Scope: {spec.get('scope', 'N/A')}. "
+                   f"Length: {len(diagram_content)} chars. "
+                   f"Preview: {diagram_content[:200]}...",
+            metadata={
+                "agent": "uml",
+                "event": "success",
+                "diagram_type": dtype_val,
+                "scope": spec.get("scope", ""),
+                "length": len(diagram_content),
+            },
+        )
     else:
         logger.warning("Lane '%s' produced no content: %s", diagram_key, result_error or "unknown error")
 

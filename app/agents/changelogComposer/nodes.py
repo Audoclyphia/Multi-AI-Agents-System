@@ -26,11 +26,8 @@ from .state import (
     FormatStyle,
     KGNodeContext
 )
-from app.agents.DocSynthesizer.memory_manager import (
-    read_memories_hierarchical,
-    write_memories_hierarchical,
-    build_hierarchical_memory_context,
-)
+from app.agents.DocSynthesizer import memory_manager
+from app.agents.DocSynthesizer import langmem_manager
 from .tools import (
     CommitFetcherTool,
     KnowledgeGraphQueryTool,
@@ -200,32 +197,52 @@ async def evaluate_worth_node(
             "errors": errors + ["No commit to evaluate"],
         }
     
-    # ── Memory: inject past false-positives and good entries ──────────────
+    # ── Memory: Read user preferences only (LangMem handles learning) ────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
-        store,
-        "changelog",
-        repo_id,
-        user_id,
-        limit_global_good=2,
-        limit_global_bad=2,
-        limit_repo_good=3,
-        limit_repo_bad=2,
-    )
-    valid_types = {"good_entry", "false_positive"}
-    global_good = [m for m in global_good if m.get("type") in valid_types]
-    global_bad = [m for m in global_bad if m.get("type") in valid_types]
-    repo_good = [m for m in repo_good if m.get("type") in valid_types]
-    repo_bad = [m for m in repo_bad if m.get("type") in valid_types]
-    eval_memory_ctx = build_hierarchical_memory_context(
-        global_good,
-        global_bad,
-        repo_good,
-        repo_bad,
-        user_prefs,
-    )
+    
+    user_prefs = []
+    if user_id and store:
+        user_prefs = await memory_manager.read_user_preferences(store, user_id)
+    
+    user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+    eval_memory_ctx = user_pref_ctx if user_pref_ctx else ""
+
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    import logging as _log
+    _changelog_logger = _log.getLogger(__name__)
+    project_id = state.get("project_id") or repo_id
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            agent_name="changelog",
+            doc_type="changelog",
+            language="markdown",
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            eval_memory_ctx = (eval_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            _changelog_logger.info(
+                "ChangelogComposer: injected %d LangMem procedural rules", len(procedural_rules)
+            )
+    except Exception as _lm_exc:
+        _changelog_logger.warning(
+            "ChangelogComposer: failed to retrieve LangMem procedural rules: %s", _lm_exc
+        )
 
     try:
         result = await evaluator.evaluate_worth(
@@ -371,7 +388,7 @@ async def generate_description_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "changelog",
         repo_id,
@@ -636,7 +653,7 @@ async def output_node(
                 })
 
     if memory_entries:
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "changelog",
             repo_id,

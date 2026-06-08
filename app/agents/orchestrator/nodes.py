@@ -89,7 +89,7 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
             
         if feedback_text and repo_id:
             store = config.get("configurable", {}).get("store")
-            write_memories_hierarchical(store, "uml", repo_id, [{
+            await write_memories_hierarchical(store, "uml", repo_id, [{
                 "type": "bad_diagram",
                 "feedback": feedback_text[:500],
                 "diagram_type": "unknown",

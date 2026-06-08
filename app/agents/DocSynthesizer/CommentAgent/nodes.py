@@ -157,60 +157,77 @@ def _find_declaration_line(file_content: str, start_line: int, language: str) ->
 async def retrieve_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
-    """Load past comment-generation memories from hierarchical scopes,
-    including LangMem-consolidated procedural rules."""
+    """Load past comment-generation memories and LangMem procedural rules.
+
+    LangMem is the single source of truth for both episodic (raw events)
+    and procedural (consolidated rules) memories.  user_preferences are
+    still read through memory_manager because LangMem has no equivalent.
+    """
     store = state["config"].get("store")
     repository_id = state["repository_id"]
     user_id = state.get("user_id")
+    project_id = state.get("project_id") or repository_id
+    language = state["config"].get("language", "python")
 
-    global_mems, repo_mems, user_prefs = ((), ()), ((), ()), []
-    if store is not None:
+    # ── User preferences (only memory_manager handles this) ───────────────
+    user_prefs: List[Dict] = []
+    if store is not None and user_id:
         try:
-            global_mems, repo_mems, user_prefs = await memory_manager.read_memories_hierarchical(
-                store=store,
-                agent_name="comment",
-                repository_id=repository_id,
-                user_id=user_id,
-            )
-            logger.info(
-                "CommentAgent: retrieved memories (global: %d/%d, repo: %d/%d, user: %d)",
-                len(global_mems[0]), len(global_mems[1]),
-                len(repo_mems[0]), len(repo_mems[1]),
-                len(user_prefs)
-            )
+            user_prefs = await memory_manager.read_user_preferences(store, user_id)
         except Exception as exc:
-            logger.warning("CommentAgent: failed to retrieve memories: %s", exc)
+            logger.warning("CommentAgent: failed to retrieve user prefs: %s", exc)
 
-    # Flatten memories for the agent's semantic search inside build_prompt_node
-    flat_memories = list(global_mems[0]) + list(global_mems[1]) + list(repo_mems[0]) + list(repo_mems[1])
-
-    # Also fetch LangMem-consolidated procedural rules for this repo/project
+    # ── LangMem: single source of truth for all memory ────────────────────
     procedural_rules: List[Dict] = []
+    episodic_examples: List[Dict] = []
     if store is not None:
         try:
-            project_id = state.get("project_id") or repository_id
-            doc_type = "comment"
-            language = state["config"].get("language", "python")
             langmem_ctx = await langmem_manager.read_memories_for_agent(
                 store=store,
                 project_id=project_id,
                 repo_id=repository_id,
                 agent_name="comment",
-                doc_type=doc_type,
+                doc_type="comment",
                 language=language,
                 user_id=user_id,
             )
+            # Procedural rules: distilled by LangMem's consolidation LLM
             procedural_rules = (
                 langmem_ctx.get("procedural_project", [])
                 + langmem_ctx.get("procedural_global", [])
             )
-            if procedural_rules:
-                logger.info(
-                    "CommentAgent: retrieved %d LangMem procedural rules",
-                    len(procedural_rules)
-                )
+            # Episodic entries: raw success/failure events — used as few-shot examples
+            episodic_examples = langmem_ctx.get("episodic", [])
+            logger.info(
+                "CommentAgent: LangMem retrieved %d procedural rules, %d episodic events",
+                len(procedural_rules), len(episodic_examples),
+            )
         except Exception as exc:
-            logger.warning("CommentAgent: failed to retrieve LangMem procedural rules: %s", exc)
+            logger.warning("CommentAgent: failed to retrieve LangMem memories: %s", exc)
+
+    # Convert episodic entries into the flat memory format the rest of the
+    # workflow expects (type / kind / language / purpose / comment / failure_reason).
+    flat_memories: List[Dict] = []
+    for ep in episodic_examples:
+        content = ep.get("content", "")
+        meta = ep.get("metadata", {})
+        if "[Quality check success]" in content:
+            flat_memories.append({
+                "type": "good_example",
+                "kind": meta.get("kind", ""),
+                "language": meta.get("language", language),
+                "purpose": "",
+                "comment": content.replace("[Quality check success]", "").strip(),
+            })
+        elif "[Quality check failure]" in content:
+            flat_memories.append({
+                "type": "failure_pattern",
+                "kind": meta.get("kind", ""),
+                "language": meta.get("language", language),
+                "failure_reason": content.replace("[Quality check failure]", "").strip(),
+                "bad_comment": "",
+                "purpose": "",
+            })
 
     return {
         "memories": flat_memories,
@@ -558,7 +575,21 @@ Code snippet:
             f"{issues}\n\n"
         )
 
-    prompt = f"""Generate a documentation comment for each of the following code elements.{feedback_text}
+    # ── LangMem procedural rules — injected as hard constraints ──────────
+    procedural_rules = state.get("procedural_rules", [])
+    procedural_ctx = ""
+    if procedural_rules:
+        rules_text = "\n".join(
+            f"  - [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+            for r in procedural_rules
+            if isinstance(r, dict)
+        )
+        procedural_ctx = (
+            f"\n\n### Rules You MUST Follow (learned from past failures)\n"
+            f"{rules_text}\n"
+        )
+
+    prompt = f"""Generate a documentation comment for each of the following code elements.{feedback_text}{procedural_ctx}
 Output a JSON object where keys are node URIs and values are the comment text.
 Do not include any other text.
 
@@ -950,9 +981,20 @@ async def build_prompt_node(
             f"{issues}\n"
         )
 
+    # ── LangMem procedural rules — injected as hard constraints ──────────
+    procedural_rules = state.get("procedural_rules", [])
+    procedural_ctx = ""
+    if procedural_rules:
+        rules_text = "\n".join(
+            f"  - [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+            for r in procedural_rules
+            if isinstance(r, dict)
+        )
+        procedural_ctx = f"\n## Rules You MUST Follow (learned from past failures)\n{rules_text}\n"
+
     prompt = f"""Generate a comment for this code element.
 {failure_instruction}{feedback_text}
-{user_pref_ctx}
+{user_pref_ctx}{procedural_ctx}
 ## Element
   Kind: {node.get('kind', 'FUNCTION')}
   Name: {node.get('name', 'unknown')}
@@ -1279,20 +1321,27 @@ async def reflect_node(
         }
         memory_entries.append(new_failure)
 
-        # Persist immediately to database so it's not lost
+        # ── LangMem: record episodic memory for this failure ──────────────────
         store = comment_config.get("store")
         repository_id = state.get("repository_id")
-        if store is not None and repository_id:
-            try:
-                await memory_manager.write_memories_hierarchical(
-                    store=store,
-                    agent_name="comment",
-                    repository_id=repository_id,
-                    entries=[new_failure],
-                    scope="repo",
-                )
-            except Exception as exc:
-                logger.warning("CommentAgent: failed to save immediate failure memory: %s", exc)
+        project_id = state.get("project_id") or repository_id
+        try:
+            await langmem_manager.record_episodic_memory(
+                store=store,
+                project_id=project_id,
+                repo_id=repository_id,
+                content=f"[Quality check failure] {node.get('kind')} '{node.get('name')}': {failure_reason}. Bad comment: {comment_text[:150]}",
+                metadata={
+                    "agent": "comment",
+                    "source": "reflect_node",
+                    "kind": node.get("kind", ""),
+                    "language": language,
+                    "node_uri": node.get("uri", ""),
+                },
+            )
+            logger.info("CommentAgent: recorded episodic memory for reflect_node failure")
+        except Exception as _lm_exc:
+            logger.warning("CommentAgent: failed to record episodic memory: %s", _lm_exc)
 
         if retry_count >= max_retries:
             logger.warning(
@@ -1337,6 +1386,29 @@ async def reflect_node(
         "purpose": node.get("summary", {}).get("purpose", ""),
         "comment": comment_text[:300],
     })
+
+    # ── LangMem: record episodic memory for this success ──────────────────
+    store = comment_config.get("store")
+    repository_id = state.get("repository_id")
+    project_id = state.get("project_id") or repository_id
+    try:
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repository_id,
+            content=f"[Quality check success] {node.get('kind')} '{node.get('name')}' passed all checks. Good comment: {comment_text[:150]}",
+            metadata={
+                "agent": "comment",
+                "source": "reflect_node",
+                "kind": node.get("kind", ""),
+                "language": language,
+                "node_uri": node.get("uri", ""),
+                "event": "success",
+            },
+        )
+        logger.info("CommentAgent: recorded episodic memory for reflect_node success")
+    except Exception as _lm_exc:
+        logger.warning("CommentAgent: failed to record episodic success memory: %s", _lm_exc)
 
     return {
         "last_failure_reason": None,
@@ -1976,45 +2048,37 @@ async def update_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
     """
-    Persist memory entries collected during this run to hierarchical scopes.
+    Trigger LangMem consolidation at the end of the run.
 
-    Stores two types of entries under namespace ("comment", repository_id) and globally:
-      good_example — a comment that passed all quality checks.
-      failure_pattern — a comment that failed with a reason.
+    All episodic memories (successes and failures) were already written
+    to the store directly by reflect_node via record_episodic_memory().
+    This node's only job is to run consolidation so LangMem distills
+    those episodes into actionable ProceduralRules for the next run.
+
+    user_preferences are not managed by LangMem — if needed they are
+    handled separately by memory_manager.write_user_preferences().
     """
     store = state["config"].get("store")
     repository_id = state["repository_id"]
-    memory_entries = state.get("memory_entries", [])
 
-    if store is None or not memory_entries:
+    if store is None:
         return {"current_step": "complete"}
 
+    project_id = state.get("project_id") or repository_id
     try:
-        # Write to repository scope
-        repo_stored = await memory_manager.write_memories_hierarchical(
+        consolidated = await langmem_manager.trigger_memory_consolidation(
             store=store,
+            project_id=project_id,
+            repo_id=repository_id,
             agent_name="comment",
-            repository_id=repository_id,
-            entries=memory_entries,
-            scope="repo",
         )
-        
-        # Write to global scope
-        global_stored = await memory_manager.write_memories_hierarchical(
-            store=store,
-            agent_name="comment",
-            repository_id=repository_id,
-            entries=memory_entries,
-            scope="global",
-        )
-        
-        logger.info(
-            "CommentAgent: saved %d memories to repo and %d to global scope",
-            repo_stored, global_stored,
-        )
-        print(f"  [memory] saved {repo_stored} repo memories and {global_stored} global memories")
+        if consolidated:
+            logger.info("CommentAgent: LangMem consolidation complete")
+            print("  [langmem] episodic memories consolidated into procedural rules ✅")
+        else:
+            logger.info("CommentAgent: LangMem consolidation skipped (no episodic memories yet)")
     except Exception as exc:
-        logger.warning("CommentAgent: failed to update memories: %s", exc)
+        logger.warning("CommentAgent: LangMem consolidation failed: %s", exc)
 
     return {"current_step": "complete"}
 
