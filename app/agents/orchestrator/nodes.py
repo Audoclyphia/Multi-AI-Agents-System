@@ -1010,7 +1010,10 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
         elif isinstance(current_change_log_file, str):
             existing_changelog = current_change_log_file
 
-    qa_feedback = (state.get("agent_feedback") or {}).get("changelog")
+    feedback_dict = state.get("agent_feedback")
+    if not isinstance(feedback_dict, dict):
+        feedback_dict = {}
+    qa_feedback = feedback_dict.get("changelog")
 
     try:
         result = await agent.execute(
