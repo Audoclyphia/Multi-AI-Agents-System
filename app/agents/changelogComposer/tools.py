@@ -71,9 +71,59 @@ class CommitFetcherTool:
                     message=str(raw_commit),
                 )
 
+<<<<<<< Updated upstream
         added = list(task_data.get("added") or [])
         modified_nodes = self._coerce_nodes(task_data.get("modified") or [])
         deleted_nodes = self._coerce_nodes(task_data.get("deleted") or [])
+=======
+        # Prefer per-commit file lists; fall back to top-level task_data fields
+        raw_commit_dict = raw_commits[-1] if (raw_commits and isinstance(raw_commits, list)) else {}
+        if not isinstance(raw_commit_dict, dict):
+            raw_commit_dict = {}
+
+        added_raw = (
+            raw_commit_dict.get("added") or
+            task_data.get("added") or
+            task_data.get("added_nodes") or
+            config_data.get("added") or
+            config_data.get("added_nodes") or
+            []
+        )
+        added: List[str] = []
+        for item in (added_raw if isinstance(added_raw, (list, tuple)) else [added_raw]):
+            if isinstance(item, str):
+                added.append(item)
+            elif isinstance(item, dict):
+                uri = item.get("uri") or item.get("path")
+                if uri:
+                    added.append(str(uri))
+            elif hasattr(item, "uri"):
+                added.append(str(item.uri))
+            elif hasattr(item, "path"):
+                added.append(str(item.path))
+            elif item is not None:
+                added.append(str(item))
+
+        raw_modified = (
+            raw_commit_dict.get("modified") or
+            task_data.get("modified") or
+            task_data.get("modified_nodes") or
+            config_data.get("modified") or
+            config_data.get("modified_nodes") or
+            []
+        )
+        modified_nodes = self._coerce_nodes(raw_modified)
+
+        raw_deleted = (
+            raw_commit_dict.get("deleted") or
+            task_data.get("deleted") or
+            task_data.get("deleted_nodes") or
+            config_data.get("deleted") or
+            config_data.get("deleted_nodes") or
+            []
+        )
+        deleted_nodes = self._coerce_nodes(raw_deleted)
+>>>>>>> Stashed changes
 
         return commit, added, modified_nodes, deleted_nodes
 
@@ -547,7 +597,7 @@ class DescriptionGeneratorTool:
         from .prompts import SYSTEM_PROMPT, build_description_prompt
 
         summary_description = self._summary_based_description(category, kg_context)
-        if summary_description:
+        if summary_description and self.llm is None:
             return summary_description
         
         if self.llm is None:

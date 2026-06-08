@@ -26,11 +26,21 @@ from .state import (
     FormatStyle,
     KGNodeContext
 )
+<<<<<<< Updated upstream
 from app.agents.DocSynthesizer.memory_manager import (
     read_memories_hierarchical,
     write_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+=======
+from app.agents.DocSynthesizer import memory_manager
+from app.agents.DocSynthesizer.memory_manager import (
+    read_memories_hierarchical,
+    build_hierarchical_memory_context,
+    write_memories_hierarchical,
+)
+from app.agents.DocSynthesizer import langmem_manager
+>>>>>>> Stashed changes
 from .tools import (
     CommitFetcherTool,
     KnowledgeGraphQueryTool,
@@ -90,6 +100,7 @@ async def query_kg_node(
 ) -> Dict[str, Any]:
     """
     STEP 2: Query Knowledge Graph for context about changed nodes.
+    Falls back to payload data if KG is unavailable.
     """
     config = config or {}
     configurable = config.get("configurable", {})
@@ -103,70 +114,67 @@ async def query_kg_node(
     repository_id = repo.get("full_name", "")
     errors = state.get("errors", [])
     
-    if kg_query is None:
-        return {
-            "kg_context": {},
-            "kg_query_success": False,
-            "current_step": "evaluate_worth",
-            "errors": errors + ["Knowledge Graph tool not available"],
-        }
+    fetched_nodes: Dict[str, Node] = {}
+    kg_query_success = False
+    
+    if kg_query is not None:
+        nodes_uris: List[str] = []
+        nodes_uris.extend(added)
+        nodes_uris.extend([node.uri for node in modified])
         
-    nodes_uris: List[str] = []
-    
-    nodes_uris.extend(added)
-    nodes_uris.extend([node.uri for node in modified])
-    
-    try:
-        fetched_nodes: Dict[str, Node] = kg_query.get_context_for_nodes(nodes_uris, repository_id) if nodes_uris else {}
+        try:
+            fetched_nodes = kg_query.get_context_for_nodes(nodes_uris, repository_id) if nodes_uris else {}
+            kg_query_success = True
+        except Exception as e:
+            errors = errors + [f"KG query failed: {str(e)}"]
 
-        kg_context: Dict[str, KGNodeContext] = {}
+    kg_context: Dict[str, KGNodeContext] = {}
+    
+    for uri in added:
+        node = fetched_nodes.get(uri)
+        summary_purpose = node.summary.purpose if (node and node.summary) else ""
+        kg_context[uri] = KGNodeContext(
+            uri=uri,
+            name=node.name if node else uri.split("/")[-1],
+            kind=node.kind.value if node else "FILE",
+            summary_purpose=summary_purpose,
+            status="ADDED",
+        )
         
-        for uri in added:
-            node = fetched_nodes.get(uri)
-            summary_purpose = node.summary.purpose if (node and node.summary) else ""
-            kg_context[uri] = KGNodeContext(
-                uri=uri,
-                name=node.name if node else uri.split("/")[-1],
-                kind=node.kind.value if node else "FILE",
-                summary_purpose=summary_purpose,
-                status="ADDED",
-            )
+    for node in modified:
+        new_node = fetched_nodes.get(node.uri)
+        new_summary = new_node.summary.purpose if (new_node and new_node.summary) else ""
+        old_summary = node.summary.purpose if node.summary else None
+        
+        # Fallback to payload summary if KG didn't return one
+        if not new_summary and old_summary:
+            new_summary = old_summary
             
-        for node in modified:
-            new_node = fetched_nodes.get(node.uri)
-            new_summary = new_node.summary.purpose if (new_node and new_node.summary) else ""
-            old_summary = node.summary.purpose if node.summary else None
-            kg_context[node.uri] = KGNodeContext(
-                uri=node.uri,
-                name=new_node.name if new_node else node.name,
-                kind=(new_node.kind.value if new_node else node.kind.value),
-                summary_purpose=new_summary,
-                status="MODIFIED",
-                old_summary=old_summary,
-            )
-        
-        for node in deleted:
-            summary_purpose = node.summary.purpose if node.summary else ""
-            kg_context[node.uri] = KGNodeContext(
-                uri=node.uri,
-                name=node.name,
-                kind=node.kind.value,
-                summary_purpose=summary_purpose,
-                status="DELETED",
-            )
-        
-        return {
-            "kg_context": kg_context,
-            "kg_query_success": len(kg_context) > 0,
-            "current_step": "evaluate_worth",
-        }
-    except Exception as e:
-        return {
-            "kg_context": {},
-            "kg_query_success": False,
-            "current_step": "evaluate_worth",
-            "errors": errors + [f"KG query failed: {str(e)}"],
-        }
+        kg_context[node.uri] = KGNodeContext(
+            uri=node.uri,
+            name=new_node.name if new_node else node.name,
+            kind=(new_node.kind.value if new_node else node.kind.value),
+            summary_purpose=new_summary,
+            status="MODIFIED",
+            old_summary=old_summary,
+        )
+    
+    for node in deleted:
+        summary_purpose = node.summary.purpose if node.summary else ""
+        kg_context[node.uri] = KGNodeContext(
+            uri=node.uri,
+            name=node.name,
+            kind=node.kind.value,
+            summary_purpose=summary_purpose,
+            status="DELETED",
+        )
+    
+    return {
+        "kg_context": kg_context,
+        "kg_query_success": kg_query_success and len(kg_context) > 0,
+        "current_step": "evaluate_worth",
+        "errors": errors,
+    }
 
 
 # ============================================================================

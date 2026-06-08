@@ -15,6 +15,7 @@ Supported categories:
 - Added: New features
 - Changed: Changes in existing functionality
 - Removed: Removed features
+- Fixed: Bug fixes
 
 A single commit may contain multiple change groups. When asked to categorize,
 return all applicable groups rather than forcing a single category.
@@ -133,9 +134,16 @@ CHANGES:
 {files_info if files_info else "No file information available"}
 
 Categories:
+<<<<<<< Updated upstream
 - Added: New features for the user
 - Changed: Changes in existing functionality
 - Removed: Removed features
+=======
+- Added: New features, classes, functions, endpoints, or models for the user
+- Changed: Changes in existing functionality, refactors, behavior updates, migrations
+- Removed: Removed features, deprecated classes, old endpoints, obsolete code
+- Fixed: Any bug fixes, performance issue resolutions, or error corrections
+>>>>>>> Stashed changes
 
 Rules:
 - Include a group for EVERY distinct change type present in the commit.
@@ -148,9 +156,15 @@ Respond with this exact JSON (one or more groups):
 {{
     "change_groups": [
         {{
+<<<<<<< Updated upstream
             "category": "Added|Changed|Removed",
             "affected_areas": ["list", "of", "affected", "feature", "domains"],
             "reasoning": "Brief explanation of why this change type is present"
+=======
+            "category": "Added|Changed|Removed|Fixed",
+            "affected_areas": ["list", "of", "specific", "classes/functions/routes", "affected"],
+            "reasoning": "Specific explanation of what is being added/changed/removed/fixed and why it matters"
+>>>>>>> Stashed changes
         }}
     ]
 }}"""
@@ -203,6 +217,7 @@ CHANGES: {files_summary if files_summary else 'Multiple changes'}
 CODE PURPOSE (from analysis):
 {chr(10).join(purposes[:3]) if purposes else 'No additional context'}
 
+<<<<<<< Updated upstream
 Important:
 - Describe only the provided CATEGORY/group, not the entire commit.
 - If the commit contains multiple types of changes, keep this description scoped
@@ -215,6 +230,20 @@ Requirements:
 4. Be concise (1-2 sentences max)
 5. Mention affected feature if relevant
 6. Don't include commit hashes or technical references
+=======
+Instructions for high-quality descriptions:
+- Be SPECIFIC: mention class names, function names, API routes, or feature names when relevant.
+- Ensure the description is a complete, readable sentence starting with a capital letter.
+- For ADDED: explicitly name the newly added classes, routes, or modules.
+- For REMOVED: explicitly name the removed or deprecated components.
+- For CHANGED: clearly explain what logic was modified.
+- For FIXED: explain what bug or error was resolved.
+- Write for end-users who care about what functionality changed.
+- Use clear, action-oriented language (Add, Remove, Change, Update, Rename, Fix).
+- Be concise (1-2 sentences max)
+- Don't include commit hashes or technical implementation details
+- DO list specific component/class/function/route names when relevant
+>>>>>>> Stashed changes
 
 Example good descriptions:
 - "Add dark mode toggle to user preferences"
@@ -297,7 +326,7 @@ EXISTING CHANGELOG (to append to):
 
 Format requirements for {format_style}:
 {"- Follow keepachangelog.com format" if format_style == "keepachangelog" else ""}
-{"- Group by category (Added, Changed, Removed)" if format_style == "keepachangelog" else ""}
+{"- Group by category (Added, Changed, Removed, Fixed)" if format_style == "keepachangelog" else ""}
 {"- Use conventional commit style" if format_style == "conventional" else ""}
 {"- Use simple bullet list format" if format_style == "simple" else ""}
 
