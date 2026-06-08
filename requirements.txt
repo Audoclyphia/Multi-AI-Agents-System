@@ -15,6 +15,7 @@ langchain-huggingface>=0.1
 langchain-openai>=0.3
 langchain-community>=0.3
 langsmith
+tiktoken>=0.7          # context-budget token counting (provider.py, utils.py)
 
 # ---- LangGraph persistence ----
 asyncpg>=0.29          # used by SupabaseMemoryStore for async Postgres access

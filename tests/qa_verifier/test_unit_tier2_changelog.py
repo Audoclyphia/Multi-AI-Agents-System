@@ -46,38 +46,41 @@ class TestChangelogStrategy:
         assert len(tier2["issues"]) == 0
 
     async def test_mentions_below_hallucination_threshold_passes(self, changelog_strategy):
-        # Threshold is 0.40. We need 3 terms, 1 false mention => 0.33 hallucination rate.
-        doc = "UserAuthService ValidationUtils GhostNode"
+        # Threshold is 0.25. We need 5 terms, 1 false mention => 0.20 hallucination rate.
+        doc = "UserAuthService ValidationUtils ConfigLoader CacheManager GhostNode"
         state = QAVerifierState(
             document_content=doc,
             repository_id="repo1",
             modified_nodes=[{"name": "UserAuthService"}],
-            added_nodes=[{"name": "ValidationUtils"}],
+            added_nodes=[
+                {"name": "ValidationUtils"},
+                {"name": "ConfigLoader"},
+                {"name": "CacheManager"},
+            ],
             deleted_nodes=[]
         )
         result = await changelog_strategy.verify(state, config={})
         tier2 = result["tier2_result"]
         assert tier2["passed"] is True
-        # Hallucination rate = 1 / 3 = 0.333...
-        # Score = max(0.0, 1.0 - 0.333...) = 0.666...
-        assert 0.6 < tier2["score"] < 0.7
+        # Hallucination rate = 1 / 5 = 0.20
+        assert 0.79 < tier2["score"] < 0.81
         assert len(tier2["issues"]) == 0
 
     async def test_mentions_above_hallucination_threshold_fails(self, changelog_strategy):
-        # Threshold is 0.40. 3 terms, 2 false mentions => 0.66 hallucination rate.
-        doc = "UserAuthService GhostNode FakeClass"
+        # Threshold is 0.25. 4 terms, 2 false mentions => 0.50 hallucination rate.
+        doc = "UserAuthService GhostNode FakeClass OtherFake"
         state = QAVerifierState(
             document_content=doc,
             repository_id="repo1",
             modified_nodes=[{"name": "UserAuthService"}],
-            added_nodes=[],
+            added_nodes=[{"name": "OtherFake"}],
             deleted_nodes=[]
         )
         result = await changelog_strategy.verify(state, config={})
         tier2 = result["tier2_result"]
         assert tier2["passed"] is False
-        # rate = 2/3 = 0.66. score = 0.33
-        assert 0.3 < tier2["score"] < 0.34
+        # rate = 2/4 = 0.50. score = 0.50
+        assert 0.49 < tier2["score"] < 0.51
         assert len(tier2["issues"]) > 0
         assert "Changelog references 2 entities not in current commit" in tier2["issues"][0]
 

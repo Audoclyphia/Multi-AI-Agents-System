@@ -49,15 +49,15 @@ Reference-only (not directly replicated here):
 
 ## Quick start
 
+**Production OSS runs:** see [production_runbook.md](production_runbook.md) (microservices, artifact harvest, CLEAR + RAGAS output paths).
+
 1. Run unified comprehensive evaluation and benchmarking (recommended):
 
 ```bash
 python scripts/run_evaluation_suite.py --mode comprehensive --output-prefix latest
 ```
 
-This single command runs deterministic scoring, benchmark lanes (API/README/UML/comments/changelog), writes merged JSON reports, and generates:
-
-- [Evaluation.tex](Evaluation.tex)
+This runs deterministic scoring (`evals.run_evals`), RAGAS/LLM lanes under `evals/lanes/` (API, README, UML, changelog, comments), CLEAR metrics lane, workflow benchmarks, merges JSON reports, and prints a console summary with file paths.
 
 Optional: pass a calibrated metric profile:
 
@@ -68,7 +68,7 @@ python scripts/run_evaluation_suite.py --mode comprehensive --output-prefix late
 2. Run deterministic runtime evaluator only:
 
 ```bash
-python -m evals.run_evals
+python -m evals.run_evals --root-only --output evals/output/latest_deterministic_report.json
 ```
 
 3. Run deterministic evaluator for one repository folder by name filter:
@@ -77,17 +77,20 @@ python -m evals.run_evals
 python -m evals.run_evals --repo-filter Test_LMS
 ```
 
-4. Run separate LLM-as-judge benchmark lane only (requires LLM credentials configured for tests):
+4. Run separate LLM-as-judge benchmark lanes only (requires `OPENROUTER_API_KEY`):
 
 ```bash
-pytest tests/test_api_agent_ragas.py tests/readme_agent/test_evaluation.py tests/uml_agent/test_evaluation.py -q
+python scripts/run_evaluation_suite.py --mode benchmarks-only --lane all --output-prefix latest
 ```
+
+Legacy lane entry points still exist under `tests/readme_agent/test_evaluation.py` and related modules; prefer `evals/lanes/` for new runs.
 
 5. Read generated reports:
 
 - deterministic runtime report: [evals/output/latest_deterministic_report.json](../../evals/output/latest_deterministic_report.json)
 - benchmark lane report: [evals/output/latest_benchmark_report.json](../../evals/output/latest_benchmark_report.json)
 - merged comprehensive report: [evals/output/latest_comprehensive_evaluation.json](../../evals/output/latest_comprehensive_evaluation.json)
+- CLEAR lane report: `evals/output/latest_clear_metrics_report.json`
 
 6. Run benchmark lanes across multiple judge models:
 

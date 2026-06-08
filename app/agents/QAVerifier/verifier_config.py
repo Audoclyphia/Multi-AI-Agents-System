@@ -1,6 +1,8 @@
 """Runtime configuration for the QA Verifier tiers."""
 
 TIER1_ENTITY_HALLUCINATION_THRESHOLD = 0.25  # fail if >25% entities unknown to KG
+CHANGELOG_HALLUCINATION_THRESHOLD = 0.25     # fail if >25% changelog mentions not in commit delta
+CHANGELOG_HALLUCINATION_WARNING = 0.15       # log warning when rate exceeds this but still passes
 
 # Toggle individual check categories
 TIER1_STRUCTURAL_RULES_ENABLED = True
