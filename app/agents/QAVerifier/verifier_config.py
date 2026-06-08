@@ -1,7 +1,11 @@
 """Runtime configuration for the QA Verifier tiers."""
 
 TIER1_ENTITY_HALLUCINATION_THRESHOLD = 0.25  # fail if >25% entities unknown to KG
+
+# Toggle individual check categories
 TIER1_STRUCTURAL_RULES_ENABLED = True
+TIER1_SECURITY_CHECKS_ENABLED = True
+TIER1_LINK_VALIDATION_ENABLED = True
 
 TIER2_NLI_MODEL = "cross-encoder/nli-deberta-v3-small"  # ~85MB, CPU-friendly
 TIER2_ENTAILMENT_THRESHOLD = 0.65              # claim is supported if score >= this
