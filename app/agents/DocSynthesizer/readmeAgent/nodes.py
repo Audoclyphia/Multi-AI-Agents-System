@@ -350,7 +350,7 @@ async def agentic_retrieval_node(
                 context_chunks, source="relational", query=chunk_query
             )
             if existing_chunk:
-                existing_data = existing_chunk.data
+                existing_data = existing_chunk.get("data")
                 has_non_empty_data = existing_data not in (None, "", [], {}, (), set())
                 is_error_payload = (
                     isinstance(existing_data, dict)

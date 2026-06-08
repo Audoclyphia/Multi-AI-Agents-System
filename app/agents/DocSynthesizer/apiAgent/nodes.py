@@ -544,7 +544,7 @@ async def reflector_node(
                     "fix_applied": f"expected={issue.get('expected','')}",
                 })
     if memory_entries:
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "api",
             repo_id,

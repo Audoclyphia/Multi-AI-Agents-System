@@ -126,7 +126,7 @@ def _build_repository_context_from_overview(
     return ctx
 
 
-def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
+async def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
     """
     Parse pr_feedback and user_feedback from the state, and write them to either
     user_preferences or repository-level memories via memory_manager.
@@ -247,7 +247,7 @@ def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
     # Write to user preferences if we have user_id
     if user_pref_entries and user_id:
         try:
-            memory_manager.write_memories_hierarchical(
+            await memory_manager.write_memories_hierarchical(
                 store=store,
                 agent_name="general",
                 repository_id=repository_id,
@@ -262,7 +262,7 @@ def ingest_user_feedback(state: DocSynthesizerState, store: Any) -> None:
     # Write to repository-level negative memory entries
     for agent, entries in repo_negative_entries.items():
         try:
-            memory_manager.write_memories_hierarchical(
+            await memory_manager.write_memories_hierarchical(
                 store=store,
                 agent_name=agent,
                 repository_id=repository_id,
