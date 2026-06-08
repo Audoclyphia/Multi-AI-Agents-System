@@ -125,6 +125,8 @@ class ChangelogAgentState(TypedDict, total=False):
     version: Optional[str]      # Target version (e.g., "1.2.0")
     format_style: FormatStyle   # Changelog format style
     
+    qa_feedback: Optional[Dict[str, Any]]  # QA feedback
+    
     # Step 1: Fetch Commit (from task payload - last commit only)
     commit: Optional[CommitData]       # Single latest commit
     added: Optional[List[str]]

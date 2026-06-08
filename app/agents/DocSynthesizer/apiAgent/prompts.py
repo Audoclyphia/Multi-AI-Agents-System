@@ -2,6 +2,8 @@
 
 LLM must infer everything from just endpoint + summary.
 """
+from typing import Optional, Any, Dict
+
 
 SYSTEM_PROMPT = """You are an expert API documentation writer specializing in OpenAPI 3.0 specifications.
 
@@ -34,7 +36,7 @@ def build_endpoint_prompt(
     method: str = "",
     context_nodes: list = None,
     memory_context: str = "",
-    qa_feedback: str = "",
+    qa_feedback: Optional[Dict[str, Any]] = None,
     cross_repo_topology: dict = None,
 ) -> str:
     """Build prompt for LLM to generate documentation from endpoint + summary + code snippets + context nodes."""
@@ -68,7 +70,8 @@ CODE SNIPPETS (use these to infer accurate parameters and request body):
     
     feedback_section = ""
     if qa_feedback:
-        feedback_section = f"\n\nQA FEEDBACK (address these specific issues in the generation):\n{qa_feedback}"
+        issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
+        feedback_section = f"\n\nQA FEEDBACK (address these specific issues in the generation):\n{issues}"
 
     topology_section = ""
     if cross_repo_topology:

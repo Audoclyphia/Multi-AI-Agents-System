@@ -848,3 +848,36 @@ def test_artifact_plan_is_bounded():
         get_settings().max_artifact_plan_size = original_max
 
 
+# ---------------------------------------------------------------------------
+# feedback_prep_node (QA feedback integration)
+# ---------------------------------------------------------------------------
+
+class TestFeedbackPrepNode:
+    """feedback_prep_node prepares the orchestrator state for targeted agent feedback."""
+
+    async def test_feedback_prep_node_targets_specific_agents(self):
+        """
+        When QA feedback targets specific agents, feedback_prep_node should:
+        1. Add the targeted agents to agents_to_run
+        2. Create a plan with steps for those agents
+        3. Preserve the feedback in the state
+        """
+        from app.agents.orchestrator.nodes import feedback_prep_node
+        from app.agents.orchestrator.state import OrchestratorState
+        
+        state = OrchestratorState(
+            task_type="feedback",
+            targeted_agents=["doc_synthesizer"],
+            agent_feedback={"doc_synthesizer": {"issues": ["Fix UML architecture diagram"]}},
+            repository_id="repo://test/repo"
+        )
+        
+        # Mock store to bypass DB calls in feedback_prep_node
+        config = {"configurable": {"store": {}}} 
+        
+        result = await feedback_prep_node(state, config)
+        
+        assert "doc_synthesizer" in result["agents_to_run"]
+        assert len(result["plan"]["steps"]) == 1
+        assert result["plan"]["steps"][0]["agent_name"] == "doc_synthesizer"
+

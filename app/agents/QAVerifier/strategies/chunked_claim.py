@@ -39,7 +39,7 @@ from ..verifier_config import (
 )
 from .base import DocVerificationStrategy
 from .registry import StrategyRegistry
-from ._nli import get_nli_model, NLI_LABELS
+from ._nli import get_nli_model, nli_predict_async, NLI_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -100,10 +100,18 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
         if not sections:
             sections = [doc[:4000]]  # fallback: whole doc as one section
 
+        n_sections = max(1, len(sections)) # number of H2 heading chunks, not characters
+        per_section_max = max(2, TIER2_MAX_CLAIMS // n_sections)
+        logger.info(
+            "ChunkedClaimStrategy: processing %d H2 heading sections, "
+            "target %d claims per section",
+            n_sections, per_section_max,
+        )
+
         # ── Step 2: parallel claim extraction ────────────────────────
         # Each section yields 2–4 claims; gather runs them concurrently.
         claims_per_section: List[Any] = await asyncio.gather(
-            *[self._extract_claims_for_section(s, llm) for s in sections],
+            *[self._extract_claims_for_section(s, llm, per_section_max) for s in sections],
             return_exceptions=True,
         )
         all_claims: List[str] = []
@@ -255,7 +263,7 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
         # nli_model.predict expects List[Tuple[str, str]] and returns
         # ndarray of shape (n_pairs, 3):  [:, 0]=contradiction, [:, 1]=entailment, [:, 2]=neutral
-        raw_scores = nli_model.predict(pairs)  # shape (n_pairs, 3)
+        raw_scores = await nli_predict_async(pairs) # shape (n_pairs, 3)
 
         # Find the pair with the highest entailment score (index 1).
         best_idx = int(raw_scores[:, 1].argmax())
@@ -308,6 +316,7 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
         self,
         section: str,
         llm,
+        per_section_max: int | None = None,
     ) -> List[str]:
         """
         Call the LLM to extract 2–4 atomic factual claims from one section.
@@ -323,7 +332,8 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
         # Per-section claim budget: divide the global cap across sections,
         # but always ask for at least 2 to get something useful.
-        per_section_max = max(2, TIER2_MAX_CLAIMS // 3)
+        if per_section_max is None:
+            per_section_max = max(2, TIER2_MAX_CLAIMS // 3) # safe standalone default
         per_section_min = 2
 
         system_content = CLAIM_DECOMPOSITION_SYSTEM.format(

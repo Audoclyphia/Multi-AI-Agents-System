@@ -265,7 +265,17 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("analyse", "plan")
         wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])
         wf.add_edge("agent_lane", "bind_diagrams")
-        wf.add_edge("bind_diagrams", "qa_verify")
+
+        def route_after_bind(state: DocSynthesizerState) -> str:
+            if state.get("qa_attempts", 0) > 0:
+                return "assemble"
+            return "qa_verify"
+        
+        wf.add_conditional_edges("bind_diagrams", route_after_bind, {
+            "qa_verify": "qa_verify",
+            "assemble": "assemble",
+        })
+
         wf.add_conditional_edges("qa_verify", route_after_qa, {
             "retry": "retry_dispatch",
             "assemble": "assemble",
@@ -412,7 +422,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         endpoint_operations = []
         
         added_uris = []
-        for n in state.get("added_nodes", []):
+        added_nodes = state.get("added_nodes") or []
+        for n in added_nodes:
             if isinstance(n, dict):
                 if n.get("kind") == "ENDPOINT":
                     added_uris.append(n.get("uri"))
@@ -456,7 +467,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                                 "code_snippets": node.code_snippet or ""
                             })
         
-        for node in state.get("deleted_nodes", []):
+        deleted_nodes = state.get("deleted_nodes") or []
+        for node in deleted_nodes:
             kind = node.get("kind") if isinstance(node, dict) else getattr(node, "kind", None)
             if kind == "ENDPOINT":
                 metadata = node.get("metadata", {}) if isinstance(node, dict) else getattr(node, "metadata", {})

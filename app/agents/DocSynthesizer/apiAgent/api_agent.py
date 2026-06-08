@@ -192,7 +192,7 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
         max_regenerations: int = 2,
         user_id: Optional[str] = None,
         existing_api_document: str = "",
-        qa_feedback: Optional[str] = None,
+        qa_feedback: Optional[Dict[str, Any]] = None,
     ) -> AgentOutput:
         """
         Generate documentation for a single endpoint.

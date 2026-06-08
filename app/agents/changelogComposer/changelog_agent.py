@@ -161,6 +161,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
             "user_id": kwargs.get("user_id"),
             "version": kwargs.get("version"),
             "format_style": style,
+            "qa_feedback": kwargs.get("qa_feedback"),
             "commit": None,
             "file_changes": [],
             "commit_fetched": False,

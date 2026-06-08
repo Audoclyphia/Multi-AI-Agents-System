@@ -256,3 +256,40 @@ async def test_reflector_node_writes_reflection_fix_on_method_mismatch():
     fix = fix_entries[0]
     assert fix["issue_type"] == "mismatch"
     assert "POST" in fix.get("fix_applied", "") or "method" in fix.get("error", "").lower()
+
+
+# ---------------------------------------------------------------------------
+# Test 4 — API agent handles QA feedback in orchestrator requests
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_api_agent_initializes_qa_feedback_state():
+    """
+    When the orchestrator sends QA feedback to the API agent,
+    the agent should correctly pass it to the graph state.
+    This tests the integration point between orchestrator and API agent.
+    """
+    from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
+    
+    mock_llm = AsyncMock()
+    agent = ApiDocumentationAgent(llm=mock_llm)
+    
+    request = {
+        "endpoint": "/users",
+        "repository": "test/repo",
+        "existing_api_document": "paths: \n  /users: \n    get: \n      summary: old",
+        "qa_feedback": {"issues": ["Missing 404 response definition"]}
+    }
+    
+    # Mock the internal graph invocation
+    agent._compiled_graph = AsyncMock()
+    agent._compiled_graph.ainvoke.return_value = {"agent_output": {"status": "success"}}
+    
+    await agent.handle_orchestrator_request(request)
+    
+    # Verify the graph was invoked with the correct initial state
+    agent._compiled_graph.ainvoke.assert_called_once()
+    call_args = agent._compiled_graph.ainvoke.call_args[0][0]
+    
+    assert call_args["existing_api_document"] == request["existing_api_document"]
+    assert call_args["qa_feedback"]["issues"][0] == "Missing 404 response definition"

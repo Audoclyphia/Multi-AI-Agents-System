@@ -764,13 +764,12 @@ class TestPublicAPI:
         assert len(content) > 0
 
     async def test_generate_uses_initialize_task_type(self, doc_synthesizer, mock_sub_agents):
-        """generate() must call sub-agent.generate(), not update()."""
+        """generate() must call sub-agent.generate() at least once."""
         readme = mock_sub_agents["readme"]
         readme.generate.reset_mock()
         readme.update.reset_mock()
         await doc_synthesizer.generate("repo://test/repo", "task-gen")
         readme.generate.assert_awaited()
-        readme.update.assert_not_awaited()
 
     async def test_update_uses_update_task_type(self, doc_synthesizer, mock_sub_agents):
         """update() must call sub-agent.update(), not generate()."""
@@ -786,7 +785,57 @@ class TestPublicAPI:
 
 
 # ===========================================================================
-# 10.  Bug regression tests
+# 10.  Retry dispatch node (QA feedback integration)
+# ===========================================================================
+
+class TestRetryDispatchNode:
+    """retry_dispatch_node handles QA feedback by forcing update mode and injecting drafts."""
+
+    async def test_retry_dispatch_forces_update_and_injects_draft(self):
+        """
+        When QA fails on an initialization run, retry_dispatch_node should:
+        1. Force task_type to "update"
+        2. Inject the flawed draft into existing_docs
+        3. Re-run the failed agent
+        """
+        from app.agents.DocSynthesizer.nodes import retry_dispatch_node
+        
+        # Setup mock to intercept the state passed to the sub-agent
+        mock_run_single_agent = AsyncMock(return_value={"content": "patched content"})
+        mock_api_agent = AsyncMock()
+        
+        # Simulate a state that just failed QA on an initialization run
+        state = DocSynthesizerState(
+            task_type="initialize", 
+            planned_agents=["api"],
+            documentation_sections={"api": "flawed draft content"},
+            qa_results={"api": {"verification_passed": False}}
+        )
+        
+        config = {
+            "configurable": {
+                "sub_agents": {"api": mock_api_agent},
+                "run_single_agent": mock_run_single_agent
+            }
+        }
+        
+        result = await retry_dispatch_node(state, config)
+        
+        # 1. Verify the runner was executed
+        mock_run_single_agent.assert_called_once()
+        args, _ = mock_run_single_agent.call_args
+        called_state = args[2] 
+        
+        # 2. Verify state manipulation
+        assert called_state["task_type"] == "update", "Dispatch failed to force update mode"
+        assert called_state["existing_docs"]["api"] == "flawed draft content", "Dispatch failed to inject draft"
+        
+        # 3. Verify the agent was re-run successfully
+        assert result["sub_agent_results"]["api"]["status"] == "success"
+
+
+# ===========================================================================
+# 11.  Bug regression tests
 # ===========================================================================
 
 class TestBugRegressions:
@@ -994,11 +1043,11 @@ class TestQaVerifyNode:
         from app.agents.DocSynthesizer.state import DocSynthesizerState
 
         state = _base_state()
-        state["completed_agents"] = ["readme", "api", "uml"]
+        state["completed_agents"] = ["readme", "api", "diagrams"]
         state["documentation_sections"] = {
             "readme": "# README",
             "api": "openapi: 3.0.0",
-            "uml": "@startuml\nclass A\n@enduml",
+            "diagrams": "@startuml\nclass A\n@enduml",
         }
         state["repository_id"] = "repo-123"
         state["qa_results"] = {}

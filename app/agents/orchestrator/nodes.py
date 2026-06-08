@@ -925,6 +925,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     # DocSynthesizerAgent can often handle dicts directly if typeddicts are not strict at runtime.
     diagram_specs = diagram_specs_data
 
+    agent_feedback = state.get("agent_feedback")
+
     try:
         added_nodes = state.get("added_nodes") or task_data.get("added") or []
         modified_nodes = state.get("modified_nodes") or task_data.get("modified") or []
@@ -948,6 +950,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 repository_context=repository_context,
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
+                agent_feedback=agent_feedback,
             )
         else:
             agent_result = await agent.execute(
@@ -962,6 +965,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 modified_nodes=modified_nodes,
                 deleted_nodes=deleted_nodes,
                 files=files,
+                agent_feedback=agent_feedback,
             )
 
         content = agent_result.content
@@ -1006,6 +1010,8 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
         elif isinstance(current_change_log_file, str):
             existing_changelog = current_change_log_file
 
+    qa_feedback = state.get("agent_feedback", {}).get("changelog")
+
     try:
         result = await agent.execute(
             task_data=task_data,
@@ -1014,6 +1020,7 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
             user_id=state.get("user_id"),
             format_style=changelog_config.get("format_style", "keepachangelog"),
             existing_changelog=existing_changelog,
+            qa_feedback=qa_feedback,
         )
 
         # result is an AgentOutput TypedDict from the changelog agent
