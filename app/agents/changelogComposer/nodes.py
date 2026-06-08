@@ -13,6 +13,7 @@ Workflow Steps:
 from typing import Dict, Any, Optional, List
 from app.domain.enums.KG_Schema.node import Node
 import time
+from app.agents.DocSynthesizer.memory_manager import read_memories_hierarchical, build_hierarchical_memory_context, write_memories_hierarchical
 
 from langchain_core.runnables import RunnableConfig
 
