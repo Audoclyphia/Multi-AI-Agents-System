@@ -205,7 +205,7 @@ async def evaluate_worth_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "changelog",
         repo_id,
@@ -407,7 +407,7 @@ async def generate_description_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "changelog",
         repo_id,
@@ -672,7 +672,7 @@ async def output_node(
                 })
 
     if memory_entries:
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "changelog",
             repo_id,

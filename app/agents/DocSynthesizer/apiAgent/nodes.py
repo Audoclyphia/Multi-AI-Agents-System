@@ -294,7 +294,7 @@ async def llm_processing_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "api",
         repo_id,
@@ -557,7 +557,7 @@ async def reflector_node(
                     "fix_applied": f"expected={issue.get('expected','')}",
                 })
     if memory_entries:
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "api",
             repo_id,

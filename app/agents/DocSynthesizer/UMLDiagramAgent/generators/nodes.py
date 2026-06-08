@@ -353,7 +353,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     store = config.get("configurable", {}).get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, global_bad), (repo_good, repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "uml",
         repo_id,
@@ -758,7 +758,7 @@ async def render_check_node(state: SpecificDiagramState, config: RunnableConfig)
         if attempt > 0 and render_error_history:
             store = config.get("configurable", {}).get("store")
             repo_id = state.get("repository_id", "")
-            write_memories_hierarchical(store, "uml", repo_id, [{
+            await write_memories_hierarchical(store, "uml", repo_id, [{
                 "type": "render_fix",
                 "diagram_type": dtype_value,
                 "error": render_error_history[-1][:300],
@@ -924,7 +924,7 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
         spec = state.get("spec", {})
         raw_type = spec.get("type", "")
         dtype_val = raw_type.value if isinstance(raw_type, DiagramType) else str(raw_type).lower()
-        write_memories_hierarchical(store, "uml", repo_id, [{
+        await write_memories_hierarchical(store, "uml", repo_id, [{
             "type": "good_diagram",
             "diagram_type": dtype_val,
             "scope": spec.get("scope", ""),
