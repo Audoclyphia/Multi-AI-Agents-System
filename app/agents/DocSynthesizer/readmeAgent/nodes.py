@@ -672,7 +672,7 @@ async def generate_sections_node(
 
     # Read from all three hierarchy levels
     (global_good, global_bad), (repo_good, repo_bad), user_prefs = \
-        read_memories_hierarchical(
+        await read_memories_hierarchical(
             store, "readme", repo_id_mem, user_id,
             limit_global_good=2, limit_global_bad=1,
             limit_repo_good=3, limit_repo_bad=2
@@ -1031,7 +1031,7 @@ async def grounded_validation_node(
             "audience": str(readme_cfg.get("audience", "")),
             "verbosity": str(readme_cfg.get("verbosity", "")),
         }]
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "readme",
             repo_id_mem,
@@ -1046,7 +1046,7 @@ async def grounded_validation_node(
             "failure_reason": "LLM returned near-empty README",
             "bad_content_preview": validated[:100],
         }]
-        write_memories_hierarchical(
+        await write_memories_hierarchical(
             store,
             "readme",
             repo_id_mem,
