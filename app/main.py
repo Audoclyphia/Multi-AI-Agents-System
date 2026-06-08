@@ -483,7 +483,7 @@ class WorkflowRuntime:
         return generated
 
     @staticmethod
-    def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
         generated: List[DocumentationFile] = []
         documentation = orchestrator_result.get("documentation")
         changelog = orchestrator_result.get("changelog")

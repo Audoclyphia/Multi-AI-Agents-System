@@ -82,7 +82,8 @@ class TestBuildPlaceholders:
         from app.agents.DocSynthesizer.state import DiagramSpec
         specs = [DiagramSpec(diagram_type="architecture", label="Overview", description="")]
         ph = build_placeholders(specs)[0]
-        assert ph["path"].endswith(".svg")
+        # Placeholders use .mmd (Mermaid markdown) - rendering to SVG happens later
+        assert ph["path"].endswith(".mmd")
         assert ph["path"] in ph["markdown"]
 
     def test_custom_docs_dir(self):

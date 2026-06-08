@@ -116,6 +116,11 @@ class BaseAgent(ABC, Generic[S]):
             try:
                 # Copy state dynamically to avoid mutating lists (e.g. messages) across retries
                 state_to_run = dict(initial_state)
+                for k, v in state_to_run.items():
+                    if isinstance(v, list):
+                        state_to_run[k] = list(v)
+                    elif isinstance(v, dict):
+                        state_to_run[k] = dict(v)
                 if "messages" in state_to_run:
                     state_to_run["messages"] = list(state_to_run["messages"])
 

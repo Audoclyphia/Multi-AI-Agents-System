@@ -1867,16 +1867,23 @@ async def handle_retries_node(
     for p in new_patches:
         retry_patches_by_file.setdefault(p["file_path"], []).append(p)
 
-    file_results = list(state.get("file_results", []))
-    existing_paths = {fr["file_path"] for fr in file_results}
+    file_results_raw = list(state.get("file_results", []))
+    existing_paths = {fr["file_path"] for fr in file_results_raw}
 
     # Update existing entries
-    for fr in file_results:
+    file_results = []
+    for fr in file_results_raw:
         fp = fr["file_path"]
         if fp in file_content_map:
-            fr["updated_content"] = file_content_map[fp]
-            fr["nodes_processed"] = fr.get("nodes_processed", 0) + len(retry_patches_by_file.get(fp, []))
-            fr["applied_via"] = "retry"
+            # Spread into a new dict — never mutate the original state reference
+            file_results.append({
+                **fr,
+                "updated_content": file_content_map[fp],
+                "nodes_processed": fr.get("nodes_processed", 0) + len(retry_patches_by_file.get(fp, [])),
+                "applied_via": "retry",
+            })
+        else:
+            file_results.append(fr)
 
     # Create entries for files that had no passing batch edits (all nodes went to retry)
     for fp, content in file_content_map.items():
