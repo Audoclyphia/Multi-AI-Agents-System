@@ -206,16 +206,28 @@ async def test_live_cross_repo_topology_fetching():
 @pytest.mark.asyncio
 async def test_shared_retrieval_node_populates_cross_repo_topology():
     """shared_retrieval_node writes cross_repo_topology into state."""
-    neo4j_uri = os.getenv("NEO4J_URI")
-    if not neo4j_uri:
-        pytest.skip("NEO4J_URI not set — skipping live database test")
+    from unittest.mock import AsyncMock, patch
+    from app.agents.DocSynthesizer.nodes import shared_retrieval_node
 
-    from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+    # Mock the fetch_cross_repo_topology to avoid live Neo4j calls
+    mock_topology = {
+        "outbound": [
+            {
+                "remote_repo_id": "AbanobEssam19/Test_github_service",
+                "call_type": "explicit_sdk_client_call",
+                "sample_endpoints": ["RabbitMQService connect"],
+                "remote_summaries": ["RabbitMQ connection handler"],
+            }
+        ],
+        "inbound": [],
+    }
 
     repo_id = "AbanobEssam19/Test_indexing_pipeline"
-    kg_client = Neo4jKG(repo_id=repo_id)
 
-    try:
+    with patch(
+        "app.agents.DocSynthesizer.nodes.fetch_cross_repo_topology",
+        new=AsyncMock(return_value=mock_topology),
+    ):
         state = {
             "repository_id": f"repo://{repo_id}",
             "task_id": "test-topology-fetch",
@@ -226,20 +238,17 @@ async def test_shared_retrieval_node_populates_cross_repo_topology():
 
         config = {
             "configurable": {
-                "knowledge_graph": kg_client,
+                "tools": [],  # Empty tools list, but mocked function bypasses this
             }
         }
 
         result = await shared_retrieval_node(state, config)
 
-        assert "cross_repo_topology" in result, (
-            "shared_retrieval_node must write cross_repo_topology into its output"
-        )
-        topo = result["cross_repo_topology"]
-        assert topo is not None
-        assert "outbound" in topo
-        assert len(topo["outbound"]) > 0
-        assert topo["outbound"][0]["remote_repo_id"] == "AbanobEssam19/Test_github_service"
-
-    finally:
-        kg_client.close()
+    assert "cross_repo_topology" in result, (
+        "shared_retrieval_node must write cross_repo_topology into its output"
+    )
+    topo = result["cross_repo_topology"]
+    assert topo is not None
+    assert "outbound" in topo
+    assert len(topo["outbound"]) > 0
+    assert topo["outbound"][0]["remote_repo_id"] == "AbanobEssam19/Test_github_service"

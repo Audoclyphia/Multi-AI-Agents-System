@@ -19,8 +19,11 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 
 def pytest_configure(config):
-    """Disable LangSmith tracing for non-smoke tests."""
-    if not config.getoption("-m") or "smoke" not in config.getoption("-m"):
+    try:
+        mark_expr = config.getoption("markexpr", default="")
+    except ValueError:
+        mark_expr = ""
+    if "smoke" not in mark_expr:
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 
