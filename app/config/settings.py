@@ -3,7 +3,7 @@ from pathlib import Path
 from functools import lru_cache
 from typing import Optional
 
-from pydantic import AliasChoices, Field, ConfigDict
+from pydantic import AliasChoices, Field, ConfigDict, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Load .env into os.environ BEFORE any BaseSettings subclass is instantiated.
@@ -261,6 +261,23 @@ class Settings(BaseSettings):
     app_name: str = "Audoclyphia-AI"
     debug: bool = Field(default=False)
     log_level: str = Field(default="INFO")
+
+    @field_validator('debug', mode='before')
+    @classmethod
+    def parse_debug(cls, v):
+        """Parse debug field from various input types."""
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            v_lower = v.lower().strip()
+            if v_lower in ('true', '1', 'yes', 'on'):
+                return True
+            if v_lower in ('false', '0', 'no', 'off'):
+                return False
+            # If it's a log level string like 'WARN', 'INFO', etc., default to False
+            # This handles the case where DEBUG is mistakenly set to a log level
+            return False
+        return bool(v)
 
     project_readme_debounce_minutes: int = Field(
         default=10,

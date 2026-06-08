@@ -115,21 +115,23 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         wf = StateGraph(QAVerifierState)
 
         wf.add_node("tier1_entity", entity_check_node)
-        wf.add_node("tier1_structural", structural_rules_node)
+        wf.add_node("tier1", structural_rules_node)
         wf.add_node("tier2", tier2_verify_node)
         wf.add_node("tier3", llm_judge_node)
         wf.add_node("assemble_verdict", assemble_verdict_node)
 
         wf.set_entry_point("tier1_entity")
-        wf.add_edge("tier1_entity", "tier1_structural")
-        wf.add_conditional_edges("tier1_structural", _route_after_tier1, {
-            "tier2": "tier2",
-            "assemble": "assemble_verdict",
-        })
-        wf.add_conditional_edges("tier2", _route_after_tier2, {
-            "tier3": "tier3",
-            "assemble": "assemble_verdict",
-        })
+        wf.add_edge("tier1_entity", "tier1")
+        wf.add_edge("tier1", "tier2")
+        wf.add_edge("tier2", "tier3")
+        # wf.add_conditional_edges("tier1", _route_after_tier1, {
+        #     "tier2": "tier2",
+        #     "assemble": "assemble_verdict",
+        # })
+        # wf.add_conditional_edges("tier2", _route_after_tier2, {
+        #     "tier3": "tier3",
+        #     "assemble": "assemble_verdict",
+        # })
         wf.add_edge("tier3", "assemble_verdict")
         wf.add_edge("assemble_verdict", END)
 

@@ -577,6 +577,13 @@ class WorkflowRuntime:
         logger.debug("Task Files: %s", task_data["files"])
         user_id = task.config.get("user_id")
 
+        agent_feedback = task.config.get("agent_feedback")
+        pr_review_comments = task.config.get("pr_review_comments")
+        # if agent_feedback:
+        #     task_data["agent_feedback"] = agent_feedback
+        # if pr_review_comments:
+        #     task_data["pr_review_comments"] = pr_review_comments
+
         orchestrator = await self._get_orchestrator(repository_full_name)
         try:
             result = await orchestrator.run(
@@ -585,6 +592,8 @@ class WorkflowRuntime:
                 task_type=task_type,
                 task_data=task_data,
                 user_id=user_id,
+                agent_feedback=agent_feedback,
+                pr_review_comments=pr_review_comments,
             )
 
             generated_files = self._extract_generated_files(result)

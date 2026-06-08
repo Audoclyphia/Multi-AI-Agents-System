@@ -305,7 +305,13 @@ async def log_qa_failure_memory(
 
     # Map the failed agent to its corresponding memory schema and entry type
     entry = {}
-    name = agent_name.lower().replace("_agent", "").replace("comments", "comment")
+    name_mapping = {
+        "readme": "readme",
+        "api": "api",
+        "diagrams": "uml",
+        "comments": "comment"
+    }
+    name = name_mapping.get(agent_name, "readme")
     if name == "comment":
         entry = {
             "type": "failure_pattern",
@@ -329,12 +335,12 @@ async def log_qa_failure_memory(
             "issue_type": "QA failure",
             "fix_applied": failure_text,
         }
-    elif name == "changelog":
-        entry = {
-            "type": "false_positive",
-            "commit_pattern": "general",
-            "reason_not_worth_logging": failure_text,
-        }
+    # elif name == "changelog":  # Invoked from the Orchestrator (not here)
+    #     entry = {
+    #         "type": "false_positive",
+    #         "commit_pattern": "general",
+    #         "reason_not_worth_logging": failure_text,
+    #     }
     else:  # readme
         entry = {
             "type": "bad_section",
@@ -1304,7 +1310,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 else:
                     diagrams = content
                 if isinstance(diagrams, dict):
-                    content = "\n\n".join(f"## {key}\n\n{val}" for key, val in diagrams.items() if val)
+                    content = "\n\n".join(f"## {key}\n\n{val}" for key, val in diagrams.items() if val) # POTENTIAL BUG (ALL IN THE SAME STRING)
             except Exception as e:
                 logger.warning("DocSynthesizer: Failed to parse UML diagram_content JSON in QA node: %s", e)
 
@@ -1327,7 +1333,14 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         agent_node_uris = list(set(agent_node_uris))
 
         # Determine doc_type from agent name
-        doc_type = name if name in {"readme", "api", "uml", "comments", "changelog"} else "readme"
+        doc_type_mapping = {
+            "readme": "readme",
+            "api": "api",
+            "diagrams": "uml",
+            "comments": "comments" # I think the comments should be deleted here
+                                   # (already has its validation)
+        }
+        doc_type = doc_type_mapping.get(name, "readme")
 
         try:
             result = await verifier.execute(
@@ -1443,9 +1456,6 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
     logger.info("DocSynthesizer: retry_dispatch running %d agent(s): %s", len(planned), planned)
 
     qa_results = dict(state.get("qa_results") or {})
-    for name in planned:
-        if name in qa_results:
-            del qa_results[name]
 
     updates: Dict[str, Any] = {
         "planned_agents": [],
@@ -1457,8 +1467,34 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
             logger.warning("DocSynthesizer: retry agent '%s' not registered, skipping", name)
             updates.setdefault("sub_agent_results", {})[name] = {"status": "failed", "error": "agent not registered"}
             continue
+            
+        # --- PREPARE UPDATE STATE FOR RETRY ---
+        # Clone the state and force 'update' mode so agents patch their drafts
+        retry_state = dict(state)
+        retry_state["task_type"] = "update"
+        
+        # Extract the draft content they just generated
+        draft_content = state.get("documentation_sections", {}).get(name)
+        if not draft_content:
+            draft_content = state.get("sub_agent_results", {}).get(name, {}).get("content", "")
+            
+        existing_docs = dict(state.get("existing_docs") or {})
+        
+        if name == "diagrams":
+            # For UML, it expects a JSON string mapping diagram_key -> mermaid_code
+            diagrams_content = state.get("sub_agent_results", {}).get("diagrams", {}).get("content", "{}")
+            existing_docs["diagrams"] = diagrams_content
+        elif name == "api":
+            # The API Agent looks for API docs under the "api" key (or any key containing "api")
+            existing_docs["api"] = draft_content
+        else:
+            existing_docs[name] = draft_content
+            
+        retry_state["existing_docs"] = existing_docs
+        # --------------------------------------
+
         try:
-            raw = await run_single_agent(name, agent, state)
+            raw = await run_single_agent(name, agent, retry_state)
             updates.setdefault("sub_agent_results", {})[name] = {"status": "success", **raw}
             if raw.get("content"):
                 updates.setdefault("documentation_sections", {})[name] = raw["content"]
