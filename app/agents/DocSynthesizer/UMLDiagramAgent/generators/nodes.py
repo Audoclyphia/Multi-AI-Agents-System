@@ -40,6 +40,7 @@ from app.agents.DocSynthesizer.memory_manager import (
     write_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
@@ -380,6 +381,38 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
         repo_bad,
         user_prefs,
     )
+
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    project_id = state.get("project_id") or repo_id
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            agent_name="uml",
+            doc_type="uml",
+            language=str(dtype_value).lower(),
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            uml_memory_ctx = (uml_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            logger.info(
+                "UMLDiagramAgent: injected %d LangMem procedural rules for %s",
+                len(procedural_rules), dtype_value,
+            )
+    except Exception as _lm_exc:
+        logger.warning("UMLDiagramAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
 
     if update_mode and existing_content:
         user_prompt = prompt_builder.build_update_generation_prompt(

@@ -31,6 +31,7 @@ from app.agents.DocSynthesizer.memory_manager import (
     write_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from app.agents.DocSynthesizer import langmem_manager
 from .tools import (
     CommitFetcherTool,
     KnowledgeGraphQueryTool,
@@ -226,6 +227,41 @@ async def evaluate_worth_node(
         repo_bad,
         user_prefs,
     )
+
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    import logging as _log
+    _changelog_logger = _log.getLogger(__name__)
+    project_id = state.get("project_id") or repo_id
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            agent_name="changelog",
+            doc_type="changelog",
+            language="markdown",
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            eval_memory_ctx = (eval_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            _changelog_logger.info(
+                "ChangelogComposer: injected %d LangMem procedural rules", len(procedural_rules)
+            )
+    except Exception as _lm_exc:
+        _changelog_logger.warning(
+            "ChangelogComposer: failed to retrieve LangMem procedural rules: %s", _lm_exc
+        )
 
     try:
         result = await evaluator.evaluate_worth(

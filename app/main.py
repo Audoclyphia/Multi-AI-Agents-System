@@ -34,6 +34,7 @@ from app.domain.enums.doc_type import DocumentationType, OutputFormat
 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
 from app.infrastructure.llm.provider import get_chat_model
 from app.infrastructure.messaging.rabbitmq.service import get_mq_service
+from app.infrastructure.persistence.memory_store import get_store
 from app.infrastructure.persistence.relational_db.document_store import DocumentStore
 
 
@@ -56,8 +57,29 @@ class WorkflowRuntime:
         self._llm = get_chat_model()
         self._orchestrator_cache: OrderedDict[str, CachedOrchestrator] = OrderedDict()
         self._cache_lock = asyncio.Lock()
+        # Store is initialised once on first async use via _get_store().
+        self._store: Any = None
+        self._store_lock = asyncio.Lock()
 
-    def _build_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
+    async def _get_store(self) -> Any:
+        """Return the application-wide memory store, initialising it once.
+
+        Uses get_store() which reads MEMORYSTORE_BACKEND from the environment:
+          - "postgres" → SupabaseMemoryStore backed by public.memory_store (Supabase)
+          - anything else → InMemoryStore (dev/test only, not persistent)
+        """
+        if self._store is not None:
+            return self._store
+        async with self._store_lock:
+            # Double-check after acquiring the lock
+            if self._store is None:
+                self._store = await get_store()
+                logger.info(
+                    "Memory store initialised: %s", type(self._store).__name__
+                )
+        return self._store
+
+    def _build_orchestrator(self, repository_full_name: str, store: Any) -> OrchestratorAgent:
         kg: Optional[Neo4jKG] = None
         try:
             kg = Neo4jKG(repo_id=repository_full_name)
@@ -91,6 +113,7 @@ class WorkflowRuntime:
             llm=self._llm,
             doc_synthesizer=doc_synthesizer,
             changelog_agent=changelog_agent,
+            store=store,
         )
         
         # Orchestrator-level QA specifically for Changelog
@@ -151,7 +174,7 @@ class WorkflowRuntime:
                 await self._close_orchestrator(oldest_key)
                 del self._orchestrator_cache[oldest_key]
 
-            orchestrator = self._build_orchestrator(repository_full_name)
+            orchestrator = self._build_orchestrator(repository_full_name, store=await self._get_store())
             self._orchestrator_cache[repository_full_name] = CachedOrchestrator(orchestrator)
             return orchestrator
 

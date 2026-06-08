@@ -82,6 +82,7 @@ from app.agents.DocSynthesizer.memory_manager import (
     read_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from app.agents.DocSynthesizer import langmem_manager
 from ..kg_optimization_utils import extract_node_metadata
 from ...utils import safe_json_loads
 
@@ -684,6 +685,35 @@ async def generate_sections_node(
         repo_good, repo_bad,
         user_prefs
     )
+
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    project_id = state.get("project_id") or repo_id_mem
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id_mem,
+            agent_name="readme",
+            doc_type="readme",
+            language="markdown",
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            readme_memory_ctx = (readme_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            logger.info("ReadmeAgent: injected %d LangMem procedural rules", len(procedural_rules))
+    except Exception as _lm_exc:
+        logger.warning("ReadmeAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
 
     async def _generate_content(
         local_config: Dict[str, Any],

@@ -1376,11 +1376,31 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
 
     logger.info("DocSynthesizer: QA complete — no retry needed")
 
-    # Trigger LangMem consolidation: distill episodic QA failures into ProceduralRules.
-    # Runs only when QA is fully done (no more retries) and there were failures this cycle.
-    if store is not None and agent_feedback:
+    # ── LangMem: record success patterns as episodic memories ──────────
+    # Record for agents that PASSED so we accumulate what works too.
+    if store is not None:
         project_id = state.get("project_id") or repo_id
-        for agent_name in agent_feedback:
+        for name, qa_meta in qa_results.items():
+            if qa_meta.get("verification_passed", True) and not qa_meta.get("inconclusive"):
+                score = qa_meta.get("overall_score", 1.0)
+                try:
+                    await langmem_manager.record_episodic_memory(
+                        store=store,
+                        project_id=project_id,
+                        repo_id=repo_id,
+                        content=f"[QA success] Agent: {name}. Score: {score:.2f}",
+                        metadata={"agent": name, "source": "qa_verifier", "score": score, "event": "success"},
+                    )
+                except Exception as _e:
+                    logger.warning("DocSynthesizer: failed to record success episodic memory for '%s': %s", name, _e)
+
+    # Trigger LangMem consolidation: distill episodic QA failures into ProceduralRules.
+    # Runs only when QA is fully done (no more retries).
+    # Consolidates for any agent that had episodic activity (failures OR successes recorded).
+    if store is not None and qa_results:
+        project_id = state.get("project_id") or repo_id
+        agents_to_consolidate = set(agent_feedback.keys()) | set(qa_results.keys())
+        for agent_name in agents_to_consolidate:
             try:
                 consolidated = await langmem_manager.trigger_memory_consolidation(
                     store=store,

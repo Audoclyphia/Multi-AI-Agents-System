@@ -9,6 +9,7 @@
 
 from typing import Dict, Any, Optional
 import json
+import logging
 import time
 
 from langchain_core.runnables import RunnableConfig
@@ -31,6 +32,9 @@ from app.agents.DocSynthesizer.memory_manager import (
     write_memories_hierarchical,
     build_hierarchical_memory_context,
 )
+from app.agents.DocSynthesizer import langmem_manager
+
+logger = logging.getLogger(__name__)
 
 
 def _resolve_yaml_spec(
@@ -307,6 +311,35 @@ async def llm_processing_node(
         repo_bad,
         user_prefs,
     )
+
+    # ── LangMem: append consolidated procedural rules ───────────────────
+    project_id = state.get("project_id") or repo_id
+    try:
+        langmem_ctx = await langmem_manager.read_memories_for_agent(
+            store=configurable.get("store"),
+            project_id=project_id,
+            repo_id=repo_id,
+            agent_name="api",
+            doc_type="api",
+            language="openapi",
+            user_id=user_id,
+        )
+        procedural_rules = (
+            langmem_ctx.get("procedural_project", [])
+            + langmem_ctx.get("procedural_global", [])
+        )
+        if procedural_rules:
+            rules_text = "\n".join(
+                f"- [{r.get('context', '')}] {r.get('instruction', r.get('rule', ''))}"
+                for r in procedural_rules
+                if isinstance(r, dict)
+            )
+            api_memory_ctx = (api_memory_ctx or "") + (
+                f"\n\nLearned procedural rules (must follow):\n{rules_text}"
+            )
+            logger.info("ApiDocumentationAgent: injected %d LangMem procedural rules", len(procedural_rules))
+    except Exception as _lm_exc:
+        logger.warning("ApiDocumentationAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
 
     for endpoint_data in endpoints_to_process:
         uri = endpoint_data.get("uri", "")
