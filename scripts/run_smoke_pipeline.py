@@ -345,6 +345,25 @@ async def run_smoke_tests():
                 _write_evaluation_supplementary_files(save_dir, final_output)
             except Exception as e:
                 print(f"⚠️ Could not export evaluation supplementary files: {e}")
+
+            # Emit measured CLEAR sidecar for eval lanes / deterministic CLEAR summary.
+            try:
+                from app.agents.orchestrator.clear_metrics_emitter import create_emitter_for_repo
+
+                emitter = create_emitter_for_repo(repo_folder_name, save_dir.parent)
+                emitter.start_run(repo_folder_name)
+                emitter.set_milestone("M1_task_classified", True)
+                emitter.set_milestone("M2_kg_context_retrieved", True)
+                if docs or changelog or final_output.get("agent_results"):
+                    emitter.set_milestone("M3_all_agents_produced_output", True)
+                verification_passed = final_output.get("verification_passed")
+                if verification_passed is True:
+                    emitter.set_milestone("M4_qa_tier1_syntax_passed", True)
+                    emitter.set_milestone("M5_qa_tier2_semantic_passed", True)
+                clear_path = emitter.emit()
+                print(f"✅ CLEAR metrics sidecar saved to: {clear_path}")
+            except Exception as e:
+                print(f"⚠️ Could not emit CLEAR metrics sidecar: {e}")
                 
             # If the database store worked, the hashes and final content will also be saved inside Supabase `documents` table natively!
             print(f"✅ Completed full execution successfully for {repo_name}!")

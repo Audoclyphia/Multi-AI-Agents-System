@@ -103,9 +103,13 @@ python scripts/run_evaluation_suite.py \
 ```
 
 ### Understanding the Outputs
-Once complete, open `evals/output/`. You will see JSON reports structured perfectly for variance analysis, e.g.:
-- `breaking_changes_docs_quality_report.json`
-- `breaking_changes_changelog_quality_report.json`
-- `init_uml_quality_report.json`
+Once complete, check the **console summary** (CLEAR + RAGAS headline scores) and open `evals/output/`:
 
-*(Using `--pass-k 3` will tell the evaluation judges to run 3 times and return the averaged scores along with a variance dict to measure LLM strictness fluctuation).*
+- `{prefix}_deterministic_report.json` — file-based scores + `clear_summary`
+- `{prefix}_api_quality_report.json`, `{prefix}_docs_quality_report.json`, … — RAGAS lane composites
+- `{prefix}_clear_metrics_report.json` — CLEAR lane composite
+- `{prefix}_benchmark_report.json` / `{prefix}_comprehensive_evaluation.json` — merged run metadata
+
+For production OSS runs with microservices, see **[production_runbook.md](production_runbook.md)**.
+
+*(Using `--pass-k 3` will tell the evaluation judges to run 3 times and return averaged scores along with a variance dict to measure LLM strictness fluctuation.)*
