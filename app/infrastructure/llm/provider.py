@@ -168,32 +168,50 @@ def _build_local(
 # Context Budgeted Wrapper
 # ---------------------------------------------------------------------------
 
-_CHARS_PER_TOKEN = 4  # conservative estimate
+_CHARS_PER_TOKEN_FALLBACK = 3.5
+
+
+def _estimate_tokens(text: str) -> int:
+    """Estimate token count; uses tiktoken cl100k_base when available."""
+    try:
+        import tiktoken
+        enc = tiktoken.get_encoding("cl100k_base")
+        return len(enc.encode(str(text)))
+    except ImportError:
+        return max(1, int(len(str(text)) / _CHARS_PER_TOKEN_FALLBACK))
+
+
+def _count_message_tokens(messages: List[BaseMessage]) -> int:
+    return sum(_estimate_tokens(m.content) for m in messages)
+
 
 def _enforce_context_budget(messages: List[BaseMessage], max_tokens: int) -> List[BaseMessage]:
     """Drop oldest HumanMessage/AIMessage/ToolMessage entries until within budget."""
     from langchain_core.messages import SystemMessage
-    
-    budget = max_tokens * _CHARS_PER_TOKEN
-    total = sum(len(str(m.content)) for m in messages)
-    if total <= budget:
+
+    total = _count_message_tokens(messages)
+    if total <= max_tokens:
         return messages
     
     # Separate system messages (never truncated) from conversation history
     system_msgs = [m for m in messages if isinstance(m, SystemMessage)]
     history = [m for m in messages if not isinstance(m, SystemMessage)]
-    
-    system_size = sum(len(str(m.content)) for m in system_msgs)
-    allowed = budget - system_size
-    
+
+    system_tokens = _count_message_tokens(system_msgs)
+    allowed = max_tokens - system_tokens
+
     # Drop from oldest history entries first
     original_len = len(messages)
-    while history and sum(len(str(m.content)) for m in history) > allowed:
+    while history and _count_message_tokens(history) > allowed:
         history.pop(0)
-    
+
     truncated_count = original_len - (len(system_msgs) + len(history))
     if truncated_count > 0:
-        logger.warning("Context budget exceeded (%d chars) - truncated %d messages", total, truncated_count)
+        logger.warning(
+            "Context budget exceeded (%d tokens) - truncated %d messages",
+            total,
+            truncated_count,
+        )
     return system_msgs + history
 
 

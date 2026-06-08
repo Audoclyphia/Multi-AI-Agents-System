@@ -10,7 +10,7 @@ name) that is not in the set of actually-changed nodes for this commit.
 
 This is a soft signal — changelog descriptions use natural language and may
 legitimately reference parent classes or related modules not directly changed.
-Use a lenient threshold (≤ 0.40 hallucination rate) to avoid false positives.
+Use CHANGELOG_HALLUCINATION_THRESHOLD from verifier_config (aligned with Tier 1).
 """
 
 from __future__ import annotations
@@ -22,14 +22,14 @@ from langchain_core.runnables.config import RunnableConfig
 
 from ..state import QAVerifierState, TierResult
 from ..tools import extract_entity_tokens
+from ..verifier_config import (
+    CHANGELOG_HALLUCINATION_THRESHOLD,
+    CHANGELOG_HALLUCINATION_WARNING,
+)
 from .base import DocVerificationStrategy
 from .registry import StrategyRegistry
 
 logger = logging.getLogger(__name__)
-
-# More lenient than the general entity threshold — changelog prose naturally
-# references related context beyond the directly-changed nodes.
-_CHANGELOG_HALLUCINATION_THRESHOLD = 0.40
 
 
 @StrategyRegistry.register
@@ -73,7 +73,7 @@ class ChangelogStrategy(DocVerificationStrategy):
         ]
 
         hallucination_rate = len(false_mentions) / len(mentioned)
-        passed = hallucination_rate <= _CHANGELOG_HALLUCINATION_THRESHOLD
+        passed = hallucination_rate <= CHANGELOG_HALLUCINATION_THRESHOLD
         score = max(0.0, 1.0 - hallucination_rate)
 
         issues = []
@@ -81,6 +81,15 @@ class ChangelogStrategy(DocVerificationStrategy):
             issues.append(
                 f"Changelog references {len(false_mentions)} entities not in current commit's "
                 f"changed nodes. Examples: {false_mentions[:5]}"
+            )
+        elif hallucination_rate > CHANGELOG_HALLUCINATION_WARNING:
+            logger.warning(
+                "ChangelogStrategy: borderline hallucination_rate=%.2f "
+                "(warning=%.2f, threshold=%.2f) entities_checked=%d",
+                hallucination_rate,
+                CHANGELOG_HALLUCINATION_WARNING,
+                CHANGELOG_HALLUCINATION_THRESHOLD,
+                len(mentioned),
             )
 
         logger.info(
