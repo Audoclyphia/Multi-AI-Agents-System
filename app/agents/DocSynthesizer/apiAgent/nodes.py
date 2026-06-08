@@ -27,11 +27,7 @@ from .state import (
     ReflectionIssue,
 )
 from .tools import KnowledgeGraphTool, OutputFormatterTool, DocumentationGeneratorTool, YAMLFileTool
-from app.agents.DocSynthesizer.memory_manager import (
-    read_memories_hierarchical,
-    write_memories_hierarchical,
-    build_hierarchical_memory_context,
-)
+from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
 
 logger = logging.getLogger(__name__)
@@ -294,23 +290,14 @@ async def llm_processing_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
-        store,
-        "api",
-        repo_id,
-        user_id,
-        limit_global_good=2,
-        limit_global_bad=2,
-        limit_repo_good=3,
-        limit_repo_bad=2,
-    )
-    api_memory_ctx = build_hierarchical_memory_context(
-        global_good,
-        global_bad,
-        repo_good,
-        repo_bad,
-        user_prefs,
-    )
+    
+    # ── Memory: Read user preferences only (LangMem handles learning) ────
+    user_prefs = []
+    if user_id and store:
+        user_prefs = await memory_manager.read_user_preferences(store, user_id)
+    
+    user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+    api_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
     # ── LangMem: append consolidated procedural rules ───────────────────
     project_id = state.get("project_id") or repo_id

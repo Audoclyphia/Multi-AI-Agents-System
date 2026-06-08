@@ -26,11 +26,7 @@ from .state import (
     FormatStyle,
     KGNodeContext
 )
-from app.agents.DocSynthesizer.memory_manager import (
-    read_memories_hierarchical,
-    write_memories_hierarchical,
-    build_hierarchical_memory_context,
-)
+from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
 from .tools import (
     CommitFetcherTool,
@@ -201,32 +197,17 @@ async def evaluate_worth_node(
             "errors": errors + ["No commit to evaluate"],
         }
     
-    # ── Memory: inject past false-positives and good entries ──────────────
+    # ── Memory: Read user preferences only (LangMem handles learning) ────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = read_memories_hierarchical(
-        store,
-        "changelog",
-        repo_id,
-        user_id,
-        limit_global_good=2,
-        limit_global_bad=2,
-        limit_repo_good=3,
-        limit_repo_bad=2,
-    )
-    valid_types = {"good_entry", "false_positive"}
-    global_good = [m for m in global_good if m.get("type") in valid_types]
-    global_bad = [m for m in global_bad if m.get("type") in valid_types]
-    repo_good = [m for m in repo_good if m.get("type") in valid_types]
-    repo_bad = [m for m in repo_bad if m.get("type") in valid_types]
-    eval_memory_ctx = build_hierarchical_memory_context(
-        global_good,
-        global_bad,
-        repo_good,
-        repo_bad,
-        user_prefs,
-    )
+    
+    user_prefs = []
+    if user_id and store:
+        user_prefs = await memory_manager.read_user_preferences(store, user_id)
+    
+    user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+    eval_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
     # ── LangMem: append consolidated procedural rules ───────────────────
     import logging as _log
@@ -407,7 +388,7 @@ async def generate_description_node(
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = read_memories_hierarchical(
+    (global_good, _global_bad), (repo_good, _repo_bad), user_prefs = await read_memories_hierarchical(
         store,
         "changelog",
         repo_id,

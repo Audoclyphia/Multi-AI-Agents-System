@@ -77,11 +77,7 @@ from .state import (
 )
 from .patch_utils import apply_readme_patch
 from .tools import detect_badges
-from app.agents.DocSynthesizer.memory_manager import (
-    write_memories_hierarchical,
-    read_memories_hierarchical,
-    build_hierarchical_memory_context,
-)
+from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
 from ..kg_optimization_utils import extract_node_metadata
 from ...utils import safe_json_loads
@@ -671,20 +667,13 @@ async def generate_sections_node(
     repo_id_mem = state.get("repository_id", "")
     user_id = state.get("user_id")  # May be None if not provided
 
-    # Read from all three hierarchy levels
-    (global_good, global_bad), (repo_good, repo_bad), user_prefs = \
-        read_memories_hierarchical(
-            store, "readme", repo_id_mem, user_id,
-            limit_global_good=2, limit_global_bad=1,
-            limit_repo_good=3, limit_repo_bad=2
-        )
-
-    # Build combined context from all levels
-    readme_memory_ctx = build_hierarchical_memory_context(
-        global_good, global_bad,
-        repo_good, repo_bad,
-        user_prefs
-    )
+    # ── Memory: Read user preferences only (LangMem handles learning) ────
+    user_prefs = []
+    if user_id and store:
+        user_prefs = await memory_manager.read_user_preferences(store, user_id)
+    
+    user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
+    readme_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
     # ── LangMem: append consolidated procedural rules ───────────────────
     project_id = state.get("project_id") or repo_id_mem
@@ -1047,42 +1036,46 @@ async def grounded_validation_node(
     if readme_outputs:
         readme_outputs[0]["content"] = validated
 
-    # ── Memory: store this run's outcome ──────────────────────────────────
+    # ── Memory: record episodic memory via LangMem ───────────────────────
     store = config.get("configurable", {}).get("store")
     repo_id_mem = state.get("repository_id", "")
-    user_id = state.get("user_id")
+    project_id = state.get("project_id") or repo_id_mem
     readme_cfg = state.get("config", {})
+    
     if validated and len(validated) >= 50:
-        memory_entries = [{
-            "type": "good_section",
-            "section": "full_readme",
-            "content_preview": validated[:400],
-            "tone": str(readme_cfg.get("tone", "")),
-            "audience": str(readme_cfg.get("audience", "")),
-            "verbosity": str(readme_cfg.get("verbosity", "")),
-        }]
-        write_memories_hierarchical(
-            store,
-            "readme",
-            repo_id_mem,
-            memory_entries,
-            scope="repo",
-            user_id=user_id,
+        # Success case
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id_mem,
+            content=f"[README success] Generated complete README ({len(validated)} chars). "
+                   f"Tone: {readme_cfg.get('tone', 'N/A')}, "
+                   f"Audience: {readme_cfg.get('audience', 'N/A')}, "
+                   f"Verbosity: {readme_cfg.get('verbosity', 'N/A')}. "
+                   f"Preview: {validated[:200]}...",
+            metadata={
+                "agent": "readme",
+                "event": "success",
+                "tone": str(readme_cfg.get("tone", "")),
+                "audience": str(readme_cfg.get("audience", "")),
+                "verbosity": str(readme_cfg.get("verbosity", "")),
+                "length": len(validated),
+            },
         )
     elif len(validated) < 50:
-        memory_entries = [{
-            "type": "bad_section",
-            "section": "full_readme",
-            "failure_reason": "LLM returned near-empty README",
-            "bad_content_preview": validated[:100],
-        }]
-        write_memories_hierarchical(
-            store,
-            "readme",
-            repo_id_mem,
-            memory_entries,
-            scope="repo",
-            user_id=user_id,
+        # Failure case
+        await langmem_manager.record_episodic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id_mem,
+            content=f"[README failure] LLM returned near-empty README ({len(validated)} chars). "
+                   f"Output: {validated[:100]}",
+            metadata={
+                "agent": "readme",
+                "event": "failure",
+                "failure_reason": "near_empty_output",
+                "length": len(validated),
+            },
         )
 
     return {
