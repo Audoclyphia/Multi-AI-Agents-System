@@ -307,9 +307,13 @@ async def log_qa_failure_memory(
     entry = {}
     name_mapping = {
         "readme": "readme",
+        "readme_agent": "readme",
         "api": "api",
+        "api_agent": "api",
         "diagrams": "uml",
-        "comments": "comment"
+        "diagrams_agent": "uml",
+        "comments": "comment",
+        "comment_agent": "comment"
     }
     name = name_mapping.get(agent_name, "readme")
     if name == "comment":

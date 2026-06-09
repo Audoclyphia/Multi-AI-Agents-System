@@ -87,28 +87,38 @@ class OrchestratorAgent:
         # Replace with a persistent store for production.
         self._store: Any = store if store is not None else {}
 
+        if doc_synthesizer is not None:
+            self._propagate_store(doc_synthesizer)
+        if changelog_agent is not None:
+            self._propagate_store(changelog_agent)
+
         self._graph = self._build_graph(checkpointer)
+
+    def _propagate_store(self, agent: Any) -> None:
+        """Inject the shared store into an agent and its DocSynthesizer sub-agents."""
+        if hasattr(agent, "store"):
+            agent.store = self._store
+        if hasattr(agent, "sub_agents") and isinstance(agent.sub_agents, dict):
+            for sub in agent.sub_agents.values():
+                if hasattr(sub, "store"):
+                    sub.store = self._store
 
     def register_doc_synthesizer(self, agent: Any) -> None:
         """Attach the DocSynthesizer after construction."""
         self._doc_synthesizer = agent
-        # Inject the shared store into the sub-agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        self._propagate_store(agent)
         logger.info("Orchestrator: registered doc_synthesizer")
 
     def register_changelog_agent(self, agent: Any) -> None:
         """Attach the ChangelogComposer after construction."""
         self._changelog_agent = agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        self._propagate_store(agent)
         logger.info("Orchestrator: registered changelog_agent")
 
     def register_qa_verifier(self, agent: Any) -> None:
         """Attach the QAVerifier after construction."""
         self._qa_verifier = agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        self._propagate_store(agent)
         logger.info("Orchestrator: registered qa_verifier")
 
     # ------------------------------------------------------------------

@@ -23,7 +23,10 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
+import socket
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse, unquote
 
 logger = logging.getLogger(__name__)
 
@@ -125,13 +128,37 @@ class SupabaseMemoryStore:
                 "Run: pip install asyncpg"
             ) from exc
 
+        _p = urlparse(self._conn_string)
+
+        # Resolve hostname to IPv4 explicitly — asyncpg on Windows picks the
+        # IPv6 result from DNS and fails to connect with socket.gaierror 11001.
+        _host = _p.hostname
+        try:
+            _infos = socket.getaddrinfo(_host, _p.port or 5432, socket.AF_INET, socket.SOCK_STREAM)
+            _ipv4 = _infos[0][4][0]
+        except Exception:
+            _ipv4 = _host  # fall back to hostname if IPv4 resolution fails
+
+        _ssl_ctx = ssl.create_default_context()
+        _ssl_ctx.check_hostname = False
+        _ssl_ctx.verify_mode = ssl.CERT_NONE
+
         self._pool = await asyncpg.create_pool(
-            self._conn_string,
+            host=_ipv4,
+            port=_p.port or 5432,
+            user=unquote(_p.username or ""),
+            password=unquote(_p.password or ""),
+            database=(_p.path or "/postgres").lstrip("/"),
+            ssl=_ssl_ctx,
+            server_settings={
+                "search_path": "public",
+                "applic ation_name": "supabase_memory_store",
+            },
             min_size=1,
             max_size=10,
             command_timeout=30,
             statement_cache_size=0,
-        )
+)
 
         # Automatically alter table to include type columns if they don't exist
         async with self._pool.acquire() as conn:

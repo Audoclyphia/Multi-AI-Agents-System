@@ -138,7 +138,7 @@ async def test_log_qa_failure_memory():
     
     # Verify the entry has been written to store for repository scope ("comment", repo_id)
     repo_key = ("comment", "test-repo-owner/test-repo-name")
-    assert repo_key in store
+    assert repo_key in store, f"Expected key {repo_key} not found in store. Keys: {list(store.keys())}"
     entries = store[repo_key]
     assert len(entries) == 1
     assert entries[0]["type"] == "failure_pattern"

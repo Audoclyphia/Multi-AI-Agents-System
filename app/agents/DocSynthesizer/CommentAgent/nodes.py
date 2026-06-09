@@ -154,6 +154,38 @@ def _find_declaration_line(file_content: str, start_line: int, language: str) ->
 
     return idx + 1  # 1-based
 
+
+_COMMENT_LINE_PREFIXES = ("#", "//", "--", "/*", "*", '"""', "'''")
+
+
+def _is_comment_or_blank_line(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped:
+        return True
+    if stripped.startswith(_COMMENT_LINE_PREFIXES):
+        return True
+    if stripped.endswith("*/") or stripped.endswith("-->"):
+        return True
+    return False
+
+
+def _extract_preserved_code_lines(content: str) -> List[str]:
+    """Return stripped non-blank lines that are not standalone comments."""
+    return [
+        line.strip()
+        for line in content.splitlines()
+        if not _is_comment_or_blank_line(line)
+    ]
+
+
+def _code_lines_preserved(original: str, patched: str) -> bool:
+    """True when every original code line still appears in the patched content."""
+    for code_line in _extract_preserved_code_lines(original):
+        if code_line not in patched:
+            return False
+    return True
+
+
 async def retrieve_memories_node(
     state: CommentAgentState,
 ) -> Dict[str, Any]:
@@ -1326,7 +1358,7 @@ async def reflect_node(
         repository_id = state.get("repository_id")
         project_id = state.get("project_id") or repository_id
         try:
-            await langmem_manager.record_episodic_memory(
+            ok = await langmem_manager.record_episodic_memory(
                 store=store,
                 project_id=project_id,
                 repo_id=repository_id,
@@ -1339,7 +1371,13 @@ async def reflect_node(
                     "node_uri": node.get("uri", ""),
                 },
             )
-            logger.info("CommentAgent: recorded episodic memory for reflect_node failure")
+            if ok:
+                logger.info("CommentAgent: recorded episodic memory for reflect_node failure")
+            else:
+                logger.warning(
+                    "CommentAgent: episodic memory NOT persisted for reflect_node failure (store=%s)",
+                    type(store).__name__ if store is not None else "None",
+                )
         except Exception as _lm_exc:
             logger.warning("CommentAgent: failed to record episodic memory: %s", _lm_exc)
 
@@ -1392,7 +1430,7 @@ async def reflect_node(
     repository_id = state.get("repository_id")
     project_id = state.get("project_id") or repository_id
     try:
-        await langmem_manager.record_episodic_memory(
+        ok = await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repository_id,
@@ -1406,7 +1444,13 @@ async def reflect_node(
                 "event": "success",
             },
         )
-        logger.info("CommentAgent: recorded episodic memory for reflect_node success")
+        if ok:
+            logger.info("CommentAgent: recorded episodic memory for reflect_node success")
+        else:
+            logger.warning(
+                "CommentAgent: episodic memory NOT persisted for reflect_node success (store=%s)",
+                type(store).__name__ if store is not None else "None",
+            )
     except Exception as _lm_exc:
         logger.warning("CommentAgent: failed to record episodic success memory: %s", _lm_exc)
 
@@ -1544,7 +1588,7 @@ async def generate_batch_diff_node(
             language=lang,
         )
         if existing:
-            edit = dict(edit)   # don't mutate the original state listfind_declaration_line(content, offset_line, lang)
+            edit = dict(edit)   # don't mutate the original state list
             edit["replaced_existing"] = True
             edit["existing_start"]    = existing["existing_start"]
             edit["existing_end"]      = existing["existing_end"]
@@ -1601,34 +1645,30 @@ async def generate_batch_diff_node(
             inserted = content.count("\n") - content_before.count("\n")
             line_offset += inserted
 
-    # Build the deterministic diff — guaranteed correct, always used as fallback.
-    # Normalise both sides to end with \n before diffing: unidiff throws
-    # "Hunk is shorter than expected" when the last context line has no \n
-    # (which happens whenever the KG-stored file content lacks a trailing newline).
-    
-    
-    # orig_for_diff    = original if original.endswith("\n") else original + "\n"
-    # patched_for_diff = content  if content.endswith("\n")  else content  + "\n"
-    # det_diff_lines = list(difflib.unified_diff(
-    #     orig_for_diff.splitlines(keepends=True),
-    #     patched_for_diff.splitlines(keepends=True),
-    #     fromfile=f"a/{file_path}",
-    #     tofile=f"b/{file_path}",
-    # ))
-    # deterministic_diff = "".join(det_diff_lines)
+    if not _code_lines_preserved(original, content):
+        logger.error(
+            "CommentAgent: code-preservation guard failed for %s — reverting to original",
+            file_path,
+        )
+        content = original
+        patches = []
 
-    # logger.info(
-    #     "CommentAgent [%s]: deterministic diff ready — %d hunk(s)",
-    #     file_path, deterministic_diff.count("@@"),
-    # )
+    orig_for_diff = original if original.endswith("\n") else original + "\n"
+    patched_for_diff = content if content.endswith("\n") else content + "\n"
+    det_diff_lines = list(difflib.unified_diff(
+        orig_for_diff.splitlines(keepends=True),
+        patched_for_diff.splitlines(keepends=True),
+        fromfile=f"a/{file_path}",
+        tofile=f"b/{file_path}",
+    ))
+    deterministic_diff = "".join(det_diff_lines)
 
-    # return {
-    #     "generated_diff": deterministic_diff,
-    #     "_patched_content": content,          # pre-built fallback, no recompute needed
-    #     "_deterministic_diff": deterministic_diff,
-    #     "current_step": "apply_batch_diff",
-    # }
+    logger.info(
+        "CommentAgent [%s]: deterministic diff ready — %d hunk(s)",
+        file_path, deterministic_diff.count("@@"),
+    )
 
+    applied_via = "patched_content" if content != original else "unchanged"
     file_results = list(state.get("file_results", []))
     file_results.append(
         FileResult(
@@ -1639,8 +1679,8 @@ async def generate_batch_diff_node(
             nodes_processed=len(pending),
             nodes_skipped=0,
             errors=[],
-            diff="",
-            applied_via="",
+            diff=deterministic_diff,
+            applied_via=applied_via,
         )
     )
     
@@ -2076,7 +2116,10 @@ async def update_memories_node(
             logger.info("CommentAgent: LangMem consolidation complete")
             print("  [langmem] episodic memories consolidated into procedural rules ✅")
         else:
-            logger.info("CommentAgent: LangMem consolidation skipped (no episodic memories yet)")
+            logger.warning(
+                "CommentAgent: LangMem consolidation did not update procedural rules "
+                "(no episodic memories yet or consolidation failed)"
+            )
     except Exception as exc:
         logger.warning("CommentAgent: LangMem consolidation failed: %s", exc)
 

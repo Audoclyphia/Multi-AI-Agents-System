@@ -598,6 +598,33 @@ class CommentStyleResolver:
 # Patch Applicator (kept as fallback)
 # ============================================================================
 
+def _find_trailing_inline_comment(line: str, prefixes: tuple[str, ...]) -> Optional[int]:
+    """Return column index of an inline comment prefix outside of string literals."""
+    in_string: Optional[str] = None
+    i = 0
+    length = len(line)
+    while i < length:
+        ch = line[i]
+        if in_string:
+            if ch == in_string and (i == 0 or line[i - 1] != "\\"):
+                in_string = None
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            if ch * 3 in line[i:i + 3]:
+                in_string = ch * 3
+                i += 3
+                continue
+            in_string = ch
+            i += 1
+            continue
+        for prefix in prefixes:
+            if line.startswith(prefix, i) and i > 0:
+                return i
+        i += 1
+    return None
+
+
 class PatchApplicator:
     """Applies comment patches to file content (in-memory) – fallback method."""
 
@@ -842,15 +869,14 @@ class PatchApplicator:
         # ── Case 2: inline comment on the element's own line ─────────────────
         if style == "inline" and 1 <= start_line <= total:
             line = lines[start_line - 1].rstrip()
-            for prefix in line_prefixes:
-                pos = line.find(prefix)
-                if pos > 0:
-                    return {
-                        "existing_start": start_line,
-                        "existing_end":   start_line,
-                        "inline": True,
-                        "inline_col": pos,
-                    }
+            pos = _find_trailing_inline_comment(line, line_prefixes)
+            if pos is not None:
+                return {
+                    "existing_start": start_line,
+                    "existing_end":   start_line,
+                    "inline": True,
+                    "inline_col": pos,
+                }
 
         # ── Case 3: inline comments anywhere inside the body ─────────────────
         if style == "inline" and end_line is not None:
@@ -859,13 +885,11 @@ class PatchApplicator:
             last_found  = None
             for lineno in range(start_line, body_end + 1):
                 line = lines[lineno - 1].rstrip()
-                for prefix in line_prefixes:
-                    pos = line.find(prefix)
-                    if pos > 0:
-                        if first_found is None:
-                            first_found = lineno
-                        last_found = lineno
-                        break
+                pos = _find_trailing_inline_comment(line, line_prefixes)
+                if pos is not None:
+                    if first_found is None:
+                        first_found = lineno
+                    last_found = lineno
             if first_found is not None:
                 return {
                     "existing_start": first_found,

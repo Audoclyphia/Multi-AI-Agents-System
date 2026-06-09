@@ -5,29 +5,33 @@ Runs with:
 """
 
 import pytest
+from unittest.mock import AsyncMock
+
 from app.agents.DocSynthesizer.CommentAgent.nodes import (
     retrieve_memories_node,
     update_memories_node,
     build_prompt_node,
+    reflect_node,
 )
 from app.agents.DocSynthesizer.CommentAgent.state import CommentVerbosity
 
+
 @pytest.mark.asyncio
-async def test_retrieve_memories_node():
+async def test_retrieve_memories_node_langmem_namespaces():
     store = {}
     repo_id = "test/repo"
     user_id = "user123"
+    project_id = repo_id
 
-    # Populate store with mock hierarchical data
-    # Repo namespace: ("comment", repo_id)
-    store[("comment", repo_id)] = [
-        {"type": "good_example", "kind": "FUNCTION", "language": "python", "comment": "Repo Success"}
+    store[("audoclyphia", project_id, repo_id, "episodic")] = [
+        {
+            "content": "[Quality check success] FUNCTION 'foo' passed all checks. Good comment: Repo Success",
+            "metadata": {"kind": "FUNCTION", "language": "python"},
+        }
     ]
-    # Global namespace: ("_global_", "comment")
-    store[("_global_", "comment")] = [
-        {"type": "good_example", "kind": "FUNCTION", "language": "python", "comment": "Global Success"}
+    store[("audoclyphia", "skills", "comment", "python")] = [
+        {"rule": "Global rule", "instruction": "Global Success", "context": "comment"},
     ]
-    # User namespace: ("_user_", user_id)
     store[("_user_", user_id)] = [
         {"type": "preference", "category": "tone", "value": "concise"}
     ]
@@ -35,58 +39,83 @@ async def test_retrieve_memories_node():
     state = {
         "repository_id": repo_id,
         "user_id": user_id,
-        "config": {"store": store},
+        "config": {"store": store, "language": "python"},
     }
 
     result = await retrieve_memories_node(state)
 
-    # Check results
     assert "memories" in result
     assert "user_preferences" in result
     assert len(result["user_preferences"]) == 1
     assert result["user_preferences"][0]["value"] == "concise"
 
-    # Flat memories should include both global and repo entries
-    comments = [m.get("comment") for m in result["memories"]]
-    assert "Repo Success" in comments
-    assert "Global Success" in comments
+    memory_types = [m.get("type") for m in result["memories"]]
+    assert "good_example" in memory_types
+    comments = [m.get("comment", "") for m in result["memories"]]
+    assert any("Repo Success" in c for c in comments)
+    assert len(result.get("procedural_rules", [])) >= 1
 
 
 @pytest.mark.asyncio
-async def test_update_memories_node():
+async def test_reflect_node_failure_records_episodic_memory():
     store = {}
     repo_id = "test/repo"
-    
-    memory_entries = [
-        {
-            "type": "good_example",
-            "kind": "FUNCTION",
+
+    state = {
+        "generated_comment": "",
+        "current_node": {
+            "kind": "METHOD",
+            "name": "perimeter",
+            "uri": "repo://test/repo#perimeter",
+            "summary": {"purpose": "Compute perimeter"},
             "language": "python",
-            "comment": "Fully descriptive comment for a function.",
-            "purpose": "A neat helper.",
-        }
-    ]
+        },
+        "config": {"store": store, "max_retries": 2, "language": "python"},
+        "repository_id": repo_id,
+        "current_retry_count": 0,
+        "memory_entries": [],
+    }
+
+    result = await reflect_node(state)
+
+    namespace = ("audoclyphia", repo_id, repo_id, "episodic")
+    episodic = store.get(namespace, [])
+    assert len(episodic) >= 1
+    assert "[Quality check failure]" in episodic[0]["content"]
+    assert result.get("memory_entries")
+    assert any(e.get("type") == "failure_pattern" for e in result["memory_entries"])
+
+
+@pytest.mark.asyncio
+async def test_update_memories_node_triggers_consolidation(monkeypatch):
+    store = {}
+    repo_id = "test/repo"
+    project_id = repo_id
+
+    from app.agents.DocSynthesizer import langmem_manager
+
+    await langmem_manager.record_episodic_memory(
+        store=store,
+        project_id=project_id,
+        repo_id=repo_id,
+        content="[Quality check failure] METHOD 'x': Comment is empty",
+        metadata={"agent": "comment", "source": "reflect_node"},
+    )
+
+    mock_consolidate = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        "app.agents.DocSynthesizer.CommentAgent.nodes.langmem_manager.trigger_memory_consolidation",
+        mock_consolidate,
+    )
 
     state = {
         "repository_id": repo_id,
         "config": {"store": store},
-        "memory_entries": memory_entries,
     }
 
     result = await update_memories_node(state)
     assert result["current_step"] == "complete"
-
-    # Verify both repository and global memory pools updated
-    repo_pool = store.get(("comment", repo_id))
-    global_pool = store.get(("_global_", "comment"))
-
-    assert repo_pool is not None
-    assert len(repo_pool) == 1
-    assert repo_pool[0]["comment"] == "Fully descriptive comment for a function."
-
-    assert global_pool is not None
-    assert len(global_pool) == 1
-    assert global_pool[0]["comment"] == "Fully descriptive comment for a function."
+    mock_consolidate.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -113,10 +142,10 @@ async def test_build_prompt_node_with_user_preferences():
     }
 
     result = await build_prompt_node(state)
-    
+
     assert "current_prompt" in result
     prompt = result["current_prompt"]
-    
+
     assert "## User Preferences" in prompt
     assert "Tone: concise and neat" in prompt
     assert "Audience: beginners" in prompt

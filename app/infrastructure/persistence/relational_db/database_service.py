@@ -1,6 +1,12 @@
+from __future__ import annotations
+
 import os
-from supabase import create_client, Client
+from typing import TYPE_CHECKING, Any
+
 from dotenv import load_dotenv
+
+if TYPE_CHECKING:
+    from supabase import Client
 
 load_dotenv()
 
@@ -15,11 +21,19 @@ class DatabaseService:
     operations are subject to the project's RLS policies and might fail if
     reading/writing protected tables.
     """
-    _instance: Client = None
+    _instance: Any = None
 
     @classmethod
-    def get_client(cls) -> Client:
+    def get_client(cls) -> Any:
         if cls._instance is None:
+            try:
+                from supabase import create_client
+            except ImportError as exc:
+                raise ImportError(
+                    "The 'supabase' package is required for DatabaseService. "
+                    "Install project dependencies with: pip install -r requirements.txt"
+                ) from exc
+
             url = os.getenv("SUPABASE_POSTGRES_PROJECT_URL")
             service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
             anon_key = os.getenv("SUPABASE_ANON_KEY")
