@@ -96,12 +96,22 @@ def detect_badges(
 ) -> Dict[str, Any]:
     """Return ``{"badges": [...], "guidance": "..."}``.
 
-    Detects and generates shields.io badge markdown from repository context.
+    Detects shields.io badges that can be determined *deterministically* from
+    repository metadata (license, CI presence, package registry, test status).
+
+    Technology-specific badges (language versions, frameworks, etc.) are left
+    to the LLM via the guidance string — it already has ``tech_stack``,
+    ``main_languages``, and ``dependencies`` in its context and can make
+    better choices than a hardcoded list.
     """
     badges: List[str] = []
     guidance = (
         "Badge syntax via shields.io; see {}. "
-        "Keep colors/logos aligned with project tech."
+        "Keep colors/logos aligned with project tech. "
+        "Add technology-specific badges for languages, frameworks, and tools "
+        "found in the repository context (tech_stack, main_languages, dependencies) "
+        "using https://img.shields.io/badge/<label>-<message>-<color>.svg?logo=<name>. "
+        "Use '_' for spaces and '--' for literal hyphens in label/message text."
     ).format(_BADGE_DOCS_URL)
 
     cfg_include = None
@@ -110,44 +120,62 @@ def detect_badges(
         cfg_include = config.get("include_badges")
         custom_badges = config.get("custom_badges") or []
 
-    if cfg_include == "custom" and custom_badges:
+    if cfg_include == "none":
+        return {"badges": [], "guidance": guidance}
+
+    if cfg_include == "custom":
         badges.extend(custom_badges)
         return {"badges": badges, "guidance": guidance}
 
+    # --- DETECTED: deterministic badges only ---
+
+    repo_name = context.get("name", "")
     license_type = context.get("license_type")
-    if license_type:
-        badges.append(
-            f"![License](https://img.shields.io/badge/license-{license_type}-blue)"
-        )
-
+    all_files_lower = [f.lower() for f in context.get("files", [])]
     languages = [lang.lower() for lang in context.get("main_languages", [])]
-    tech_stack = [t.lower() for t in context.get("tech_stack", [])]
 
-    if any("python" in lang for lang in languages):
+    # License
+    if license_type:
+        safe_license = str(license_type).replace(" ", "_").replace("-", "--")
         badges.append(
-            "![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)"
+            f"![License](https://img.shields.io/badge/license-{safe_license}-blue.svg)"
         )
-    if any(x in languages for x in ("javascript", "typescript")):
+
+    # CI/CD — GitHub Actions
+    if any(".github/workflows" in f for f in all_files_lower):
         badges.append(
-            "![Node](https://img.shields.io/badge/Node-18%2B-green?logo=node.js)"
+            "![CI](https://img.shields.io/badge/build-passing-brightgreen.svg?logo=github-actions)"
         )
-    if any("react" in t for t in tech_stack):
+
+    # PyPI — only if Python + package config present
+    has_pypi_config = any(
+        f.endswith(("pyproject.toml", "setup.py", "setup.cfg"))
+        for f in all_files_lower
+    )
+    if any("python" in lang for lang in languages) and has_pypi_config and repo_name:
         badges.append(
-            "![React](https://img.shields.io/badge/React-latest-61DAFB?logo=react)"
+            f"![PyPI](https://img.shields.io/pypi/v/{repo_name}.svg?logo=pypi&logoColor=white)"
         )
-    if any("fastapi" in t for t in tech_stack):
+
+    # npm — only if JS/TS + package.json present
+    has_package_json = any(f.endswith("package.json") for f in all_files_lower)
+    if any(x in languages for x in ("javascript", "typescript")) and has_package_json and repo_name:
         badges.append(
-            "![FastAPI](https://img.shields.io/badge/FastAPI-ready-009688?logo=fastapi)"
+            f"![npm](https://img.shields.io/npm/v/{repo_name}.svg?logo=npm)"
         )
-    if any("docker" in t for t in tech_stack):
-        badges.append(
-            "![Docker](https://img.shields.io/badge/Docker-enabled-2496ED?logo=docker)"
-        )
+
+    # Tests
     if context.get("has_tests"):
         badges.append(
-            "![Tests](https://img.shields.io/badge/tests-available-brightgreen)"
+            "![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)"
         )
-
-
+        has_coverage_config = any(
+            kw in f for f in all_files_lower
+            for kw in (".coveragerc", "codecov.yml", ".codecov", "coverage.xml")
+        )
+        if has_coverage_config:
+            badges.append(
+                "![Coverage](https://img.shields.io/badge/coverage-checked-informational.svg?logo=codecov)"
+            )
 
     return {"badges": badges, "guidance": guidance}

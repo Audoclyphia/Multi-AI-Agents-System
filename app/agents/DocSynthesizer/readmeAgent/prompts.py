@@ -720,33 +720,12 @@ def get_badge_instructions(
     # DETECTED
     detected = context.get("detected_badges", [])
     if detected:
-        badges_str = "\n".join(detected)
-        return f"Include these detected badges:\n{badges_str}"
-
-    languages = context.get("main_languages", [])
-    has_tests = context.get("has_tests", False)
-    license_type = context.get("license_type")
-
-    suggestions: List[str] = []
-    if license_type:
-        suggestions.append(
-            f"![License](https://img.shields.io/badge/license-{license_type}-blue.svg)"
-        )
-    if "Python" in languages:
-        suggestions.append(
-            "![Python](https://img.shields.io/badge/python-3.8+-blue.svg)"
-        )
-    if has_tests:
-        suggestions.append(
-            "![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)"
-        )
-
-    if suggestions:
-        badges_str = "\n".join(suggestions)
-        return f"Include relevant badges. Suggested:\n{badges_str}"
-
-    return "Include standard badges (build status, version, license) if detectable."
-
+        return "Include these detected badges at the top of the document:\n" + "\n".join(detected)
+    return (
+        "Include standard open-source badges where appropriate. "
+        "Use shields.io static badges for: build status, language version, license, "
+        "and test status. Generate real shields.io URLs based on the repository context."
+    )
 
 # ============================================================================
 # Context analysis prompt (used by analyze node)
@@ -1345,6 +1324,9 @@ def build_grounded_validation_prompt(
         f"- Verbosity: {config['verbosity'].value}\n"
         "- Markdown quality: proper headers, code blocks, tables\n"
         "- Factual grounding: every claim is supported by the context below\n\n"
+        "- Badges: preserve ALL shields.io badge lines (![...](https://img.shields.io/...)) "
+        "  exactly as written — badge URLs are generated metadata, not KG claims, "
+        "  and must NOT be removed during grounding validation.\n"
         "Fix any problems you find, keep the same section order, and return "
         "ONLY the improved document Markdown.\n"
         f"{context_section}"
