@@ -17,9 +17,10 @@ Scope boundary:
 
 ## Files
 
-- [loaders.py](loaders.py): reads README/API/UML/orchestrator artifacts
+- [loaders.py](loaders.py): reads README/API/UML/orchestrator/comments/changelog artifacts
 - [metric_profile.py](metric_profile.py): profile schema/defaults for coefficients, category weights, and UML renderability policy
-- [metrics.py](metrics.py): computes normalized category scores from active metric profile
+- [metrics.py](metrics.py): computes normalized category scores for all categories (API, README, UML, comments, changelog, orchestration, retrieval) from active metric profile
+- [kg_coverage.py](kg_coverage.py): KG documentation coverage (entity recall, relation recall, portfolio)
 - [rubrics.py](rubrics.py): maps score to 1-5 quality level
 - [run_evals.py](run_evals.py): CLI entry point and JSON report writer
 
@@ -41,8 +42,10 @@ Each repository folder may contain:
 
 Optional research-aligned inputs:
 - kg_entities.json or knowledge_graph_entities.json or graph_entities.json
-	- used for entity existence-ratio (truthfulness) checks in API/README/UML categories
-	- when payload contains chunk entries (`entities[]`) with `source/query/relevant_sections`, evaluator builds document-type inventories (`readme`, `api`, `uml`) for category-specific truthfulness validation
+	- used for entity existence-ratio (precision / truthfulness) and entity_recall (coverage) in API/README/UML categories
+	- supports structured `nodes` (name + kind), `relations`, `entities_by_document_type`, and `relations_by_document_type`
+	- when payload contains chunk entries (`entities[]`) with `source/query/relevant_sections`, evaluator builds document-type inventories (`readme`, `api`, `uml`) for category-specific validation
+	- export sidecar via [scripts/export_eval_context.py](../scripts/export_eval_context.py) from live Neo4j (KGNode schema)
 - context_quality.json or retrieval_quality.json or context_retrieval_quality.json
 	- used for retrieval/context-quality category scoring
 	- supports either explicit hit-rate fields (`file_hit_rate`, `symbol_hit_rate`, `span_hit_rate`, `coverage_ratio`, `precision_ratio`) or chunk traces (`context_chunks`) with estimator-based derivation
@@ -125,11 +128,23 @@ Default categories:
 - api
 - readme
 - uml
+- comments
+- changelog
 - orchestration
 - retrieval (enabled by default; contributes only when retrieval payload is available)
 
 Orchestration category details:
-- includes workflow status proxies for comments and changelog agents when available in orchestrator payloads.
+- includes workflow status proxies for comments and changelog agents when available in orchestrator payloads
+
+Comments category details:
+- evaluates inline code comment generation quality
+- metrics: file coverage ratio, comment density, documentation standard compliance, function coverage
+- KG entity coverage: validates that documented functions/classes exist in knowledge graph
+
+Changelog category details:
+- evaluates changelog generation quality
+- metrics: section coverage (Keep a Changelog format), semantic versioning, entry richness, breaking changes detection, commit coverage
+- KG entity coverage: validates that mentioned entities exist in knowledge graph
 
 UML renderability policy:
 - SVG render success policy is profile-driven.

@@ -9,12 +9,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Set
 
+from .kg_coverage import (
+    EntityRecord,
+    RelationRecord,
+    extract_entity_records_from_payload,
+    extract_relations_from_payload,
+)
+
 _JSON_FENCE_PATTERN = re.compile(
-    r"```(?:json|yaml|yml)?\\s*(\{.*\})\\s*```",
+    r"```(?:json|yaml|yml)?\s*(\{.*\})\s*```",
     re.IGNORECASE | re.DOTALL,
 )
 _REPO_URI_PATTERN = re.compile(r"repo://[A-Za-z0-9_./:#-]+", re.IGNORECASE)
@@ -99,7 +106,12 @@ class RepoArtifacts:
     orchestrator_result: Optional[Dict[str, Any]]
     knowledge_graph_entities: Optional[Set[str]]
     knowledge_graph_entities_by_document_type: Optional[Dict[str, Set[str]]]
-    retrieval_context_quality: Optional[Dict[str, Any]]
+    knowledge_graph_entity_records: List[EntityRecord] = field(default_factory=list)
+    knowledge_graph_relations: List[RelationRecord] = field(default_factory=list)
+    knowledge_graph_relations_by_document_type: Optional[Dict[str, List[RelationRecord]]] = None
+    retrieval_context_quality: Optional[Dict[str, Any]] = None
+    comments_result: Optional[Dict[str, Any]] = None
+    changelog_text: Optional[str] = None
     knowledge_graph_source: Optional[str] = None
     knowledge_graph_document_type_source: Optional[str] = None
     retrieval_context_source: Optional[str] = None
@@ -118,6 +130,8 @@ class RepoArtifacts:
             or self.knowledge_graph_entities
             or self.knowledge_graph_entities_by_document_type
             or self.retrieval_context_quality
+            or self.comments_result
+            or self.changelog_text
         )
 
     @property
@@ -135,6 +149,7 @@ class RepoArtifacts:
         for name in sorted(self.diagram_sources.keys()):
             hasher.update(name.encode("utf-8"))
             hasher.update(self.diagram_sources[name].encode("utf-8"))
+        hasher.update((self.changelog_text or "").encode("utf-8"))
         return hasher.hexdigest()
 
 
@@ -260,6 +275,9 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
 
     knowledge_graph_entities: Optional[Set[str]] = None
     knowledge_graph_entities_by_document_type: Optional[Dict[str, Set[str]]] = None
+    knowledge_graph_entity_records: List[EntityRecord] = []
+    knowledge_graph_relations: List[RelationRecord] = []
+    knowledge_graph_relations_by_document_type: Optional[Dict[str, List[RelationRecord]]] = None
     knowledge_graph_source: Optional[str] = None
     knowledge_graph_document_type_source: Optional[str] = None
     for candidate in (
@@ -272,12 +290,21 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
             entity_payload = _read_json_document(path)
             extracted = _extract_entity_inventory(entity_payload)
             entities_by_document_type = _extract_document_type_entity_inventory(entity_payload)
+            entity_records = extract_entity_records_from_payload(entity_payload)
+            relations = extract_relations_from_payload(entity_payload)
+            relations_by_doc_type = _extract_document_type_relation_inventory(entity_payload)
             if extracted:
                 knowledge_graph_entities = extracted
                 knowledge_graph_source = f"file:{candidate}"
             if entities_by_document_type:
                 knowledge_graph_entities_by_document_type = entities_by_document_type
                 knowledge_graph_document_type_source = f"file:{candidate}:document-type"
+            if entity_records:
+                knowledge_graph_entity_records = entity_records
+            if relations:
+                knowledge_graph_relations = relations
+            if relations_by_doc_type:
+                knowledge_graph_relations_by_document_type = relations_by_doc_type
             if knowledge_graph_entities is not None or knowledge_graph_entities_by_document_type is not None:
                 break
 
@@ -309,6 +336,38 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
             retrieval_context_quality = derived_retrieval_quality
             retrieval_context_source = "derived:orchestrator_readme_metadata"
 
+    # Extract comments result from orchestrator
+    comments_result: Optional[Dict[str, Any]] = None
+    if isinstance(orchestrator_result, dict):
+        agent_results = orchestrator_result.get("agent_results")
+        if isinstance(agent_results, dict):
+            doc_synth = agent_results.get("doc_synthesizer")
+            if isinstance(doc_synth, dict):
+                metadata = doc_synth.get("metadata")
+                if isinstance(metadata, dict):
+                    sub_agent_results = metadata.get("sub_agent_results")
+                    if isinstance(sub_agent_results, dict):
+                        comments_result = sub_agent_results.get("comments")
+
+    # Extract changelog text
+    changelog_text: Optional[str] = None
+    # First try standalone CHANGELOG.md file
+    for candidate in ("CHANGELOG.md", "changelog.md", "CHANGELOG"):
+        path = repo_dir / candidate
+        if path.exists():
+            changelog_text = _read_text(path)
+            break
+    
+    # If not found as file, try from orchestrator result
+    if not changelog_text and isinstance(orchestrator_result, dict):
+        raw_changelog = orchestrator_result.get("changelog")
+        if isinstance(raw_changelog, str):
+            changelog_text = raw_changelog
+        elif isinstance(raw_changelog, dict):
+            content = raw_changelog.get("content") or raw_changelog.get("changelog_content")
+            if isinstance(content, str):
+                changelog_text = content
+
     return RepoArtifacts(
         repo_name=repo_dir.name,
         repo_dir=repo_dir,
@@ -319,7 +378,12 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
         orchestrator_result=orchestrator_result,
         knowledge_graph_entities=knowledge_graph_entities,
         knowledge_graph_entities_by_document_type=knowledge_graph_entities_by_document_type,
+        knowledge_graph_entity_records=knowledge_graph_entity_records,
+        knowledge_graph_relations=knowledge_graph_relations,
+        knowledge_graph_relations_by_document_type=knowledge_graph_relations_by_document_type,
         retrieval_context_quality=retrieval_context_quality,
+        comments_result=comments_result,
+        changelog_text=changelog_text,
         knowledge_graph_source=knowledge_graph_source,
         knowledge_graph_document_type_source=knowledge_graph_document_type_source,
         retrieval_context_source=retrieval_context_source,
@@ -614,6 +678,38 @@ def _extract_entity_inventory(payload: Any) -> Set[str]:
 
     walk(payload)
     return entities
+
+
+def _extract_document_type_relation_inventory(
+    payload: Any,
+) -> Optional[Dict[str, List[RelationRecord]]]:
+    """Build per-document-type relation inventories from payload structure."""
+    if not isinstance(payload, Mapping):
+        return None
+
+    explicit = payload.get("relations_by_document_type")
+    if not isinstance(explicit, Mapping):
+        return None
+
+    output: Dict[str, List[RelationRecord]] = {}
+    for document_type in _DOCUMENT_TYPES:
+        if document_type not in explicit:
+            continue
+        rel_list = explicit.get(document_type)
+        if not isinstance(rel_list, list):
+            continue
+        parsed: List[RelationRecord] = []
+        for rel in rel_list:
+            if not isinstance(rel, Mapping):
+                continue
+            src = str(rel.get("src") or "").strip()
+            dst = str(rel.get("dst") or "").strip()
+            rel_type = str(rel.get("type") or "USES").strip().upper()
+            if src and dst:
+                parsed.append(RelationRecord(src=src, dst=dst, rel_type=rel_type))
+        if parsed:
+            output[document_type] = parsed
+    return output or None
 
 
 def _extract_document_type_entity_inventory(payload: Any) -> Optional[Dict[str, Set[str]]]:

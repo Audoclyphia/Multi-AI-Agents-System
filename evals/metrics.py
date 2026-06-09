@@ -11,9 +11,11 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set
 
+from .kg_coverage import EntityRecord, compute_entity_coverage
 from .metric_profile import (
     DEFAULT_METRIC_PROFILE,
     get_base_metric_weights,
+    get_recall_weight,
     get_truthfulness_weight,
     get_uml_renderability_policy,
 )
@@ -186,6 +188,8 @@ def evaluate_api_document(
     api_document: Any,
     knowledge_graph_entities: Optional[Set[str]] = None,
     profile: Optional[Mapping[str, Any]] = None,
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    doc_type: str = "api",
 ) -> CategoryResult:
     """Evaluate API documentation quality and optional KG-grounded truthfulness."""
     notes: List[str] = []
@@ -260,19 +264,33 @@ def evaluate_api_document(
     )
 
     api_entities = _extract_api_entities(api_document)
-    truth = _compute_existence_ratio(api_entities, knowledge_graph_entities)
+    truth = _compute_entity_truthfulness(
+        api_entities,
+        knowledge_graph_entities,
+        entity_records=entity_records,
+        doc_type=doc_type,
+    )
     truthfulness_weight = get_truthfulness_weight(metric_profile, "api", 0.12)
+    recall_weight = get_recall_weight(metric_profile, "api", 0.10)
     score = _blend_with_truthfulness(
         base_score=base_score,
         existence_ratio=truth["existence_ratio"],
         validated=truth["truthfulness_validated"],
         truthfulness_weight=truthfulness_weight,
     )
+    score = _blend_with_recall(
+        base_score=score,
+        entity_recall=truth["entity_recall"],
+        validated=truth["truthfulness_validated"],
+        recall_weight=recall_weight,
+    )
 
     if truth["truthfulness_validated"] < 0.5:
         notes.append("Truthfulness validation skipped: no knowledge-graph entity inventory provided.")
     elif truth["entity_mentions"] > 0 and truth["existence_ratio"] < 0.5:
         notes.append("Low API truthfulness: many mentioned entities were not found in KG inventory.")
+    elif truth["truthfulness_validated"] >= 0.5 and truth["entity_recall"] < 0.3:
+        notes.append("Low API KG coverage: many cohort entities are not documented.")
 
     confidence_proxy = _confidence_from_notes(notes)
 
@@ -288,11 +306,14 @@ def evaluate_api_document(
             "description_ratio": round(description_ratio, 4),
             "responses_ratio": round(responses_ratio, 4),
             "existence_ratio": round(truth["existence_ratio"], 4),
-            "code_coverage": round(truth["code_coverage"], 4),
+            "entity_recall": round(truth["entity_recall"], 4),
+            "code_coverage": round(truth["entity_recall"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
             "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
+            "undocumented_entities": truth.get("undocumented_entities", []),
+            "cohort_kinds": truth.get("cohort_kinds", []),
             "endpoint_count": round(endpoint_count, 4),
             "operation_count": float(operation_count),
             "confidence_proxy": round(confidence_proxy, 4),
@@ -305,6 +326,8 @@ def evaluate_readme_document(
     readme_text: str,
     knowledge_graph_entities: Optional[Set[str]] = None,
     profile: Optional[Mapping[str, Any]] = None,
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    doc_type: str = "readme",
 ) -> CategoryResult:
     """Evaluate README structure/clarity and optional KG-grounded truthfulness."""
     notes: List[str] = []
@@ -359,19 +382,33 @@ def evaluate_readme_document(
     )
 
     readme_entities = _extract_readme_entities(text)
-    truth = _compute_existence_ratio(readme_entities, knowledge_graph_entities)
+    truth = _compute_entity_truthfulness(
+        readme_entities,
+        knowledge_graph_entities,
+        entity_records=entity_records,
+        doc_type=doc_type,
+    )
     truthfulness_weight = get_truthfulness_weight(metric_profile, "readme", 0.10)
+    recall_weight = get_recall_weight(metric_profile, "readme", 0.08)
     score = _blend_with_truthfulness(
         base_score=base_score,
         existence_ratio=truth["existence_ratio"],
         validated=truth["truthfulness_validated"],
         truthfulness_weight=truthfulness_weight,
     )
+    score = _blend_with_recall(
+        base_score=score,
+        entity_recall=truth["entity_recall"],
+        validated=truth["truthfulness_validated"],
+        recall_weight=recall_weight,
+    )
 
     if truth["truthfulness_validated"] < 0.5:
         notes.append("Truthfulness validation skipped: no knowledge-graph entity inventory provided.")
     elif truth["entity_mentions"] > 0 and truth["existence_ratio"] < 0.5:
         notes.append("Low README truthfulness: many referenced entities were not found in KG inventory.")
+    elif truth["truthfulness_validated"] >= 0.5 and truth["entity_recall"] < 0.3:
+        notes.append("Low README KG coverage: many cohort entities are not documented.")
 
     confidence_proxy = _confidence_from_notes(notes)
 
@@ -385,11 +422,14 @@ def evaluate_readme_document(
             "readability_proxy": round(readability_proxy, 4),
             "length_score": round(length_score, 4),
             "existence_ratio": round(truth["existence_ratio"], 4),
-            "code_coverage": round(truth["code_coverage"], 4),
+            "entity_recall": round(truth["entity_recall"], 4),
+            "code_coverage": round(truth["entity_recall"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
             "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
+            "undocumented_entities": truth.get("undocumented_entities", []),
+            "cohort_kinds": truth.get("cohort_kinds", []),
             "word_count": float(word_count),
             "avg_sentence_len": round(avg_sentence_len, 4),
             "confidence_proxy": round(confidence_proxy, 4),
@@ -403,6 +443,9 @@ def evaluate_uml_documents(
     knowledge_graph_entities: Optional[Set[str]] = None,
     diagram_renders: Optional[Mapping[str, str]] = None,
     profile: Optional[Mapping[str, Any]] = None,
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    relations: Optional[Sequence[Any]] = None,
+    doc_type: str = "uml",
 ) -> CategoryResult:
     """Evaluate Mermaid UML quality with renderability policy enforcement."""
     notes: List[str] = []
@@ -496,14 +539,43 @@ def evaluate_uml_documents(
         + weights["svg_render_success_ratio"] * svg_render_success_ratio
     )
 
-    truth = _compute_existence_ratio(uml_entities, knowledge_graph_entities)
+    truth = _compute_entity_truthfulness(
+        uml_entities,
+        knowledge_graph_entities,
+        entity_records=entity_records,
+        doc_type=doc_type,
+    )
     truthfulness_weight = get_truthfulness_weight(metric_profile, "uml", 0.15)
+    recall_weight = get_recall_weight(metric_profile, "uml", 0.12)
     score = _blend_with_truthfulness(
         base_score=base_score,
         existence_ratio=truth["existence_ratio"],
         validated=truth["truthfulness_validated"],
         truthfulness_weight=truthfulness_weight,
     )
+    score = _blend_with_recall(
+        base_score=score,
+        entity_recall=truth["entity_recall"],
+        validated=truth["truthfulness_validated"],
+        recall_weight=recall_weight,
+    )
+
+    relation_recall_metrics: Dict[str, Any] = {}
+    if relations:
+        from .kg_coverage import RelationRecord, compute_relation_recall
+
+        rel_records = [
+            rel if isinstance(rel, RelationRecord) else RelationRecord(
+                src=str(getattr(rel, "src", "")),
+                dst=str(getattr(rel, "dst", "")),
+                rel_type=str(getattr(rel, "rel_type", "USES")),
+            )
+            for rel in relations
+        ]
+        rel_result = compute_relation_recall(diagram_sources, rel_records)
+        relation_recall_metrics = rel_result.to_metrics_dict()
+        if rel_result.truthfulness_validated >= 0.5 and rel_result.relation_recall < 0.3:
+            notes.append("Low UML relation coverage: many KG relations are not represented in diagrams.")
 
     renderability_policy = get_uml_renderability_policy(metric_profile)
     if svg_render_success_ratio < 1.0:
@@ -541,6 +613,153 @@ def evaluate_uml_documents(
         notes.append("Truthfulness validation skipped: no knowledge-graph entity inventory provided.")
     elif truth["entity_mentions"] > 0 and truth["existence_ratio"] < 0.5:
         notes.append("Low UML truthfulness: many diagram entities were not found in KG inventory.")
+    elif truth["truthfulness_validated"] >= 0.5 and truth["entity_recall"] < 0.3:
+        notes.append("Low UML KG coverage: many cohort entities are not documented in diagrams.")
+
+    confidence_proxy = _confidence_from_notes(notes)
+
+    uml_metrics: Dict[str, Any] = {
+        "base_score": round(base_score, 4),
+        "syntax_ratio": round(syntax_ratio, 4),
+        "non_empty_ratio": round(non_empty_ratio, 4),
+        "error_free_ratio": round(error_free_ratio, 4),
+        "relation_ratio": round(relation_ratio, 4),
+        "svg_present_ratio": round(svg_present_ratio, 4),
+        "svg_render_success_ratio": round(svg_render_success_ratio, 4),
+        "svg_error_marker_count": float(svg_error_marker_count),
+        "svg_missing_count": float(len(missing_svg_files)),
+        "structural_depth_ratio": round(structural_depth_ratio, 4),
+        "existence_ratio": round(truth["existence_ratio"], 4),
+        "entity_recall": round(truth["entity_recall"], 4),
+        "code_coverage": round(truth["entity_recall"], 4),
+        "entity_mentions": round(truth["entity_mentions"], 4),
+        "kg_entities": round(truth["kg_entities"], 4),
+        "entity_matches": round(truth["entity_matches"], 4),
+        "truthfulness_validated": round(truth["truthfulness_validated"], 4),
+        "undocumented_entities": truth.get("undocumented_entities", []),
+        "cohort_kinds": truth.get("cohort_kinds", []),
+        "diagram_count": float(diagram_count),
+        "confidence_proxy": round(confidence_proxy, 4),
+    }
+    uml_metrics.update(relation_recall_metrics)
+
+    return _build_result(
+        score=score,
+        metrics=uml_metrics,
+        notes=notes,
+    )
+
+
+def evaluate_comments_quality(
+    comment_results: Any,
+    knowledge_graph_entities: Optional[Set[str]] = None,
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    profile: Optional[Mapping[str, Any]] = None,
+) -> CategoryResult:
+    """Evaluate inline comment generation quality with coverage and standard compliance.
+    
+    Metrics:
+    - file_coverage_ratio: Percentage of eligible files that received comments
+    - comment_density: Number of comment patches per file (normalized)
+    - standard_compliance: Compliance with documentation standards (PEP257, JSDoc, GoDoc)
+    - function_coverage_proxy: Estimated coverage of functions/methods
+    Plus KG entity recall and truthfulness when entity inventory is available.
+    """
+    notes: List[str] = []
+    metric_profile = profile or DEFAULT_METRIC_PROFILE
+
+    if not isinstance(comment_results, dict):
+        return _unavailable("Comment results payload is missing or invalid.")
+
+    status = str(comment_results.get("status", "")).strip().lower()
+    if status not in {"success", "completed", "passed", "ok"}:
+        return _unavailable(f"Comment agent did not complete successfully (status: {status}).")
+
+    file_results = comment_results.get("file_results", [])
+    if not isinstance(file_results, list) or not file_results:
+        return _unavailable("No file results found in comment agent output.")
+
+    # Compute metrics
+    total_files = len(file_results)
+    files_with_comments = 0
+    total_patches = 0
+    standard_compliant_patches = 0
+    documented_functions: Set[str] = set()
+    
+    for file_result in file_results:
+        if not isinstance(file_result, dict):
+            continue
+            
+        patches = file_result.get("patches", [])
+        if not isinstance(patches, list):
+            continue
+            
+        if patches:
+            files_with_comments += 1
+            total_patches += len(patches)
+            
+            for patch in patches:
+                if not isinstance(patch, dict):
+                    continue
+                    
+                new_content = str(patch.get("new_content", ""))
+                if _has_documentation_standard(new_content):
+                    standard_compliant_patches += 1
+                    
+                function_names = _extract_function_names(new_content)
+                documented_functions.update(function_names)
+
+    file_coverage_ratio = _safe_div(float(files_with_comments), float(total_files))
+    comment_density = _safe_div(float(total_patches), float(total_files))
+    comment_density_normalized = _clamp01(comment_density / 5.0)  # Target: 3-5 patches per file
+    standard_compliance = _safe_div(float(standard_compliant_patches), float(total_patches))
+    function_coverage_proxy = _clamp01(float(total_patches) / float(total_files * 3.0))
+    
+    if file_coverage_ratio < 0.5:
+        notes.append(f"Low file coverage: only {files_with_comments}/{total_files} files received comments.")
+    if standard_compliance < 0.5 and total_patches > 0:
+        notes.append(f"Low standard compliance: {standard_compliant_patches}/{total_patches} patches follow documentation standards.")
+    if total_patches == 0:
+        notes.append("No comment patches were generated.")
+
+    # Base score calculation
+    weights = get_base_metric_weights(metric_profile, "comments")
+    base_score = _clamp01(
+        weights.get("file_coverage_ratio", 0.25) * file_coverage_ratio
+        + weights.get("comment_density", 0.20) * comment_density_normalized
+        + weights.get("standard_compliance", 0.25) * standard_compliance
+        + weights.get("function_coverage_proxy", 0.30) * function_coverage_proxy
+    )
+
+    # KG entity coverage
+    documented_entities = {token.lower() for token in documented_functions if token and len(token) >= 2}
+    truth = _compute_entity_truthfulness(
+        documented_entities,
+        knowledge_graph_entities,
+        entity_records=entity_records,
+        doc_type="comments",
+    )
+    
+    truthfulness_weight = get_truthfulness_weight(metric_profile, "comments", 0.10)
+    recall_weight = get_recall_weight(metric_profile, "comments", 0.10)
+    
+    score = _blend_with_truthfulness(
+        base_score=base_score,
+        existence_ratio=truth["existence_ratio"],
+        validated=truth["truthfulness_validated"],
+        truthfulness_weight=truthfulness_weight,
+    )
+    score = _blend_with_recall(
+        base_score=score,
+        entity_recall=truth["entity_recall"],
+        validated=truth["truthfulness_validated"],
+        recall_weight=recall_weight,
+    )
+
+    if truth["truthfulness_validated"] < 0.5:
+        notes.append("KG truthfulness validation skipped: no entity inventory provided.")
+    elif truth["entity_recall"] < 0.3 and truth["truthfulness_validated"] >= 0.5:
+        notes.append("Low comment KG coverage: many code entities lack documentation.")
 
     confidence_proxy = _confidence_from_notes(notes)
 
@@ -548,22 +767,182 @@ def evaluate_uml_documents(
         score=score,
         metrics={
             "base_score": round(base_score, 4),
-            "syntax_ratio": round(syntax_ratio, 4),
-            "non_empty_ratio": round(non_empty_ratio, 4),
-            "error_free_ratio": round(error_free_ratio, 4),
-            "relation_ratio": round(relation_ratio, 4),
-            "svg_present_ratio": round(svg_present_ratio, 4),
-            "svg_render_success_ratio": round(svg_render_success_ratio, 4),
-            "svg_error_marker_count": float(svg_error_marker_count),
-            "svg_missing_count": float(len(missing_svg_files)),
-            "structural_depth_ratio": round(structural_depth_ratio, 4),
+            "file_coverage_ratio": round(file_coverage_ratio, 4),
+            "comment_density": round(comment_density_normalized, 4),
+            "standard_compliance": round(standard_compliance, 4),
+            "function_coverage_proxy": round(function_coverage_proxy, 4),
+            "total_files": float(total_files),
+            "files_with_comments": float(files_with_comments),
+            "total_patches": float(total_patches),
+            "standard_compliant_patches": float(standard_compliant_patches),
             "existence_ratio": round(truth["existence_ratio"], 4),
-            "code_coverage": round(truth["code_coverage"], 4),
+            "entity_recall": round(truth["entity_recall"], 4),
+            "code_coverage": round(truth["entity_recall"], 4),
             "entity_mentions": round(truth["entity_mentions"], 4),
             "kg_entities": round(truth["kg_entities"], 4),
             "entity_matches": round(truth["entity_matches"], 4),
             "truthfulness_validated": round(truth["truthfulness_validated"], 4),
-            "diagram_count": float(diagram_count),
+            "undocumented_entities": truth.get("undocumented_entities", []),
+            "cohort_kinds": truth.get("cohort_kinds", []),
+            "confidence_proxy": round(confidence_proxy, 4),
+        },
+        notes=notes,
+    )
+
+
+def evaluate_changelog_quality(
+    changelog_text: str,
+    commits: Optional[Sequence[str]] = None,
+    knowledge_graph_entities: Optional[Set[str]] = None,
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    profile: Optional[Mapping[str, Any]] = None,
+) -> CategoryResult:
+    """Evaluate changelog generation quality with structure and coverage metrics.
+    
+    Metrics:
+    - section_coverage: Compliance with Keep a Changelog format (Added, Changed, Fixed, etc.)
+    - semver_score: Semantic versioning presence (vX.Y.Z format)
+    - entry_richness: Average detail level per changelog entry
+    - entry_count_score: Number of changelog entries
+    - breaking_changes_score: Breaking change indicators detected
+    - commit_coverage: Percentage of commits represented in changelog
+    Plus KG entity recall and truthfulness when entity inventory is available.
+    """
+    notes: List[str] = []
+    metric_profile = profile or DEFAULT_METRIC_PROFILE
+
+    text = str(changelog_text or "").strip()
+    if not text:
+        return _unavailable("Changelog content is empty.")
+
+    text_lower = text.lower()
+
+    # Metric 1: Section Structure (Keep a Changelog format)
+    changelog_sections = ["added", "changed", "deprecated", "removed", "fixed", "security"]
+    found_sections = []
+    for section in changelog_sections:
+        if re.search(rf"^#+\s*{section}", text_lower, re.MULTILINE) or \
+           re.search(rf"^\s*{section}s?:", text_lower, re.MULTILINE):
+            found_sections.append(section)
+
+    section_coverage = _safe_div(float(len(found_sections)), float(len(changelog_sections)))
+    
+    if len(found_sections) < 3:
+        missing = [s for s in changelog_sections if s not in found_sections]
+        notes.append(f"Missing changelog sections: {', '.join(missing[:3])}")
+
+    # Metric 2: Semantic Versioning
+    semver_pattern = re.compile(r"v?\d+\.\d+\.\d+")
+    has_semver = bool(semver_pattern.search(text))
+    semver_score = 1.0 if has_semver else 0.0
+    
+    if not has_semver:
+        notes.append("No semantic version (X.Y.Z) found in changelog.")
+
+    # Metric 3: Entry Richness and Count
+    entries = re.findall(r"^[-*+]\s+", text, re.MULTILINE)
+    entry_count = len(entries)
+    
+    if entry_count > 0:
+        entry_lines = [line.strip() for line in text.split('\n') if re.match(r'^[-*+]\s+', line)]
+        words_per_entry = sum(len(line.split()) for line in entry_lines) / len(entry_lines)
+        entry_richness = _clamp01(words_per_entry / 15.0)  # Target: 10-20 words per entry
+    else:
+        entry_richness = 0.0
+        notes.append("No changelog entries (bullet points) found.")
+
+    entry_count_score = _clamp01(float(entry_count) / 10.0)  # Target: 5-15 entries
+
+    # Metric 4: Breaking Changes
+    breaking_markers = ["breaking", "breaking change", "breaking changes", "‼️", "⚠️", "!:"]
+    has_breaking_marker = any(marker in text_lower for marker in breaking_markers)
+    breaking_changes_score = 1.0 if has_breaking_marker else 0.5  # 0.5 = neutral
+
+    # Metric 5: Commit Coverage
+    commit_coverage = 0.5  # Default neutral
+    if commits and isinstance(commits, (list, tuple)) and len(commits) > 0:
+        commits_mentioned = 0
+        for commit in commits:
+            commit_msg = str(commit).strip().lower()
+            if not commit_msg:
+                continue
+            commit_words = set(re.findall(r'\b[a-z]{4,}\b', commit_msg))
+            commit_words -= {"commit", "merge", "update", "change", "modified"}
+            
+            if any(word in text_lower for word in commit_words if len(word) >= 4):
+                commits_mentioned += 1
+        
+        commit_coverage = _safe_div(float(commits_mentioned), float(len(commits)))
+        
+        if commit_coverage < 0.5:
+            notes.append(f"Low commit coverage: {commits_mentioned}/{len(commits)} commits represented in changelog.")
+
+    # Base score calculation
+    weights = get_base_metric_weights(metric_profile, "changelog")
+    base_score = _clamp01(
+        weights.get("section_coverage", 0.25) * section_coverage
+        + weights.get("semver_score", 0.15) * semver_score
+        + weights.get("entry_richness", 0.20) * entry_richness
+        + weights.get("entry_count_score", 0.15) * entry_count_score
+        + weights.get("breaking_changes_score", 0.10) * breaking_changes_score
+        + weights.get("commit_coverage", 0.15) * commit_coverage
+    )
+
+    # KG entity coverage
+    changelog_entities = _extract_changelog_entities(text)
+    truth = _compute_entity_truthfulness(
+        changelog_entities,
+        knowledge_graph_entities,
+        entity_records=entity_records,
+        doc_type="changelog",
+    )
+    
+    truthfulness_weight = get_truthfulness_weight(metric_profile, "changelog", 0.10)
+    recall_weight = get_recall_weight(metric_profile, "changelog", 0.10)
+    
+    score = _blend_with_truthfulness(
+        base_score=base_score,
+        existence_ratio=truth["existence_ratio"],
+        validated=truth["truthfulness_validated"],
+        truthfulness_weight=truthfulness_weight,
+    )
+    score = _blend_with_recall(
+        base_score=score,
+        entity_recall=truth["entity_recall"],
+        validated=truth["truthfulness_validated"],
+        recall_weight=recall_weight,
+    )
+
+    if truth["truthfulness_validated"] < 0.5:
+        notes.append("KG truthfulness validation skipped: no entity inventory provided.")
+    elif truth["entity_recall"] < 0.3 and truth["truthfulness_validated"] >= 0.5:
+        notes.append("Low changelog KG coverage: many modified entities not mentioned.")
+
+    confidence_proxy = _confidence_from_notes(notes)
+
+    return _build_result(
+        score=score,
+        metrics={
+            "base_score": round(base_score, 4),
+            "section_coverage": round(section_coverage, 4),
+            "semver_score": round(semver_score, 4),
+            "entry_richness": round(entry_richness, 4),
+            "entry_count_score": round(entry_count_score, 4),
+            "breaking_changes_score": round(breaking_changes_score, 4),
+            "commit_coverage": round(commit_coverage, 4),
+            "sections_found": float(len(found_sections)),
+            "entry_count": float(entry_count),
+            "has_semver": float(has_semver),
+            "has_breaking_marker": float(has_breaking_marker),
+            "existence_ratio": round(truth["existence_ratio"], 4),
+            "entity_recall": round(truth["entity_recall"], 4),
+            "code_coverage": round(truth["entity_recall"], 4),
+            "entity_mentions": round(truth["entity_mentions"], 4),
+            "kg_entities": round(truth["kg_entities"], 4),
+            "entity_matches": round(truth["entity_matches"], 4),
+            "truthfulness_validated": round(truth["truthfulness_validated"], 4),
+            "undocumented_entities": truth.get("undocumented_entities", []),
+            "cohort_kinds": truth.get("cohort_kinds", []),
             "confidence_proxy": round(confidence_proxy, 4),
         },
         notes=notes,
@@ -704,11 +1083,14 @@ def evaluate_orchestrator_result(
             matches = sum(1 for e in long_api_entities if e.lower() in uml_text_combined)
             # We don't penalize harshly here as APIs might not always be in UML, but we factor it in.
             if matches > 0:
-                consistency_score = min(1.0, consistency_score + 0.1) # Boost for tight integration
-    
-    cross_artifact_consistency = 1.0
+                consistency_score = min(1.0, consistency_score + 0.1)  # Boost for tight integration
+
+    # Apply failure penalty to the consistency_score that already carries any boost.
     if consistency_checks > 0:
-        cross_artifact_consistency = _clamp01(1.0 - (consistency_failures / consistency_checks))
+        penalty_fraction = consistency_failures / consistency_checks
+        cross_artifact_consistency = _clamp01(consistency_score * (1.0 - penalty_fraction))
+    else:
+        cross_artifact_consistency = consistency_score
 
     if documentation_present == 0.0:
         notes.append("No top-level README documentation field in orchestrator output.")
@@ -733,6 +1115,7 @@ def evaluate_orchestrator_result(
         + weights.get("metadata_presence", 0.0) * metadata_presence
         + weights.get("comments_agent_status", 0.0) * comments_agent_status
         + weights.get("changelog_agent_status", 0.0) * changelog_agent_status
+        + weights.get("sub_agent_diversity", 0.0) * sub_agent_diversity
     )
 
     confidence_proxy = _confidence_from_notes(notes)
@@ -1044,39 +1427,28 @@ def _normalize_entity_collection(values: Optional[Iterable[str]]) -> Set[str]:
     return normalized
 
 
+def _compute_entity_truthfulness(
+    mentioned_entities: Set[str],
+    knowledge_graph_entities: Optional[Set[str]],
+    entity_records: Optional[Sequence[EntityRecord]] = None,
+    doc_type: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Compute precision (existence_ratio) and recall (entity_recall) vs KG cohort."""
+    result = compute_entity_coverage(
+        mentioned_entities=mentioned_entities,
+        knowledge_graph_entities=knowledge_graph_entities,
+        entity_records=list(entity_records or []),
+        doc_type=doc_type,
+    )
+    return result.to_metrics_dict()
+
+
 def _compute_existence_ratio(
     mentioned_entities: Set[str],
     knowledge_graph_entities: Optional[Set[str]],
-) -> Dict[str, float]:
-    """Compute KG existence-ratio, coverage-ratio, and validation metadata for mentions."""
-    normalized_mentions = _normalize_entity_collection(mentioned_entities)
-    mention_count = float(len(normalized_mentions))
-
-    normalized_kg = _normalize_entity_collection(knowledge_graph_entities)
-    kg_count = float(len(normalized_kg))
-
-    if not normalized_kg:
-        return {
-            "existence_ratio": 1.0,
-            "code_coverage": 1.0,
-            "entity_mentions": mention_count,
-            "kg_entities": 0.0,
-            "entity_matches": 0.0,
-            "truthfulness_validated": 0.0,
-        }
-
-    match_count = float(sum(1 for token in normalized_mentions if token in normalized_kg))
-    existence_ratio = 1.0 if mention_count == 0.0 else _safe_div(match_count, mention_count)
-    code_coverage = _safe_div(match_count, kg_count)
-    
-    return {
-        "existence_ratio": _clamp01(existence_ratio),
-        "code_coverage": _clamp01(code_coverage),
-        "entity_mentions": mention_count,
-        "kg_entities": kg_count,
-        "entity_matches": match_count,
-        "truthfulness_validated": 1.0,
-    }
+) -> Dict[str, Any]:
+    """Backward-compatible alias for entity truthfulness metrics."""
+    return _compute_entity_truthfulness(mentioned_entities, knowledge_graph_entities)
 
 
 def _blend_with_truthfulness(
@@ -1090,6 +1462,19 @@ def _blend_with_truthfulness(
         return _clamp01(base_score)
     weight = _clamp01(truthfulness_weight)
     return _clamp01((1.0 - weight) * _clamp01(base_score) + weight * _clamp01(existence_ratio))
+
+
+def _blend_with_recall(
+    base_score: float,
+    entity_recall: float,
+    validated: float,
+    recall_weight: float,
+) -> float:
+    """Blend score with entity recall when KG validation is available."""
+    if validated < 0.5:
+        return _clamp01(base_score)
+    weight = _clamp01(recall_weight)
+    return _clamp01((1.0 - weight) * _clamp01(base_score) + weight * _clamp01(entity_recall))
 
 
 def _confidence_from_notes(notes: Sequence[str]) -> float:
@@ -1269,3 +1654,76 @@ def _count_diagram_elements(mermaid_source: str) -> tuple[int, int]:
 
     return len(nodes), edges
 
+
+
+# --- Comment Evaluation Helpers ---
+
+def _has_documentation_standard(content: str) -> bool:
+    """Check if content follows common documentation standards (PEP257, JSDoc, GoDoc)."""
+    # Python docstrings (triple quotes)
+    if '"""' in content or "'''" in content:
+        return True
+    
+    # JSDoc (must have /** and at least one tag)
+    if re.search(r"/\*\*", content):
+        if re.search(r"\*\s*@(param|returns?|throws?|type|description|example|see)", content, re.IGNORECASE):
+            return True
+    
+    # Structured comment sections (Args, Parameters, Returns, etc.)
+    if re.search(r"^\s*(Args?|Parameters?|Returns?|Raises?|Examples?|Yields?|Attributes?):", content, re.MULTILINE | re.IGNORECASE):
+        return True
+    
+    # GoDoc style: // FunctionName does something...
+    # Must match the actual function name and have substantial description
+    godoc_match = re.search(r"//\s*([A-Z][a-zA-Z0-9_]*)\s+(.{15,})\n\s*(?:func|function|def|class)\s+\1", content, re.MULTILINE)
+    if godoc_match:
+        return True
+    
+    return False
+
+
+def _extract_function_names(content: str) -> Set[str]:
+    """Extract function/method/class names from code content."""
+    names: Set[str] = set()
+    
+    # Python: def/class
+    for match in re.finditer(r"(?:def|class)\s+([a-zA-Z_][a-zA-Z0-9_]*)", content):
+        names.add(match.group(1))
+    
+    # JavaScript/TypeScript: function declarations
+    for match in re.finditer(r"function\s+([a-zA-Z_][a-zA-Z0-9_]*)", content):
+        names.add(match.group(1))
+    
+    # JavaScript/TypeScript: arrow functions
+    for match in re.finditer(r"(?:const|let|var)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:async\s*)?\(", content):
+        names.add(match.group(1))
+    
+    # Java/C#/Go: method patterns
+    for match in re.finditer(r"(?:public|private|protected)?\s*(?:static)?\s*\w+\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", content):
+        names.add(match.group(1))
+    
+    return names
+
+
+# --- Changelog Evaluation Helpers ---
+
+def _extract_changelog_entities(text: str) -> Set[str]:
+    """Extract entity tokens from changelog text (functions, classes, modules mentioned)."""
+    entities: Set[str] = set()
+    
+    # Extract from inline code blocks
+    for code_span in re.findall(r"`([^`]+)`", text):
+        tokens = re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", code_span)
+        entities.update(token.lower() for token in tokens)
+    
+    # Extract CamelCase identifiers
+    for token in re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text):
+        entities.add(token.lower())
+    
+    # Extract snake_case identifiers
+    for token in re.findall(r"\b[a-z]+_[a-z0-9_]+\b", text):
+        entities.add(token.lower())
+    
+    # Remove changelog-specific stopwords
+    stopwords = {"added", "changed", "fixed", "removed", "deprecated", "security", "breaking", "change", "changes"}
+    return {e for e in entities if e not in stopwords and len(e) >= 3}

@@ -87,6 +87,7 @@ def generate_docagent_table(repo_artifacts: Any) -> Dict[str, float]:
     return {
         "Completeness": round(completeness, 4),
         "Truthfulness (Existence Ratio)": round(metrics.get("existence_ratio", 0.0), 4),
+        "KG Coverage (Entity Recall)": round(metrics.get("entity_recall", 0.0), 4),
     }
 
 
@@ -115,6 +116,7 @@ def generate_codewiki_table(repo_artifacts: Any) -> Dict[str, float]:
     
     return {
         "Coverage Score": round(metrics.get("section_coverage", 0.0), 4),
+        "KG Entity Recall": round(metrics.get("entity_recall", 0.0), 4),
         "Quality Score (Deterministic)": round(result.score, 4),
     }
 

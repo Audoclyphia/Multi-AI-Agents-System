@@ -16,8 +16,10 @@ Sub-metrics:
 - summary_ratio: operations with summary / total operations
 - description_ratio: operations with description / total operations
 - responses_ratio: operations with responses / total operations
-- existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
-- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
+- existence_ratio (precision): matched mentioned entities / mentioned entities (when KG inventory exists)
+- entity_recall (coverage): matched cohort entities / total KG cohort entities for the doc type
+- code_coverage: deprecated alias for entity_recall (kept for backward compatibility)
+- undocumented_entities: capped list of KG cohort entities not found in the document
 
 $$
 B_{api} = w_TT + w_VV + w_EE + w_DD + w_SS + w_RR + w_PP
@@ -26,7 +28,13 @@ $$
 Truthfulness-adjusted score (when validated):
 
 $$
-S_{api} = (1 - \lambda_{api})B_{api} + \lambda_{api}X_{api}
+S_{api}^{truth} = (1 - \lambda_{api})B_{api} + \lambda_{api}X_{api}
+$$
+
+Recall-adjusted score (when validated, lower weight $\rho_{api}$):
+
+$$
+S_{api} = (1 - \rho_{api})S_{api}^{truth} + \rho_{api}R_{api}
 $$
 
 Fallback without KG validation:
@@ -43,15 +51,20 @@ Sub-metrics:
 - heading_count_score: min(1, heading_count / 8)
 - readability_proxy: Standardized Flesch Reading Ease (FRE) formula mapped to [0, 1]. Technical documentation often scores lower (e.g. 30-40, "difficult") due to short compound structures, making this a stable baseline.
 - length_score: min(1, word_count / 350)
-- existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
-- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
+- existence_ratio (precision): matched mentioned entities / mentioned entities (when KG inventory exists)
+- entity_recall (coverage): matched cohort entities / total README KG cohort (REPOSITORY, MODULE, CLUSTER, CLASS kinds)
+- code_coverage: deprecated alias for entity_recall
 
 $$
 B_{readme} = w_CC + w_BB + w_HH + w_RR + w_LL
 $$
 
 $$
-S_{readme} = (1 - \lambda_{readme})B_{readme} + \lambda_{readme}X_{readme}
+S_{readme}^{truth} = (1 - \lambda_{readme})B_{readme} + \lambda_{readme}X_{readme}
+$$
+
+$$
+S_{readme} = (1 - \rho_{readme})S_{readme}^{truth} + \rho_{readme}R_{readme}
 $$
 
 Fallback without KG validation:
@@ -69,15 +82,21 @@ Sub-metrics:
 - relation_ratio: diagrams containing relation signals / diagram count
 - svg_render_success_ratio: diagrams with matching SVG output and no render-error markers / diagram count
 - structural_depth_ratio: diagrams with non-trivial entity/edge counts ($\ge 3$ nodes, $\ge 2$ edges) / diagram count
-- existence_ratio: matched mentioned entities / mentioned entities (when KG inventory exists)
-- code_coverage: matched mentioned entities / total knowledge graph entities (when KG inventory exists)
+- existence_ratio (precision): matched mentioned entities / mentioned entities (when KG inventory exists)
+- entity_recall (coverage): matched cohort entities / total UML KG cohort (CLASS, INTERFACE, MODULE kinds)
+- relation_recall: KG relations represented in Mermaid edges / total KG relations in UML cohort
+- code_coverage: deprecated alias for entity_recall
 
 $$
 B_{uml} = w_YY + w_NN + w_FF + w_QQ + w_VV + w_DD
 $$
 
 $$
-S_{uml} = (1 - \lambda_{uml})B_{uml} + \lambda_{uml}X_{uml}
+S_{uml}^{truth} = (1 - \lambda_{uml})B_{uml} + \lambda_{uml}X_{uml}
+$$
+
+$$
+S_{uml} = (1 - \rho_{uml})S_{uml}^{truth} + \rho_{uml}R_{uml}
 $$
 
 Fallback without KG validation:
@@ -162,9 +181,24 @@ Where:
 
 This is an interim no-human-label calibration strategy and does not replace human evaluation or significance testing.
 
+## KG documentation coverage (portfolio block)
+
+Reported per repository as `kg_documentation_coverage` in [evals/run_evals.py](../../evals/run_evals.py):
+
+- by_document_type: entity_recall per README/API/UML with doc-type KG cohorts
+- portfolio: union of all artifact entities vs global KG (FILE nodes excluded)
+- relations: relation_recall for UML when `relations` or `relations_by_document_type.uml` exist in `kg_entities.json`
+
+Ground truth priority: external `kg_entities.json` sidecar (indexing pipeline) first; live Neo4j via [scripts/export_eval_context.py](../../scripts/export_eval_context.py) when exporting.
+
+Implementation: [evals/kg_coverage.py](../../evals/kg_coverage.py)
+
+CLEAR Efficacy blends QA pass rate with portfolio entity recall when both are available ([evals/clear_metrics_integration.py](../../evals/clear_metrics_integration.py)).
+
 ## Methodological notes
 
 - Runtime metrics in this file are deterministic and file-based; LLM-as-judge evaluation is handled separately in pytest benchmark modules.
+- **existence_ratio** measures precision (doc → KG truthfulness). **entity_recall** measures coverage (KG → doc completeness). Both are blended when KG inventory is present; recall uses a lower weight than truthfulness.
 - Existence-ratio terms are only blended into scores when KG inventory is present (circular derivation from orchestrator payloads is disabled).
 - Retrieval category contributes when retrieval payload is present and valid.
 - Confidence proxy is reported for diagnostics; it is not a direct weighted component of the overall score.

@@ -10,7 +10,7 @@ import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 
 from .loaders import discover_artifact_repositories, default_artifacts_root
 from .metric_profile import (
@@ -18,13 +18,19 @@ from .metric_profile import (
     load_metric_profile,
     metric_profile_summary,
 )
+from .kg_coverage import evaluate_kg_documentation_coverage
 from .metrics import (
     CategoryResult,
+    _extract_api_entities,
+    _extract_readme_entities,
+    _extract_uml_entities,
     compute_weighted_overall,
     evaluate_api_document,
+    evaluate_changelog_quality,
+    evaluate_comments_quality,
     evaluate_orchestrator_result,
-    evaluate_retrieval_context_quality,
     evaluate_readme_document,
+    evaluate_retrieval_context_quality,
     evaluate_uml_documents,
 )
 from .clear_metrics_integration import (
@@ -125,22 +131,45 @@ def main() -> int:
         readme_kg = kg_entities_by_document_type.get("readme") or repo_artifacts.knowledge_graph_entities
         uml_kg = kg_entities_by_document_type.get("uml") or repo_artifacts.knowledge_graph_entities
 
+        entity_records = repo_artifacts.knowledge_graph_entity_records
+        uml_relations = (
+            (repo_artifacts.knowledge_graph_relations_by_document_type or {}).get("uml")
+            or repo_artifacts.knowledge_graph_relations
+        )
+
         categories: Dict[str, CategoryResult] = {
             "api": evaluate_api_document(
                 repo_artifacts.api_document,
                 api_kg,
                 profile=metric_profile,
+                entity_records=entity_records,
             ),
             "readme": evaluate_readme_document(
                 repo_artifacts.readme_text,
                 readme_kg,
                 profile=metric_profile,
+                entity_records=entity_records,
             ),
             "uml": evaluate_uml_documents(
                 repo_artifacts.diagram_sources,
                 uml_kg,
                 repo_artifacts.diagram_renders,
                 profile=metric_profile,
+                entity_records=entity_records,
+                relations=uml_relations,
+            ),
+            "comments": evaluate_comments_quality(
+                repo_artifacts.comments_result,
+                repo_artifacts.knowledge_graph_entities,
+                entity_records,
+                metric_profile,
+            ),
+            "changelog": evaluate_changelog_quality(
+                repo_artifacts.changelog_text,
+                _extract_commits_from_orchestrator(repo_artifacts.orchestrator_result),
+                repo_artifacts.knowledge_graph_entities,
+                entity_records,
+                metric_profile,
             ),
             "orchestration": evaluate_orchestrator_result(
                 repo_artifacts.orchestrator_result,
@@ -156,6 +185,19 @@ def main() -> int:
         }
         overall = compute_weighted_overall(categories, category_weights)
 
+        kg_documentation_coverage = evaluate_kg_documentation_coverage(
+            readme_text=repo_artifacts.readme_text,
+            api_document=repo_artifacts.api_document,
+            diagram_sources=repo_artifacts.diagram_sources,
+            knowledge_graph_entities=repo_artifacts.knowledge_graph_entities,
+            knowledge_graph_entities_by_document_type=kg_entities_by_document_type,
+            entity_records=entity_records,
+            relations=uml_relations,
+            extract_readme_entities_fn=_extract_readme_entities,
+            extract_api_entities_fn=_extract_api_entities,
+            extract_uml_entities_fn=_extract_uml_entities,
+        )
+
         kg_counts_by_document_type = {
             document_type: len(entity_set)
             for document_type, entity_set in sorted(kg_entities_by_document_type.items())
@@ -165,6 +207,13 @@ def main() -> int:
         clear_metrics_data = load_clear_metrics_for_repo(repo_artifacts.repo_dir)
         clear_metrics = None
         if clear_metrics_data:
+            portfolio_cov = kg_documentation_coverage.get("portfolio", {})
+            relations_cov = kg_documentation_coverage.get("relations") or {}
+            clear_metrics_data = dict(clear_metrics_data)
+            clear_metrics_data["kg_coverage"] = {
+                "entity_recall_portfolio": portfolio_cov.get("entity_recall", 0.0),
+                "relation_recall_uml": relations_cov.get("relation_recall", 0.0),
+            }
             clear_scores = compute_clear_composite_score(clear_metrics_data)
             clear_metrics = {
                 "metrics": clear_metrics_data,
@@ -193,6 +242,7 @@ def main() -> int:
                 },
                 "overall": overall,
                 "categories": {name: result.to_dict() for name, result in categories.items()},
+                "kg_documentation_coverage": kg_documentation_coverage,
                 "clear_metrics": clear_metrics,
             }
         )
@@ -269,10 +319,24 @@ def _aggregate_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
     for category_name, total in category_totals.items():
         category_averages[category_name] = round(total / category_counts[category_name], 4)
 
+    portfolio_recalls: List[float] = []
+    for repo in repo_reports:
+        coverage = repo.get("kg_documentation_coverage", {})
+        portfolio = coverage.get("portfolio", {})
+        if portfolio.get("truthfulness_validated", 0) >= 0.5:
+            portfolio_recalls.append(float(portfolio.get("entity_recall", 0.0)))
+
+    kg_coverage_summary: Dict[str, float] = {}
+    if portfolio_recalls:
+        kg_coverage_summary["entity_recall_portfolio_average"] = round(
+            sum(portfolio_recalls) / len(portfolio_recalls), 4
+        )
+
     return {
         "repo_count": len(repo_reports),
         "overall_average": round(overall_average, 4),
         "category_averages": category_averages,
+        "kg_coverage": kg_coverage_summary,
     }
 
 
@@ -320,6 +384,25 @@ def _print_console_summary(report: Dict[str, Any], output_path: Path) -> None:
         print(score_line)
 
     print(f"\nSaved report: {output_path}")
+
+
+def _extract_commits_from_orchestrator(orchestrator_result: Any) -> Optional[List[str]]:
+    """Extract commits from orchestrator result for changelog evaluation."""
+    if not isinstance(orchestrator_result, dict):
+        return None
+    
+    task_data = orchestrator_result.get("task_data", {})
+    if not isinstance(task_data, dict):
+        return None
+    
+    commits_data = task_data.get("commits", [])
+    if not isinstance(commits_data, list):
+        return None
+    
+    return [
+        str(c.get("message") if isinstance(c, dict) else c)
+        for c in commits_data
+    ]
 
 
 def _project_root() -> Path:

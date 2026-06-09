@@ -1,0 +1,435 @@
+{
+  "generated_at": "2026-06-09T17:46:50.153411+00:00",
+  "evaluation_track": "deterministic-runtime",
+  "artifacts_root": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator",
+  "discovery_scope": "all",
+  "category_weights": {
+    "api": 0.2,
+    "readme": 0.2,
+    "uml": 0.15,
+    "comments": 0.15,
+    "changelog": 0.1,
+    "orchestration": 0.1,
+    "retrieval": 0.1
+  },
+  "metric_profile": {
+    "profile_name": "heuristic_baseline_v2",
+    "profile_version": "2.0",
+    "derivation": {
+      "method": "heuristic",
+      "source": "manual_design",
+      "notes": "Enhanced baseline with dedicated comments and changelog categories for comprehensive agent evaluation."
+    },
+    "category_weights": {
+      "api": 0.2,
+      "readme": 0.2,
+      "uml": 0.15,
+      "comments": 0.15,
+      "changelog": 0.1,
+      "orchestration": 0.1,
+      "retrieval": 0.1
+    },
+    "base_metric_weights": {
+      "api": {
+        "top_level_presence": 0.2,
+        "openapi_version_valid": 0.1,
+        "endpoint_coverage": 0.15,
+        "operation_density": 0.15,
+        "summary_ratio": 0.15,
+        "description_ratio": 0.1,
+        "responses_ratio": 0.15
+      },
+      "readme": {
+        "section_coverage": 0.45,
+        "code_block_presence": 0.15,
+        "heading_count_score": 0.15,
+        "readability_proxy": 0.15,
+        "length_score": 0.1
+      },
+      "uml": {
+        "syntax_ratio": 0.3,
+        "non_empty_ratio": 0.15,
+        "error_free_ratio": 0.15,
+        "relation_ratio": 0.1,
+        "svg_render_success_ratio": 0.3
+      },
+      "comments": {
+        "file_coverage_ratio": 0.25,
+        "comment_density": 0.2,
+        "standard_compliance": 0.25,
+        "function_coverage_proxy": 0.3
+      },
+      "changelog": {
+        "section_coverage": 0.25,
+        "semver_score": 0.15,
+        "entry_richness": 0.2,
+        "entry_count_score": 0.15,
+        "breaking_changes_score": 0.1,
+        "commit_coverage": 0.15
+      },
+      "orchestration": {
+        "field_presence": 0.15,
+        "task_type_valid": 0.1,
+        "documentation_present": 0.15,
+        "cross_artifact_consistency": 0.15,
+        "doc_synth_status": 0.15,
+        "metadata_presence": 0.1,
+        "comments_agent_status": 0.1,
+        "changelog_agent_status": 0.1
+      },
+      "retrieval": {
+        "file_hit_rate": 0.3,
+        "symbol_hit_rate": 0.25,
+        "span_hit_rate": 0.25,
+        "coverage_ratio": 0.1,
+        "precision_ratio": 0.1
+      }
+    },
+    "truthfulness_weights": {
+      "api": 0.12,
+      "readme": 0.1,
+      "uml": 0.15,
+      "comments": 0.1,
+      "changelog": 0.1
+    },
+    "recall_weights": {
+      "api": 0.1,
+      "readme": 0.08,
+      "uml": 0.12,
+      "comments": 0.1,
+      "changelog": 0.1
+    },
+    "uml_renderability_policy": {
+      "mode": "hard_cap",
+      "hard_cap": 0.7,
+      "soft_penalty_alpha": 0.2
+    }
+  },
+  "metric_profile_path": null,
+  "methodology": {
+    "version": "paper-aligned-v1",
+    "runtime_evaluator": "deterministic-file-based",
+    "runtime_uses_llm_judge": false,
+    "runtime_uses_ragas": false,
+    "separate_llm_benchmark_lane": "pytest tests/*ragas*.py",
+    "paper_alignment": {
+      "codewiki": "adopted-partial",
+      "docagent": "adopted-partial",
+      "prometheus": "adopted-partial",
+      "architecture_views_2603_21178": "adopted-partial",
+      "notebook_metrics_2602_08133": "adopted-partial"
+    },
+    "notes": "External benchmark numbers are references only and are not directly comparable to this evaluator."
+  },
+  "summary": {
+    "repo_count": 1,
+    "overall_average": 0.4204,
+    "category_averages": {
+      "readme": 0.1027,
+      "comments": 0.71,
+      "changelog": 0.6619,
+      "orchestration": 0.38
+    },
+    "kg_coverage": {},
+    "cohorts": {
+      "unknown": {
+        "repo_count": 1,
+        "overall_average": 0.4204,
+        "category_averages": {
+          "readme": 0.1027,
+          "comments": 0.71,
+          "changelog": 0.6619,
+          "orchestration": 0.38
+        },
+        "kg_coverage": {}
+      }
+    }
+  },
+  "clear_summary": {
+    "repo_count": 1,
+    "measured_count": 0,
+    "inferred_count": 1,
+    "composite_average": 0.4,
+    "dimension_averages": {
+      "cost": 0.0,
+      "latency": 0.0,
+      "efficacy": 1.0,
+      "assurance": 1.0,
+      "reliability": 0.0
+    }
+  },
+  "repositories": [
+    {
+      "repo_name": "test_comments_changelog",
+      "repo_dir": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\tests\\artifacts\\orchestrator\\test_comments_changelog",
+      "lifecycle_stage": "unknown",
+      "experiment_batch": "root",
+      "optional_inputs": {
+        "kg_entity_count": 0,
+        "kg_entity_source": "none",
+        "kg_document_type_inventory_present": false,
+        "kg_entity_count_by_document_type": {},
+        "kg_document_type_source": "none",
+        "retrieval_payload_present": false,
+        "retrieval_payload_source": "none",
+        "lifecycle_stage": "unknown",
+        "experiment_batch": "root"
+      },
+      "overall": {
+        "score": 0.4204,
+        "rubric_level": 2,
+        "rubric_label": "weak",
+        "included_categories": [
+          "readme",
+          "comments",
+          "changelog",
+          "orchestration"
+        ]
+      },
+      "categories": {
+        "api": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "API document is missing or unparsable."
+          ]
+        },
+        "readme": {
+          "available": true,
+          "score": 0.1027,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {
+            "base_score": 0.1027,
+            "section_coverage": 0.0,
+            "code_block_presence": 0.0,
+            "heading_count_score": 0.125,
+            "readability_proxy": 0.5365,
+            "length_score": 0.0343,
+            "existence_ratio": 1.0,
+            "entity_recall": 1.0,
+            "code_coverage": 1.0,
+            "entity_mentions": 2.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": [],
+            "cohort_kinds": [],
+            "word_count": 12.0,
+            "avg_sentence_len": 12.0,
+            "confidence_proxy": 0.64
+          },
+          "notes": [
+            "Missing README sections: features, requirements, installation, quick start, usage",
+            "No fenced code blocks were found.",
+            "Truthfulness validation skipped: no knowledge-graph entity inventory provided."
+          ]
+        },
+        "uml": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "No Mermaid diagram sources were found."
+          ]
+        },
+        "comments": {
+          "available": true,
+          "score": 0.71,
+          "rubric_level": 3,
+          "rubric_label": "acceptable",
+          "metrics": {
+            "file_coverage_ratio": 1.0,
+            "comment_density": 0.3,
+            "standard_compliance": 1.0,
+            "function_coverage_proxy": 0.5,
+            "total_files": 2.0,
+            "files_with_comments": 2.0,
+            "total_patches": 3.0,
+            "standard_compliant_patches": 3.0,
+            "existence_ratio": 1.0,
+            "entity_recall": 1.0,
+            "entity_mentions": 3.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": []
+          },
+          "notes": [
+            "KG truthfulness validation skipped: no entity inventory provided."
+          ]
+        },
+        "changelog": {
+          "available": true,
+          "score": 0.6619,
+          "rubric_level": 3,
+          "rubric_label": "acceptable",
+          "metrics": {
+            "section_coverage": 0.5,
+            "semver_score": 1.0,
+            "entry_richness": 0.4095,
+            "entry_count_score": 0.7,
+            "breaking_changes_score": 0.5,
+            "commit_coverage": 1.0,
+            "sections_found": 3,
+            "entry_count": 7,
+            "has_semver": true,
+            "has_breaking_marker": false,
+            "existence_ratio": 1.0,
+            "entity_recall": 1.0,
+            "entity_mentions": 0.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": []
+          },
+          "notes": [
+            "KG truthfulness validation skipped: no entity inventory provided."
+          ]
+        },
+        "orchestration": {
+          "available": true,
+          "score": 0.38,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {
+            "field_presence": 0.2,
+            "task_type_valid": 0.0,
+            "documentation_present": 0.0,
+            "documentation_richness": 0.0,
+            "cross_artifact_consistency": 1.0,
+            "doc_synth_status": 0.0,
+            "metadata_presence": 1.0,
+            "sub_agent_count": 1.0,
+            "sub_agent_success_count": 1.0,
+            "sub_agent_diversity": 0.3333,
+            "comments_agent_status": 1.0,
+            "changelog_agent_status": 0.0,
+            "confidence_proxy": 0.52
+          },
+          "notes": [
+            "No top-level README documentation field in orchestrator output.",
+            "Changelog agent status indicates degraded workflow quality.",
+            "Sub-agent success rate is low: 1/1 agents succeeded.",
+            "Documentation field is short or missing; orchestration output may be incomplete."
+          ]
+        },
+        "retrieval": {
+          "available": false,
+          "score": 0.0,
+          "rubric_level": 1,
+          "rubric_label": "very_poor",
+          "metrics": {},
+          "notes": [
+            "Retrieval/context-quality payload is missing."
+          ]
+        }
+      },
+      "kg_documentation_coverage": {
+        "by_document_type": {
+          "readme": {
+            "entity_recall": 1.0,
+            "existence_ratio": 1.0,
+            "entity_mentions": 2.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": [],
+            "cohort_kinds": [],
+            "code_coverage": 1.0
+          },
+          "api": {
+            "entity_recall": 1.0,
+            "existence_ratio": 1.0,
+            "entity_mentions": 0.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": [],
+            "cohort_kinds": [],
+            "code_coverage": 1.0
+          },
+          "uml": {
+            "entity_recall": 1.0,
+            "existence_ratio": 1.0,
+            "entity_mentions": 0.0,
+            "kg_entities": 0.0,
+            "entity_matches": 0.0,
+            "truthfulness_validated": 0.0,
+            "undocumented_entities": [],
+            "cohort_kinds": [],
+            "code_coverage": 1.0
+          }
+        },
+        "portfolio": {
+          "entity_recall": 1.0,
+          "existence_ratio": 1.0,
+          "entity_mentions": 2.0,
+          "kg_entities": 0.0,
+          "entity_matches": 0.0,
+          "truthfulness_validated": 0.0,
+          "undocumented_entities": [],
+          "cohort_kinds": [],
+          "code_coverage": 1.0
+        },
+        "relations": null
+      },
+      "clear_metrics": {
+        "metrics": {
+          "schema_version": "1.0",
+          "repo_name": "test_comments_changelog",
+          "run_id": "inferred",
+          "recorded_at": null,
+          "cost": {
+            "total_usd": null,
+            "by_agent": {},
+            "source": "unavailable"
+          },
+          "latency": {
+            "total_seconds": null,
+            "webhook_to_pr_seconds": null,
+            "by_agent": {},
+            "source": "unavailable"
+          },
+          "reliability": {
+            "agent_failure_rate": null,
+            "retry_rate": null,
+            "doc_generation_success_rate": 1.0,
+            "failed_agents": [],
+            "source": "inferred"
+          },
+          "milestones": {
+            "M1_task_classified": null,
+            "M2_kg_context_retrieved": null,
+            "M3_all_agents_produced_output": false,
+            "M4_qa_tier1_syntax_passed": null,
+            "M5_qa_tier2_semantic_passed": null,
+            "M6_pr_opened": null,
+            "source": "inferred"
+          },
+          "_source": "inferred",
+          "kg_coverage": {
+            "entity_recall_portfolio": 1.0,
+            "relation_recall_uml": 0.0
+          }
+        },
+        "scores": {
+          "composite": 0.4,
+          "cost_score": 0.0,
+          "latency_score": 0.0,
+          "efficacy_score": 1.0,
+          "assurance_score": 1.0,
+          "reliability_score": 0.0,
+          "kg_entity_recall_portfolio": 1.0,
+          "kg_relation_recall_uml": 0.0
+        },
+        "_source": "inferred"
+      }
+    }
+  ]
+}

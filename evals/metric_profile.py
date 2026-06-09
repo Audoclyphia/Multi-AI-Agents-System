@@ -13,18 +13,20 @@ from typing import Any, Dict, Mapping, Optional
 
 
 DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
-    "profile_name": "heuristic_baseline_v1",
-    "profile_version": "1.0",
+    "profile_name": "heuristic_baseline_v2",
+    "profile_version": "2.0",
     "derivation": {
         "method": "heuristic",
         "source": "manual_design",
-        "notes": "Baseline profile preserved for backward compatibility; intended to be replaced by calibrated profiles.",
+        "notes": "Enhanced baseline with dedicated comments and changelog categories for comprehensive agent evaluation.",
     },
     "category_weights": {
-        "api": 0.30,
-        "readme": 0.25,
-        "uml": 0.20,
-        "orchestration": 0.15,
+        "api": 0.20,
+        "readme": 0.20,
+        "uml": 0.15,
+        "comments": 0.15,
+        "changelog": 0.10,
+        "orchestration": 0.10,
         "retrieval": 0.10,
     },
     "categories": {
@@ -39,6 +41,7 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
                 "responses_ratio": 0.15,
             },
             "truthfulness_weight": 0.12,
+            "recall_weight": 0.10,
         },
         "readme": {
             "base_metric_weights": {
@@ -49,6 +52,7 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
                 "length_score": 0.10,
             },
             "truthfulness_weight": 0.10,
+            "recall_weight": 0.08,
         },
         "uml": {
             "base_metric_weights": {
@@ -59,6 +63,7 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
                 "svg_render_success_ratio": 0.30,
             },
             "truthfulness_weight": 0.15,
+            "recall_weight": 0.12,
             "renderability_policy": {
                 "mode": "hard_cap",
                 "hard_cap": 0.70,
@@ -68,14 +73,37 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
         "orchestration": {
             "base_metric_weights": {
                 "field_presence": 0.15,
-                "task_type_valid": 0.10,
+                "task_type_valid": 0.05,
                 "documentation_present": 0.15,
                 "cross_artifact_consistency": 0.15,
-                "doc_synth_status": 0.15,
+                "doc_synth_status": 0.10,
                 "metadata_presence": 0.10,
+                "sub_agent_diversity": 0.10,
                 "comments_agent_status": 0.10,
                 "changelog_agent_status": 0.10,
             }
+        },
+        "comments": {
+            "base_metric_weights": {
+                "file_coverage_ratio": 0.25,
+                "comment_density": 0.20,
+                "standard_compliance": 0.25,
+                "function_coverage_proxy": 0.30,
+            },
+            "truthfulness_weight": 0.10,
+            "recall_weight": 0.10,
+        },
+        "changelog": {
+            "base_metric_weights": {
+                "section_coverage": 0.25,
+                "semver_score": 0.15,
+                "entry_richness": 0.20,
+                "entry_count_score": 0.15,
+                "breaking_changes_score": 0.10,
+                "commit_coverage": 0.15,
+            },
+            "truthfulness_weight": 0.10,
+            "recall_weight": 0.10,
         },
         "retrieval": {
             "base_metric_weights": {
@@ -169,6 +197,16 @@ def normalize_metric_profile(profile: Mapping[str, Any]) -> Dict[str, Any]:
                 _coerce_positive_float(
                     current_block.get("truthfulness_weight"),
                     float(default_block["truthfulness_weight"]),
+                ),
+                0.0,
+                1.0,
+            )
+
+        if "recall_weight" in default_block:
+            current_block["recall_weight"] = _clamp(
+                _coerce_positive_float(
+                    current_block.get("recall_weight"),
+                    float(default_block["recall_weight"]),
                 ),
                 0.0,
                 1.0,
@@ -273,6 +311,25 @@ def get_truthfulness_weight(
     return _clamp(value, 0.0, 1.0)
 
 
+def get_recall_weight(
+    profile: Mapping[str, Any],
+    category_name: str,
+    fallback: float,
+) -> float:
+    """Return bounded entity-recall blend weight for a category."""
+    categories = profile.get("categories", {})
+    if not isinstance(categories, dict):
+        return fallback
+    category = categories.get(category_name, {})
+    if not isinstance(category, dict):
+        return fallback
+    default_recall = DEFAULT_METRIC_PROFILE["categories"].get(category_name, {}).get(
+        "recall_weight", fallback
+    )
+    value = _coerce_positive_float(category.get("recall_weight"), float(default_recall))
+    return _clamp(value, 0.0, 1.0)
+
+
 def get_uml_renderability_policy(profile: Mapping[str, Any]) -> Dict[str, float | str]:
     """Return normalized UML renderability policy block from profile."""
     defaults = DEFAULT_METRIC_PROFILE["categories"]["uml"]["renderability_policy"]
@@ -312,6 +369,8 @@ def metric_profile_summary(profile: Mapping[str, Any]) -> Dict[str, Any]:
             "api": get_base_metric_weights(profile, "api"),
             "readme": get_base_metric_weights(profile, "readme"),
             "uml": get_base_metric_weights(profile, "uml"),
+            "comments": get_base_metric_weights(profile, "comments"),
+            "changelog": get_base_metric_weights(profile, "changelog"),
             "orchestration": get_base_metric_weights(profile, "orchestration"),
             "retrieval": get_base_metric_weights(profile, "retrieval"),
         },
@@ -319,6 +378,15 @@ def metric_profile_summary(profile: Mapping[str, Any]) -> Dict[str, Any]:
             "api": get_truthfulness_weight(profile, "api", 0.12),
             "readme": get_truthfulness_weight(profile, "readme", 0.10),
             "uml": get_truthfulness_weight(profile, "uml", 0.15),
+            "comments": get_truthfulness_weight(profile, "comments", 0.10),
+            "changelog": get_truthfulness_weight(profile, "changelog", 0.10),
+        },
+        "recall_weights": {
+            "api": get_recall_weight(profile, "api", 0.10),
+            "readme": get_recall_weight(profile, "readme", 0.08),
+            "uml": get_recall_weight(profile, "uml", 0.12),
+            "comments": get_recall_weight(profile, "comments", 0.10),
+            "changelog": get_recall_weight(profile, "changelog", 0.10),
         },
         "uml_renderability_policy": get_uml_renderability_policy(profile),
     }
