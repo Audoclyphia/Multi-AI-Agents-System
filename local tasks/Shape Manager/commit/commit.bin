@@ -1,0 +1,365 @@
+"ô¥°—Äê°:±º
+$b4725d13-f23c-464a-a81a-1a75633f3caa AbanobEssam19/Test_Shape_Manager"Jrepo://AbanobEssam19/Test_Shape_Manager/pyproject.toml#FILE:pyproject.toml"Brepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:die"Arepo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:NotCircle"Mrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:NotCircle.__init__"Irepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:NotCircle.area"Nrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:NotCircle.perimeter*◊
+Hrepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#FILE:api_routes.py$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"api_routes.py(2api_routes.py:pythonB§from datetime import datetime, timezone
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+router = APIRouter()
+
+
+class EchoRequest(BaseModel):
+    
+
+
+
+@router.get("/")
+def root():
+    pass
+
+
+@router.get("/health")
+def health_check():
+    pass
+
+
+@router.get("/time")
+def server_time():
+    pass
+
+
+@router.get("/info")
+def app_info():
+    pass
+
+
+@router.post("/echo")
+def echo(payload: EchoRequest):
+    pass
+J`
+ODefines FastAPI router with endpoints for echo, health, time, and info servicesAPI RoutingRë{"semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": ["Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Â
+Grepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#CLASS:EchoRequest$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"EchoRequest(2api_routes.py:pythonB.class EchoRequest(BaseModel):
+    message: strJY
+=Defines a Pydantic model for validating echo request payloadsAPI Request ValidationR†{"start_line": 9, "end_line": 10, "semantic_validation": {"status": "pass", "faithfulness_score": 0.8, "truthfulness_score": 0.8, "rubric_score": 0.8, "issues": ["integration claims are not strongly evidenced in code", "Integration claims not strongly evidenced in code", "Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ô
+Crepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:root$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"
+root [GET](2api_routes.py:pythonBGdef root():
+    return {"message": "Welcome to the Shape Manager API."}JD
+/Provides a welcome message endpoint for the APIAPI InformationR’{"start_line": 14, "end_line": 15, "http_method": "GET", "url": "/", "semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": ["Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*•
+Jrepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:server_time$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"server_time [GET](2api_routes.py:pythonBRdef server_time():
+    return {"utc_time": datetime.now(timezone.utc).isoformat()}JB
+-Returns the current server time in UTC formatAPI InformationR {"start_line": 24, "end_line": 25, "http_method": "GET", "url": "/time", "semantic_validation": {"status": "pass", "faithfulness_score": 0.85, "truthfulness_score": 0.85, "rubric_score": 0.85, "issues": ["integration claims are not strongly evidenced in code", "Integration claims not strongly evidenced in code", "Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ˇ
+Grepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:app_info$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"app_info [GET](2api_routes.py:pythonB†def app_info():
+    return {
+        "service": "shape-manager-api",
+        "version": "1.0.0",
+        "description": "General-purpose demo endpoints.",
+    }JV
+AReturns service metadata including name, version, and descriptionAPI InformationR«{"start_line": 29, "end_line": 34, "http_method": "GET", "url": "/info", "semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": ["integration claims are not strongly evidenced in code", "Integration claims not strongly evidenced in code", "Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*“
+Crepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:echo$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"echo [POST](2api_routes.py:pythonBDdef echo(payload: EchoRequest):
+    return {"echo": payload.message}JM
+7Echoes back the message received in the request payloadAPI Echo ServiceRá{"start_line": 38, "end_line": 39, "http_method": "POST", "url": "/echo", "parameters": [{"name": "payload", "type": "EchoRequest"}], "semantic_validation": {"status": "pass", "faithfulness_score": 0.85, "truthfulness_score": 0.85, "rubric_score": 0.85, "issues": ["integration claims are not strongly evidenced in code", "Integration claims not strongly evidenced in code", "Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*í
+Hrepo://AbanobEssam19/Test_Shape_Manager/api_server.py#FILE:api_server.py$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"api_server.py(2api_server.py:pythonBåfrom fastapi import FastAPI
+
+from api_routes import router
+
+app = FastAPI(title="Shape Manager API", version="1.0.0")
+app.include_router(router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("api_server:app", host="0.0.0.0", port=8000, reload=True)
+Ja
+QInitializes and configures a FastAPI application server for the Shape Manager API
+API ServerR„{"semantic_validation": {"status": "fail", "faithfulness_score": 0.5, "truthfulness_score": 0.7, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Ç
+<repo://AbanobEssam19/Test_Shape_Manager/main.py#FILE:main.py$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"main.py(2main.py:pythonBﬂfrom shapes import Circle, Rectangle, Triangle
+from shape_manager import ShapeManager
+
+def main():
+    pass
+
+if __name__ == "__main__":
+    print("trying the shape manager")
+    main()
+    print("Done!!!")
+    print("test")Jx
+[Main entry point script that imports shape classes and runs the main demonstration functionApplication Entry PointRÅ{"semantic_validation": {"status": "fail", "faithfulness_score": 0.2222222222222222, "truthfulness_score": 0.5333333333333333, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Õ
+
+=repo://AbanobEssam19/Test_Shape_Manager/main.py#FUNCTION:main$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"main(2main.py:pythonBùdef main():
+    manager = ShapeManager()
+    
+    # Create shapes
+    circle = Circle(5)
+    rectangle = Rectangle(4, 6)
+    triangle = Triangle(3, 4, 5)
+    
+    # Add shapes to manager
+    manager.add_shape(circle)
+    manager.add_shape(rectangle)
+    manager.add_shape(triangle)
+    
+    # Display shape information
+    print("Shape Information:")
+    for info in manager.get_shape_info():
+        print(f"{info['name']}: Area = {info['area']}, Perimeter = {info['perimeter']}")
+    
+    print(f"\nTotal Area: {manager.get_total_area():.2f}")
+    print(f"Total Perimeter: {manager.get_total_perimeter():.2f}")
+    
+    # Find largest shape by area
+    largest = manager.find_largest_area()
+    if largest:
+        print(f"\nLargest shape by area: {largest.name} with area {largest.area():.2f}")Jf
+PDemonstrates the usage of ShapeManager by creating and processing various shapesShape ManagementR¢{"start_line": 4, "end_line": 28, "semantic_validation": {"status": "fail", "faithfulness_score": 0.2857142857142857, "truthfulness_score": 0.5714285714285714, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*™
+@repo://AbanobEssam19/Test_Shape_Manager/shapes.py#FILE:shapes.py$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	shapes.py(2	shapes.py:pythonB}import math
+
+class Shape:
+    
+
+
+class Circle(Shape):
+    
+
+
+class Rectangle(Shape):
+    
+
+
+class Triangle(Shape):
+    
+
+    J{
+gDefines geometric shape classes (Shape, Circle, Rectangle, Triangle) inheriting from a base Shape classShape ModelingRÅ{"semantic_validation": {"status": "fail", "faithfulness_score": 0.4444444444444444, "truthfulness_score": 0.6666666666666667, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ä
+=repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Shape$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"Shape(2	shapes.py:pythonBàclass Shape:
+    def __init__(self, name):
+        pass
+    
+    def area(self):
+        pass
+    
+    def perimeter(self):
+        passJS
+?Base class for geometric shapes with area and perimeter methodsShape GeometryRÑ{"start_line": 3, "end_line": 11, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Œ
+Irepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.__init__$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"__init__(2	shapes.py:pythonB2def __init__(self, name):
+        self.name = nameJ>
+*Initializes base Shape with name parameterShape GeometryR•{"start_line": 4, "end_line": 5, "parameters": [{"name": "name"}], "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Ø
+Erepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.area$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"area(2	shapes.py:pythonB1def area(self):
+        raise NotImplementedErrorJJ
+6Abstract method placeholder for calculating shape areaShape GeometryRÉ{"start_line": 7, "end_line": 8, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*≈
+Jrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.perimeter$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	perimeter(2	shapes.py:pythonB6def perimeter(self):
+        raise NotImplementedErrorJO
+;Abstract method placeholder for calculating shape perimeterShape GeometryRÖ{"start_line": 10, "end_line": 11, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ß
+Arepo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Rectangle$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	Rectangle(2	shapes.py:pythonBúclass Rectangle(Shape):
+    def __init__(self, width, height):
+        pass
+    
+    def area(self):
+        pass
+    
+    def perimeter(self):
+        passJS
+?Rectangle shape implementation inheriting from Shape base classShape GeometryRÖ{"start_line": 24, "end_line": 35, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Í
+Mrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.__init__$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"__init__(2	shapes.py:pythonB†def __init__(self, width, height):
+        super().__init__("Rectangle")
+        self.width = width
+        self.height = height
+        self.name = 'rectangle'JP
+<Initializes Rectangle shape with width and height parametersShape GeometryRº{"start_line": 25, "end_line": 29, "parameters": [{"name": "width"}, {"name": "height"}], "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*º
+Irepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.area$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"area(2	shapes.py:pythonB7def area(self):
+        return self.width * self.heightJK
+7Calculates area of a Rectangle using width times heightShape GeometryRÖ{"start_line": 31, "end_line": 32, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Ω
+Nrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.perimeter$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	perimeter(2	shapes.py:pythonBBdef perimeter(self):
+        return 2 * (self.width + self.height)J7
+#Calculates perimeter of a RectangleShape GeometryRÖ{"start_line": 34, "end_line": 35, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*Ø
+@repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Triangle$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"Triangle(2	shapes.py:pythonBïclass Triangle(Shape):
+    def __init__(self, a, b, c):
+        pass
+    
+    def area(self):
+        pass
+    
+    def perimeter(self):
+        passJd
+PRepresents a Triangle shape with side lengths and methods for area and perimeterShape ModelingRÖ{"start_line": 37, "end_line": 50, "semantic_validation": {"status": "fail", "faithfulness_score": 0.5, "truthfulness_score": 0.7, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ﬂ
+Lrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.__init__$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"__init__(2	shapes.py:pythonBódef __init__(self, a, b, c):
+        super().__init__("Triangle")
+        self.a = a
+        self.b = b
+        self.c = c
+        self.name="triangle"JI
+5Initializes Triangle shape with three side parametersShape GeometryR¬{"start_line": 38, "end_line": 43, "parameters": [{"name": "a"}, {"name": "b"}, {"name": "c"}], "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*ë
+Hrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.area$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"area(2	shapes.py:pythonBÉdef area(self):
+        s = (self.a + self.b + self.c) / 2
+        return math.sqrt(s * (s - self.a) * (s - self.b) * (s - self.c))JS
+7Calculates the area of a Triangle using Heron's formulaGeometric CalculationsRÜ{"start_line": 45, "end_line": 47, "semantic_validation": {"status": "fail", "faithfulness_score": 0.2, "truthfulness_score": 0.52, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}*¸
+Mrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.perimeter$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	perimeter(2	shapes.py:pythonB<def perimeter(self):
+        return self.a + self.b + self.cJ^
+BCalculates the perimeter of a Triangle by summing its side lengthsGeometric CalculationsR§{"start_line": 49, "end_line": 50, "semantic_validation": {"status": "fail", "faithfulness_score": 0.14285714285714285, "truthfulness_score": 0.4857142857142857, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}2Ä
+Krepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:health_check$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"health_check [GET](2api_routes.py:pythonB/def health_check():
+    return {"status": "ok"}J?
+/Provides a health check endpoint for monitoring
+MonitoringR…{"start_line": 19, "end_line": 20, "http_method": "GET", "url": "/health", "semantic_validation": {"status": "pass", "faithfulness_score": 0.8, "truthfulness_score": 0.8, "rubric_score": 0.8, "issues": ["integration claims are not strongly evidenced in code", "Integration claims not strongly evidenced in code", "Cross-repo candidate incorrectly marked as T"], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}2î
+>repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Circle$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"Circle(2	shapes.py:pythonBíclass Circle(Shape):
+    def __init__(self, radius):
+        pass
+    
+    def area(self):
+        pass
+    
+    def perimeter(self):
+        passJP
+<Circle shape implementation inheriting from Shape base classShape GeometryRÖ{"start_line": 13, "end_line": 22, "semantic_validation": {"status": "pass", "faithfulness_score": 1.0, "truthfulness_score": 1.0, "rubric_score": 1.0, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}2Ä
+Jrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.__init__$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"__init__(2	shapes.py:pythonB[def __init__(self, radius):
+        super().__init__("Circle")
+        self.radius = radiusJB
+.Initializes Circle shape with radius parameterShape GeometryR©{"start_line": 14, "end_line": 16, "parameters": [{"name": "radius"}], "semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}2π
+Frepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.area$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"area(2	shapes.py:pythonB9def area(self):
+        return math.pi * self.radius ** 2JI
+5Calculates area of a Circle using pi * radius squaredShape GeometryRÖ{"start_line": 18, "end_line": 19, "semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}2¬
+Krepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.perimeter$78e43d3e-33a5-49bb-95a8-7eed3c67e3e0 AbanobEssam19/Test_Shape_Manager"	perimeter(2	shapes.py:pythonB=def perimeter(self):
+        return 2 * math.pi * self.radiusJD
+0Calculates perimeter (circumference) of a CircleShape GeometryRÖ{"start_line": 21, "end_line": 22, "semantic_validation": {"status": "pass", "faithfulness_score": 0.9, "truthfulness_score": 0.9, "rubric_score": 0.9, "issues": [], "attempts_used": 1, "thresholds": {"faithfulness": 0.75, "truthfulness": 0.75, "rubric": 0.7}}}B.Zô¥°—Äáßbµ∏°—†∑·◊j»
+Test_Shape_ManagerAbanobEssam19 AbanobEssam19/Test_Shape_Manager*Python:masterB7https://github.com/AbanobEssam19/Test_Shape_Manager.gitJ3https://github.com/AbanobEssam19/Test_Shape_ManagerPXßz	139160307Ç›
+api_routes.py¡from datetime import datetime, timezone  # Defines the API routes for the Shape Manager application using FastAPI.
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+router = APIRouter()
+
+
+class EchoRequest(BaseModel):
+    """Pydantic model representing the request body for the /echo endpoint."""
+    message: str
+
+
+@router.get("/")
+def root():
+    """Root endpoint for the API, returns a welcome message."""
+    return {"running": True}
+
+
+@router.get("/time")
+def server_time():
+    """Endpoint to retrieve the current server time in UTC."""
+    return {"utc_time": datetime.now(timezone.utc).isoformat()}
+
+
+@router.get("/info")
+def app_info():
+    """Endpoint to retrieve information about the application."""
+    return {
+        "service": "shape-manager-api",
+        "version": "1.0.0",
+        "description": "General-purpose demo endpoints.",
+    }
+
+
+@router.post("/echo")
+def echo(payload: EchoRequest):
+    """Echo endpoint that accepts a message and returns it back."""
+    return {"echo": payload.message}
+
+@router.post("/die")
+def die():
+    return {"die": True}
+python Çî
+api_server.py¯from fastapi import FastAPI  # Initializes the FastAPI application with a title and version, then includes the API router. It also includes a block to run the server using uvicorn when the script is executed directly, enabling development mode with hot-reloading.
+
+from api_routes import router
+
+app = FastAPI(title="Shape Manager API", version="1.0.0")
+app.include_router(router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("api_server:app", host="0.0.0.0", port=8000, reload=True)
+python Ç¡
+main.py´from shapes import Rectangle, Triangle
+from shape_manager import ShapeManager
+
+def main():
+    manager = ShapeManager()
+    
+    # Create shapes
+    rectangle = Rectangle(4, 6)
+    triangle = Triangle(3, 4, 5)
+    
+    # Add shapes to manager
+    manager.add_shape(rectangle)
+    manager.add_shape(triangle)
+    
+    # Display shape information
+    print("Shape Information:")
+    for info in manager.get_shape_info():
+        print(f"{info['name']}: Area = {info['area']}, Perimeter = {info['perimeter']}")
+    
+    print(f"\nTotal Area: {manager.get_total_area():.2f}")
+    print(f"Total Perimeter: {manager.get_total_perimeter():.2f}")
+    
+    # Find largest shape by area
+    largest = manager.find_largest_area()
+    if largest:
+        print(f"\nLargest shape by area: {largest.name} with area {largest.area():.2f}")
+
+if __name__ == "__main__":
+    print("trying the shape manager")
+    main()
+    print("Done!!!")
+    print("test")python ÇÕ	
+	shapes.pyµ	import math
+
+class Shape:
+    def __init__(self, name):
+        self.name = name
+    
+    def area(self):
+        raise ValueError
+    
+    def perimeter(self):
+        raise NotImplementedError
+
+class Rectangle(Shape):
+    def __init__(self, width, height):
+        super().__init__("Rectangle")
+        self.width = width
+        self.height = height
+        self.name = 'rectangle'
+    
+    def area(self):
+        return self.width * self.height
+    
+    def perimeter(self):
+        return 2 * (self.width + self.height)
+
+class Triangle(Shape):
+    def __init__(self, a, b, c):
+        super().__init__("Triangle")
+        self.a = a
+        self.b = b
+        self.c = c
+        self.name="triangle"
+    
+    def area(self):
+        s = (self.a + self.b + self.c) / 2
+        return math.sqrt(s * (s - self.a) * (s - self.b) * (s - self.c))
+    
+    def perimeter(self):
+        return self.a + self.b + self.c
+    
+    
+class NotCircle(Shape):
+    def __init__(self, radius):
+        super().__init__("Circle")
+        self.radius = radius
+        self.name = 'circle'
+
+    def area(self):
+        return math.pi * self.radius ** 2
+
+    def perimeter(self):
+        return 2 * math.pi * self.radiuspython B
+My project
