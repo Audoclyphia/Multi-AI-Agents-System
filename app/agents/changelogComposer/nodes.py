@@ -653,7 +653,7 @@ async def output_node(
                 })
 
     if memory_entries:
-        await write_memories_hierarchical(
+        await memory_manager.write_memories_hierarchical(
             store,
             "changelog",
             repo_id,

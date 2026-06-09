@@ -1,0 +1,59 @@
+---
+config:
+  layout: elk
+---
+classDiagram
+    direction TB
+
+    %% Source: shapes.py (Context #4, #5, #6)
+    namespace shapes {
+        class Shape {
+            <<Abstract>>
+            +__init__(name: str)
+            +area()*
+            +perimeter()*
+        }
+        class Circle {
+            -radius: float
+            +__init__(radius: float)
+            +area(): float
+            +perimeter(): float
+        }
+        class Rectangle {
+            -width: float
+            -height: float
+            +__init__(width: float, height: float)
+            +area(): float
+            +perimeter(): float
+        }
+        class Triangle {
+            -a: float
+            -b: float
+            -c: float
+            +__init__(a: float, b: float, c: float)
+            +area(): float
+            +perimeter(): float
+        }
+    }
+
+    %% Source: shape_manager.py (Context #3, #4, #5)
+    namespace shape_manager {
+        class ShapeManager {
+            -shapes: list
+            +__init__()
+            +add_shape(shape: Shape): void
+            +get_total_area(): float
+            +get_total_perimeter(): float
+            +get_shape_info(): list
+            +find_largest_area(): Shape
+            +clear_shapes(): void
+        }
+    }
+
+    %% Inheritance: all concrete shapes inherit from Shape
+    Circle --|> Shape
+    Rectangle --|> Shape
+    Triangle --|> Shape
+
+    %% Aggregation: ShapeManager aggregates Shape
+    ShapeManager o--> Shape

@@ -892,31 +892,50 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
                 existing_diagrams_from_db.append(s_dict)
         db_config["uml"] = existing_diagrams_from_db
 
+    # Always propagate the existing markdown configs from DB into agent_configs so
+    # that on subsequent runs (where the LLM correctly reports no *new* files are
+    # needed) the ReadmeAgent still receives the full markdown_outputs list and
+    # generates all planned files (e.g. ARCHITECTURE.md, CONTRIBUTING.md).
+    # New LLM-suggested files are merged on top of the existing list.
+    readme_cfg = dict(agent_configs.get("readme") or {})
+    existing_markdowns = list(readme_cfg.get("markdown") or [])
+    if not isinstance(existing_markdowns, list):
+        existing_markdowns = []
+
+    # Seed with entries already stored in DB (artifact_plan / readme.markdown)
+    # Use file_path as dedup key to avoid growing the list on every run.
+    existing_markdowns_paths = {
+        (m.get("filePath") or m.get("file_path", "")).lower()
+        for m in existing_markdowns
+        if isinstance(m, dict)
+    }
+    for fp in existing_markdown_files_list:
+        if fp and fp.lower() not in existing_markdowns_paths:
+            existing_markdowns.append({"filePath": fp})
+            existing_markdowns_paths.add(fp.lower())
+
     if markdown_files:
-        readme_cfg = dict(agent_configs.get("readme") or {})
-        existing_markdowns = readme_cfg.get("markdown", [])
-        if not isinstance(existing_markdowns, list):
-            existing_markdowns = []
-        
-        # Merge new markdown files
+        # Merge new LLM-suggested markdown files on top
         for mf in markdown_files:
             new_file_path = mf.get("file_path", "docs/extra.md")
-            if new_file_path not in existing_markdown_files_list:
+            if new_file_path.lower() not in existing_markdowns_paths:
                 existing_markdowns.append({
                     "filePath": new_file_path,
                     "title": mf.get("title", "Extra Docs"),
                     "sections": ["project_overview", "development", "architecture"]  # Default or inferred
                 })
+                existing_markdowns_paths.add(new_file_path.lower())
                 # Also add to DB config artifact plan
                 if new_file_path not in [a.get("file_path") for a in existing_artifact_plan if isinstance(a, dict)]:
                     existing_artifact_plan.append({"file_path": new_file_path, "type": mf.get("doc_type", "other")})
-        
-        readme_cfg["markdown"] = existing_markdowns
-        agent_configs["readme"] = readme_cfg
-        
+
         db_config["artifact_plan"] = existing_artifact_plan
         db_config["readme"] = db_config.get("readme", {})
         db_config["readme"]["markdown"] = existing_markdowns
+
+    if existing_markdowns:
+        readme_cfg["markdown"] = existing_markdowns
+        agent_configs["readme"] = readme_cfg
 
     # Persist updated configuration back to the DB
     if specs or markdown_files:

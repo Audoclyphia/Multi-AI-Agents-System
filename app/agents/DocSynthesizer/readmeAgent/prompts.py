@@ -1178,7 +1178,7 @@ def build_update_readme_prompt(
 
     added_nodes_block = ""
     if added_nodes:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in added_nodes[:50])
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n}`" for n in added_nodes[:50])
         added_nodes_block = (
             "\n\n---\n\n## Added Nodes\n\n"
             "The following components were NEWLY added. Ensure they are documented in the document:\n\n"

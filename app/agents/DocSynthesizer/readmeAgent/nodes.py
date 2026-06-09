@@ -881,8 +881,15 @@ async def generate_sections_node(
         )
         return readme_content
 
+    main_content = await _generate_content(
+        readme_config,
+        list(planned_sections),
+        existing_readme,
+        None,
+    )
+
+    outputs = []
     if markdown_outputs:
-        outputs = []
         for idx, output_cfg in enumerate(markdown_outputs):
             local_config = dict(readme_config)
             if output_cfg.get("tone") is not None:
@@ -897,7 +904,7 @@ async def generate_sections_node(
 
             use_existing = None
             file_path = str(output_cfg.get("file_path", ""))
-            if existing_readme and (idx == 0 or file_path.lower().endswith("readme.md")):
+            if existing_readme and file_path.lower().endswith("readme.md"):
                 use_existing = existing_readme
 
             content = await _generate_content(
@@ -913,23 +920,9 @@ async def generate_sections_node(
                 "image_path": output_cfg.get("image_path"),
             })
 
-        primary_content = outputs[0]["content"] if outputs else ""
-        return {
-            "readme_content": primary_content,
-            "readme_outputs": outputs,
-            "current_step": "grounded_validation",
-        }
-
-    content = await _generate_content(
-        readme_config,
-        list(planned_sections),
-        existing_readme,
-        None,
-    )
-
     return {
-        "readme_content": content,
-        "readme_outputs": [],
+        "readme_content": main_content,
+        "readme_outputs": outputs,
         "current_step": "grounded_validation",
     }
 
@@ -1033,8 +1026,6 @@ async def grounded_validation_node(
     logger.info(
         "grounded_validation: final output %d chars", len(validated),
     )
-    if readme_outputs:
-        readme_outputs[0]["content"] = validated
 
     # ── Memory: record episodic memory via LangMem ───────────────────────
     store = config.get("configurable", {}).get("store")

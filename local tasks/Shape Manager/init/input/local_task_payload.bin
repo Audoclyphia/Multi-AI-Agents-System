@@ -1,0 +1,174 @@
+"¬“†—¿¡…é:¬9
+$d115259a-baf3-4e83-aa4c-587f6a96cd39 AbanobEssam19/Test_Shape_Manager"Nrepo://AbanobEssam19/Test_Shape_Manager/requirements.txt#FILE:requirements.txt"Hrepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#FILE:api_routes.py"Grepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#CLASS:EchoRequest"Crepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:root"Krepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:health_check"Jrepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:server_time"Grepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:app_info"Crepo://AbanobEssam19/Test_Shape_Manager/api_routes.py#ENDPOINT:echo"Hrepo://AbanobEssam19/Test_Shape_Manager/api_server.py#FILE:api_server.py"<repo://AbanobEssam19/Test_Shape_Manager/main.py#FILE:main.py"=repo://AbanobEssam19/Test_Shape_Manager/main.py#FUNCTION:main"@repo://AbanobEssam19/Test_Shape_Manager/shapes.py#FILE:shapes.py"=repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Shape"Irepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.__init__"Erepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.area"Jrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Shape.perimeter">repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Circle"Jrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.__init__"Frepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.area"Krepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Circle.perimeter"Arepo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Rectangle"Mrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.__init__"Irepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.area"Nrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Rectangle.perimeter"@repo://AbanobEssam19/Test_Shape_Manager/shapes.py#CLASS:Triangle"Lrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.__init__"Hrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.area"Mrepo://AbanobEssam19/Test_Shape_Manager/shapes.py#FUNCTION:Triangle.perimeter"Nrepo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FILE:shape_manager.py"Krepo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#CLASS:ShapeManager"Wrepo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.__init__"Xrepo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.add_shape"]repo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.get_total_area"brepo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.get_total_perimeter"]repo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.get_shape_info"`repo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.find_largest_area"[repo://AbanobEssam19/Test_Shape_Manager/shape_manager.py#FUNCTION:ShapeManager.clear_shapesZ¬“†—¿∏œçbŸ”†—†¿¬j»
+Test_Shape_ManagerAbanobEssam19 AbanobEssam19/Test_Shape_Manager*Python:masterB7https://github.com/AbanobEssam19/Test_Shape_Manager.gitJ3https://github.com/AbanobEssam19/Test_Shape_ManagerPXíz	139125792ÇÍ
+api_routes.py–from datetime import datetime, timezone
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+router = APIRouter()
+
+
+class EchoRequest(BaseModel):
+    message: str
+
+
+@router.get("/")
+def root():
+    return {"message": "Welcome to the Shape Manager API."}
+
+
+@router.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+
+@router.get("/time")
+def server_time():
+    return {"utc_time": datetime.now(timezone.utc).isoformat()}
+
+
+@router.get("/info")
+def app_info():
+    return {
+        "service": "shape-manager-api",
+        "version": "1.0.0",
+        "description": "General-purpose demo endpoints.",
+    }
+
+
+@router.post("/echo")
+def echo(payload: EchoRequest):
+    return {"echo": payload.message}
+pythonÇ¶
+api_server.pyåfrom fastapi import FastAPI
+
+from api_routes import router
+
+app = FastAPI(title="Shape Manager API", version="1.0.0")
+app.include_router(router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("api_server:app", host="0.0.0.0", port=8000, reload=True)
+pythonÇ¸
+main.pyËfrom shapes import Circle, Rectangle, Triangle
+from shape_manager import ShapeManager
+
+def main():
+    manager = ShapeManager()
+    
+    # Create shapes
+    circle = Circle(5)
+    rectangle = Rectangle(4, 6)
+    triangle = Triangle(3, 4, 5)
+    
+    # Add shapes to manager
+    manager.add_shape(circle)
+    manager.add_shape(rectangle)
+    manager.add_shape(triangle)
+    
+    # Display shape information
+    print("Shape Information:")
+    for info in manager.get_shape_info():
+        print(f"{info['name']}: Area = {info['area']}, Perimeter = {info['perimeter']}")
+    
+    print(f"\nTotal Area: {manager.get_total_area():.2f}")
+    print(f"Total Perimeter: {manager.get_total_perimeter():.2f}")
+    
+    # Find largest shape by area
+    largest = manager.find_largest_area()
+    if largest:
+        print(f"\nLargest shape by area: {largest.name} with area {largest.area():.2f}")
+
+if __name__ == "__main__":
+    print("trying the shape manager")
+    main()
+    print("Done!!!")
+    print("test")pythonÇ∏	
+	shapes.py¢	import math
+
+class Shape:
+    def __init__(self, name):
+        self.name = name
+    
+    def area(self):
+        raise NotImplementedError
+    
+    def perimeter(self):
+        raise NotImplementedError
+
+class Circle(Shape):
+    def __init__(self, radius):
+        super().__init__("Circle")
+        self.radius = radius
+    
+    def area(self):
+        return math.pi * self.radius ** 2
+    
+    def perimeter(self):
+        return 2 * math.pi * self.radius
+
+class Rectangle(Shape):
+    def __init__(self, width, height):
+        super().__init__("Rectangle")
+        self.width = width
+        self.height = height
+        self.name = 'rectangle'
+    
+    def area(self):
+        return self.width * self.height
+    
+    def perimeter(self):
+        return 2 * (self.width + self.height)
+
+class Triangle(Shape):
+    def __init__(self, a, b, c):
+        super().__init__("Triangle")
+        self.a = a
+        self.b = b
+        self.c = c
+        self.name="triangle"
+    
+    def area(self):
+        s = (self.a + self.b + self.c) / 2
+        return math.sqrt(s * (s - self.a) * (s - self.b) * (s - self.c))
+    
+    def perimeter(self):
+        return self.a + self.b + self.c
+    pythonÇí
+shape_manager.pyıfrom shapes import Circle, Rectangle, Triangle
+
+class ShapeManager:
+    def __init__(self):
+        self.shapes = []
+    
+    def add_shape(self, shape):
+        self.shapes.append(shape)
+    
+    def get_total_area(self):
+        return sum(shape.area() for shape in self.shapes)
+    
+    def get_total_perimeter(self):
+        return sum(shape.perimeter() for shape in self.shapes)
+    
+    def get_shape_info(self):
+        info = []
+        print("I am in get shape info...")
+        for shape in self.shapes:
+            info.append({
+                'name': shape.name,
+                'area': round(shape.area(), 2),
+            })
+        print(info)
+        return info
+    
+    def find_largest_area(self):
+        if not self.shapes:
+            return None
+        return max(self.shapes, key=lambda s: s.area())
+    
+    def clear_shapes(self):
+        self.shapes.clear()pythonB$89934fbb-e88c-41b2-a9d1-bc9e34746f28

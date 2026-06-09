@@ -162,7 +162,7 @@ class RepositoryStore:
     def get_project_repositories(project_id: str) -> list[Dict[str, Any]]:
         """
         Fetch all repositories belonging to a project.
-        Returns list of repository rows (id, full_name, description, status, etc.)
+        Returns list of repository rows (id, full_name, is_main, status, etc.)
         Returns empty list if project not found or has no repos.
         """
         response = (
@@ -172,3 +172,19 @@ class RepositoryStore:
             .execute()
         )
         return response.data if getattr(response, "data", None) else []
+
+    @staticmethod
+    def get_project(project_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetch basic project metadata (id, name, description) from the projects table.
+        Returns None if the project is not found.
+        """
+        response = (
+            DatabaseService.table("projects")
+            .select("id, name, description")
+            .eq("id", project_id)
+            .execute()
+        )
+        if getattr(response, "data", None) and len(response.data) > 0:
+            return response.data[0]
+        return None

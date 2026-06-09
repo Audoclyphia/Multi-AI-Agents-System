@@ -1,0 +1,49 @@
+---
+config:
+  layout: elk
+---
+sequenceDiagram
+    autonumber
+    participant User as "User/Client"
+    participant API as "CodeAnalysisAPI"
+    participant DB as "KnowledgeGraphDB"
+
+    User->>+API: get_repository_overview(repo_id)
+    API->>+DB: Query repo overview
+    DB-->>-API: {name, uri, file_count, files, languages}
+    API-->>-User: overview dict
+
+    User->>+API: get_cluster_summaries(repo_id)
+    API->>+DB: Query cluster summaries
+    DB-->>-API: 6 records (cluster_name, purpose, feature_domain)
+    API-->>-User: cluster summaries list
+
+    User->>+API: batch:added_nodes
+    API->>+DB: Query added nodes
+    DB-->>-API: 37 records
+    API-->>-User: added nodes list
+
+    User->>+API: batch:changed_files_detail
+    API->>+DB: Query changed files detail
+    DB-->>-API: {_shared, rows}
+    API-->>-User: changed files detail dict
+
+    User->>+API: type_specific:entry_points
+    API->>+DB: Query entry points
+    DB-->>-API: 1 record (uri, name, kind, file_path)
+    API-->>-User: entry point record
+
+    User->>+API: get_file_details(file_path, repo_id, include_code=true)
+    API->>+DB: Query file details
+    DB-->>-API: {name, path, language, summary, feature_domain}
+    API-->>-User: file details dict
+
+    User->>+API: get_class_relationships(repo_id, depth=2)
+    API->>+DB: Query class relationships
+    DB-->>-API: {_shared, rows}
+    API-->>-User: class relationships dict
+
+    User->>+API: explore_node_neighbourhood(node_name, repo_id, node_kind)
+    API->>+DB: Query node neighbourhood
+    DB-->>-API: 30 records (kind, name, file_path, summary_purpose)
+    API-->>-User: node neighbourhood list

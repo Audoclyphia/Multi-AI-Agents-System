@@ -529,93 +529,54 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             if qa_feedback:
                 init_kwargs["qa_feedback"] = qa_feedback
 
-            # Pass project_context and existing project readme if any
+            # Pass project_context and existing project readme if any.
+            # is_main is set by the orchestrator from the DB repositories.is_main column.
+            # Only the main repo generates the cross-project README.
             project_id = preloaded_repo_ctx.get("project_id")
-            should_generate_project_readme = False
-            
-            # if project_id:
-            #     from app.config.settings import get_settings
-            #     debounce_minutes = get_settings().project_readme_debounce_minutes
-            #     latest = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
-            #     if latest is None:
-            #         should_generate_project_readme = True
-            #     else:
-            #         generated_at_str = latest.get("generated_at")
-            #         if generated_at_str:
-            #             generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
-            #             age = datetime.now(timezone.utc) - generated_at
-            #             if age > timedelta(minutes=debounce_minutes):
-            #                 should_generate_project_readme = True
-            #         else:
-            #             should_generate_project_readme = True
-
-            #     if task_type == "update":
-            #         from app.infrastructure.knowledge_graph.queries import get_cross_repo_outbound_edges, get_cross_repo_inbound_edges
-                    
-            #         repo_id_clean = repo_id.removeprefix("repo://")
-            #         kg_client = agent._knowledge_graph
-
-            #         outbound_rows = await kg_client.execute_query(get_cross_repo_outbound_edges(), {"repo_id": repo_id_clean})
-            #         inbound_rows = await kg_client.execute_query(get_cross_repo_inbound_edges(), {"repo_id": repo_id_clean})
-                    
-            #         current_edge_snapshot = []
-            #         for row in (outbound_rows or []):
-            #             current_edge_snapshot.append(f"{repo_id_clean}→{row.get('target_repo_id')}:{row.get('call_type')}")
-            #         for row in (inbound_rows or []):
-            #             current_edge_snapshot.append(f"{row.get('source_repo_id')}→{repo_id_clean}:{row.get('call_type')}")
-
-            #         stored_snapshot = set()
-            #         if latest and latest.get("metadata"):
-            #             stored_snapshot = set(latest["metadata"].get("topology_edge_snapshot", []))
-                    
-            #         current_snapshot = set(current_edge_snapshot)
-            #         if current_snapshot == stored_snapshot:
-            #             logger.info("Project README topology unchanged — skipping update for project=%s", project_id)
-            #             should_generate_project_readme = False
-            #         else:
-            #             logger.info(
-            #                 "Project README topology changed (%d edges differ) — scheduling patch",
-            #                 len(current_snapshot.symmetric_difference(stored_snapshot))
-            #             )
-            #             should_generate_project_readme = True
+            should_generate_project_readme = bool(preloaded_repo_ctx.get("is_main", False))
 
             if task_type == "update":
                 init_kwargs["existing_readme"] = existing
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
             
-            # if should_generate_project_readme and project_id:
-            #     project_context = {
-            #         "project_id": project_id,
-            #         "project_name": preloaded_repo_ctx.get("project_name"),
-            #         "project_description": preloaded_repo_ctx.get("project_description"),
-            #         "topology": {"cross_repo_topology": preloaded_repo_ctx.get("cross_repo_topology", {})},
-            #         "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
-            #     }
+            if should_generate_project_readme and project_id:
+                project_context = {
+                    "project_id": project_id,
+                    "project_name": preloaded_repo_ctx.get("project_name") or "",
+                    "project_description": preloaded_repo_ctx.get("project_description") or "",
+                    "topology": {},
+                    "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
+                }
                 
-            #     sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
-            #     if sibling_repositories:
-            #         indexed_repo_ids = set()
-            #         from app.infrastructure.knowledge_graph.queries import repository_overview
-            #         repo_id_clean = repo_id.removeprefix("repo://")
-            #         kg_client = agent._knowledge_graph
+                sibling_repositories = preloaded_repo_ctx.get("sibling_repositories", [])
+                if sibling_repositories:
+                    indexed_repo_ids = set()
+                    from app.infrastructure.knowledge_graph.queries import repository_overview
+                    kg_client = agent._knowledge_graph
         
-            #         for repo in sibling_repositories:
-            #             sibling_id = repo.get("full_name") or repo.get("id")
-            #             rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
-            #             if rows:
-            #                 indexed_repo_ids.add(repo.get("id"))
+                    for repo in sibling_repositories:
+                        sibling_id = repo.get("full_name") or repo.get("id")
+                        rows = await kg_client.execute_query(repository_overview(), {"repo_id": sibling_id})
+                        if rows:
+                            indexed_repo_ids.add(repo.get("id"))
         
-            #         project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
+                    project_context["is_partial"] = len(indexed_repo_ids) < len(sibling_repositories)
 
-            #     if task_type == "update":
-            #         project_context["topology_diff"] = True
+                if task_type == "update":
+                    project_context["topology_diff"] = True
                 
-            #     init_kwargs["project_context"] = project_context
+                init_kwargs["project_context"] = project_context
                 
-            #     # Also pass the existing project readme for the update diffing logic
-            #     if task_type == "update" and latest and latest.get("metadata"):
-            #         init_kwargs["project_readme"] = latest["metadata"].get("project_readme")
-            #         init_kwargs["topology_edge_snapshot"] = latest["metadata"].get("topology_edge_snapshot")
+                # Also pass the existing project readme for the update diffing logic.
+                # preloaded_repo_ctx already carries project_readme / topology_edge_snapshot
+                # forwarded by the orchestrator from the last persisted project document.
+                if task_type == "update":
+                    existing_project_readme = preloaded_repo_ctx.get("project_readme")
+                    existing_topology_snapshot = preloaded_repo_ctx.get("topology_edge_snapshot")
+                    if existing_project_readme:
+                        init_kwargs["project_readme"] = existing_project_readme
+                    if existing_topology_snapshot:
+                        init_kwargs["topology_edge_snapshot"] = existing_topology_snapshot
 
             initial_state = agent.create_initial_state(**init_kwargs)
             result = await agent.execute(initial_state=initial_state)

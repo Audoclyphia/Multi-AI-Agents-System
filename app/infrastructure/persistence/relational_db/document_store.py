@@ -74,6 +74,7 @@ class DocumentStore:
             DatabaseService.table("repositories")
             .select("id")
             .eq("project_id", project_id)
+            .eq("is_main", True)
             .execute()
         )
         
@@ -81,14 +82,13 @@ class DocumentStore:
         if not repo_data:
             return None
             
-        repo_ids = [repo["id"] for repo in repo_data]
+        repo_id = repo_data[0]["id"]
         
         query = (
             DatabaseService.table("generated_documents")
             .select("*")
-            .in_("repository_id", repo_ids)
+            .eq("repository_id", repo_id)
             .eq("doc_type", doc_type)
-            .order("generated_at", desc=True)
             .limit(1)
         )
 

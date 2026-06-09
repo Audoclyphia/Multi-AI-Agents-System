@@ -187,16 +187,16 @@ def _extract_repository_context(task_data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _extract_project_id(state: OrchestratorState, repository_id: Optional[str]) -> Optional[str]:
-    """Extract project_id from task_data with fallback to DB lookup."""
-    task_data = state.get("task_data") or {}
-    proto_repo = task_data.get("repository") or {}
-    project_id = proto_repo.get("project_id")
-    if not project_id:
-        if not repository_id:
-            return None
-        db_config = RepositoryStore.get_repository(repository_id) or {}
-        project_id = db_config.get("project_id")
-    return project_id
+    """Extract project_id via DB lookup (authoritative source).
+
+    The proto ``repository`` dict is built from the webhook payload and does
+    **not** carry a ``project_id``.  The only reliable source is the
+    ``repositories`` table in the database.
+    """
+    if not repository_id:
+        return None
+    db_row = RepositoryStore.get_repository(repository_id) or {}
+    return db_row.get("project_id") or None
 
 
 def _get_documentation_config_with_fallback(state: OrchestratorState, repository_id: str) -> Dict[str, Any]:
@@ -847,7 +847,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 
     skip_project_readme = False
     if project_id:
-        latest_project_doc = DocumentStore.get_latest_project_document(project_id, "PROJECT_README")
+        latest_project_doc = DocumentStore.get_latest_project_document(project_id, "README")
         
         try:
             debounce_minutes = int(os.environ.get("PROJECT_README_DEBOUNCE_MINUTES", "10"))
@@ -873,9 +873,28 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 
         if not skip_project_readme:
             project_repos = RepositoryStore.get_project_repositories(project_id)
-            repository_context["sibling_repositories"] = [r for r in project_repos if str(r.get("id")) != str(repo_id)]
+
+            # Determine whether the current repo is the main one by checking
+            # the DB row (is_main flag).  repo_id is the full_name string
+            # (e.g. "owner/repo"), so we must compare against full_name, NOT id.
+            current_repo_row = next(
+                (r for r in project_repos if r.get("full_name") == repo_id),
+                None,
+            )
+            is_main = bool(current_repo_row.get("is_main")) if current_repo_row else False
+
+            repository_context["sibling_repositories"] = [
+                r for r in project_repos if r.get("full_name") != repo_id
+            ]
             repository_context["project_id"] = project_id
-            
+            repository_context["is_main"] = is_main
+
+            # Fetch project name and description from the projects table so that
+            # DocSynthesizer can include them in the cross-project README context.
+            project_row = RepositoryStore.get_project(project_id) or {}
+            repository_context["project_name"] = project_row.get("name") or ""
+            repository_context["project_description"] = project_row.get("description") or ""
+
             # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
             if latest_project_doc:
                 meta = latest_project_doc.get("metadata") or {}
