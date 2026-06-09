@@ -383,6 +383,17 @@ message MultiAgentTask {
   repeated CodeFile files = 16;
 }
 
+message RepositoryStateUpdate {
+  string repo_id = 1;
+  enum State {
+    PENDING = 0;
+    INDEXING = 1;
+    GENERATING = 2;
+    INDEXED = 3;
+  }
+  State state = 2;
+}
+
 message TaskResult {
   string task_id = 1;
   string correlation_id = 2;

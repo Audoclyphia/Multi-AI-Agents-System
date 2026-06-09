@@ -40,6 +40,7 @@ class RabbitMQSettings(BaseSettings):
     )
     input_queue: str = Field(default="audoc_generation")
     output_queue: str = Field(default="audoc_results")
+    backend_queue: str = Field(default="audoc_backend")
     prefetch_count: int = Field(default=10)
     retry_delay_seconds: int = Field(default=5)
 

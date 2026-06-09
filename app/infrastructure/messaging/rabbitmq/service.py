@@ -130,6 +130,18 @@ class RabbitMQService:
             logger.info(f"   ✅ Queue ready: {self.settings.output_queue}")
         except Exception as e:
             logger.warning(f"   ⚠️ Output queue issue (may already exist): {e}")
+
+        try:
+            # Ensure backend queue exists (audoc_backend - state updates to Platform Backend)
+            backend_queue = getattr(self.settings, "backend_queue", "audoc_backend")
+            self.consume_channel.queue_declare(
+                queue=backend_queue,
+                durable=True,
+                passive=False
+            )
+            logger.info(f"   ✅ Queue ready: {backend_queue}")
+        except Exception as e:
+            logger.warning(f"   ⚠️ Backend queue issue (may already exist): {e}")
     
     def disconnect(self) -> None:
         """Gracefully close the connection."""
@@ -285,6 +297,79 @@ class RabbitMQService:
             original_task=original_task_wrapper,
         )
         return self.publish_result(result, correlation_id=task.metadata.correlation_id)
+    
+    def publish_state_update(self, repo_id: str, state: pb.RepositoryStateUpdate.State) -> bool:
+        """
+        Publish a repository state update to the backend queue (audoc_backend).
+        Used by the sync _handle_message path.
+        """
+        try:
+            self._ensure_connected()
+
+            update = pb.RepositoryStateUpdate()
+            update.repo_id = repo_id
+            update.state = state
+
+            backend_queue = getattr(self.settings, "backend_queue", "audoc_backend")
+
+            self.publish_channel.basic_publish(
+                exchange='',
+                routing_key=backend_queue,
+                body=update.SerializeToString(),
+                properties=pika.BasicProperties(
+                    delivery_mode=2,  # Persistent
+                    content_type='application/x-protobuf',
+                    headers={
+                        'x-message-type': 'documentation.RepositoryStateUpdate',
+                    },
+                ),
+            )
+
+            logger.info(f"📤 Published repository state update for repo {repo_id}: {pb.RepositoryStateUpdate.State.Name(state)}")
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ Failed to publish repository state update: {e}")
+            return False
+
+    async def _publish_state_update_async(
+        self,
+        exchange: aio_pika.Exchange,
+        repo_id: str,
+        state: pb.RepositoryStateUpdate.State,
+    ) -> None:
+        """
+        Async version of publish_state_update. Uses the aio_pika exchange already
+        open in start_consuming_async — no extra connection needed.
+        Non-fatal: logs and swallows errors so a state-update failure never
+        drops the main task result.
+        """
+        try:
+            update = pb.RepositoryStateUpdate()
+            update.repo_id = repo_id
+            update.state = state
+
+            backend_queue = getattr(self.settings, "backend_queue", "audoc_backend")
+
+            await exchange.publish(
+                aio_pika.Message(
+                    body=update.SerializeToString(),
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                    content_type='application/x-protobuf',
+                    headers={
+                        'x-message-type': 'documentation.RepositoryStateUpdate',
+                    },
+                ),
+                routing_key=backend_queue,
+            )
+
+            logger.info(
+                "📤 Published async repository state update for repo %s: %s",
+                repo_id,
+                pb.RepositoryStateUpdate.State.Name(state),
+            )
+        except Exception as e:
+            logger.error("❌ Failed to publish async repository state update: %s", e)
 
     def _log_failed_message(
         self, 
@@ -418,6 +503,11 @@ class RabbitMQService:
                     project_id=project_id,
                     original_task_wrapper=wrapper,
                 )
+
+                if status == TaskStatus.COMPLETED:
+                    self.publish_state_update(repo_id=repo_id, state=pb.RepositoryStateUpdate.State.INDEXED)
+
+
                 logger.info(
                     "✅ Task %s processed and result published (status=%s)",
                     task.task_id,
@@ -477,7 +567,14 @@ class RabbitMQService:
                 
                 # Input queue
                 queue = await channel.declare_queue(self.settings.input_queue, durable=True)
-                
+
+                # Output queue (audoc_results)
+                await channel.declare_queue(self.settings.output_queue, durable=True)
+
+                # Backend queue (audoc_backend - state updates to Platform Backend)
+                backend_queue_name = getattr(self.settings, "backend_queue", "audoc_backend")
+                await channel.declare_queue(backend_queue_name, durable=True)
+
                 # Output exchange/routing key
                 exchange = channel.default_exchange
 
@@ -552,6 +649,9 @@ class RabbitMQService:
                         ),
                         routing_key=self.settings.output_queue
                     )
+
+                    if status == TaskStatus.COMPLETED:
+                        await self._publish_state_update_async(exchange, repo_id, pb.RepositoryStateUpdate.State.INDEXED)
                     logger.info(f"✅ Task {task.task_id} processed and result published")
                 
                 # Acknowledge after successful processing
