@@ -579,9 +579,10 @@ def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
-    # Get deterministic cap for markdowns (excluding README)
-    from app.agents.common.heuristics import get_max_markdowns_for_repo
+    # Get deterministic cap and minimum for markdowns (excluding README)
+    from app.agents.common.heuristics import get_max_markdowns_for_repo, get_min_markdowns_for_repo
     max_markdowns = get_max_markdowns_for_repo(total_nodes)
+    min_markdowns = get_min_markdowns_for_repo(total_nodes)
     
     # Apply cap (excluding README which is always index 0)
     if len(artifacts) > max_markdowns + 1:  # +1 for README
@@ -590,6 +591,42 @@ def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
             len(artifacts), max_markdowns + 1, total_nodes
         )
         artifacts = artifacts[:max_markdowns + 1]
+    
+    # Ensure at least minimum markdowns are included (excluding README)
+    # Note: This is deterministic enforcement for Orchestrator's artifact planning.
+    # DocSynthesizer uses prompt hints for minimums since it uses LLM-based planning.
+    current_markdowns = len(artifacts) - 1  # -1 for README
+    if current_markdowns < min_markdowns:
+        logger.info(
+            "Orchestrator: Adding markdown artifacts to meet minimum of %d (currently %d)",
+            min_markdowns, current_markdowns
+        )
+        # Add CONTRIBUTING.md if not already present and repo has tests or API
+        if min_markdowns > 0 and (has_api or has_tests):
+            if not any(a.get("file_path") == "CONTRIBUTING.md" for a in artifacts):
+                artifacts.append({
+                    "doc_type": "CONTRIBUTING_GUIDE",
+                    "file_path": "CONTRIBUTING.md",
+                    "title": "Contributing Guide",
+                    "owner_agent": "readme",
+                    "required": True,
+                    "priority": "high",
+                    "rationale": "Repository has API/test surface and benefits from contributor workflow guidance.",
+                    "sections": _sections_for_doc_type("CONTRIBUTING_GUIDE"),
+                })
+        # Add ARCHITECTURE.md if still below minimum and repo has API or core components
+        if len(artifacts) - 1 < min_markdowns and (has_api or len(repo_context.get("core_components") or []) > 3):
+            if not any(a.get("file_path") == "docs/ARCHITECTURE.md" for a in artifacts):
+                artifacts.append({
+                    "doc_type": "ARCHITECTURE",
+                    "file_path": "docs/ARCHITECTURE.md",
+                    "title": "Architecture Guide",
+                    "owner_agent": "readme",
+                    "required": True,
+                    "priority": "high",
+                    "rationale": "Cross-module architecture context is needed for maintainability.",
+                    "sections": _sections_for_doc_type("ARCHITECTURE"),
+                })
     
     # Also apply global max_artifact_plan_size as a safety net
     from app.config.settings import get_settings

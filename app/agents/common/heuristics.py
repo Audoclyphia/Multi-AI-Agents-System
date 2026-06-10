@@ -102,3 +102,58 @@ def should_generate_docs(total_nodes: int, code_nodes: int) -> bool:
         return False
     
     return True
+
+
+def get_min_diagrams_for_repo(total_nodes: int, code_nodes: int) -> int:
+    """Get minimum number of diagrams required for a repository.
+    
+    Returns 0 if not enough code nodes for diagrams.
+    Minimums are flexible - LLM decides diagram types based on repo structure.
+    
+    Args:
+        total_nodes: Total number of KG nodes in the repository
+        code_nodes: Number of CLASS/FUNCTION/INTERFACE nodes
+        
+    Returns:
+        Minimum number of diagrams required
+    """
+    settings = get_settings().documentation_heuristics
+    
+    # Edge case: not enough code nodes for any diagrams
+    if code_nodes < settings.min_code_nodes_for_diagrams:
+        return 0
+    
+    size = classify_repo_size(total_nodes)
+    
+    mins = {
+        "tiny": settings.tiny_repo_min_diagrams,
+        "small": settings.small_repo_min_diagrams,
+        "medium": settings.medium_repo_min_diagrams,
+        "large": settings.large_repo_min_diagrams,
+    }
+    
+    return mins.get(size, 1)
+
+
+def get_min_markdowns_for_repo(total_nodes: int) -> int:
+    """Get minimum number of additional markdown files required for a repository.
+    
+    README is always generated separately and not counted in this limit.
+    
+    Args:
+        total_nodes: Total number of KG nodes in the repository
+        
+    Returns:
+        Minimum number of additional markdown files required
+    """
+    settings = get_settings().documentation_heuristics
+    size = classify_repo_size(total_nodes)
+    
+    mins = {
+        "tiny": settings.tiny_repo_min_markdowns,
+        "small": settings.small_repo_min_markdowns,
+        "medium": settings.medium_repo_min_markdowns,
+        "large": settings.large_repo_min_markdowns,
+    }
+    
+    return mins.get(size, 0)

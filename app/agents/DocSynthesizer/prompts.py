@@ -21,7 +21,9 @@ def build_analyse_requirements_prompt(
     existing_markdown_files: str,
     node_count_info: str = "",
     max_diagrams_hint: str = "",
+    min_diagrams_hint: str = "",
     max_markdowns_hint: str = "",
+    min_markdowns_hint: str = "",
 ) -> str:
     return f"""
 You are a documentation planning assistant.
@@ -30,7 +32,9 @@ Given the repository information below, and the details of the current commit ch
 
 {node_count_info}
 {max_diagrams_hint}
+{min_diagrams_hint}
 {max_markdowns_hint}
+{min_markdowns_hint}
 
 PRINCIPLES — apply these to every diagram type:
 

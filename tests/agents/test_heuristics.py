@@ -8,6 +8,8 @@ from app.agents.common.heuristics import (
     classify_repo_size,
     get_max_diagrams_for_repo,
     get_max_markdowns_for_repo,
+    get_min_diagrams_for_repo,
+    get_min_markdowns_for_repo,
     should_generate_docs,
 )
 
@@ -220,3 +222,142 @@ class TestShouldGenerateDocs:
         assert should_generate_docs(10, 5) == True
         assert should_generate_docs(100, 50) == True
         assert should_generate_docs(500, 200) == True
+
+
+class TestGetMinDiagramsForRepo:
+    """Tests for get_min_diagrams_for_repo function."""
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_no_code_nodes(self, mock_settings):
+        """Test that repos with no code nodes get 0 minimum diagrams."""
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(100, 0) == 0
+        assert get_min_diagrams_for_repo(100, 2) == 0
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_insufficient_code_nodes(self, mock_settings):
+        """Test that repos with insufficient code nodes get 0 minimum diagrams."""
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(100, 2) == 0
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_tiny_repo_with_code(self, mock_settings):
+        """Test that tiny repos with code get appropriate minimum diagram."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.small_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_diagrams = 2
+        mock_settings.return_value.documentation_heuristics.large_repo_min_diagrams = 3
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(30, 5) == 1
+        assert get_min_diagrams_for_repo(60, 10) == 1
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_small_repo_with_code(self, mock_settings):
+        """Test that small repos with code get appropriate minimum diagram."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.small_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_diagrams = 2
+        mock_settings.return_value.documentation_heuristics.large_repo_min_diagrams = 3
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(80, 10) == 1
+        assert get_min_diagrams_for_repo(200, 20) == 1
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_medium_repo_with_code(self, mock_settings):
+        """Test that medium repos with code get appropriate minimum diagram."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.small_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_diagrams = 2
+        mock_settings.return_value.documentation_heuristics.large_repo_min_diagrams = 3
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(250, 30) == 2
+        assert get_min_diagrams_for_repo(400, 50) == 2
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_large_repo_with_code(self, mock_settings):
+        """Test that large repos with code get appropriate minimum diagram."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.small_repo_min_diagrams = 1
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_diagrams = 2
+        mock_settings.return_value.documentation_heuristics.large_repo_min_diagrams = 3
+        mock_settings.return_value.documentation_heuristics.min_code_nodes_for_diagrams = 3
+        
+        assert get_min_diagrams_for_repo(500, 50) == 3
+        assert get_min_diagrams_for_repo(1000, 100) == 3
+
+
+class TestGetMinMarkdownsForRepo:
+    """Tests for get_min_markdowns_for_repo function."""
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_tiny_repo(self, mock_settings):
+        """Test that tiny repos get appropriate minimum markdown."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.small_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_markdowns = 1
+        mock_settings.return_value.documentation_heuristics.large_repo_min_markdowns = 2
+        
+        assert get_min_markdowns_for_repo(30) == 0
+        assert get_min_markdowns_for_repo(60) == 0
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_small_repo(self, mock_settings):
+        """Test that small repos get appropriate minimum markdown."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.small_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_markdowns = 1
+        mock_settings.return_value.documentation_heuristics.large_repo_min_markdowns = 2
+        
+        assert get_min_markdowns_for_repo(80) == 0
+        assert get_min_markdowns_for_repo(200) == 0
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_medium_repo(self, mock_settings):
+        """Test that medium repos get appropriate minimum markdown."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.small_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_markdowns = 1
+        mock_settings.return_value.documentation_heuristics.large_repo_min_markdowns = 2
+        
+        assert get_min_markdowns_for_repo(250) == 1
+        assert get_min_markdowns_for_repo(400) == 1
+
+    @patch("app.agents.common.heuristics.get_settings")
+    def test_large_repo(self, mock_settings):
+        """Test that large repos get appropriate minimum markdown."""
+        mock_settings.return_value.documentation_heuristics.tiny_repo_max_nodes = 60
+        mock_settings.return_value.documentation_heuristics.small_repo_max_nodes = 200
+        mock_settings.return_value.documentation_heuristics.medium_repo_max_nodes = 400
+        mock_settings.return_value.documentation_heuristics.tiny_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.small_repo_min_markdowns = 0
+        mock_settings.return_value.documentation_heuristics.medium_repo_min_markdowns = 1
+        mock_settings.return_value.documentation_heuristics.large_repo_min_markdowns = 2
+        
+        assert get_min_markdowns_for_repo(500) == 2
+        assert get_min_markdowns_for_repo(1000) == 2

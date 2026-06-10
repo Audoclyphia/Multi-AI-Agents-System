@@ -142,12 +142,12 @@ Artifact planning uses KG node count heuristics to limit markdown generation bas
 
 - **Empty repos** (0 nodes): No artifacts
 - **Config-only repos** (0 code nodes): README only
-- **Tiny repos** (≤60 nodes): Max 1 additional markdown
-- **Small repos** (60-200 nodes): Max 2 additional markdowns
-- **Medium repos** (200-400 nodes): Max 4 additional markdowns
-- **Large repos** (≥400 nodes): Max 6 additional markdowns
+- **Tiny repos** (≤60 nodes): Min 0, max 1 additional markdown
+- **Small repos** (60-200 nodes): Min 0, max 2 additional markdowns
+- **Medium repos** (200-400 nodes): Min 1, max 4 additional markdowns
+- **Large repos** (≥400 nodes): Min 2, max 6 additional markdowns
 
-If KG query fails, falls back to default behavior without heuristics.
+If KG query fails, falls back to default behavior without heuristics. Minimums are enforced deterministically by adding default artifacts (CONTRIBUTING.md, ARCHITECTURE.md) when below threshold, since the Orchestrator uses deterministic rule-based planning (unlike DocSynthesizer which uses LLM-based planning with prompt hints).
 
 ---
 

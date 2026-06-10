@@ -95,6 +95,31 @@ def build_placeholders(specs: List[DiagramSpec], docs_dir: str = "docs") -> List
     return placeholders
 
 
+def build_markdown_references(markdown_outputs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Build markdown references from markdown_outputs config.
+
+    Each reference includes file path, title, and a brief description
+    to help the LLM understand what content will be in each file.
+    The description comes from the LLM's rationale field if available.
+    """
+    references = []
+    for output in markdown_outputs:
+        if not isinstance(output, dict):
+            continue
+        file_path = output.get("file_path") or output.get("filePath", "")
+        if not file_path or not file_path.strip():
+            continue
+        title = output.get("title", "")
+        # Use description from LLM's rationale if available, otherwise use title
+        description = output.get("description") or title or f"Documentation file: {file_path}"
+        references.append({
+            "file_path": file_path,
+            "title": title,
+            "description": description
+        })
+    return references
+
+
 def _build_repository_context_from_overview(
     existing: Dict[str, Any],
     overview: Dict[str, Any],
@@ -869,9 +894,16 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         }
     
     # Get deterministic caps based on repo size
-    from app.agents.common.heuristics import get_max_diagrams_for_repo, get_max_markdowns_for_repo
+    from app.agents.common.heuristics import (
+        get_max_diagrams_for_repo, 
+        get_max_markdowns_for_repo,
+        get_min_diagrams_for_repo,
+        get_min_markdowns_for_repo
+    )
     max_diagrams = get_max_diagrams_for_repo(total_nodes, code_nodes)
     max_markdowns = get_max_markdowns_for_repo(total_nodes)
+    min_diagrams = get_min_diagrams_for_repo(total_nodes, code_nodes)
+    min_markdowns = get_min_markdowns_for_repo(total_nodes)
     
     # Config-only repo: README only, no diagrams or extra markdowns
     if code_nodes == 0:
@@ -900,7 +932,9 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         existing_markdown_files=existing_markdown_files_str,
         node_count_info=f"Total KG nodes: {total_nodes}, Code nodes (CLASS/FUNCTION): {code_nodes}",
         max_diagrams_hint=f"Repository size suggests {max_diagrams} diagram(s) maximum",
+        min_diagrams_hint=f"Repository size requires at least {min_diagrams} diagram(s). Choose types that best fit the project structure." if min_diagrams > 0 else "",
         max_markdowns_hint=f"Repository size suggests {max_markdowns} additional markdown file(s) maximum",
+        min_markdowns_hint=f"Repository size requires at least {min_markdowns} additional markdown file(s)." if min_markdowns > 0 else "",
     )
     messages = [
         SystemMessage(content=build_system_analyse_node_prompt()),
@@ -997,6 +1031,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
                 existing_markdowns.append({
                     "filePath": new_file_path,
                     "title": mf.get("title", "Extra Docs"),
+                    "description": mf.get("rationale", ""),  # Capture LLM's rationale as description
                     "sections": ["project_overview", "development", "architecture"]  # Default or inferred
                 })
                 existing_markdowns_paths.add(new_file_path.lower())
@@ -1074,14 +1109,24 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
         readme_cfg["diagram_placeholders"] = placeholders
         agent_configs["readme"] = readme_cfg
 
+    # Build markdown references and inject into readme config
+    markdown_outputs = (agent_configs.get("readme") or {}).get("markdown") or []
+    markdown_refs: List[Dict[str, Any]] = []
+    if markdown_outputs and "readme" in planned:
+        markdown_refs = build_markdown_references(markdown_outputs)
+        readme_cfg = dict(agent_configs.get("readme") or {})
+        readme_cfg["markdown_references"] = markdown_refs
+        agent_configs["readme"] = readme_cfg
+
     logger.info(
-        "DocSynthesizer: planned=%s | diagram_placeholders=%d | task_type=%s",
-        planned, len(placeholders), state.get("task_type", "initialize"),
+        "DocSynthesizer: planned=%s | diagram_placeholders=%d | markdown_references=%d | task_type=%s",
+        planned, len(placeholders), len(markdown_refs), state.get("task_type", "initialize"),
     )
     return {
         "planned_agents": planned,
         "completed_agents": [],
         "diagram_placeholders": placeholders,
+        "markdown_references": markdown_refs,
         "agent_configs": agent_configs,
     }
 

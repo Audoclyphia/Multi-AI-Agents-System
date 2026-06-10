@@ -218,12 +218,12 @@ The DocSynthesizer uses KG node count heuristics to limit documentation generati
 
 - **Empty repos** (0 nodes): No documentation generated
 - **Config-only repos** (0 code nodes): README only
-- **Tiny repos** (≤60 nodes): Max 2 diagrams, 1 additional markdown
-- **Small repos** (60-200 nodes): Max 3 diagrams, 2 additional markdowns
-- **Medium repos** (200-400 nodes): Max 5 diagrams, 4 additional markdowns
-- **Large repos** (≥400 nodes): Max 8 diagrams, 6 additional markdowns
+- **Tiny repos** (≤60 nodes): Min 1 diagram, max 2 diagrams; max 1 additional markdown
+- **Small repos** (60-200 nodes): Min 1 diagram, max 3 diagrams; max 2 additional markdowns
+- **Medium repos** (200-400 nodes): Min 2 diagrams, max 5 diagrams; max 4 additional markdowns
+- **Large repos** (≥400 nodes): Min 3 diagrams, max 8 diagrams; max 6 additional markdowns
 
-These thresholds are configurable via environment variables (prefix: `DOC_HEURISTICS_`). See `DocumentationHeuristicsSettings` in `app/config/settings.py`.
+Minimums are flexible - the LLM chooses diagram types based on repo structure (clusters/modules). These thresholds are configurable via environment variables (prefix: `DOC_HEURISTICS_`). See `DocumentationHeuristicsSettings` in `app/config/settings.py`.
 
 ---
 

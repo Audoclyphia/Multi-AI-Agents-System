@@ -127,6 +127,7 @@ from ..state import (              # noqa: E402  — after local definitions
     KGSchemaInfo,
     KG_SCHEMA,
     KG_CONCEPTUAL_SCHEMA,
+    MarkdownReference,
 )
 
 
@@ -179,6 +180,7 @@ class ReadmeAgentState(TypedDict, total=False):
     readme_content: str
     readme_outputs: List[Dict[str, Any]]
     markdown_outputs: Optional[List[MarkdownOutputConfig]]
+    markdown_references: Optional[List[MarkdownReference]]  # other markdown files being generated
 
     # ---- Update mode (optional) -----------------------------------------
     existing_readme: Optional[str]       # previous README content for updates

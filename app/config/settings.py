@@ -322,6 +322,50 @@ class DocumentationHeuristicsSettings(BaseSettings):
         description="Max additional markdown files for large repos (≥400 nodes)"
     )
     
+    # Minimum diagrams by repo size (flexible, not hard types)
+    tiny_repo_min_diagrams: int = Field(
+        default=1,
+        validation_alias=AliasChoices("TINY_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for tiny repos (≤60 nodes)"
+    )
+    small_repo_min_diagrams: int = Field(
+        default=1,
+        validation_alias=AliasChoices("SMALL_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for small repos (60-200 nodes)"
+    )
+    medium_repo_min_diagrams: int = Field(
+        default=2,
+        validation_alias=AliasChoices("MEDIUM_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for medium repos (200-400 nodes)"
+    )
+    large_repo_min_diagrams: int = Field(
+        default=3,
+        validation_alias=AliasChoices("LARGE_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for large repos (≥400 nodes)"
+    )
+    
+    # Minimum markdowns by repo size (excluding README)
+    tiny_repo_min_markdowns: int = Field(
+        default=0,
+        validation_alias=AliasChoices("TINY_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for tiny repos"
+    )
+    small_repo_min_markdowns: int = Field(
+        default=0,
+        validation_alias=AliasChoices("SMALL_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for small repos"
+    )
+    medium_repo_min_markdowns: int = Field(
+        default=1,
+        validation_alias=AliasChoices("MEDIUM_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for medium repos"
+    )
+    large_repo_min_markdowns: int = Field(
+        default=2,
+        validation_alias=AliasChoices("LARGE_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for large repos"
+    )
+    
     # Minimum code nodes to generate diagrams (config-only repos get README only)
     min_code_nodes_for_diagrams: int = Field(
         default=3,

@@ -157,6 +157,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "deleted_nodes": deleted_nodes,
             "files": files,
             "markdown_outputs": self._normalize_markdown_outputs(config),
+            "markdown_references": kwargs.get("markdown_references") or [],
             "project_context": kwargs.get("project_context"),
             "project_readme": kwargs.get("project_readme"),
             "topology_edge_snapshot": kwargs.get("topology_edge_snapshot"),
