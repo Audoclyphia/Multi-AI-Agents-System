@@ -88,7 +88,13 @@ class CommitFetcherTool:
                     message=message,
                 )
 
+        # Prefer per-commit file lists; fall back to top-level task_data fields
+        raw_commit_dict = raw_commits[-1] if (raw_commits and isinstance(raw_commits, list)) else {}
+        if not isinstance(raw_commit_dict, dict):
+            raw_commit_dict = {}
+
         added_raw = (
+            raw_commit_dict.get("added") or
             task_data.get("added") or
             task_data.get("added_nodes") or
             config_data.get("added") or
@@ -111,6 +117,7 @@ class CommitFetcherTool:
                 added.append(str(item))
 
         raw_modified = (
+            raw_commit_dict.get("modified") or
             task_data.get("modified") or
             task_data.get("modified_nodes") or
             config_data.get("modified") or
@@ -120,6 +127,7 @@ class CommitFetcherTool:
         modified_nodes = self._coerce_nodes(raw_modified)
 
         raw_deleted = (
+            raw_commit_dict.get("deleted") or
             task_data.get("deleted") or
             task_data.get("deleted_nodes") or
             config_data.get("deleted") or
@@ -648,19 +656,10 @@ class DescriptionGeneratorTool:
         """
         from .prompts import SYSTEM_PROMPT, build_description_prompt
 
-        # Try KG-based description first
+        # Try KG-based description first (only shortcut when no LLM available)
         summary_description = self._summary_based_description(category, kg_context)
-        if summary_description:
+        if summary_description and self.llm is None:
             return summary_description
-        
-        # If no KG context, try extracting from commit message
-        added, removed, changed = self._extract_components_from_message(commit.get("message", ""))
-        if category.lower() == "added" and added:
-            return f"Add {', '.join(added[:3])}"
-        elif category.lower() == "removed" and removed:
-            return f"Remove {', '.join(removed[:3])}"
-        elif category.lower() == "changed" and changed:
-            return f"Update {', '.join(changed[:3])}"
         
         if self.llm is None:
             # Clean up commit message as description

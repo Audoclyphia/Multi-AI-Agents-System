@@ -15,6 +15,7 @@ Supported categories:
 - Added: New features
 - Changed: Changes in existing functionality
 - Removed: Removed features
+- Fixed: Bug fixes
 
 A single commit may contain multiple change groups. When asked to categorize,
 return all applicable groups rather than forcing a single category.
@@ -142,6 +143,7 @@ Categories:
 - Added: New features, classes, functions, endpoints, or models for the user
 - Changed: Changes in existing functionality, refactors, behavior updates, migrations
 - Removed: Removed features, deprecated classes, old endpoints, obsolete code
+- Fixed: Any bug fixes, performance issue resolutions, or error corrections
 
 Rules:
 - Include a group for EVERY distinct change type present in the commit.
@@ -150,15 +152,15 @@ Rules:
   "Added" group AND a "Removed" group.
 - Order groups by importance (most impactful type first).
 
-IMPORTANT: Generate more specific reasoning that explains WHAT is being added/changed/removed.
+IMPORTANT: Generate more specific reasoning that explains WHAT is being added/changed/removed/fixed.
 
 Respond with this exact JSON (one or more groups):
 {{
     "change_groups": [
         {{
-            "category": "Added|Changed|Removed",
+            "category": "Added|Changed|Removed|Fixed",
             "affected_areas": ["list", "of", "specific", "classes/functions/routes", "affected"],
-            "reasoning": "Specific explanation of what is being added/changed/removed and why it matters"
+            "reasoning": "Specific explanation of what is being added/changed/removed/fixed and why it matters"
         }}
     ]
 }}"""
@@ -212,12 +214,14 @@ COMPONENT DETAILS (from analysis):
 {chr(10).join(purposes[:5]) if purposes else 'See files changed above'}
 
 Instructions for high-quality descriptions:
-- Be SPECIFIC: mention class names, function names, API routes, or feature names when relevant
-- For ADDED: list what was added (classes, routes, models, components)
-- For REMOVED: list what was removed (deprecated classes, old endpoints, obsolete functions)
-- For CHANGED: describe what changed and how (behavior changes, parameter updates, refactoring)
-- Write for end-users who care about what functionality changed
-- Use clear, action-oriented language (Add, Remove, Change, Update, Rename)
+- Be SPECIFIC: mention class names, function names, API routes, or feature names when relevant.
+- Ensure the description is a complete, readable sentence starting with a capital letter.
+- For ADDED: explicitly name the newly added classes, routes, or modules.
+- For REMOVED: explicitly name the removed or deprecated components.
+- For CHANGED: clearly explain what logic was modified.
+- For FIXED: explain what bug or error was resolved.
+- Write for end-users who care about what functionality changed.
+- Use clear, action-oriented language (Add, Remove, Change, Update, Rename, Fix).
 - Be concise (1-2 sentences max)
 - Don't include commit hashes or technical implementation details
 - DO list specific component/class/function/route names when relevant

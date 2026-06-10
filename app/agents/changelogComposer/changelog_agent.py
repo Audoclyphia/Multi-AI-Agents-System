@@ -193,6 +193,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
         repository_id: Optional[str] = None,
         task_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        qa_feedback: Optional[str] = None,
     ) -> AgentOutput:
         """
         Generate changelog entries from task data.
@@ -217,6 +218,7 @@ class ChangelogComposerAgent(BaseAgent[ChangelogAgentState]):
             version=version,
             format_style=format_style,
             existing_changelog=existing_changelog,
+            qa_feedback=qa_feedback,
         )
 
         run_config = self._get_run_config(initial_state)

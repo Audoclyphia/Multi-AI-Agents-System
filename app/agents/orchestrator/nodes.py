@@ -706,7 +706,7 @@ async def scheduler_node(state: OrchestratorState) -> Dict[str, Any]:
     Evaluate the plan and current results to determine which agents to execute next.
     Pops steps from the plan whose dependencies have been completed.
     """
-    plan_steps = state.get("plan", {}).get("steps", [])
+    plan_steps = (state.get("plan") or {}).get("steps", [])
     if not plan_steps:
         return {"agents_to_run": [], "plan": {"steps": []}}
 
@@ -1029,7 +1029,10 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
         elif isinstance(current_change_log_file, str):
             existing_changelog = current_change_log_file
 
-    qa_feedback = state.get("agent_feedback", {}).get("changelog")
+    feedback_dict = state.get("agent_feedback")
+    if not isinstance(feedback_dict, dict):
+        feedback_dict = {}
+    qa_feedback = feedback_dict.get("changelog")
 
     try:
         result = await agent.execute(
