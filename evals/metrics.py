@@ -987,7 +987,8 @@ def evaluate_orchestrator_result(
 
     # --- Quality signals ---
     comments_agent_status = 0.0
-    changelog_agent_status = 1.0 if task_type == "initialize" else 0.0
+    changelog_agent_status = 0.0  # not applicable for init; real value set below for update only
+
 
     agent_results = orchestrator_result.get("agent_results")
     doc_synth_status = 0.0
@@ -1106,6 +1107,19 @@ def evaluate_orchestrator_result(
         notes.append("Documentation field is short or missing; orchestration output may be incomplete.")
 
     weights = get_base_metric_weights(metric_profile, "orchestration")
+    if task_type == "initialize":
+        cl_w = weights.get("changelog_agent_status", 0.0)
+        remaining_keys = [k for k in weights if k != "changelog_agent_status"]
+        total_remaining = sum(weights[k] for k in remaining_keys)
+        if cl_w > 0 and total_remaining > 0:
+            scale = (total_remaining + cl_w) / total_remaining
+            weights = {
+                k: (weights[k] * scale if k != "changelog_agent_status" else 0.0)
+                for k in weights
+            }
+        else:
+            weights = {**weights, "changelog_agent_status": 0.0}
+    
     score = _clamp01(
         weights.get("field_presence", 0.0) * field_presence
         + weights.get("task_type_valid", 0.0) * task_type_valid

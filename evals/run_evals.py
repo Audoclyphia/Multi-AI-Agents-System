@@ -24,6 +24,7 @@ from .metrics import (
     _extract_api_entities,
     _extract_readme_entities,
     _extract_uml_entities,
+    _unavailable,
     compute_weighted_overall,
     evaluate_api_document,
     evaluate_changelog_quality,
@@ -164,12 +165,16 @@ def main() -> int:
                 entity_records,
                 metric_profile,
             ),
-            "changelog": evaluate_changelog_quality(
-                repo_artifacts.changelog_text,
-                _extract_commits_from_orchestrator(repo_artifacts.orchestrator_result),
-                repo_artifacts.knowledge_graph_entities,
-                entity_records,
-                metric_profile,
+            "changelog": (
+                evaluate_changelog_quality(
+                    repo_artifacts.changelog_text,
+                    _extract_commits_from_orchestrator(repo_artifacts.orchestrator_result),
+                    repo_artifacts.knowledge_graph_entities,
+                    entity_records,
+                    metric_profile,
+                )
+                if repo_artifacts.lifecycle_stage == "update"
+                else _unavailable("Changelog not generated during initialization.")
             ),
             "orchestration": evaluate_orchestrator_result(
                 repo_artifacts.orchestrator_result,
