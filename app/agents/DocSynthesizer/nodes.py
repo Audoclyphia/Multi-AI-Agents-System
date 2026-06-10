@@ -480,6 +480,8 @@ async def shared_retrieval_node(
             retrieval_tasks["core"] = kg.execute_query(kg_queries.core_components(), {"repo_id": repo_id})
             retrieval_tasks["entry"] = kg.execute_query(kg_queries.entry_points(), {"repo_id": repo_id})
             retrieval_tasks["details"] = kg.execute_query(kg_queries.entry_points_and_snippets(), {"repo_id": repo_id})
+            # Fetch node counts for heuristic-based documentation sizing
+            retrieval_tasks["node_counts"] = kg.execute_query(kg_queries.repository_node_counts(), {"repo_id": repo_id})
 
         if need_clusters:
             retrieval_tasks["clusters"] = kg.execute_query(kg_queries.cluster_summaries(), {"repo_id": repo_id})
@@ -530,6 +532,29 @@ async def shared_retrieval_node(
                     0,
                     int(overview.get("file_count") or 0) - len(overview.get("files") or []),
                 )
+
+                # Process node counts for heuristic-based documentation sizing
+                node_counts_rows = batch_results.get("node_counts")
+                node_counts_by_kind = {}
+                total_nodes = 0
+                code_nodes = 0  # CLASS + FUNCTION + INTERFACE
+                
+                if node_counts_rows:
+                    for row in node_counts_rows:
+                        kind = row.get("kind")
+                        count = row.get("count", 0)
+                        if kind:
+                            node_counts_by_kind[kind] = count
+                        total_count = row.get("total_count", 0)
+                        if total_count:
+                            total_nodes = total_count
+                        if kind in ["CLASS", "FUNCTION", "INTERFACE"]:
+                            code_nodes += count
+                
+                # Add node counts to overview and repository context
+                overview["node_counts"] = node_counts_by_kind
+                overview["total_nodes"] = total_nodes
+                overview["code_nodes"] = code_nodes
 
                 repository_context = _build_repository_context_from_overview(
                     repository_context,
@@ -827,6 +852,38 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
 
     # Merge: KG data is the baseline; caller-supplied context wins on every key.
     repo_ctx = {**kg_repo_ctx, **(state.get("repository_context") or {})}
+    
+    # Get node counts from repository context (fetched by shared_retrieval_node)
+    total_nodes = repo_ctx.get("total_nodes", 0)
+    code_nodes = repo_ctx.get("code_nodes", 0)
+    
+    # Check if we should generate docs at all using heuristics
+    from app.agents.common.heuristics import should_generate_docs
+    if not should_generate_docs(total_nodes, code_nodes):
+        logger.info("DocSynthesizer: Repository has no nodes, skipping documentation generation")
+        return {
+            "messages": [],
+            "diagram_specs": [],
+            "agent_configs": {},
+            "intermediate_results": [{"step": "requirements_analysis", "skipped": True, "reason": "empty_repo"}],
+        }
+    
+    # Get deterministic caps based on repo size
+    from app.agents.common.heuristics import get_max_diagrams_for_repo, get_max_markdowns_for_repo
+    max_diagrams = get_max_diagrams_for_repo(total_nodes, code_nodes)
+    max_markdowns = get_max_markdowns_for_repo(total_nodes)
+    
+    # Config-only repo: README only, no diagrams or extra markdowns
+    if code_nodes == 0:
+        logger.info("DocSynthesizer: Repository has no code nodes, generating README only")
+        return {
+            "messages": [],
+            "diagram_specs": [],
+            "agent_configs": {"readme": {"markdown": [{"filePath": "README.md"}]}},
+            "intermediate_results": [{"step": "requirements_analysis", "skipped": True, "reason": "config_only_repo"}],
+        }
+    
+    # Build prompt with node count context (informative, not binding)
     prompt = build_analyse_requirements_prompt(
         repo_name=repo_ctx.get("full_name", repo_ctx.get("name", "unknown")),
         language=repo_ctx.get("language", "unknown"),
@@ -841,6 +898,9 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         files_info=files_info,
         existing_diagram_specs=existing_specs_str,
         existing_markdown_files=existing_markdown_files_str,
+        node_count_info=f"Total KG nodes: {total_nodes}, Code nodes (CLASS/FUNCTION): {code_nodes}",
+        max_diagrams_hint=f"Repository size suggests {max_diagrams} diagram(s) maximum",
+        max_markdowns_hint=f"Repository size suggests {max_markdowns} additional markdown file(s) maximum",
     )
     messages = [
         SystemMessage(content=build_system_analyse_node_prompt()),
@@ -879,6 +939,21 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         logger.warning("DocSynthesizer: failed to parse requirements from LLM: %s", exc)
 
     logger.info("DocSynthesizer: LLM suggested %d diagram specs and %d markdown files", len(specs), len(markdown_files))
+    
+    # Apply deterministic caps to LLM output (enforce limits)
+    if len(specs) > max_diagrams:
+        logger.info(
+            "DocSynthesizer: LLM suggested %d diagrams, capping at %d based on repo size (%d nodes)",
+            len(specs), max_diagrams, total_nodes
+        )
+        specs = specs[:max_diagrams]
+    
+    if len(markdown_files) > max_markdowns:
+        logger.info(
+            "DocSynthesizer: LLM suggested %d markdown files, capping at %d based on repo size (%d nodes)",
+            len(markdown_files), max_markdowns, total_nodes
+        )
+        markdown_files = markdown_files[:max_markdowns]
     
     # Update agent configs to include markdown files if any
     agent_configs = dict(state.get("agent_configs") or {})
