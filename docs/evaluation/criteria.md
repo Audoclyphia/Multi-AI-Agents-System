@@ -5,12 +5,13 @@ This document defines what we evaluate and why.
 ## Why evaluate this way
 
 The system generates multiple artifact types, so one single metric is not enough.
-We need criteria that answer four practical questions:
+We need criteria that answer five practical questions:
 
 1. Is the generated documentation structurally complete?
 2. Is it technically plausible and consistent with expected format rules?
 3. Is it readable and useful to developers?
 4. Is the pipeline metadata complete enough for monitoring and later research analysis?
+5. Does the documentation set represent the knowledge graph (nodes and relations) appropriately for each doc type, and overall across artifacts?
 
 Runtime execution mode:
 - evaluator CLI in [evals](../../evals/README.md) is deterministic and file-based.
@@ -21,7 +22,7 @@ Runtime execution mode:
 The criteria are grounded in the requested papers, but implemented in an evaluator-friendly deterministic form:
 
 - DocAgent-inspired decomposition:
-	- completeness + helpfulness + truthfulness dimensions are represented through structural checks, readability/utility proxies, and entity existence-ratio.
+	- completeness + helpfulness + truthfulness dimensions are represented through structural checks, readability/utility proxies, entity existence-ratio (precision), and entity recall (KG coverage per doc type and portfolio).
 - CodeWiki-inspired rubric framing:
 	- category-level scores are aggregated with explicit weights and mapped to 1-5 rubric levels.
 - Prometheus-inspired retrieval quality:
@@ -41,6 +42,7 @@ What we check:
 - each operation has summary/description/responses
 - HTTP methods are valid
 - optional truthfulness via entity existence-ratio against KG inventory
+- optional KG coverage via entity_recall against API cohort (ENDPOINT, CLASS, FUNCTION kinds)
 
 Why:
 - this matches the quality dimensions already used in the API RAGAS tests (completeness, accuracy, clarity, compliance)
@@ -58,6 +60,7 @@ What we check:
 - simple readability proxy
 - minimum content length
 - optional truthfulness via entity existence-ratio against KG inventory
+- optional KG coverage via entity_recall against README cohort (REPOSITORY, MODULE, CLUSTER, CLASS kinds)
 
 Why:
 - README usefulness depends on discoverability, structure, and clarity for new contributors
@@ -75,6 +78,7 @@ What we check:
 - error marker absence
 - SVG render success (matching `.svg` outputs without render-error markers) as a major requirement
 - optional truthfulness via entity existence-ratio against KG inventory
+- optional KG coverage via entity_recall and relation_recall against UML cohort
 
 Why:
 - diagram quality is not only syntax; it also needs meaningful structure and proven renderability
@@ -116,3 +120,20 @@ Why:
 Code sources:
 - [evals/loaders.py](../../evals/loaders.py)
 - [evals/metrics.py](../../evals/metrics.py)
+
+## 6. KG documentation coverage (cross-artifact)
+
+What we check:
+- entity_recall per document type against doc-type KG cohorts
+- portfolio entity_recall across README + API + UML union
+- relation_recall for UML diagrams when KG relations are available
+- undocumented_entities and undocumented_relations lists for debugging
+
+Why:
+- a README should not be penalized for omitting every FUNCTION, but the doc suite overall should represent most important KG nodes
+- separates hallucination detection (precision) from omission detection (recall)
+
+Code sources:
+- [evals/kg_coverage.py](../../evals/kg_coverage.py)
+- [scripts/export_eval_context.py](../../scripts/export_eval_context.py)
+- [tests/test_kg_coverage.py](../../tests/test_kg_coverage.py)

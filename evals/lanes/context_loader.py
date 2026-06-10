@@ -24,24 +24,23 @@ _DEFAULT_SIDECAR_DIR = (
     Path(__file__).resolve().parents[2] / "tests" / "artifacts" / "context"
 )
 
-# ── KG Cypher queries ──────────────────────────────────────────────────────────
-_QUERIES = {
+# KGNode schema queries (repo_id matches Neo4j KGNode.repo_id)
+_KGNODE_QUERIES = {
     "classes": (
-        "MATCH (r:Repository {name: $repo_name})-[:CONTAINS]->(c:Class) "
-        "RETURN c.name AS name LIMIT 50"
+        "MATCH (n:KGNode {repo_id: $repo_id, kind: 'CLASS'}) "
+        "RETURN n.name AS name LIMIT 50"
     ),
     "functions": (
-        "MATCH (r:Repository {name: $repo_name})-[:CONTAINS]->(f:Function) "
-        "WHERE f.visibility = 'public' OR f.visibility IS NULL "
-        "RETURN f.name AS name LIMIT 100"
+        "MATCH (n:KGNode {repo_id: $repo_id, kind: 'FUNCTION'}) "
+        "RETURN n.name AS name LIMIT 100"
     ),
     "endpoints": (
-        "MATCH (r:Repository {name: $repo_name})-[:CONTAINS]->(e:Endpoint) "
-        "RETURN e.method + ' ' + e.path AS name LIMIT 50"
+        "MATCH (n:KGNode {repo_id: $repo_id, kind: 'ENDPOINT'}) "
+        "RETURN coalesce(n.metadata.method, '') + ' ' + coalesce(n.metadata.path, n.name) AS name LIMIT 50"
     ),
     "description": (
-        "MATCH (r:Repository {name: $repo_name}) "
-        "RETURN r.description AS description LIMIT 1"
+        "MATCH (n:KGNode {repo_id: $repo_id, kind: 'REPOSITORY'}) "
+        "RETURN coalesce(n.summary.purpose, n.name) AS description LIMIT 1"
     ),
 }
 
@@ -74,7 +73,7 @@ def _load_from_sidecar(
 
 
 def _load_from_kg(repo_name: str, max_chars: int) -> Optional[str]:
-    """Query the live Neo4j KG. Returns None on any failure."""
+    """Query the live Neo4j KG using KGNode schema. Returns None on any failure."""
     try:
         from neo4j import GraphDatabase
 
@@ -85,8 +84,8 @@ def _load_from_kg(repo_name: str, max_chars: int) -> Optional[str]:
 
         data: dict = {}
         with driver.session() as session:
-            for key, query in _QUERIES.items():
-                rows = session.run(query, repo_name=repo_name).data()
+            for key, query in _KGNODE_QUERIES.items():
+                rows = session.run(query, repo_id=repo_name).data()
                 if key == "description":
                     data[key] = rows[0].get("description") if rows else None
                 else:

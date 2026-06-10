@@ -304,13 +304,35 @@ def _predict_category_average(
                     isinstance(category, dict)
                     and category.get("available", False)
                     and isinstance(metrics, dict)
-                    and workflow_metric_name in metrics
                 ):
-                    values.append(max(0.0, min(1.0, float(metrics.get(workflow_metric_name, 0.0)))))
+                    orchestr_w = candidate.get("orchestration_metric_weights", {})
+                    if isinstance(orchestr_w, dict) and orchestr_w:
+                        # Predict the full orchestration score under candidate weights so
+                        # that weight perturbations actually affect the loss function.
+                        # This mirrors what the live evaluator computes.
+                        score = sum(
+                            float(w) * float(metrics.get(k, 0.0))
+                            for k, w in orchestr_w.items()
+                        )
+                        values.append(max(0.0, min(1.0, score)))
+                    elif workflow_metric_name in metrics:
+                        # Fallback: no candidate weights — use the raw metric value.
+                        values.append(max(0.0, min(1.0, float(metrics[workflow_metric_name]))))
+                    else:
+                        values.append(0.0)
                 else:
-                    # Missing workflow metric (or unavailable orchestration payload)
-                    # is treated as zero so target fitting still includes both agents.
+                    # Missing orchestration payload — treated as zero.
                     values.append(0.0)
+                continue
+
+            # Non-workflow orchestration target: apply candidate weights to all metrics.
+            orchestr_w = candidate.get("orchestration_metric_weights", {})
+            if isinstance(orchestr_w, dict) and all(key in metrics for key in orchestr_w):
+                score = 0.0
+                for key, weight in orchestr_w.items():
+                    score += float(weight) * float(metrics.get(key, 0.0))
+                score = max(0.0, min(1.0, score))
+                values.append(score)
                 continue
 
         if not isinstance(category, dict) or not category.get("available", False):
@@ -340,16 +362,6 @@ def _predict_category_average(
             score = max(0.0, min(1.0, score))
             values.append(score)
             continue
-
-        if category_name == "orchestration":
-            orchestr_w = candidate.get("orchestration_metric_weights", {})
-            if isinstance(orchestr_w, dict) and all(key in metrics for key in orchestr_w):
-                score = 0.0
-                for key, weight in orchestr_w.items():
-                    score += float(weight) * float(metrics.get(key, 0.0))
-                score = max(0.0, min(1.0, score))
-                values.append(score)
-                continue
 
         values.append(float(category.get("score", 0.0)))
 

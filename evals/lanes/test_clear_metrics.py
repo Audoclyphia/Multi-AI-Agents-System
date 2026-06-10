@@ -150,44 +150,62 @@ def _infer_clear_metrics_from_artifacts(repo_dir: Path) -> Dict[str, Any]:
 
 def _compute_clear_composite_score(metrics: Dict[str, Any]) -> Dict[str, float]:
     """Compute CLEAR composite score from individual dimensions.
-    
+
     CLEAR = wC·Cnorm + wL·Lnorm + wE·E + wA·A + wR·R
     Default equal weighting (wi=0.2) provides balanced assessment.
+
+    Dimension definitions (per CLEAR paper):
+      C (Cost):       Normalized inverse of total_usd spend.
+      L (Latency):    Normalized inverse of total_seconds.
+      E (Efficacy):   QA verifier pass-rate — did the outputs meet quality bar?
+      A (Assurance):  Milestone completion rate — did the pipeline reach key checkpoints?
+      R (Reliability): Operational stability — agent success / artifact generation rate.
     """
     # Default weights (equal weighting)
     weights = {"cost": 0.2, "latency": 0.2, "efficacy": 0.2, "assurance": 0.2, "reliability": 0.2}
-    
-    # Extract dimension scores (normalized 0-1)
+
+    # C — Cost: lower is better; placeholder until historical min/max are available.
     cost_score = 0.0
     if metrics.get("cost") and metrics["cost"].get("total_usd") is not None:
-        # Lower cost is better - normalize inversely
-        # For now, use placeholder normalization
-        cost_score = 0.5  # Placeholder - needs historical data for min-max scaling
-    
+        cost_score = 0.5  # Placeholder — needs historical data for min-max scaling
+
+    # L — Latency: lower is better; placeholder until historical min/max are available.
     latency_score = 0.0
     if metrics.get("latency") and metrics["latency"].get("total_seconds") is not None:
-        # Lower latency is better - normalize inversely
-        latency_score = 0.5  # Placeholder - needs historical data for min-max scaling
-    
+        latency_score = 0.5  # Placeholder — needs historical data for min-max scaling
+
+    # E — Efficacy: fraction of generated artifacts that pass QA verification.
     efficacy_score = 0.0
     if metrics.get("qa_outcomes"):
-        efficacy_score = metrics["qa_outcomes"].get("qa_verifier_pass_rate", 0.0)
-    
+        efficacy_score = float(metrics["qa_outcomes"].get("qa_verifier_pass_rate", 0.0))
+
+    # A — Assurance: milestone completion rate (M1–M6 pipeline checkpoints).
+    # This captures whether the pipeline reached key execution milestones, which is
+    # a process-quality signal distinct from artifact quality (Efficacy).
     assurance_score = 0.0
-    if metrics.get("reliability"):
-        assurance_score = metrics["reliability"].get("doc_generation_success_rate", 0.0)
-    
-    reliability_score = 0.0
     if metrics.get("milestones"):
-        # Count passed milestones
         passed = sum(
             1
             for k, v in metrics["milestones"].items()
             if k != "source" and v is True
         )
-        total = 6  # M1-M6
-        reliability_score = passed / total if total > 0 else 0.0
-    
+        total = 6  # M1–M6
+        assurance_score = passed / total if total > 0 else 0.0
+
+    # R — Reliability: operational stability of the agent pipeline.
+    # Combines artifact generation success with agent failure signal when available.
+    reliability_score = 0.0
+    if metrics.get("reliability"):
+        rel = metrics["reliability"]
+        doc_success = float(rel.get("doc_generation_success_rate") or 0.0)
+        agent_failure = rel.get("agent_failure_rate")
+        if agent_failure is not None:
+            # agent_failure_rate=0 is perfect; invert to get a success-oriented score.
+            reliability_score = max(0.0, min(1.0, (1.0 - float(agent_failure)) * 0.5 + doc_success * 0.5))
+        else:
+            # Only artifact generation signal available.
+            reliability_score = doc_success
+
     # Compute composite score
     composite = (
         weights["cost"] * cost_score
@@ -196,7 +214,7 @@ def _compute_clear_composite_score(metrics: Dict[str, Any]) -> Dict[str, float]:
         + weights["assurance"] * assurance_score
         + weights["reliability"] * reliability_score
     )
-    
+
     return {
         "composite": round(composite, 4),
         "cost_score": round(cost_score, 4),

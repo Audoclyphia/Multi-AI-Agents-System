@@ -161,8 +161,20 @@ def compute_clear_composite_score(metrics: Dict[str, Any]) -> Dict[str, float]:
         latency_score = 0.5  # Placeholder - needs historical data for min-max scaling
     
     efficacy_score = 0.0
+    qa_rate = 0.0
     if metrics.get("qa_outcomes"):
-        efficacy_score = metrics["qa_outcomes"].get("qa_verifier_pass_rate", 0.0)
+        qa_rate = float(metrics["qa_outcomes"].get("qa_verifier_pass_rate", 0.0) or 0.0)
+        efficacy_score = qa_rate
+
+    kg_coverage = metrics.get("kg_coverage") or {}
+    kg_recall = float(kg_coverage.get("entity_recall_portfolio", 0.0) or 0.0)
+    kg_relation_recall = float(kg_coverage.get("relation_recall_uml", 0.0) or 0.0)
+    if kg_recall > 0.0 or kg_relation_recall > 0.0:
+        kg_composite = 0.7 * kg_recall + 0.3 * kg_relation_recall if kg_relation_recall > 0.0 else kg_recall
+        if qa_rate > 0.0:
+            efficacy_score = 0.6 * qa_rate + 0.4 * kg_composite
+        else:
+            efficacy_score = kg_composite
     
     assurance_score = 0.0
     if metrics.get("reliability"):
@@ -195,6 +207,8 @@ def compute_clear_composite_score(metrics: Dict[str, Any]) -> Dict[str, float]:
         "efficacy_score": round(efficacy_score, 4),
         "assurance_score": round(assurance_score, 4),
         "reliability_score": round(reliability_score, 4),
+        "kg_entity_recall_portfolio": round(kg_recall, 4),
+        "kg_relation_recall_uml": round(kg_relation_recall, 4),
     }
 
 
