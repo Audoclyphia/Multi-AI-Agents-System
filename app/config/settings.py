@@ -416,6 +416,12 @@ class Settings(BaseSettings):
         description="Max number of markdown docs generated per run. README.md is always index 0.",
     )
 
+    artifacts_root: str = Field(
+        default="tests/artifacts/orchestrator",
+        validation_alias=AliasChoices("ARTIFACTS_ROOT"),
+        description="Directory where CLEAR metrics and other artifacts will be saved.",
+    )
+
     rabbitmq: RabbitMQSettings = Field(default_factory=RabbitMQSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     knowledge_graph: KnowledgeGraphSettings = Field(default_factory=KnowledgeGraphSettings)

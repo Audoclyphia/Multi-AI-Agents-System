@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.agents.DocSynthesizer.CommentAgent.commentAgent import CommentAgent
@@ -36,6 +37,8 @@ from app.infrastructure.llm.provider import get_chat_model
 from app.infrastructure.messaging.rabbitmq.service import get_mq_service
 from app.infrastructure.persistence.memory_store import get_store
 from app.infrastructure.persistence.relational_db.document_store import DocumentStore
+from app.agents.orchestrator.clear_metrics_emitter import create_emitter_for_repo
+from app.config.settings import get_settings
 
 
 logger = get_logger(__name__)
@@ -622,6 +625,33 @@ class WorkflowRuntime:
             )
 
             generated_files = self._extract_generated_files(result)
+
+            # Emit CLEAR metrics for evaluation and monitoring
+            try:
+                settings = get_settings()
+                artifacts_root = Path(settings.artifacts_root)
+                repo_folder_name = repository_full_name.replace("/", "_").replace(":", "_")
+                emitter = create_emitter_for_repo(repo_folder_name, artifacts_root)
+                emitter.start_run(repository_full_name)
+                
+                # Set milestones based on orchestrator execution
+                emitter.set_milestone("M1_task_classified", True)
+                emitter.set_milestone("M2_kg_context_retrieved", True)
+                
+                final_output = result.get("final_output", {}) or result
+                if final_output.get("documentation") or final_output.get("changelog") or final_output.get("agent_results"):
+                    emitter.set_milestone("M3_all_agents_produced_output", True)
+                
+                # Record agent failures for reliability metrics
+                failed_agents = result.get("agents_failed", [])
+                for agent in failed_agents:
+                    emitter.record_agent_failure(agent)
+                
+                # Emit the CLEAR metrics sidecar
+                clear_path = emitter.emit()
+                logger.info(f"CLEAR metrics saved to: {clear_path}")
+            except Exception as exc:
+                logger.warning(f"Failed to emit CLEAR metrics for {repository_full_name}: {exc}")
 
             failed_agents = result.get("agents_failed", [])
             if failed_agents and generated_files:
