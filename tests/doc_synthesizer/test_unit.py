@@ -931,14 +931,17 @@ class TestPublicAPI:
 # ===========================================================================
 
 class TestRetryDispatchNode:
-    """retry_dispatch_node handles QA feedback by forcing update mode and injecting drafts."""
+    """retry_dispatch_node handles QA feedback by preserving original task_type and injecting drafts."""
 
-    async def test_retry_dispatch_forces_update_and_injects_draft(self):
+    async def test_retry_dispatch_preserves_initialize_task_type_and_injects_draft(self):
         """
         When QA fails on an initialization run, retry_dispatch_node should:
-        1. Force task_type to "update"
-        2. Inject the flawed draft into existing_docs
-        3. Re-run the failed agent
+        1. Preserve the original task_type (initialize) instead of forcing update
+        2. Inject the flawed draft into existing_docs so agent can patch it
+        3. Re-run the failed agent with the correct workflow
+        
+        This is the core bug fix: initialize tasks should retry with initialize workflow,
+        not be forced to update workflow which requires changed nodes that may not exist.
         """
         from app.agents.DocSynthesizer.nodes import retry_dispatch_node
         
@@ -969,11 +972,250 @@ class TestRetryDispatchNode:
         called_state = args[2] 
         
         # 2. Verify state manipulation
-        assert called_state["task_type"] == "update", "Dispatch failed to force update mode"
+        assert called_state["task_type"] == "initialize", "Dispatch failed to preserve original task_type"
         assert called_state["existing_docs"]["api"] == "flawed draft content", "Dispatch failed to inject draft"
         
         # 3. Verify the agent was re-run successfully
         assert result["sub_agent_results"]["api"]["status"] == "success"
+
+    async def test_retry_dispatch_preserves_update_task_type(self):
+        """
+        Test that retry preserves update task type and passes all required data.
+        
+        Verifies that when an update task fails QA:
+        1. task_type remains "update" (not forced to something else)
+        2. Bad draft is passed in existing_docs for patching
+        3. QA feedback is preserved for the agent to fix issues
+        4. added_nodes and modified_nodes are preserved (required for update workflow)
+        
+        This ensures update tasks continue to work correctly after the fix.
+        """
+        from app.agents.DocSynthesizer.nodes import retry_dispatch_node
+        
+        mock_run_single_agent = AsyncMock(return_value={"content": "patched content"})
+        mock_diagrams_agent = AsyncMock()
+        
+        state = DocSynthesizerState(
+            task_type="update",
+            planned_agents=["diagrams"],
+            sub_agent_results={"diagrams": {"content": '{"arch": "mermaid code"}'}},
+            agent_feedback={"diagrams": {"issues": ["Invalid syntax"]}},
+            added_nodes=[{"uri": "node1", "kind": "CLASS"}],
+            modified_nodes=[{"uri": "node2", "kind": "CLASS"}],
+            qa_results={"diagrams": {"verification_passed": False}}
+        )
+        
+        config = {
+            "configurable": {
+                "sub_agents": {"diagrams": mock_diagrams_agent},
+                "run_single_agent": mock_run_single_agent
+            }
+        }
+        
+        result = await retry_dispatch_node(state, config)
+        
+        mock_run_single_agent.assert_called_once()
+        args, _ = mock_run_single_agent.call_args
+        called_state = args[2]
+        
+        # Verify task_type is preserved as update
+        assert called_state["task_type"] == "update"
+        # Verify bad draft is passed in existing_docs
+        assert called_state["existing_docs"]["diagrams"] == '{"arch": "mermaid code"}'
+        # Verify QA feedback is preserved
+        assert called_state["agent_feedback"]["diagrams"]["issues"] == ["Invalid syntax"]
+        # Verify added/modified nodes are preserved for update workflow
+        assert called_state["added_nodes"] == [{"uri": "node1", "kind": "CLASS"}]
+        assert called_state["modified_nodes"] == [{"uri": "node2", "kind": "CLASS"}]
+
+    async def test_retry_dispatch_preserves_regenerate_task_type(self):
+        """
+        Test that retry preserves regenerate task type (future-proof).
+        
+        Verifies that when a regenerate task fails QA:
+        1. task_type remains "regenerate" (not forced to update)
+        2. Bad draft is passed in existing_docs
+        3. QA feedback is preserved
+        
+        This ensures future regenerate tasks will work correctly without being
+        forced to update workflow.
+        """
+        from app.agents.DocSynthesizer.nodes import retry_dispatch_node
+        
+        mock_run_single_agent = AsyncMock(return_value={"content": "regenerated content"})
+        mock_readme_agent = AsyncMock()
+        
+        state = DocSynthesizerState(
+            task_type="regenerate",
+            planned_agents=["readme"],
+            documentation_sections={"readme": "old content"},
+            agent_feedback={"readme": {"issues": ["Outdated information"]}},
+            qa_results={"readme": {"verification_passed": False}}
+        )
+        
+        config = {
+            "configurable": {
+                "sub_agents": {"readme": mock_readme_agent},
+                "run_single_agent": mock_run_single_agent
+            }
+        }
+        
+        result = await retry_dispatch_node(state, config)
+        
+        mock_run_single_agent.assert_called_once()
+        args, _ = mock_run_single_agent.call_args
+        called_state = args[2]
+        
+        # Verify task_type is preserved as regenerate
+        assert called_state["task_type"] == "regenerate"
+        # Verify bad draft is passed
+        assert called_state["existing_docs"]["readme"] == "old content"
+        # Verify QA feedback is preserved
+        assert called_state["agent_feedback"]["readme"]["issues"] == ["Outdated information"]
+
+    async def test_retry_dispatch_handles_multiple_agents(self):
+        """
+        Test that retry handles multiple failing agents with correct task_type.
+        
+        Verifies that when multiple agents fail QA simultaneously:
+        1. Each agent is retried with the original task_type preserved
+        2. Each agent receives its own bad draft in existing_docs
+        3. Each agent receives its own QA feedback
+        4. All agents complete successfully
+        
+        This ensures the fix works correctly for complex scenarios with multiple failures.
+        """
+        from app.agents.DocSynthesizer.nodes import retry_dispatch_node
+        
+        mock_run_single_agent = AsyncMock(side_effect=[
+            {"content": "patched readme"},
+            {"content": "patched diagrams"}
+        ])
+        mock_readme_agent = AsyncMock()
+        mock_diagrams_agent = AsyncMock()
+        
+        state = DocSynthesizerState(
+            task_type="initialize",
+            planned_agents=["readme", "diagrams"],
+            documentation_sections={
+                "readme": "flawed readme",
+                "diagrams": '{"arch": "bad mermaid"}'
+            },
+            agent_feedback={
+                "readme": {"issues": ["Entity hallucination"]},
+                "diagrams": {"issues": ["Invalid syntax"]}
+            },
+            qa_results={
+                "readme": {"verification_passed": False},
+                "diagrams": {"verification_passed": False}
+            }
+        )
+        
+        config = {
+            "configurable": {
+                "sub_agents": {
+                    "readme": mock_readme_agent,
+                    "diagrams": mock_diagrams_agent
+                },
+                "run_single_agent": mock_run_single_agent
+            }
+        }
+        
+        result = await retry_dispatch_node(state, config)
+        
+        # Verify both agents were called
+        assert mock_run_single_agent.call_count == 2
+        # Verify both succeeded
+        assert result["sub_agent_results"]["readme"]["status"] == "success"
+        assert result["sub_agent_results"]["diagrams"]["status"] == "success"
+
+    async def test_smoke_agent_receives_draft_and_feedback_to_learn(self):
+        """
+        Smoke test to validate the complete QA retry flow:
+        1. Agent generates a draft with a mistake
+        2. QA Verifier flags the mistake and provides feedback
+        3. retry_dispatch_node passes both draft and feedback to agent
+        4. Agent receives the data and can learn from its mistake
+        
+        This is a paranoid validation that the entire data flow works correctly.
+        """
+        from app.agents.DocSynthesizer.nodes import retry_dispatch_node
+        
+        # Simulate an agent that "learns" by checking it received draft + feedback
+        agent_received_state = {}
+        
+        async def mock_learning_agent(name, agent, state):
+            """Mock agent that captures what it receives to verify learning capability."""
+            nonlocal agent_received_state
+            agent_received_state = dict(state)
+            # Simulate agent using draft + feedback to improve
+            draft = state.get("existing_docs", {}).get(name)
+            feedback = state.get("agent_feedback", {}).get(name)
+            if draft and feedback:
+                # Agent successfully learned - return improved content
+                return {"content": f"IMPROVED: {draft} (fixed: {feedback.get('issues', [])})"}
+            return {"content": "no learning occurred"}
+        
+        mock_agent = AsyncMock()
+        
+        # Simulate a realistic QA failure scenario
+        state = DocSynthesizerState(
+            task_type="initialize",
+            planned_agents=["readme"],
+            documentation_sections={
+                "readme": "# My Project\n\nThis has entity hallucinations."
+            },
+            agent_feedback={
+                "readme": {
+                    "issues": ["Entity 'NonExistentClass' does not exist in codebase"],
+                    "score": 0.6,
+                    "verification_passed": False
+                }
+            },
+            qa_results={"readme": {"verification_passed": False}},
+            repository_id="test-repo",
+            task_id="test-task",
+            user_id="test-user"
+        )
+        
+        config = {
+            "configurable": {
+                "sub_agents": {"readme": mock_agent},
+                "run_single_agent": mock_learning_agent
+            }
+        }
+        
+        result = await retry_dispatch_node(state, config)
+        
+        # CRITICAL VALIDATION: Verify agent received both draft and feedback
+        assert agent_received_state is not None, "Agent received no state"
+        assert "existing_docs" in agent_received_state, "Agent did not receive existing_docs"
+        assert "agent_feedback" in agent_received_state, "Agent did not receive agent_feedback"
+        
+        # Verify draft content was passed
+        draft = agent_received_state["existing_docs"].get("readme")
+        assert draft is not None, "Agent did not receive the bad draft"
+        assert "entity hallucinations" in draft.lower(), "Draft content was corrupted"
+        
+        # Verify QA feedback was passed
+        feedback = agent_received_state["agent_feedback"].get("readme")
+        assert feedback is not None, "Agent did not receive QA feedback"
+        assert "issues" in feedback, "Feedback missing issues"
+        assert len(feedback["issues"]) > 0, "Feedback has no issues to learn from"
+        assert "NonExistentClass" in str(feedback["issues"]), "Feedback content was corrupted"
+        
+        # Verify task_type was preserved (initialize, not forced to update)
+        assert agent_received_state["task_type"] == "initialize", "Task type was not preserved"
+        
+        # Verify agent successfully used the information to "learn"
+        assert result["sub_agent_results"]["readme"]["status"] == "success"
+        improved_content = result["sub_agent_results"]["readme"]["content"]
+        assert "IMPROVED" in improved_content, "Agent did not learn from feedback"
+        assert "fixed" in improved_content.lower(), "Agent did not acknowledge the fix"
+        
+        # Verify repository context is preserved (needed for learning)
+        assert agent_received_state["repository_id"] == "test-repo"
+        assert agent_received_state["task_id"] == "test-task"
 
 
 # ===========================================================================

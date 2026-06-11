@@ -166,3 +166,30 @@ def extract_user_prompt(agent_configs: Dict[str, Any]) -> Optional[str]:
         User prompt string or None
     """
     return agent_configs.get("user_prompt")
+
+
+def merge_documentation_configs(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge two documentation config dicts with override taking precedence.
+    
+    Override values replace base values at the same key, but nested fields
+    in base are preserved if not present in override. This is a deep merge
+    for nested dicts.
+    
+    Args:
+        base: The base configuration dict
+        override: The override configuration dict (takes precedence)
+        
+    Returns:
+        Merged configuration dict
+    """
+    merged = dict(base)
+    
+    for key, override_value in override.items():
+        if key in merged and isinstance(merged[key], dict) and isinstance(override_value, dict):
+            # Deep merge for nested dicts
+            merged[key] = {**merged[key], **override_value}
+        else:
+            # Override for non-dict values or new keys
+            merged[key] = override_value
+    
+    return merged
