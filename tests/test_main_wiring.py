@@ -12,7 +12,8 @@ def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
     monkeypatch.setattr("app.main.Neo4jKG", MagicMock(side_effect=RuntimeError("no db")))
 
     runtime = WorkflowRuntime()
-    orchestrator = runtime._build_orchestrator("owner/repo")
+    # Pass an empty dict as the store parameter
+    orchestrator = runtime._build_orchestrator("owner/repo", store={})
     
     # 1. Check Orchestrator Verifier
     assert orchestrator._qa_verifier is not None, "QA Verifier should be registered in Orchestrator"
