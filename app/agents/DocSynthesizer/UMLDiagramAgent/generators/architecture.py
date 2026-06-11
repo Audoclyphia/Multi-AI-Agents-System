@@ -26,27 +26,15 @@ GENERATION_GUIDANCE: str = (
     "- One service node per deployed service. Max 12 nodes total.\n"
     "- Group related services into tier groups.\n\n"
     "**Format choice**:\n"
-    "- Use `architecture-beta` when the system has 3+ peer subsystems (preferred).\n"
-    "- Use `C4Container` only when formal Person() actors or container boundaries are required.\n"
+    "- You MUST use standard Mermaid `flowchart` syntax. Do NOT use `architecture-beta` or `C4` syntaxes.\n"
 )
 
 SYNTAX_RULES: str = (
-    "## architecture-beta — hard syntax rules (any violation breaks rendering)\n\n"
-    "1. NO `title` keyword. Use `%% My Title` comment instead.\n"
-    "2. NO `end` keyword. Groups are single-line: `group id[Label]`\n"
-    "   Services nest with: `service id(icon)[Label] in group_id`\n"
-    "3. Labels are UNQUOTED: `[Label text]` never `[\"Label text\"]`\n"
-    "4. Label characters: letters, digits, spaces, hyphens, underscores ONLY.\n"
-    "   Forbidden: / ( ) < > \" \\ :\n"
-    "5. Icons: database | disk | cloud | server | internet  (or Iconify: logos:python)\n"
-    "   Groups have NO icon: `group id[Label]` not `group id(icon)[Label]`\n"
-    "6. Connections need explicit sides: `svc1:R --> L:svc2`\n"
-    "   NO edge labels: `svc1:R --> L:svc2` not `svc1:R --> L:svc2 [\"HTTP\"]`\n\n"
-    "## C4Container — hard syntax rules\n\n"
-    "1. NO plain `Rel()`. Always use `Rel_D`, `Rel_R`, `Rel_L`, `Rel_U`.\n"
-    "2. NO `LAYOUT_WITH_LEGEND()`, `LAYOUT_TOP_DOWN()`, `LAYOUT_LEFT_RIGHT()`.\n"
-    "3. NO `Container_Boundary` nested inside `System_Boundary`.\n"
-    "4. Max 3 sibling `System_Boundary` blocks at same nesting level.\n"
+    "## flowchart — hard syntax rules (any violation breaks rendering)\n\n"
+    "1. Subgraph IDs must be single words without spaces (e.g. use `Storage_Tier`, NOT `Storage Tier`).\n"
+    "2. Do NOT use quotes around subgraph names: `subgraph ID [Display Name]`, NOT `subgraph ID [\"Display Name\"]`.\n"
+    "3. All subgraphs must be closed with an `end` keyword.\n"
+    "4. Edges must connect valid node IDs. Verify all node IDs exist in the diagram.\n"
 )
 
 

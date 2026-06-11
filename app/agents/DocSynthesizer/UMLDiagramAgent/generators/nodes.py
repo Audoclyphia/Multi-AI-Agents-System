@@ -40,6 +40,18 @@ from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────
+
+def _label_to_heading(label: str) -> str:
+    """Convert an internal retrieval label to a human-readable section heading.
+
+    E.g. ``"architecture_components"`` → ``"Architecture Components"``.
+    Used when storing context chunks in ``type_retrieval_node`` so that all
+    downstream prompt renderers show meaningful descriptions instead of raw
+    internal identifiers.
+    """
+    return label.replace("_", " ").title()
+
+
 def _load_gap_fill_rounds() -> int:
     raw = os.getenv("UML_GAP_FILL_ROUNDS", "1").strip()
     try:
@@ -184,7 +196,7 @@ async def type_retrieval_node(
         if _should_keep_context_chunk(raw):
             context_chunks.append(ContextChunk(
                 source="relational",
-                query="delta:changed_node_neighborhood",
+                query="Delta: Changed Node Neighbourhood",
                 data=raw,
                 relevant_sections=[],
             ))
@@ -210,7 +222,7 @@ async def type_retrieval_node(
             if _should_keep_context_chunk(raw):
                 context_chunks.append(ContextChunk(
                     source="relational" if tool_name == "cypher_query" else tool_name,
-                    query=f"type_specific:{label}",
+                    query=_label_to_heading(label),
                     data=raw,
                     relevant_sections=[],
                 ))
@@ -505,7 +517,11 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             if hasattr(response, "tool_calls") and response.tool_calls:
                 for tc in response.tool_calls:
                     if tc["name"] == "validate_mermaid":
-                        result = await validate_tool.ainvoke(tc["args"])
+                        # Inject diagram_type so the checker applies type-specific rules
+                        args_with_type = dict(tc["args"])
+                        if "diagram_type" not in args_with_type or not args_with_type.get("diagram_type"):
+                            args_with_type["diagram_type"] = dtype_value
+                        result = await validate_tool.ainvoke(args_with_type)
                         if tracer:
                             tracer.tool_result(
                                 "generate_validate", "validate_mermaid", result,
@@ -589,15 +605,34 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
         # diagram member tokens) rather than returning a corrected diagram.
         _max_valid_size = max(len(diagram_content) * 3, 8_000)
         if len(validated) >= 20 and len(validated) <= _max_valid_size:
-            orig_ok, _ = check_structural(diagram_content, dtype_value)
+            orig_ok, orig_err = check_structural(diagram_content, dtype_value)
             new_ok, new_err = check_structural(validated, dtype_value)
+
             if orig_ok and not new_ok:
+                # Validated output introduced new structural errors → discard
                 logger.warning(
                     "Validation output introduced new structural errors for %s. "
                     "Discarding and keeping original. Error: %s",
                     diagram_key, new_err,
                 )
+            elif not orig_ok and not new_ok:
+                # Both versions have errors — only keep if validated has fewer lines of errors
+                orig_error_count = len(orig_err.splitlines()) if orig_err else 0
+                new_error_count = len(new_err.splitlines()) if new_err else 0
+                if new_error_count < orig_error_count:
+                    logger.info(
+                        "Validation reduced structural errors for %s: %d → %d",
+                        diagram_key, orig_error_count, new_error_count,
+                    )
+                    diagram_content = validated
+                else:
+                    logger.warning(
+                        "Validation did not improve structural errors for %s "
+                        "(orig=%d, new=%d errors). Keeping original.",
+                        diagram_key, orig_error_count, new_error_count,
+                    )
             else:
+                # orig_ok=True and new_ok=True, or orig_ok=False and new_ok=True → accept
                 diagram_content = validated
         elif len(validated) > _max_valid_size:
             logger.warning(
@@ -899,8 +934,17 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
     result_error = state.get("result_error") or ""
     spec = state.get("spec", {})
     prompt_builder = get_prompt_builder(spec)
-    
-    if isinstance(prompt_builder, MermaidGenerator) and diagram_content and not diagram_content.startswith("---"):
+
+    # Resolve the diagram type so we can gate ELK frontmatter to classDiagram only.
+    # ELK frontmatter is not supported by sequenceDiagram or flowchart/architecture
+    # and causes parse errors when prepended to those types.
+    raw_type = spec.get("type", "")
+    dtype_val = raw_type.value if isinstance(raw_type, DiagramType) else str(raw_type).lower()
+
+    if (isinstance(prompt_builder, MermaidGenerator)
+            and diagram_content
+            and dtype_val == "class"
+            and not diagram_content.startswith("---")):
         diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
 
     if diagram_content:

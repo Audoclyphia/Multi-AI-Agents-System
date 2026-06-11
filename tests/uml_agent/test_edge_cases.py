@@ -195,16 +195,23 @@ class TestRaceConditions:
 class TestErrorRecovery:
     """Test error recovery and retry logic."""
 
-    async def test_render_check_max_retries_exceeded(self, run_config):
+    async def test_render_check_max_retries_exceeded(self, run_config, monkeypatch):
         """Test that render check stops after max retries."""
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.mermaid import MermaidGenerator
+
+        async def _always_fail(self, diagram_content, diagram_type):
+            return False, "forced syntax error for test"
+
+        monkeypatch.setattr(MermaidGenerator, "check_syntax", _always_fail)
+
         lane_state = make_lane_state(DiagramType.CLASS)
         lane_state["diagram_content"] = "invalid mermaid"
         lane_state["diagram_key"] = "test_max_retries"
         lane_state["render_fix_attempts"] = 10  # Exceed max
         lane_state["render_error_history"] = ["Error 1", "Error 2"]
-        
+
         result = await render_check_node(lane_state, run_config)
-        
+
         # Should stop retrying and return error
         assert result["render_error"] is None  # Cleared to stop retries
         assert result.get("result_error") is not None

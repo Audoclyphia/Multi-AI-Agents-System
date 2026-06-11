@@ -223,6 +223,20 @@ def truncate_rows(
         return str(payload) + suffix
 
 
+def is_empty_or_error_chunk_data(data: Any) -> bool:
+    """Return True when a context chunk's parsed data carries no useful information.
+
+    Matches: empty list, empty dict, or any dict containing an ``"error"`` key.
+    Used by both the prompt renderer and the context digest builder to filter
+    noise chunks before they reach the LLM.
+    """
+    if isinstance(data, list):
+        return len(data) == 0
+    if isinstance(data, dict):
+        return len(data) == 0 or "error" in data
+    return False
+
+
 def build_tool_map(tools: List) -> Dict[str, Any]:
     """Build a name → tool mapping from a list of LangChain tools."""
     return {getattr(t, "name", str(t)): t for t in tools}
@@ -241,7 +255,8 @@ def build_context_digest(
 
     lines: List[str] = []
     used = 0
-    for i, e in enumerate(context_chunks, 1):
+    displayed = 0
+    for e in context_chunks:
         source = e.get("source", "?")
         query = e.get("query", "?")[:120]
         data_str = str(e.get("data", ""))
@@ -251,25 +266,30 @@ def build_context_digest(
         except (json.JSONDecodeError, TypeError):
             data = data_str
 
+        # Skip chunks with empty or error data — they add label noise without
+        # grounding data and pollute the gap-fill LLM's view of available context.
+        if is_empty_or_error_chunk_data(data):
+            continue
+
+        displayed += 1
         if isinstance(data, list):
             preview = f"{len(data)} records"
             if data and isinstance(data[0], dict):
                 keys = list(data[0].keys())[:4]
                 preview += f" (keys: {', '.join(keys)})"
         elif isinstance(data, dict):
-            if "error" in data:
-                preview = f"ERROR: {data['error'][:80]}"
-            else:
-                keys = list(data.keys())[:5]
-                preview = f"dict with keys: {', '.join(keys)}"
+            keys = list(data.keys())[:5]
+            preview = f"dict with keys: {', '.join(keys)}"
         else:
             preview = str(data)[:150]
 
-        line = f"  {i}. [{source}] {query} → {preview}"
+        line = f"  {displayed}. [{source}] {query} → {preview}"
         if used + len(line) > max_chars:
-            lines.append(f"  ... ({len(context_chunks) - i + 1} more chunks)")
+            lines.append(f"  ... (more chunks omitted)")
             break
         lines.append(line)
         used += len(line)
 
+    if not lines:
+        return "(No context collected yet.)"
     return "\n".join(lines)

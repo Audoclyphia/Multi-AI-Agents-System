@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from ..state import DiagramSpec, DiagramType, DiagramsConfig
 from .mermaid import MERMAID_SYNTAX
+from ...tool_utils import is_empty_or_error_chunk_data as _is_empty_or_error_data
 
 
 # ============================================================================
@@ -256,21 +257,46 @@ def _build_type_constraints(diagram_type: str) -> str:
             "you are WRONG. Collapse them into ONE \"Service Layer\" component.\n"
             "- For monoliths: Use ≤ 6 components total (Client → Controllers → Services → Repositories → Database).\n"
             "- For microservices: Use at most 12 containers/services; group cohesive classes into a single named container.\n"
-            "- PREFER `architecture-beta` over C4 for any system with ≥ 3 peer subsystems.\n"
-            "- Organise ALL elements into 3–4 horizontal tiers: User → Entry point → "
-            "Business logic → Data.  Peer services in the same tier MUST appear "
-            "side-by-side, not stacked vertically.\n"
-            "- For `architecture-beta`: assign each service to a tier group using `in {group_id}`; use "
-            "`B`/`T` sides for inter-tier connections and `R`/`L` for lateral peers.\n"
-            "- **EXPERT TIP**: Use `junction <id>` to create 4-way split connections for cleaner routing.\n"
-            "- **EXPERT TIP**: Use Iconify icons (e.g. `logos:python`, `mdi:database`) for richer visual semantics.\n"
-            "- For C4Container: wrap peer containers in ONE inner `System_Boundary` "
-            "to force a horizontal row; NEVER place 4+ sibling boundaries at the same level.\n"
-            "- NEVER use plain `Rel()` — ALWAYS use `Rel_D`, `Rel_R`, `Rel_L`, or `Rel_U`.\n"
-            "- Model only high-level boundaries and data flows evidenced in context.\n"
+            "- **CRITICAL**: You MUST use standard Mermaid `flowchart` (TB or LR) syntax. Do NOT use `architecture-beta` or `C4` syntaxes.\n"
+            "- **CRITICAL**: Use ONLY valid flowchart arrows: `-->`, `-.->`, `<-->`, `-->|label|`. NEVER use class-diagram arrows like `--|>`, `<|--`, `..>`, `--*`, `--o` — these cause parse errors in flowchart.\n"
+            "- Organise ALL elements into 3–4 horizontal/vertical tiers using subgraphs: User → Entry point → Business logic → Data. Peer services in the same tier should appear in the same subgraph.\n"
+            "- Subgraph IDs must be single words without spaces (e.g., use `Storage_Tier` NOT `Storage Tier`).\n"
+            "- Do NOT use quotes around subgraph names: `subgraph ID [Display Name]` NOT `subgraph ID [\"Display Name\"]`.\n"
+            "- Ensure every `subgraph` is closed with the `end` keyword.\n"
+            "- Use correct flowchart shapes: `[(Database)]`, `{{Gateway}}`, `([User])`, and standard rectangles `[Service]` for components.\n"
+            "- Edges must connect valid node IDs. Use solid `-->`, dotted `-.->`, bidirectional `<-->`, and optional labels like `A -->|HTTPS| B`.\n"
             "- Avoid adding abstract infrastructure not present in retrieved context."
         )
     return "- Keep diagram concise and evidence-grounded."
+
+
+_KNOWN_SOURCE_HEADINGS: Dict[str, str] = {
+    "get_repository_overview": "Repository Overview",
+    "get_cluster_summaries": "Cluster Summaries",
+}
+
+
+def _humanize_chunk_label(source: str, query: str) -> str:
+    """Derive a human-readable section heading from a context chunk's source and query.
+
+    Replaces raw internal tool-call labels (e.g. ``type_specific:architecture_components``,
+    ``get_repository_overview(repo_id)``) with friendly section titles so the LLM never
+    sees internal identifiers as if they were repository entity names.
+    """
+    if source in _KNOWN_SOURCE_HEADINGS:
+        return _KNOWN_SOURCE_HEADINGS[source]
+
+    if query.startswith("type_specific:"):
+        return query[len("type_specific:"):].replace("_", " ").title()
+    if query.startswith("batch:"):
+        return "Batch: " + query[len("batch:"):].replace("_", " ").title()
+    if query.startswith("delta:"):
+        return "Delta: " + query[len("delta:"):].replace("_", " ").title()
+
+    # Fallback: title-case the source, strip underscores and any "(args)" suffix
+    return source.split("(")[0].replace("_", " ").title()
+
+
 
 
 def _build_context_data_block(
@@ -281,6 +307,11 @@ def _build_context_data_block(
 
     Mirrors the README agent's approach: each chunk capped at 5 000 chars,
     total block capped at *max_chars* (defaults to ``_MAX_CONTEXT_BLOCK_CHARS``).
+
+    Fixes applied:
+    - Empty / error chunks are silently skipped so the LLM sees no label noise.
+    - Raw internal query labels are replaced with human-readable section headings
+      via ``_humanize_chunk_label`` so the LLM cannot confuse them with code entities.
     """
     if max_chars is None:
         max_chars = _MAX_CONTEXT_BLOCK_CHARS
@@ -289,33 +320,55 @@ def _build_context_data_block(
 
     parts: List[str] = []
     total = 0
-    for i, chunk in enumerate(context_data, 1):
+    rendered_index = 0  # tracks the 1-based display number for non-skipped chunks
+
+    for chunk in context_data:
         source = chunk.get("source", "unknown")
         query = chunk.get("query", "")
         data = chunk.get("data", "")
 
-        if isinstance(data, (dict, list)):
-            data_str = _json.dumps(data, indent=2, default=str)
+        # Parse data so we can inspect its contents
+        if isinstance(data, str):
+            try:
+                parsed = _json.loads(data)
+            except (_json.JSONDecodeError, ValueError):
+                parsed = data
         else:
-            data_str = str(data)
+            parsed = data
+
+        # Skip empty / error chunks entirely — do NOT render them
+        if _is_empty_or_error_data(parsed):
+            continue
+
+        rendered_index += 1
+
+        if isinstance(parsed, (dict, list)):
+            data_str = _json.dumps(parsed, indent=2, default=str)
+        else:
+            data_str = str(parsed)
 
         if len(data_str) > 15_000:
             data_str = data_str[:15_000] + "\n... (truncated)"
 
+        # Use a human-readable heading instead of the raw query label
+        heading = _humanize_chunk_label(source, query)
+
         block = (
-            f"### Context #{i} [{source}]\n"
-            f"Query: `{query[:200]}`\n"
+            f"### Context #{rendered_index} [{source}]\n"
+            f"**{heading}**\n"
             f"```json\n{data_str}\n```"
         )
 
         if total + len(block) > max_chars:
             parts.append(
-                f"\n*(… {len(context_data) - i + 1} more chunks omitted "
-                f"to stay within context budget)*"
+                f"\n*(… more chunks omitted to stay within context budget)*"
             )
             break
         parts.append(block)
         total += len(block)
+
+    if not parts:
+        return "(No additional context data available.)"
 
     return "\n\n".join(parts)
 

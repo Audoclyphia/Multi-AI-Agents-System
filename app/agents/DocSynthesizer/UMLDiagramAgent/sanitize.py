@@ -53,6 +53,7 @@ def sanitize_mermaid(content: str, diagram_type: Optional[str] = None) -> str:
         text = _fix_sequence_diagram(text)
     elif diagram_type == "architecture":
         text = _fix_architecture_diagram(text)
+        text = _fix_flowchart_arrows(text)
 
     # Universal fixes
     text = _strip_layout_functions(text)
@@ -85,7 +86,7 @@ def _detect_type(text: str) -> str:
         return "class"
     if first.startswith('sequencediagram'):
         return "sequence"
-    if first.startswith(('c4context', 'c4container', 'c4component', 'architecture-beta')):
+    if first.startswith(('c4context', 'c4container', 'c4component', 'architecture-beta', 'flowchart', 'graph')):
         return "architecture"
     return "unknown"
 
@@ -370,6 +371,54 @@ def _fix_sequence_diagram(text: str) -> str:
         else:
             out.append(line)
     return '\n'.join(out)
+
+
+# ── Flowchart / graph fixes ──────────────────────────────────
+
+# Class-diagram-only arrows that LLMs incorrectly use in flowchart/graph diagrams.
+# All of these cause parse errors in flowchart context and should be replaced with -->
+_CLASS_ARROWS_IN_FLOWCHART_RE = re.compile(
+    r'(?<!\|)'           # don't match inside --|>  (already covered below)
+    r'(-+\|>|<\|-+)'    # --|>  <|--
+    r'|'
+    r'(\.+>|<\.+)'       # ..>  <..
+    r'|'
+    r'(-+\*|-+o)'        # --*  --o  (composition / aggregation)
+)
+
+
+def _fix_flowchart_arrows(text: str) -> str:
+    """Replace class-diagram arrow syntax with valid flowchart ``-->`` arrows.
+
+    LLMs frequently emit ``--|>``, ``<|--``, ``..>``, ``--*``, ``--o`` in
+    flowchart/graph diagrams.  These are only valid in ``classDiagram`` and
+    cause Mermaid parse errors in every other diagram type.
+
+    Only applies to ``flowchart`` / ``graph`` declarations; no-ops for
+    ``architecture-beta`` and C4 diagrams (which have their own sanitizers).
+    """
+    first_line = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
+    if not first_line.startswith(('flowchart', 'graph ')):
+        return text
+
+    out_lines: list[str] = []
+    for line in text.split('\n'):
+        stripped = line.strip()
+        # Skip comments and declarations
+        if not stripped or stripped.startswith('%') or stripped.lower().startswith(('flowchart', 'graph ', 'subgraph', 'end')):
+            out_lines.append(line)
+            continue
+
+        # Replace class-diagram arrow variants with plain -->
+        fixed = re.sub(r'--\s*\|>', '-->', line)    # --|>  (inheritance)
+        fixed = re.sub(r'<\|-+', '<--', fixed)      # <|--  (reverse inheritance → <--)
+        fixed = re.sub(r'\.\.>', '-->', fixed)       # ..>   (dependency)
+        fixed = re.sub(r'<\.\.', '<--', fixed)       # <..   (reverse dependency)
+        fixed = re.sub(r'--\*', '-->', fixed)        # --*   (composition)
+        fixed = re.sub(r'--o', '-->', fixed)         # --o   (aggregation)
+        out_lines.append(fixed)
+
+    return '\n'.join(out_lines)
 
 
 # ── Architecture diagram fixes ───────────────────────────────

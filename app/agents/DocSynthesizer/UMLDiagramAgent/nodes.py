@@ -358,7 +358,23 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
     Diagrams marked in ``diagrams_to_skip`` (by ``triage_node``) are
     omitted — their existing content was already written into
     ``diagram_content`` by the triage node.
+
+    Small-repo pruning: when the repository contains fewer than
+    ``_SMALL_REPO_FILE_THRESHOLD`` files the agent skips diagram types that
+    are unlikely to yield useful output for tiny codebases (e.g. a sequence
+    diagram for a repo with only 2 files will be nearly empty).
     """
+    import os as _os
+
+    # ── Small-repo threshold (overridable via env) ────────────────────
+    try:
+        _SMALL_REPO_FILE_THRESHOLD = int(_os.getenv("UML_SMALL_REPO_THRESHOLD", "5"))
+    except ValueError:
+        _SMALL_REPO_FILE_THRESHOLD = 5
+
+    # Diagram types that add little value for very small repos
+    _SMALL_REPO_SKIP_TYPES: set = {DiagramType.SEQUENCE}
+
     config_map = (state.get("config") or {}).get("diagrams", {})
     shared_context: List[ContextChunk] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
@@ -381,12 +397,37 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
         logger.warning("fan_out_node: no diagrams configured — nothing to generate")
         return []
 
+    # ── Small-repo detection ──────────────────────────────────────────
+    repo_files: List[str] = list(repository_context.get("files") or [])
+    is_small_repo = 0 < len(repo_files) < _SMALL_REPO_FILE_THRESHOLD
+    small_repo_pruned: List[str] = []
+
     sends = []
     skipped = 0
     for key, spec in config_map.items():
         if key in diagrams_to_skip:
             skipped += 1
             continue
+
+        # Small-repo pruning: skip diagram types that would be nearly empty
+        if is_small_repo:
+            dtype_raw = spec.get("type", "")
+            dtype_enum = (
+                dtype_raw if isinstance(dtype_raw, DiagramType)
+                else DiagramType(dtype_raw) if dtype_raw else None
+            )
+            if dtype_enum in _SMALL_REPO_SKIP_TYPES:
+                small_repo_pruned.append(key)
+                logger.info(
+                    "fan_out_node: skipping '%s' (%s) — repo has only %d file(s) "
+                    "(threshold: %d). Too small for meaningful %s diagram.",
+                    key, dtype_enum.value if dtype_enum else "?",
+                    len(repo_files), _SMALL_REPO_FILE_THRESHOLD,
+                    dtype_enum.value if dtype_enum else "?",
+                )
+                skipped += 1
+                continue
+
         sends.append(Send("diagram_lane", SpecificDiagramState(
             repository_id=repo_id,
             user_id=state.get("user_id"),
@@ -409,8 +450,14 @@ def fan_out_node(state: UMLDiagramAgentState) -> List[Send]:
             qa_feedback=state.get("qa_feedback"),
         )))
 
+    if small_repo_pruned:
+        logger.info(
+            "fan_out_node: pruned %d diagram(s) for small repo (%d files): %s",
+            len(small_repo_pruned), len(repo_files), small_repo_pruned,
+        )
+
     logger.info(
-        "fan_out_node: dispatching %d diagram lane(s), skipped %d (unaffected)",
+        "fan_out_node: dispatching %d diagram lane(s), skipped %d (unaffected or pruned)",
         len(sends), skipped,
     )
     return sends

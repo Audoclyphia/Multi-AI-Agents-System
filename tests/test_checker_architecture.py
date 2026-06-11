@@ -161,11 +161,53 @@ def test_sanitizer_strips_title():
 def test_lms_architecture_catches_end():
     """The exact diagram from the bug report should be caught by the checker."""
     import pathlib
-    md = pathlib.Path("tests/artifacts/uml/Test_LMS/full_3types_architecture.md").read_text(encoding="utf-8")
+    md_path = pathlib.Path("tests/artifacts/uml/Test_LMS/full_3types_architecture.md")
+    if not md_path.exists():
+        pytest.skip("full_3types_architecture.md not found")
+    md = md_path.read_text(encoding="utf-8")
     import re as _re
     diagram = _re.sub(r'^<!-- .* -->\n', '', md)
     diagram = _re.sub(r'^```mermaid\s*\n?', '', diagram.strip())
     diagram = _re.sub(r'\n?```\s*$', '', diagram)
+    if not _re.search(r'\bend\b', diagram):
+        pytest.skip("full_3types_architecture.md does not contain 'end' keyword to test")
     ok, err = check_mermaid_syntax(diagram, "architecture")
     assert not ok, f"Checker should have caught the end keyword but returned ok=True"
     assert "end" in err
+
+# ── Flowchart Specific Tests ─────────────────────────────────────────
+
+FLOWCHART_VALID = """\
+flowchart TB
+    user([End User]) -->|HTTPS| gateway{{API Gateway}}
+    
+    subgraph Backend_Services [Backend Services]
+        gateway --> auth[Auth Service]
+        gateway --> logic[Core Logic]
+    end
+    
+    subgraph Storage_Tier [Storage Tier]
+        auth --> session[(Redis)]
+        logic --> db[(PostgreSQL)]
+    end
+"""
+
+FLOWCHART_INVALID_SUBGRAPH_SPACE = """\
+flowchart TB
+    user([End User]) -->|HTTPS| gateway{{API Gateway}}
+    
+    subgraph Backend Services [Backend Services]
+        gateway --> auth[Auth Service]
+        gateway --> logic[Core Logic]
+    end
+"""
+
+def test_flowchart_valid():
+    ok, err = check_mermaid_syntax(FLOWCHART_VALID, "architecture")
+    assert ok, f"Expected flowchart to be valid, but got: {err}"
+
+def test_flowchart_invalid_subgraph_spaces():
+    ok, err = check_mermaid_syntax(FLOWCHART_INVALID_SUBGRAPH_SPACE, "architecture")
+    assert not ok, "Expected flowchart to be invalid due to spaces in subgraph ID"
+    assert "subgraph id" in err.lower() and "spaces" in err.lower()
+

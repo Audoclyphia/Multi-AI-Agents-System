@@ -38,6 +38,19 @@ class TestUMLRelationalStrategyArchitecture:
         assert ('api', None, 'app') in edges
         assert ('app', None, 'db') in edges
 
+    def test_parse_mermaid_flowchart(self, uml_strategy):
+        doc = """flowchart TB
+            user([End User]) -->|HTTPS| gateway{{API Gateway}}
+            gateway --> auth[Auth Service]
+            gateway -.->|Async Event| broker{{Message Broker}}
+            auth ==> db[(PostgreSQL)]
+        """
+        edges = uml_strategy._parse_mermaid_arch(doc)
+        assert ('user', None, 'gateway') in edges
+        assert ('gateway', None, 'auth') in edges
+        assert ('gateway', None, 'broker') in edges
+        assert ('auth', None, 'db') in edges
+
     def test_parse_c4_macros(self, uml_strategy):
         doc = """C4Context
             Person(user, "User", "A user of my software system.")

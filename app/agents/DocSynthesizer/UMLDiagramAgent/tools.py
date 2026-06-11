@@ -253,13 +253,13 @@ def create_diagram_tools(
         return truncate_rows(rows, text_limit=None)
     
     @tool
-    def validate_mermaid(code: str) -> str:
+    def validate_mermaid(code: str, diagram_type: Optional[str] = None) -> str:
         """Validate Mermaid diagram syntax using the mmdc checker.
         Returns 'VALID' or an error string with the exact problem.
         Always call this after writing a diagram. Fix any errors and call again.
         Only stop iterating when you receive 'VALID'.
         """
-        ok, err = check_mermaid_syntax(code)
+        ok, err = check_mermaid_syntax(code, diagram_type)
         return "VALID" if ok else err
 
     return tools + [
