@@ -69,6 +69,10 @@ class DocumentStore:
         """
         Fetch the latest project-scoped document for debounce checks and
         snapshot retrieval. Returns None if not found.
+        
+        This method looks for documents stored against the main repository
+        of the project (where is_main=True) with file_path='PROJECT_README.md'
+        to distinguish project-level READMEs from repo-level READMEs.
         """
         repos_response = (
             DatabaseService.table("repositories")
@@ -84,11 +88,14 @@ class DocumentStore:
             
         repo_id = repo_data[0]["id"]
         
+        # Query for project README specifically by file_path
         query = (
             DatabaseService.table("generated_documents")
             .select("*")
             .eq("repository_id", repo_id)
             .eq("doc_type", doc_type)
+            .eq("file_path", "PROJECT_README.md")
+            .order("generated_at", desc=True)
             .limit(1)
         )
 

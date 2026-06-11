@@ -295,6 +295,22 @@ class WorkflowRuntime:
         if has_cli and "cli" not in project_types:
             project_types.append("cli")
 
+        def _fetch_agent_configs(repo_id: str | None) -> dict:
+            if not repo_id:
+                return {}
+            try:
+                from app.infrastructure.persistence.relational_db.repository_store import RepositoryStore
+                return RepositoryStore.get_repository_config(repo_id)
+            except Exception as e:
+                logger.warning("Failed to fetch repository config from DB: %s", e)
+                return {}
+
+        db_configs = await asyncio.to_thread(_fetch_agent_configs, repo_config_id or task.repository.full_name)
+        agent_configs = dict(db_configs) if db_configs else {}
+        agent_configs.update(task.config.get("agent_configs", {}))
+
+        logger.info("Main: Resolved final agent configs from DB and Payload: %s", agent_configs)
+
         return {
             "repository": {
                 "name": task.repository.name,
@@ -321,7 +337,7 @@ class WorkflowRuntime:
             "current_diagram_files": current_diagram_contents,
             "current_api_doc_files": current_api_doc_files,
             "current_change_log_file": current_changelog_content,
-            "agent_configs": task.config.get("agent_configs", {}),
+            "agent_configs": agent_configs,
         }
 
     @staticmethod
@@ -515,6 +531,29 @@ class WorkflowRuntime:
             generated.append(DocumentationFile(path="README.md", content= documentation, doc_type=DocumentationType.README, format=OutputFormat.MARKDOWN, is_main_readme=True))
         if changelog:
             generated.append(DocumentationFile(path="CHANGELOG.md", content= changelog, doc_type=DocumentationType.CHANGELOG, format=OutputFormat.MARKDOWN))
+        
+        # Extract project-level README if present (only for main repos)
+        try:
+            agent_results = orchestrator_result.get("agent_results") or {}
+            doc_result = agent_results.get("doc_synthesizer") if isinstance(agent_results, dict) else {}
+            doc_meta = doc_result.get("metadata") if isinstance(doc_result, dict) else {}
+            if isinstance(doc_meta, dict):
+                project_readme = doc_meta.get("project_readme")
+                topology_snapshot = doc_meta.get("topology_edge_snapshot") or []
+                if project_readme and isinstance(project_readme, str) and project_readme.strip():
+                    generated.append(DocumentationFile(
+                        path="PROJECT_README.md",
+                        content=project_readme,
+                        doc_type=DocumentationType.README,
+                        format=OutputFormat.MARKDOWN,
+                        is_main_readme=False,
+                        metadata={
+                            "artifact_type": "project_readme",
+                            "topology_edge_snapshot": topology_snapshot,
+                        }
+                    ))
+        except Exception as exc:
+            logger.warning("Failed to extract project README: %s", exc)
 
         # Include additional markdown files (module READMEs, feature docs, etc.)
         # from readme_outputs produced by the README agent's markdown_outputs config.

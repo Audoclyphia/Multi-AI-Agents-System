@@ -693,6 +693,148 @@ class TestBindDiagrams:
         result = await bind_diagrams_node(state, {})
         assert result == {}
 
+    async def test_binds_diagrams_with_relative_paths_in_subdirectory_markdown(self, doc_synthesizer):
+        """Test that diagrams are correctly bound when markdown files are in subdirectories.
+        
+        When a diagram is at 'docs/class_shape_hierarchy.mmd' and markdown is at 
+        'shapes/Shapes.md', the markdown should reference '../docs/class_shape_hierarchy.mmd'
+        and binding should correctly match and replace it.
+        """
+        state = _base_state()
+        state["documentation_sections"] = {
+            "readme": "# Main README\n\n![Diagram](docs/class_shape_hierarchy.mmd)\n"
+        }
+        state["diagram_placeholders"] = [{
+            "key": "class_shape_hierarchy",
+            "markdown": "![Diagram](docs/class_shape_hierarchy.mmd)",
+            "path": "docs/class_shape_hierarchy.mmd",
+        }]
+        
+        # Simulate readme_outputs with a file in a subdirectory
+        state["sub_agent_results"] = {
+            "readme": {
+                "readme_outputs": [
+                    {
+                        "file_path": "shapes/Shapes.md",
+                        "content": "# Shapes\n\n![Diagram](../docs/class_shape_hierarchy.mmd)\n",
+                        "title": "Shapes Documentation"
+                    }
+                ]
+            }
+        }
+        
+        # Provide Mermaid source for inline replacement
+        state["sub_agent_results"]["diagrams"] = {
+            "content": json.dumps({
+                "class_shape_hierarchy": "classDiagram\n  Shape <|-- Circle\n  Shape <|-- Rectangle"
+            })
+        }
+
+        result = await bind_diagrams_node(state, {})
+        
+        # Check main readme was updated with inline mermaid
+        assert "```mermaid" in result["documentation_sections"]["readme"]
+        assert "classDiagram" in result["documentation_sections"]["readme"]
+        assert "docs/class_shape_hierarchy.mmd" not in result["documentation_sections"]["readme"]
+        
+        # Check subdirectory markdown was also updated
+        updated_outputs = result["sub_agent_results"]["readme"]["readme_outputs"]
+        assert len(updated_outputs) == 1
+        shapes_content = updated_outputs[0]["content"]
+        assert "```mermaid" in shapes_content
+        assert "classDiagram" in shapes_content
+        assert "../docs/class_shape_hierarchy.mmd" not in shapes_content
+
+    async def test_binds_diagrams_with_incorrect_absolute_path_in_subdirectory(self, doc_synthesizer):
+        """Test fixing when LLM generates absolute paths in subdirectory markdown.
+        
+        This tests the real-world scenario where:
+        - Diagram placeholder path: docs/diagram.mmd
+        - Markdown file location: shapes/Shapes.md
+        - LLM writes absolute path: docs/diagram.mmd (invalid from shapes/)
+        
+        The binding should:
+        1. Match the absolute path even though we're in a subdirectory
+        2. Replace with Mermaid if available, OR
+        3. Fix the path to be relative: ../docs/diagram.mmd
+        """
+        state = _base_state()
+        state["documentation_sections"] = {
+            "readme": "# Main README\n\n![Diagram](docs/diagram.mmd)\n"
+        }
+        state["diagram_placeholders"] = [{
+            "key": "diagram",
+            "markdown": "![Diagram](docs/diagram.mmd)",
+            "path": "docs/diagram.mmd",
+        }]
+        
+        # Simulate LLM output with absolute path in subdirectory file (common mistake)
+        state["sub_agent_results"] = {
+            "readme": {
+                "readme_outputs": [
+                    {
+                        "file_path": "shapes/Shapes.md",
+                        "content": "# Shapes\n\n![Diagram](docs/diagram.mmd)\n",
+                        "title": "Shapes Documentation"
+                    }
+                ]
+            }
+        }
+        
+        state["sub_agent_results"]["diagrams"] = {
+            "content": json.dumps({
+                "diagram": "graph TD\n  A --> B"
+            })
+        }
+
+        result = await bind_diagrams_node(state, {})
+        
+        # Main readme should be updated with Mermaid
+        assert "```mermaid" in result["documentation_sections"]["readme"]
+        
+        # Subdirectory markdown: absolute path should be matched and replaced with Mermaid
+        updated_outputs = result["sub_agent_results"]["readme"]["readme_outputs"]
+        shapes_content = updated_outputs[0]["content"]
+        assert "```mermaid" in shapes_content
+        assert "graph TD" in shapes_content
+        # The absolute path should be gone
+        assert "docs/diagram.mmd" not in shapes_content
+
+    async def test_fixes_absolute_paths_to_relative_when_no_mermaid(self, doc_synthesizer):
+        """Test that absolute paths are corrected to relative when Mermaid isn't available."""
+        state = _base_state()
+        state["diagram_placeholders"] = [{
+            "key": "diagram",
+            "markdown": "![Diagram](docs/diagram.mmd)",
+            "path": "docs/diagram.mmd",
+        }]
+        
+        # LLM generated absolute path in subdirectory file
+        state["sub_agent_results"] = {
+            "readme": {
+                "readme_outputs": [
+                    {
+                        "file_path": "shapes/Shapes.md",
+                        "content": "# Shapes\n\n![Diagram](docs/diagram.mmd)\n",
+                        "title": "Shapes Documentation"
+                    }
+                ]
+            }
+        }
+        
+        # NO Mermaid source available (diagram agent might have failed)
+        # So we should fix the path instead
+        
+        result = await bind_diagrams_node(state, {})
+        
+        # Should have corrected the path to relative
+        if "sub_agent_results" in result:
+            updated_outputs = result["sub_agent_results"]["readme"]["readme_outputs"]
+            shapes_content = updated_outputs[0]["content"]
+            # Path should be corrected to relative
+            assert "../docs/diagram.mmd" in shapes_content
+            assert "![Diagram](docs/diagram.mmd)" not in shapes_content
+
 
 # ===========================================================================
 # 8.  _assemble_node

@@ -111,8 +111,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
 
     def create_initial_state(self, **kwargs) -> ReadmeAgentState:
         """Build the initial ``ReadmeAgentState`` from ``execute()`` kwargs."""
-        config = {**self._get_default_config(), **(kwargs.get("config") or {})}
-        config = self._normalize_config(config)
+        raw_config = kwargs.get("config") or {}
+        sections_user_specified = bool(raw_config.get("sections_user_specified"))
+        config = {**self._get_default_config(), **raw_config}
+        config = self._normalize_config(config, sections_user_specified=sections_user_specified)
 
         # Infer mode from inputs when not explicitly set
         existing_readme = kwargs.get("existing_readme") or None
@@ -411,12 +413,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "goal": Goal.GET_STARTED_FAST,
             "verbosity": Verbosity.STANDARD,
             "tone": Tone.FRIENDLY,
-            "include_badges": BadgeStyle.DETECTED,
-            "custom_badges": None,
+            "include_badges": True,
             "sections": ALL_AVAILABLE_SECTIONS,
-            "project_scope": False,
             "mode": "generate",
-            "markdown": None,
+            "custom_markdowns": None,
         }
 
     @staticmethod
@@ -425,12 +425,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         goal: Goal = Goal.GET_STARTED_FAST,
         verbosity: Verbosity = Verbosity.STANDARD,
         tone: Tone = Tone.FRIENDLY,
-        include_badges: BadgeStyle = BadgeStyle.DETECTED,
-        custom_badges: Optional[list] = None,
+        include_badges: bool = True,
         sections: Optional[list] = None,
-        project_scope: bool = False,
         mode: str = "generate",
-        markdown: Optional[List[MarkdownOutputConfig]] = None,
+        custom_markdowns: Optional[List[MarkdownOutputConfig]] = None,
     ) -> ReadmeConfig:
         """Helper to create a README configuration dict."""
         return {
@@ -439,30 +437,40 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "verbosity": verbosity,
             "tone": tone,
             "include_badges": include_badges,
-            "custom_badges": custom_badges,
             "sections": sections or ALL_AVAILABLE_SECTIONS,
-            "project_scope": project_scope,
             "mode": mode,
-            "markdown": markdown,
+            "custom_markdowns": custom_markdowns,
         }
 
     # ------------------------------------------------------------------
     # Config normalization
     # ------------------------------------------------------------------
 
-    def _normalize_config(self, config: Dict[str, Any]) -> ReadmeConfig:
+    def _normalize_config(
+        self,
+        config: Dict[str, Any],
+        *,
+        sections_user_specified: bool = False,
+    ) -> ReadmeConfig:
         normalized = dict(config)
         normalized["audience"] = self._normalize_enum(normalized.get("audience"), Audience, Audience.DEVELOPERS)
         normalized["goal"] = self._normalize_enum(normalized.get("goal"), Goal, Goal.GET_STARTED_FAST)
         normalized["verbosity"] = self._normalize_enum(normalized.get("verbosity"), Verbosity, Verbosity.STANDARD)
         normalized["tone"] = self._normalize_enum(normalized.get("tone"), Tone, Tone.FRIENDLY)
         normalized["include_badges"] = self._normalize_badge_style(normalized.get("include_badges"))
-        if normalized.get("sections") is None:
+
+        normalized_sections = self._normalize_sections(normalized.get("sections"))
+        if normalized_sections is not None:
+            normalized["sections"] = normalized_sections
+        else:
             normalized["sections"] = ALL_AVAILABLE_SECTIONS
+
+        normalized["sections_user_specified"] = sections_user_specified
         return normalized  # type: ignore[return-value]
 
     def _normalize_markdown_outputs(self, config: Dict[str, Any]) -> List[MarkdownOutputConfig]:
-        outputs = config.get("markdown") or []
+        # Accept new key `custom_markdowns` (with `path`) or legacy `markdown` (with `file_path`/`filePath`)
+        outputs = config.get("custom_markdowns") or config.get("markdown") or []
         if not isinstance(outputs, list):
             return []
 
@@ -470,27 +478,18 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         for raw in outputs:
             if not isinstance(raw, dict):
                 continue
-            file_path = raw.get("filePath") or raw.get("file_path")
+            # Prefer new `path` key, fall back to legacy keys
+            file_path = raw.get("path") or raw.get("filePath") or raw.get("file_path")
             if not file_path:
                 continue
-            sections = raw.get("sections")
-            normalized_sections = self._normalize_sections(sections) if sections else None
-            include_badges = None
-            if "includeBadges" in raw or "include_badges" in raw:
-                include_badges = self._normalize_badge_style(
-                    raw.get("includeBadges") if "includeBadges" in raw else raw.get("include_badges")
-                )
-            tone = self._normalize_enum(raw.get("tone"), Tone, None)
-
             normalized.append({
                 "file_path": file_path,
                 "title": raw.get("title"),
-                "tone": tone,
-                "sections": normalized_sections,
-                "include_badges": include_badges,
-                "include_folder_structure": raw.get("includeFolderStructure")
-                if "includeFolderStructure" in raw else raw.get("include_folder_structure"),
-                "image_path": raw.get("imagePath") if "imagePath" in raw else raw.get("image_path"),
+                "tone": None,
+                "sections": None,
+                "include_badges": None,
+                "include_folder_structure": None,
+                "image_path": None,
             })
 
         return normalized
@@ -516,17 +515,14 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             return default
         return default
 
-    def _normalize_badge_style(self, value: Any) -> BadgeStyle:
-        if isinstance(value, BadgeStyle):
-            return value
+    def _normalize_badge_style(self, value: Any) -> bool:
+        """Normalize include_badges — the frontend now sends a plain bool."""
         if isinstance(value, bool):
-            return BadgeStyle.DETECTED if value else BadgeStyle.NONE
+            return value
+        # Legacy BadgeStyle enum / string values
         if isinstance(value, str):
-            lowered = value.strip().lower()
-            for member in BadgeStyle:
-                if member.value == lowered:
-                    return member
-        return BadgeStyle.DETECTED
+            return value.strip().lower() not in ("none", "false", "0", "off")
+        return bool(value)
 
     def _normalize_sections(self, sections: Any) -> Optional[List[str]]:
         if not isinstance(sections, list):

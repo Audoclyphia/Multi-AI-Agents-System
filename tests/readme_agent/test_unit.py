@@ -694,7 +694,10 @@ class TestPlanSectionsNode:
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
-            "config": ReadmeAgent.create_config(sections=custom),
+            "config": {
+                **ReadmeAgent.create_config(sections=custom),
+                "sections_user_specified": True,
+            },
             "current_step": "plan_sections",
             "retrieved_context": _mock_chunks(has_cli=True, has_api=True, has_tests=True),
         }

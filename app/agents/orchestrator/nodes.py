@@ -29,6 +29,14 @@ from ..DocSynthesizer.doc_synthesizer_agent import DocSynthesizerAgent
 from ..changelogComposer.changelog_agent import ChangelogComposerAgent
 from ...infrastructure.persistence.relational_db.repository_store import RepositoryStore
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
+from ..config_utils import (
+    extract_readme_config,
+    extract_uml_config,
+    extract_comment_config,
+    extract_api_config,
+    extract_changelog_config,
+    extract_user_prompt,
+)
 
 from langchain_core.messages import (
     # AIMessage,
@@ -662,9 +670,8 @@ def _dedupe_artifacts(artifacts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _artifact_to_markdown_output(artifact: Dict[str, Any]) -> Dict[str, Any]:
     return {
-        "filePath": artifact.get("file_path"),
+        "path": artifact.get("file_path"),
         "title": artifact.get("title"),
-        "sections": artifact.get("sections") or _sections_for_doc_type(str(artifact.get("doc_type", "README"))),
     }
 
 
@@ -675,14 +682,14 @@ def _merge_markdown_outputs(
     by_path: Dict[str, Dict[str, Any]] = {}
 
     for item in inferred_outputs:
-        file_path = str(item.get("filePath") or item.get("file_path") or "").strip()
+        file_path = str(item.get("path") or "").strip()
         if not file_path:
             continue
         by_path[file_path.lower()] = dict(item)
 
     # User-provided entries override inferred defaults.
     for item in existing_outputs:
-        file_path = str(item.get("filePath") or item.get("file_path") or "").strip()
+        file_path = str(item.get("path") or "").strip()
         if not file_path:
             continue
         by_path[file_path.lower()] = dict(item)
@@ -690,7 +697,7 @@ def _merge_markdown_outputs(
     merged = list(by_path.values())
     merged.sort(
         key=lambda item: 0
-        if str(item.get("filePath") or item.get("file_path") or "").strip().lower() == "readme.md"
+        if str(item.get("path") or "").strip().lower() == "readme.md"
         else 1
     )
     return merged
@@ -705,7 +712,7 @@ def _apply_artifact_plan_to_config(
 
     updated = deepcopy(documentation_config)
     readme_cfg = dict(updated.get("readme") or {})
-    existing_outputs = readme_cfg.get("markdown") if isinstance(readme_cfg.get("markdown"), list) else []
+    existing_outputs = readme_cfg.get("custom_markdowns") if isinstance(readme_cfg.get("custom_markdowns"), list) else []
 
     inferred_outputs = [
         _artifact_to_markdown_output(artifact)
@@ -714,7 +721,7 @@ def _apply_artifact_plan_to_config(
     ]
 
     if inferred_outputs:
-        readme_cfg["markdown"] = _merge_markdown_outputs(existing_outputs, inferred_outputs)
+        readme_cfg["custom_markdowns"] = _merge_markdown_outputs(existing_outputs, inferred_outputs)
         updated["readme"] = readme_cfg
 
     configured_doc_types = [str(x) for x in (updated.get("doc_types") or [])]
@@ -836,15 +843,18 @@ def _extract_agent_configs(documentation_config: Dict[str, Any]) -> Dict[str, An
     configs: Dict[str, Any] = {}
 
     readme_cfg = dict(source.get("readme") or {})
-    for key in _README_TOP_LEVEL_KEYS:
-        if key in source and key not in readme_cfg:
-            readme_cfg[key] = source[key]
     if readme_cfg:
         configs["readme"] = readme_cfg
 
-    for agent_key in ("api", "comments", "diagrams"):
+    for agent_key in ("api", "comments"):
         if isinstance(source.get(agent_key), dict):
             configs[agent_key] = dict(source[agent_key])
+            
+    uml_cfg = extract_uml_config({"uml": source.get("uml")})
+    if uml_cfg and "diagrams" in uml_cfg:
+        configs["diagrams"] = uml_cfg["diagrams"]
+
+    configs["user_prompt"] = source.get("user_prompt", "")
 
     return configs
 # ---------------------------------------------------------------------------
@@ -1161,24 +1171,37 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         readme_config["config"]["skip_project_readme"] = True
         agent_configs["readme"] = readme_config
 
-    # Allow runtime task payload to override/extend per-agent settings.
-    runtime_agent_configs = task_data.get("agent_configs")
+    # Extract user-provided configs from task_data["agent_configs"]
+    runtime_agent_configs = task_data.get("agent_configs") or {}
     if isinstance(runtime_agent_configs, dict):
-        for agent_name, override in runtime_agent_configs.items():
-            if not isinstance(override, dict):
-                continue
-            merged = deepcopy(agent_configs.get(agent_name) or {})
-            nested_override = override.get("config")
-            if isinstance(merged.get("config"), dict) and isinstance(nested_override, dict):
-                nested = dict(merged.get("config") or {})
-                nested.update(nested_override)
-                merged["config"] = nested
-                shallow_override = dict(override)
-                shallow_override.pop("config", None)
-                merged.update(shallow_override)
-            else:
-                merged.update(override)
-            agent_configs[agent_name] = merged
+        # Extract and merge user configs using config_utils
+        user_readme_config = extract_readme_config(runtime_agent_configs)
+        if user_readme_config:
+            merged = deepcopy(agent_configs.get("readme") or {})
+            if "sections" in user_readme_config:
+                user_readme_config["sections_user_specified"] = True
+            merged.update(user_readme_config)
+            agent_configs["readme"] = merged
+        
+        user_uml_config = extract_uml_config(runtime_agent_configs)
+        if user_uml_config:
+            agent_configs["diagrams"] = user_uml_config
+        
+        user_comment_config = extract_comment_config(runtime_agent_configs)
+        if user_comment_config:
+            merged = deepcopy(agent_configs.get("comments") or {})
+            merged.update(user_comment_config)
+            agent_configs["comments"] = merged
+        
+        user_api_config = extract_api_config(runtime_agent_configs)
+        if user_api_config:
+            merged = deepcopy(agent_configs.get("api") or {})
+            merged.update(user_api_config)
+            agent_configs["api"] = merged
+        
+        user_prompt = extract_user_prompt(runtime_agent_configs)
+        if user_prompt:
+            agent_configs["user_prompt"] = user_prompt
 
     # Assuming diagram_specs_data is a list of Dict. It might ideally be converted to list of DiagramSpec TypedDict.
     # DocSynthesizerAgent can often handle dicts directly if typeddicts are not strict at runtime.
@@ -1196,6 +1219,8 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
             existing_docs = state.get("existing_docs") or {}
             if not existing_docs:
                 existing_docs = _extract_existing_docs(task_data)
+            
+            logger.info("Orchestrator: Invoking DocSynthesizer (update mode) with final configs: %s", agent_configs)
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -1212,6 +1237,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 agent_feedback=agent_feedback,
             )
         else:
+            logger.info("Orchestrator: Invoking DocSynthesizer (initialize mode) with final configs: %s", agent_configs)
             agent_result = await agent.execute(
                 repository_id=repo_id,
                 task_id=task_id,
@@ -1243,6 +1269,13 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     task_data = state.get("task_data") or {}
     config = state.get("documentation_config", {})
     changelog_config = config.get("changelog", {})
+    
+    # Extract user-provided changelog config from agent_configs
+    runtime_agent_configs = task_data.get("agent_configs") or {}
+    user_changelog_config = extract_changelog_config(runtime_agent_configs)
+    if user_changelog_config:
+        changelog_config = {**changelog_config, **user_changelog_config}
+    
     current_change_log_file = task_data.get("current_change_log_file")
 
     def _is_changelog_path(path: Any) -> bool:
@@ -1275,6 +1308,7 @@ async def _run_changelog(agent: ChangelogComposerAgent, state: OrchestratorState
     qa_feedback = feedback_dict.get("changelog")
 
     try:
+        logger.info("Orchestrator: Invoking ChangelogComposer with changelog config: %s", changelog_config)
         result = await agent.execute(
             task_data=task_data,
             repository_id=state["repository_id"],

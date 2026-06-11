@@ -319,34 +319,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         the same slug that appears in the README placeholder resolves to the
         same key in the generated ``diagram_files`` mapping.
         """
-        diagrams: Dict[str, Any] = {}
-        seen: Dict[str, int] = {}
-
-        for spec in specs:
-            dtype = (spec.get("diagram_type") or "architecture").lower()
-            label = spec.get("label") or "Diagram"
-            description = spec.get("description") or ""
-
-            # Match build_placeholders key logic exactly
-            base_key = f"{dtype}_{_slugify(label)}"
-            count = seen.get(base_key, 0)
-            key = base_key if count == 0 else f"{base_key}_{count + 1}"
-            seen[base_key] = count + 1
-
-            # For sequence diagrams the description IS the scope (the domain/flow).
-            # For class/arch, use it as scope too; fall back to "whole repository".
-            scope = description if description else "whole repository"
-
-            diagrams[key] = {
-                "type": dtype,        # DiagramType(str, Enum) accepts plain strings
-                "title": label,
-                "description": description,
-                "scope": scope,
-                "include_in_readme": dtype == "architecture",
-                "include_legend": True,
-            }
-
-        return {"diagrams": diagrams}
+        # Use the standalone function from nodes.py for consistency
+        from .nodes import translate_diagram_specs_to_uml_config
+        return translate_diagram_specs_to_uml_config(specs)
 
     @staticmethod
     def _normalize_existing_readme(existing_raw: Any) -> str:
@@ -419,6 +394,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return "retrieved_context" in names and "repository_context" in names
     
     def _build_api_config(self, state: DocSynthesizerState) -> Dict[str, Any]:
+        api_cfg = state.get("agent_configs", {}).get("api", {})
+        output_format = api_cfg.get("output_format", "yaml")
         endpoint_operations = []
         
         added_uris = []
@@ -483,7 +460,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         
         return {
             "endpoint": "",
-            "output_format": "yaml",
+            "output_format": output_format,
             "endpoint_operations": endpoint_operations
         }
 
@@ -677,9 +654,23 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         caller_config = (state.get("agent_configs") or {}).get("diagrams")
         if caller_config:
             config = caller_config
+            logger.info(
+                "DocSynthesizer: _invoke_diagrams using caller_config with %d diagrams: %s",
+                len(caller_config.get("diagrams", {})),
+                list(caller_config.get("diagrams", {}).keys())
+            )
         else:
             specs = state.get("diagram_specs") or []
-            config = self._translate_specs_to_uml_config(specs) if specs else None
+            # Always translate specs to config, even if empty list
+            # Empty list produces {"diagrams": {}} which correctly signals "no diagrams"
+            # whereas None would trigger the agent's default single-diagram fallback
+            config = self._translate_specs_to_uml_config(specs)
+            logger.info(
+                "DocSynthesizer: _invoke_diagrams translated %d diagram_specs to config with %d diagrams: %s",
+                len(specs),
+                len(config.get("diagrams", {})),
+                list(config.get("diagrams", {}).keys())
+            )
 
         if task_type == "update":
             raw_existing = (state.get("existing_docs") or {}).get("diagrams") or {}
@@ -883,7 +874,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 if changed_files:
                     try:
                         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
-                        repo_id = state.get("repository_id", "").removeprefix("repo://")
+                        repo_id = state.get("repository_id", "")
                         kg = Neo4jKG(repo_id)
                         query = """
                         MATCH (n:KGNode)
@@ -914,7 +905,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         result = await agent.generate(
             task_id=task_id,
             input_node_uris=node_uris,
-            config=comments_cfg.get("config"),
+            config=comments_cfg,
             input_files=state.get("files") or [],
             qa_feedback=qa_feedback,
             user_id=user_id,

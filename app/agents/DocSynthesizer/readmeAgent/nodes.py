@@ -182,6 +182,19 @@ def _changed_file_paths_from_state(state: ReadmeAgentState) -> List[str]:
     return list(dict.fromkeys(paths))
 
 
+def _resolve_sections_for_planning(state: ReadmeAgentState) -> List[str]:
+    """Return the section list to use before ``plan_sections_node`` runs."""
+    planned = state.get("planned_sections")
+    if planned:
+        return list(planned)
+
+    readme_config = state.get("config") or {}
+    configured = readme_config.get("sections")
+    if isinstance(configured, list) and configured:
+        return list(configured)
+    return list(ALL_AVAILABLE_SECTIONS)
+
+
 def _parse_json_payload(text: str) -> Dict[str, Any]:
     cleaned = (text or "").strip()
     if "```" in cleaned:
@@ -273,7 +286,7 @@ async def agentic_retrieval_node(
 
     repo_id = state["repository_id"]
     schema_info = KG_CONCEPTUAL_SCHEMA
-    planned = state.get("planned_sections") or list(ALL_AVAILABLE_SECTIONS)
+    planned = _resolve_sections_for_planning(state)
     context_chunks: List[ContextChunk] = list(state.get("retrieved_context", []))
     new_messages: list = []
     readme_config = state.get("config", {})
@@ -604,29 +617,41 @@ async def plan_sections_node(
     if badge_result.get("guidance"):
         context["badge_guidance"] = badge_result["guidance"]
 
-    # Project-scope enrichment
-    if readme_config.get("project_scope", False):
+    # Project-scope enrichment: trigger when this repo IS the main repo in a project.
+    # `is_main` is forwarded into repository_context by the orchestrator from
+    # the DB `repositories.is_main` column (via `repository_context["is_main"]`).
+    is_main_repo = bool(context.get("is_main", False))
+    if is_main_repo:
         context = await enrich_with_project_scope(context, repo_id)
 
     # Section filtering
-    configured_sections = readme_config.get("sections") or list(ALL_AVAILABLE_SECTIONS)
+    configured_sections = readme_config.get("sections")
+    if not isinstance(configured_sections, list) or not configured_sections:
+        configured_sections = list(ALL_AVAILABLE_SECTIONS)
     planned = list(configured_sections)
 
-    if not context.get("has_cli") and "cli_reference" in planned:
-        planned.remove("cli_reference")
-    if "api" in planned:
-        # CRITICAL: Require actual endpoint data from the KG.
-        # has_api_confirmed is ONLY set when api_endpoints_and_routes query
-        # returned real endpoint rows. The path-based has_api flag is just
-        # a hint and should NOT be used for section inclusion decisions.
-        # If cypher_query tool is unavailable, the api section is omitted
-        # (safer than hallucinating endpoints based on filename alone).
-        if not context.get("has_api_confirmed", False):
-            planned.remove("api")
-    if not context.get("has_tests") and "testing" in planned:
-        planned.remove("testing")
-    if not readme_config.get("project_scope", False) and "project_overview" in planned:
-        planned.remove("project_overview")
+    # Auto-filter only when the user did not explicitly choose sections
+    # (runtime task payload or sections_user_specified flag).
+    user_specified_sections = bool(readme_config.get("sections_user_specified"))
+
+    if not user_specified_sections:
+        # Auto-filtering only applies when using default ALL_AVAILABLE_SECTIONS
+        if not context.get("has_cli") and "cli_reference" in planned:
+            planned.remove("cli_reference")
+        if "api" in planned:
+            # CRITICAL: Require actual endpoint data from the KG.
+            # has_api_confirmed is ONLY set when api_endpoints_and_routes query
+            # returned real endpoint rows. The path-based has_api flag is just
+            # a hint and should NOT be used for section inclusion decisions.
+            # If cypher_query tool is unavailable, the api section is omitted
+            # (safer than hallucinating endpoints based on filename alone).
+            if not context.get("has_api_confirmed", False):
+                planned.remove("api")
+        if not context.get("has_tests") and "testing" in planned:
+            planned.remove("testing")
+        # Include project_overview only for main repo (formerly gated by `project_scope` config flag).
+        if not is_main_repo and "project_overview" in planned:
+            planned.remove("project_overview")
 
     valid_sections = [s for s in planned if s in ALL_AVAILABLE_SECTIONS]
 
@@ -974,7 +999,11 @@ async def grounded_validation_node(
 
     # from ..tool_utils import build_context_digest
     # digest = build_context_digest(context_chunks)
-    validation_prompt = build_grounded_validation_prompt(readme_config, context_chunks)
+    validation_prompt = build_grounded_validation_prompt(
+        readme_config,
+        context_chunks,
+        planned_sections=state.get("planned_sections") or [],
+    )
 
     metadata: Dict[str, Any] = {}
 

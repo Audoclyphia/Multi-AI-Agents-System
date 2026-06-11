@@ -243,12 +243,9 @@ def architecture_components() -> str:
     edges          – list of {k, n, fp, rel} dicts for outgoing neighbours
     """
     return """
-    MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.repo_id = $repo_id
-
-    // Walk CONTAINS to any depth – modules can be nested arbitrarily deep
-    MATCH (r)-[:CONTAINS*1..]->(n:KGNode)
-    WHERE n.kind IN ['MODULE', 'FILE']
+    MATCH (n:KGNode)
+    WHERE n.repo_id = $repo_id
+      AND n.kind IN ['MODULE', 'FILE']
 
     // Degree = total USES/DEPENDS edges touching this node (in + out)
     WITH n,
@@ -782,35 +779,42 @@ def cluster_summaries_fallback() -> str:
 
 def repository_overview() -> str:
     return """
-    MATCH (r:KGNode {kind: 'REPOSITORY'})
-        WHERE r.repo_id = $repo_id
+    // Count files and collect languages
+    CALL {
+        MATCH (f:KGNode {kind: 'FILE'})
+        WHERE f.repo_id = $repo_id
+        RETURN count(DISTINCT f) AS file_count,
+               collect(DISTINCT f.language) AS languages
+    }
 
-        CALL (r) {
-            OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-            RETURN count(DISTINCT f) AS file_count,
-                         collect(DISTINCT f.language) AS languages
-        }
+    // Collect file paths (ordered, capped at 200)
+    CALL {
+        MATCH (f:KGNode {kind: 'FILE'})
+        WHERE f.repo_id = $repo_id
+          AND f.file_path IS NOT NULL
+        WITH f.file_path AS file_path
+        ORDER BY file_path
+        LIMIT 200
+        RETURN collect(file_path) AS files
+    }
 
-        CALL (r) {
-            OPTIONAL MATCH (r)-[:CONTAINS]->(f:KGNode {kind: 'FILE'})
-            WITH DISTINCT f.file_path AS file_path
-            WHERE file_path IS NOT NULL
-            ORDER BY file_path
-            LIMIT 200
-            RETURN collect(file_path) AS files
-        }
+    // Collect external module dependencies
+    CALL {
+        MATCH (f:KGNode {kind: 'FILE'})-[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode {kind: 'MODULE'})
+        WHERE f.repo_id = $repo_id
+          AND dep.repo_id <> $repo_id
+        RETURN collect(DISTINCT dep.name) AS deps
+    }
 
-        CALL (r) {
-            OPTIONAL MATCH (r)-[:CONTAINS]->(f2:KGNode {kind: 'FILE'})
-                                         -[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode)
-            WHERE dep.kind = 'MODULE'
-                 AND NOT (r)-[:CONTAINS]->(dep)
-            RETURN collect(DISTINCT dep.name) AS deps
-        }
+    // Derive repo name from the repo_id (last path segment)
+    WITH file_count, languages, files, deps,
+         split($repo_id, '/') AS parts
+    WITH file_count, languages, files, deps,
+         parts[size(parts) - 1] AS repo_name
 
-    RETURN r.name        AS name,
-           r.uri         AS uri,
-                     file_count,
+    RETURN repo_name     AS name,
+           $repo_id      AS uri,
+           file_count,
            files,
            [l IN languages WHERE l IS NOT NULL] AS languages,
            deps
@@ -830,20 +834,14 @@ def repository_node_counts() -> str:
         total_count – total nodes across all kinds
     """
     return """
-    MATCH (r:KGNode {kind: 'REPOSITORY'})
-    WHERE r.repo_id = $repo_id
-    
-    CALL (r) {
-        MATCH (r)-[:CONTAINS]->(n:KGNode)
-        RETURN n.kind AS kind, count(n) AS count
-    }
-    
-    CALL (r) {
-        MATCH (r)-[:CONTAINS]->(n:KGNode)
-        RETURN count(n) AS total_count
-    }
-    
-    RETURN kind, count, total_count
+    MATCH (n:KGNode)
+    WHERE n.repo_id = $repo_id
+      AND n.kind <> 'REPOSITORY'
+    WITH n.kind AS kind, count(n) AS count
+    WITH collect({kind: kind, count: count}) AS rows,
+         reduce(total = 0, r IN collect(count) | total + r) AS total_count
+    UNWIND rows AS row
+    RETURN row.kind AS kind, row.count AS count, total_count
     """
 
 

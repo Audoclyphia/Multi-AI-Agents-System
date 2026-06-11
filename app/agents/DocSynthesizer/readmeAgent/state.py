@@ -56,7 +56,7 @@ class Tone(str, Enum):
 
 
 class BadgeStyle(str, Enum):
-    """Badge inclusion style."""
+    """Badge inclusion style (kept for internal backwards compat)."""
     NONE = "none"
     DETECTED = "detected"
     CUSTOM = "custom"
@@ -90,24 +90,24 @@ ALL_AVAILABLE_SECTIONS: List[str] = [
 # TypedDicts
 # ============================================================================
 
-class ReadmeConfig(TypedDict):
+class ReadmeConfig(TypedDict, total=False):
     """Configuration for README generation."""
     audience: Audience
     goal: Goal
     verbosity: Verbosity
     tone: Tone
-    include_badges: BadgeStyle
-    custom_badges: Optional[List[str]]
+    include_badges: bool           # plain boolean — True to include, False to omit
     sections: List[str]
-    project_scope: bool  # True → README covers the full project (all sibling repos)
-    mode: str  # "generate" (default) | "update" | "partial"
-    markdown: Optional[List["MarkdownOutputConfig"]]
+    mode: str                       # "generate" (default) | "update" | "partial"
+    custom_markdowns: Optional[List["MarkdownOutputConfig"]]
 
 
 class MarkdownOutputConfig(TypedDict, total=False):
-    """Per-output markdown configuration overrides."""
-    file_path: str
+    """Per-output custom markdown file spec."""
+    path: str           # destination file path (required)
     title: Optional[str]
+    # Internal fields kept for backward-compatibility with nodes
+    file_path: Optional[str]
     tone: Optional[Any]
     sections: Optional[List[str]]
     include_badges: Optional[Any]

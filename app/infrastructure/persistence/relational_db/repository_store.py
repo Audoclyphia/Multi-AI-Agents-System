@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -9,18 +10,37 @@ from .database_service import DatabaseService
 def _default_documentation_config() -> Dict[str, Any]:
     """Return the default documentation configuration for a repository."""
     return {
-        "format": "MARKDOWN",
-        "doc_types": ["README", "API_REFERENCE"],
-        "artifact_policy": {
-            "full_project_mode": False,
-            "initialize_infer_baseline": True,
-            "update_allow_additive_inference": True,
+        "readme": {
+            "audience": "developers",
+            "goal": "get_started_fast",
+            "verbosity": "standard",
+            "tone": "neutral",
+            "include_badges": True,
+            "sections": [
+                "title_description",
+                "project_overview",
+                "features",
+                "requirements",
+                "installation",
+                "quickstart",
+                "usage",
+            ],
+            "custom_markdowns": [],
         },
-        "artifact_plan": [],
-        "inference_metadata": {
-            "baseline_initialized": False,
-            "inference_version": 1,
+        "uml": None,
+        "comments": {
+            "comment_style": "auto",
+            "verbosity": "standard",
+            "comment_public_only": False,
         },
+        "changelog": {
+            "format_style": "keepachangelog",
+            "version": "Unreleased",
+        },
+        "api": {
+            "output_format": "openapi_yaml",
+        },
+        "user_prompt": "",
     }
 
 
@@ -50,7 +70,7 @@ class RepositoryStore:
         normalized = deepcopy(_default_documentation_config())
         if isinstance(config, dict):
             for key, value in config.items():
-                if key in ("artifact_policy", "inference_metadata") and isinstance(value, dict):
+                if key in ("readme", "comments", "changelog", "api") and isinstance(value, dict):
                     normalized[key].update(value)
                 else:
                     normalized[key] = value
@@ -75,7 +95,7 @@ class RepositoryStore:
             .execute()
         )
         if getattr(res, "data", None) and len(res.data) > 0:
-            return RepositoryStore._normalize_config(res.data[0].get("config", {}))
+            return RepositoryStore._normalize_config(json.loads(res.data[0].get("config", {})))
 
         return _default_documentation_config()
 
@@ -131,7 +151,7 @@ class RepositoryStore:
         merged = RepositoryStore._normalize_config(current)
 
         for key, value in (partial_config or {}).items():
-            if key in ("artifact_policy", "inference_metadata") and isinstance(value, dict):
+            if key in ("readme", "comments", "changelog", "api") and isinstance(value, dict):
                 merged[key].update(value)
             else:
                 merged[key] = value

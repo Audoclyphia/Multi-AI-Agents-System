@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import asyncio
 from typing import Any, Dict, List, Union, Optional
@@ -30,6 +31,59 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _slugify(text: str) -> str:
+    """Convert text to a URL-safe slug."""
+    import re
+    slug = text.lower().strip()
+    slug = re.sub(r"[^\w\s-]", "", slug)
+    slug = re.sub(r"[-\s]+", "_", slug)
+    return slug or "diagram"
+
+
+def translate_diagram_specs_to_uml_config(specs: List[DiagramSpec]) -> Dict[str, Any]:
+    """Convert DocSynthesizer DiagramSpec list to UMLDiagramAgent DiagramsConfig.
+
+    DocSynthesizer DiagramSpec uses ``diagram_type / label / description``.
+    UMLDiagramAgent DiagramsConfig is ``{"diagrams": {key: spec}}`` where
+    each spec uses ``type / title / description / scope / ...``.
+
+    Key generation mirrors ``build_placeholders`` so diagram binding works:
+    the same slug that appears in the README placeholder resolves to the
+    same key in the generated ``diagram_files`` mapping.
+    
+    This is a standalone function so it can be called from both plan_node
+    and _invoke_diagrams without needing a class instance.
+    """
+    diagrams: Dict[str, Any] = {}
+    seen: Dict[str, int] = {}
+
+    for spec in specs:
+        dtype = (spec.get("diagram_type") or "architecture").lower()
+        label = spec.get("label") or "Diagram"
+        description = spec.get("description") or ""
+
+        # Match build_placeholders key logic exactly
+        base_key = f"{dtype}_{_slugify(label)}"
+        count = seen.get(base_key, 0)
+        key = base_key if count == 0 else f"{base_key}_{count + 1}"
+        seen[base_key] = count + 1
+
+        # For sequence diagrams the description IS the scope (the domain/flow).
+        # For class/arch, use it as scope too; fall back to "whole repository".
+        scope = description if description else "whole repository"
+
+        diagrams[key] = {
+            "type": dtype,        # DiagramType(str, Enum) accepts plain strings
+            "title": label,
+            "description": description,
+            "scope": scope,
+            "include_in_readme": dtype == "architecture",
+            "include_legend": True,
+        }
+
+    return {"diagrams": diagrams}
+
 
 def _slugify(text: str) -> str:
     """Convert a human label into a filesystem-safe slug."""
@@ -428,7 +482,7 @@ async def shared_retrieval_node(
     cfg = config.get("configurable", {})
     store = cfg.get("store")
     if store is not None:
-        ingest_user_feedback(state, store)
+        await ingest_user_feedback(state, store)
 
     context_chunks: List[Dict[str, Any]] = list(state.get("retrieved_context") or [])
     repository_context: Dict[str, Any] = dict(state.get("repository_context") or {})
@@ -496,7 +550,7 @@ async def shared_retrieval_node(
         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
         from app.infrastructure.knowledge_graph import queries as kg_queries
 
-        kg = Neo4jKG(repo_id.removeprefix("repo://"))
+        kg = Neo4jKG(repo_id)
 
         # 1. Define independent retrieval tasks
         retrieval_tasks = {}
@@ -565,16 +619,15 @@ async def shared_retrieval_node(
                 code_nodes = 0  # CLASS + FUNCTION + INTERFACE
                 
                 if node_counts_rows:
+                    # Get total from first row (all rows have same total_count)
+                    total_nodes = node_counts_rows[0].get("total_count", 0)
                     for row in node_counts_rows:
                         kind = row.get("kind")
                         count = row.get("count", 0)
                         if kind:
                             node_counts_by_kind[kind] = count
-                        total_count = row.get("total_count", 0)
-                        if total_count:
-                            total_nodes = total_count
-                        if kind in ["CLASS", "FUNCTION", "INTERFACE"]:
-                            code_nodes += count
+                            if kind in ["CLASS", "FUNCTION", "INTERFACE"]:
+                                code_nodes += count
                 
                 # Add node counts to overview and repository context
                 overview["node_counts"] = node_counts_by_kind
@@ -586,6 +639,11 @@ async def shared_retrieval_node(
                     overview,
                     repo_id,
                 )
+                
+                # Explicitly propagate node counts to repository_context
+                repository_context["node_counts"] = node_counts_by_kind
+                repository_context["total_nodes"] = total_nodes
+                repository_context["code_nodes"] = code_nodes
 
                 context_chunks.append(
                     {
@@ -699,12 +757,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
     repo_id = state.get("repository_id", "")
     
     # Retrieve from the database any existing configured Diagrams and Artifacts
-    db_config = {}
-    try:
-        from app.infrastructure.persistence.relational_db.repository_store import RepositoryStore
-        db_config = RepositoryStore.get_repository_config(repo_id) or {}
-    except Exception as exc:
-        logger.warning("DocSynthesizer: failed to retrieve existing config from DB: %s", exc)
+    db_config = state.get("agent_configs")
 
     # Extract existing UMLs
     existing_diagrams_from_db = db_config.get("uml", [])
@@ -720,7 +773,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         existing_artifact_plan = []
         
     readme_cfg_db = db_config.get("readme", {})
-    existing_markdown_from_readme = readme_cfg_db.get("markdown", [])
+    existing_markdown_from_readme = readme_cfg_db.get("custom_markdowns", [])
     
     existing_markdown_files_list = []
     for art in existing_artifact_plan:
@@ -731,10 +784,10 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             
     if isinstance(existing_markdown_from_readme, list):
         for md in existing_markdown_from_readme:
-            if isinstance(md, dict) and "file_path" in md:
+            if isinstance(md, dict) and "path" in md:
+                existing_markdown_files_list.append(md["path"])
+            elif isinstance(md, dict) and "file_path" in md:
                 existing_markdown_files_list.append(md["file_path"])
-            elif isinstance(md, dict) and "filePath" in md:
-                existing_markdown_files_list.append(md["filePath"])
                 
     existing_markdown_files_list = list(set(existing_markdown_files_list))
     existing_markdown_files_str = json.dumps(existing_markdown_files_list, indent=2) if existing_markdown_files_list else "None"
@@ -764,7 +817,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
     cluster_rows = _extract_rows(cluster_chunk.get("data")) if cluster_chunk else []
     module_rows = _extract_rows(module_chunk.get("data")) if module_chunk else []
 
-    # KG baseline — filled from shared retrieval first, with query fallback only when missing.
+    # Build KG context from shared retrieval results (no fallback queries needed)
     kg_repo_ctx: Dict[str, Any] = {}
     if overview_rows:
         ov = overview_rows[0]
@@ -774,38 +827,6 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             "language": languages[0] if languages else "unknown",
             "tech_stack": list(ov.get("deps") or []),
         }
-
-    if repo_id and (not overview_rows or not cluster_rows or not module_rows):
-        try:
-            from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
-            from app.infrastructure.knowledge_graph import queries as kg_queries
-
-            kg = Neo4jKG(repo_id.removeprefix("repo://"))
-
-            if not overview_rows:
-                overview_rows = await kg.execute_query(
-                    kg_queries.repository_overview(), {"repo_id": repo_id}
-                )
-                if overview_rows:
-                    ov = overview_rows[0]
-                    languages = [lang for lang in (ov.get("languages") or []) if lang]
-                    kg_repo_ctx = {
-                        "name": ov.get("name") or repo_id.rsplit("/", 1)[-1],
-                        "language": languages[0] if languages else "unknown",
-                        "tech_stack": list(ov.get("deps") or []),
-                    }
-
-            if not cluster_rows:
-                cluster_rows = await kg.execute_query(
-                    kg_queries.cluster_summaries(), {"repo_id": repo_id}
-                )
-
-            if not module_rows:
-                module_rows = await kg.execute_query(
-                    kg_queries.module_hierarchy(), {"repo_id": repo_id}
-                )
-        except Exception as exc:
-            logger.warning("DocSynthesizer: failed to fetch KG context for analysis: %s", exc)
 
     if cluster_rows:
         clusters_text = "\n".join(
@@ -831,6 +852,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
 
     # Format commit changes info
     def _format_nodes(nodes_list):
+        """Format node objects (modified/deleted nodes with metadata)."""
         if not nodes_list:
             return "  (None)"
         lines = []
@@ -856,6 +878,64 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
                 line += f"\n      Purpose: {purpose}"
             lines.append(line)
         return "\n".join(lines)
+    
+    def _format_added_nodes(nodes_list, fetched_data_chunks):
+        """Format added nodes (which are URIs) by looking up fetched data."""
+        if not nodes_list:
+            return "  (None)"
+        
+        # Build a map of URI -> node data from fetched context chunks
+        uri_to_node = {}
+        for chunk in fetched_data_chunks:
+            if chunk.get("source") == "relational" and chunk.get("query") == "batch:added_nodes":
+                try:
+                    data = chunk.get("data")
+                    if isinstance(data, str):
+                        data = json.loads(data)
+                    if isinstance(data, list):
+                        for node in data:
+                            if isinstance(node, dict) and node.get("uri"):
+                                uri_to_node[node["uri"]] = node
+                except (json.JSONDecodeError, TypeError):
+                    pass
+        
+        lines = []
+        for item in nodes_list[:50]:
+            # added_nodes can be URIs (strings) or dict objects
+            if isinstance(item, str):
+                uri = item
+                node_data = uri_to_node.get(uri)
+                if node_data:
+                    name = node_data.get('name', 'Unknown')
+                    fpath = node_data.get('file_path', 'Unknown')
+                    kind = node_data.get('kind', 'UNKNOWN')
+                    summary = node_data.get('summary')
+                    purpose = summary.get('purpose', '') if isinstance(summary, dict) else ''
+                    kind_str = getattr(kind, "value", str(kind)) if hasattr(kind, "value") else str(kind)
+                    line = f"  - [{kind_str}] {name} ({fpath})"
+                    if purpose:
+                        line += f"\n      Purpose: {purpose}"
+                    lines.append(line)
+                else:
+                    # Fallback: just show the URI
+                    lines.append(f"  - {uri}")
+            elif isinstance(item, dict):
+                # If it's already a dict (from tests), format it directly
+                name = item.get('name', 'Unknown')
+                fpath = item.get('file_path', 'Unknown')
+                kind = item.get('kind', 'UNKNOWN')
+                summary = item.get('summary')
+                purpose = summary.get('purpose', '') if isinstance(summary, dict) else ''
+                kind_str = getattr(kind, "value", str(kind)) if hasattr(kind, "value") else str(kind)
+                line = f"  - [{kind_str}] {name} ({fpath})"
+                if purpose:
+                    line += f"\n      Purpose: {purpose}"
+                lines.append(line)
+            else:
+                # Unknown format
+                lines.append(f"  - {str(item)}")
+        
+        return "\n".join(lines) if lines else "  (None)"
 
     def _format_files(files_list):
         if not files_list:
@@ -869,7 +949,8 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             lines.append(f"  - {path}")
         return "\n".join(lines)
 
-    added_nodes_info = _format_nodes(state.get("added_nodes") or [])
+    # Use fetched node data for added_nodes formatting
+    added_nodes_info = _format_added_nodes(state.get("added_nodes") or [], shared_chunks)
     modified_nodes_info = _format_nodes(state.get("modified_nodes") or [])
     deleted_nodes_info = _format_nodes(state.get("deleted_nodes") or [])
     files_info = _format_files(state.get("files") or [])
@@ -911,7 +992,7 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         return {
             "messages": [],
             "diagram_specs": [],
-            "agent_configs": {"readme": {"markdown": [{"filePath": "README.md"}]}},
+            "agent_configs": {"readme": {"custom_markdowns": [{"path": "README.md"}]}},
             "intermediate_results": [{"step": "requirements_analysis", "skipped": True, "reason": "config_only_repo"}],
         }
     
@@ -1003,33 +1084,36 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
 
     # Always propagate the existing markdown configs from DB into agent_configs so
     # that on subsequent runs (where the LLM correctly reports no *new* files are
-    # needed) the ReadmeAgent still receives the full markdown_outputs list and
+    # needed) the ReadmeAgent still receives the full custom_markdowns list and
     # generates all planned files (e.g. ARCHITECTURE.md, CONTRIBUTING.md).
-    # New LLM-suggested files are merged on top of the existing list.
+    # New LLM-suggested files are merged ONLY when existing list is empty.
     readme_cfg = dict(agent_configs.get("readme") or {})
-    existing_markdowns = list(readme_cfg.get("markdown") or [])
+    existing_markdowns = list(readme_cfg.get("custom_markdowns") or [])
     if not isinstance(existing_markdowns, list):
         existing_markdowns = []
 
-    # Seed with entries already stored in DB (artifact_plan / readme.markdown)
-    # Use file_path as dedup key to avoid growing the list on every run.
+    # Seed with entries already stored in DB (artifact_plan / readme.custom_markdowns)
+    # Use path as dedup key to avoid growing the list on every run.
     existing_markdowns_paths = {
-        (m.get("filePath") or m.get("file_path", "")).lower()
+        m.get("path", "").lower()
         for m in existing_markdowns
         if isinstance(m, dict)
     }
     for fp in existing_markdown_files_list:
         if fp and fp.lower() not in existing_markdowns_paths:
-            existing_markdowns.append({"filePath": fp})
+            existing_markdowns.append({"path": fp})
             existing_markdowns_paths.add(fp.lower())
 
-    if markdown_files:
+    # CRITICAL FIX: Only add new LLM-suggested markdown files when the existing list is empty
+    # This prevents polluting the custom_markdowns list on every run when user has already configured files
+    if markdown_files and not existing_markdown_files_list:
+        logger.info("DocSynthesizer: Adding %d new markdown files since custom_markdowns was empty", len(markdown_files))
         # Merge new LLM-suggested markdown files on top
         for mf in markdown_files:
             new_file_path = mf.get("file_path", "docs/extra.md")
             if new_file_path.lower() not in existing_markdowns_paths:
                 existing_markdowns.append({
-                    "filePath": new_file_path,
+                    "path": new_file_path,
                     "title": mf.get("title", "Extra Docs"),
                     "description": mf.get("rationale", ""),  # Capture LLM's rationale as description
                     "sections": ["project_overview", "development", "architecture"]  # Default or inferred
@@ -1041,10 +1125,17 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
 
         db_config["artifact_plan"] = existing_artifact_plan
         db_config["readme"] = db_config.get("readme", {})
-        db_config["readme"]["markdown"] = existing_markdowns
+        db_config["readme"]["custom_markdowns"] = existing_markdowns
+    elif markdown_files and existing_markdown_files_list:
+        logger.warning(
+            "DocSynthesizer: Ignoring %d LLM-suggested markdown files because custom_markdowns already has %d files. "
+            "LLM should have returned empty array when existing files are present.",
+            len(markdown_files),
+            len(existing_markdown_files_list)
+        )
 
     if existing_markdowns:
-        readme_cfg["markdown"] = existing_markdowns
+        readme_cfg["custom_markdowns"] = existing_markdowns
         agent_configs["readme"] = readme_cfg
 
     # Persist updated configuration back to the DB
@@ -1108,9 +1199,34 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
         readme_cfg = dict(agent_configs.get("readme") or {})
         readme_cfg["diagram_placeholders"] = placeholders
         agent_configs["readme"] = readme_cfg
+    
+    # CRITICAL FIX: Convert diagram_specs to agent_configs["diagrams"] format
+    # so that _invoke_diagrams finds the config and actually generates diagrams.
+    # Without this, even though specs are in DB and state, the diagrams agent
+    # receives empty config and generates nothing.
+    # 
+    # Check both: (1) "diagrams" not in agent_configs, OR
+    #             (2) "diagrams" in agent_configs but the inner "diagrams" dict is empty
+    existing_diagram_config = agent_configs.get("diagrams", {})
+    existing_diagrams = existing_diagram_config.get("diagrams", {}) if isinstance(existing_diagram_config, dict) else {}
+    
+    if specs and "diagrams" in planned and not existing_diagrams:
+        # Use the standalone translation function (not a method, so no self needed)
+        translated_config = translate_diagram_specs_to_uml_config(specs)
+        agent_configs["diagrams"] = translated_config
+        logger.info(
+            "DocSynthesizer: plan_node converted %d diagram_specs to agent_configs['diagrams']: %s",
+            len(specs),
+            list(translated_config.get("diagrams", {}).keys())
+        )
 
     # Build markdown references and inject into readme config
-    markdown_outputs = (agent_configs.get("readme") or {}).get("markdown") or []
+    readme_cfg_for_refs = agent_configs.get("readme") or {}
+    markdown_outputs = (
+        readme_cfg_for_refs.get("custom_markdowns")
+        or readme_cfg_for_refs.get("markdown")
+        or []
+    )
     markdown_refs: List[Dict[str, Any]] = []
     if markdown_outputs and "readme" in planned:
         markdown_refs = build_markdown_references(markdown_outputs)
@@ -1187,7 +1303,8 @@ async def agent_lane_node(
     run_single_agent = cfg.get("run_single_agent")
 
     name: str = state.get("agent_name", "")
-    logger.info("DocSynthesizer: agent_lane starting '%s'", name)
+    agent_specific_config = state.get("agent_configs", {}).get(name, {})
+    logger.info("DocSynthesizer: agent_lane starting '%s' with config: %s", name, agent_specific_config)
 
     agent = sub_agents.get(name)
     if agent is None:
@@ -1271,25 +1388,83 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
         sum(1 for ph in placeholders if ph["key"] in diagram_mermaid_map),
     )
 
-    def _replace_diagrams_in_text(text: str) -> str:
+    def _replace_diagrams_in_text(text: str, markdown_file_path: Optional[str] = None) -> str:
+        """Replace diagram placeholders in markdown text.
+        
+        Args:
+            text: The markdown content to process
+            markdown_file_path: Optional path to the markdown file (e.g., "shapes/Shapes.md").
+                               Used to calculate what path variants the LLM might have used.
+        
+        The LLM always receives placeholder paths from the repo root (e.g., "docs/diagram.mmd").
+        However, when the LLM generates markdown for files in subdirectories, it may:
+        1. Use the absolute path as given: ![Label](docs/diagram.mmd)
+        2. Not realize it needs a relative path for the file location
+        
+        This function handles both cases by trying multiple path variants.
+        """
         if not text:
             return text
         result_text = text
+        
         for ph in placeholders:
             key = ph["key"]
-            escaped_path = re.escape(ph["path"])
-            img_pattern = re.compile(r"!\[[^\]]*\]\(" + escaped_path + r"\)")
-
-            mermaid_src = diagram_mermaid_map.get(key, "").strip()
-            if mermaid_src:
-                mermaid_src = re.sub(r"^---\n.*?\n---\n", "", mermaid_src, flags=re.DOTALL).strip()
-                inline_block = f"```mermaid\n{mermaid_src}\n```"
-                result_text = img_pattern.sub(inline_block, result_text)
-            elif generated:
-                actual_path = generated.get(key)
-                if actual_path and actual_path != ph["path"]:
-                    old_path = ph["path"]
-                    result_text = img_pattern.sub(lambda m, o=old_path, a=actual_path: m.group(0).replace(o, a), result_text)
+            placeholder_path = ph["path"]  # e.g., "docs/class_shape.mmd"
+            
+            # Build list of possible paths the LLM might have used
+            paths_to_try = [placeholder_path]  # Start with the absolute path
+            
+            if markdown_file_path:
+                # The LLM likely used the absolute path, but we need to check if
+                # it appears in a file where it won't work (subdirectory).
+                # If the file is in a subdirectory, the LLM's absolute path reference
+                # needs to be corrected to a relative path.
+                markdown_dir = os.path.dirname(markdown_file_path)
+                if markdown_dir:
+                    # Calculate what the CORRECT relative path should be
+                    try:
+                        correct_rel_path = os.path.relpath(placeholder_path, markdown_dir).replace("\\", "/")
+                        paths_to_try.append(correct_rel_path)
+                    except (ValueError, TypeError):
+                        pass
+            
+            # Try to find and replace any of the path variants
+            for path_variant in paths_to_try:
+                escaped_path = re.escape(path_variant)
+                img_pattern = re.compile(r"!\[[^\]]*\]\(" + escaped_path + r"\)")
+                
+                if img_pattern.search(result_text):
+                    mermaid_src = diagram_mermaid_map.get(key, "").strip()
+                    if mermaid_src:
+                        # Replace with inline Mermaid
+                        mermaid_src = re.sub(r"^---\n.*?\n---\n", "", mermaid_src, flags=re.DOTALL).strip()
+                        inline_block = f"```mermaid\n{mermaid_src}\n```"
+                        result_text = img_pattern.sub(inline_block, result_text)
+                    elif generated:
+                        # Update the path to the generated diagram location
+                        actual_path = generated.get(key)
+                        if actual_path and actual_path != placeholder_path:
+                            # If we matched a relative path, update to actual relative path
+                            if markdown_file_path and path_variant != placeholder_path:
+                                markdown_dir = os.path.dirname(markdown_file_path)
+                                try:
+                                    actual_rel_path = os.path.relpath(actual_path, markdown_dir).replace("\\", "/")
+                                    result_text = img_pattern.sub(
+                                        lambda m: m.group(0).replace(path_variant, actual_rel_path),
+                                        result_text
+                                    )
+                                except (ValueError, TypeError):
+                                    result_text = img_pattern.sub(
+                                        lambda m: m.group(0).replace(path_variant, actual_path),
+                                        result_text
+                                    )
+                            else:
+                                result_text = img_pattern.sub(
+                                    lambda m: m.group(0).replace(path_variant, actual_path),
+                                    result_text
+                                )
+                    break  # Found this placeholder, move to next
+                    
         return result_text
 
     original_readme = readme
@@ -1299,7 +1474,39 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
     outputs_changed = False
     for output in readme_outputs:
         content = output.get("content", "")
-        new_content = _replace_diagrams_in_text(content)
+        file_path = output.get("file_path", "")
+        # Pass the file_path so we know which file we're processing
+        new_content = _replace_diagrams_in_text(content, file_path)
+        
+        # Additional fix: If the file is in a subdirectory and still has absolute paths
+        # to diagrams (that weren't matched above), correct them to relative paths
+        if file_path and os.path.dirname(file_path) and new_content == content:
+            # Content wasn't changed by diagram binding, but might still have wrong paths
+            # Check if there are any diagram references that need fixing
+            markdown_dir = os.path.dirname(file_path)
+            for ph in placeholders:
+                placeholder_path = ph["path"]
+                # Check if the absolute path exists in the content
+                escaped_abs = re.escape(placeholder_path)
+                abs_pattern = re.compile(r"!\[([^\]]*)\]\(" + escaped_abs + r"\)")
+                if abs_pattern.search(new_content):
+                    # Found absolute path in subdirectory file - fix it to relative
+                    try:
+                        correct_rel_path = os.path.relpath(placeholder_path, markdown_dir).replace("\\", "/")
+                        new_content = abs_pattern.sub(
+                            lambda m: f"![{m.group(1)}]({correct_rel_path})",
+                            new_content
+                        )
+                        logger.info(
+                            "bind_diagrams: corrected absolute path %s -> %s in %s",
+                            placeholder_path, correct_rel_path, file_path
+                        )
+                    except (ValueError, TypeError) as e:
+                        logger.warning(
+                            "bind_diagrams: failed to correct path %s in %s: %s",
+                            placeholder_path, file_path, e
+                        )
+        
         if new_content != content:
             outputs_changed = True
         

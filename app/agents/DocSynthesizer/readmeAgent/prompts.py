@@ -1333,6 +1333,7 @@ def build_update_needed_prompt(
 def build_grounded_validation_prompt(
     config: ReadmeConfig,
     context_data: Optional[List[Dict[str, Any]]] = None,
+    planned_sections: Optional[List[str]] = None,
 ) -> str:
     """Build a validation prompt that includes source context for grounding."""
 
@@ -1353,6 +1354,18 @@ def build_grounded_validation_prompt(
             + _build_context_data_block(context_data)
         )
 
+    sections_constraint = ""
+    if planned_sections:
+        sections_csv = ", ".join(f"`{s}`" for s in planned_sections)
+        sections_constraint = (
+            "\n\n## Allowed Sections (strict)\n\n"
+            "The README must contain ONLY these sections (in this order):\n"
+            f"{sections_csv}\n\n"
+            "Remove any section that is not in this list. Do NOT add standard "
+            "README sections (Usage, License, Contributing, etc.) unless they "
+            "appear in the allowed list above.\n"
+        )
+
     return (
         "You are a Markdown Document reviewer.  You will receive a document draft.\n"
         "Your ONLY job is to return an improved version of the document itself.\n\n"
@@ -1360,7 +1373,7 @@ def build_grounded_validation_prompt(
         "scoring rubrics, or review notes in your output.  The output must be "
         "the document and nothing else — pure Markdown that can be saved directly.\n\n"
         "While revising, silently check:\n"
-        "- Completeness: all sections present and substantive\n"
+        "- Completeness: all allowed sections present and substantive\n"
         "- Accuracy: code examples syntactically correct, claims match context\n"
         f"- Consistency: formatting, tone ({config['tone'].value}), style\n"
         f"- Audience fit: {config['audience'].value} "
@@ -1374,6 +1387,7 @@ def build_grounded_validation_prompt(
         "  and must NOT be removed during grounding validation.\n"
         "Fix any problems you find, keep the same section order, and return "
         "ONLY the improved document Markdown.\n"
+        f"{sections_constraint}"
         f"{context_section}"
     )
 

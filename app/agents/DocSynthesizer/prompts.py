@@ -58,10 +58,10 @@ Sequence diagram:
   diagram should trace.
 
 Markdown Files:
-  Decide if additional markdown files (like CONTRIBUTING.md, ARCHITECTURE.md, SECURITY.md, or MODULE_GUIDE for specific modules) are needed based on the repository structure and the changes in this commit.
-  Do NOT suggest markdown files that are already planned in Existing Markdown Files unless they need to be completely regenerated from a different perspective.
-  Do NOT suggest redundant markdown files for ALL Files or ALL directories, only Needed comprehensive module/feature level markdowns only. 
-  If this is an update commit: If the changes in this commit touches one of the existing specs, Do NOT suggest new markdowns for those changes, we prefer updating existing markdowns than having new ones.
+  - If "Existing Markdown Files" is EMPTY (shows "None" or "[]"), you MUST suggest appropriate markdown files (like CONTRIBUTING.md, ARCHITECTURE.md, SECURITY.md, or MODULE_GUIDE for specific modules) based on the repository structure.
+  - If "Existing Markdown Files" is NOT EMPTY (contains one or more files), you MUST return an EMPTY array [] for markdown_files. DO NOT suggest any new files.
+  - Do NOT suggest redundant markdown files for ALL files or ALL directories, only needed comprehensive module/feature level markdowns.
+  - If this is an update commit and changes touch existing markdown specs, prefer updating existing markdowns over creating new ones.
 
 Repository:
 - Name: {repo_name}
