@@ -817,6 +817,36 @@ def repository_overview() -> str:
     """
 
 
+def repository_node_counts() -> str:
+    """
+    Return counts of all KGNode kinds in a repository.
+    
+    Cypher parameters:
+        $repo_id : str – repository identifier.
+    
+    Returns columns:
+        kind – node kind (FILE, CLASS, FUNCTION, MODULE, CLUSTER, etc.)
+        count – number of nodes of that kind
+        total_count – total nodes across all kinds
+    """
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY'})
+    WHERE r.repo_id = $repo_id
+    
+    CALL (r) {
+        MATCH (r)-[:CONTAINS]->(n:KGNode)
+        RETURN n.kind AS kind, count(n) AS count
+    }
+    
+    CALL (r) {
+        MATCH (r)-[:CONTAINS]->(n:KGNode)
+        RETURN count(n) AS total_count
+    }
+    
+    RETURN kind, count, total_count
+    """
+
+
 def core_components() -> str:
     return """
     MATCH (f1:KGNode {kind: 'FILE'})
@@ -1144,4 +1174,4 @@ RETURN 'inbound'      AS direction,
        call_type,
        sample_endpoints,
        remote_summaries
-"""
+"""

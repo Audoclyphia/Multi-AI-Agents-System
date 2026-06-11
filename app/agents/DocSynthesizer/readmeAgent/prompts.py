@@ -987,6 +987,39 @@ def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]]) -> str:
     )
 
 
+def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], current_file_path: str = "") -> str:
+    """Render a prompt block listing other markdown files being generated.
+
+    Instructs the LLM to:
+    - Avoid duplicating content that will be covered in other files
+    - Add cross-references to other files where appropriate
+    - Keep explanations brief when detailed coverage exists elsewhere
+    """
+    if not markdown_references:
+        return ""
+
+    # Filter out the current file (if specified)
+    other_files = [ref for ref in markdown_references if ref.get("file_path") != current_file_path]
+    if not other_files:
+        return ""
+
+    lines = []
+    for ref in other_files:
+        title = ref.get("title", ref.get("file_path", ""))
+        desc = ref.get("description", "")
+        lines.append(f"- **{title}** ({ref.get('file_path')}): {desc}")
+
+    files_list = "\n".join(lines)
+    return (
+        "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
+        "The following additional markdown files will also be generated. When writing this document:\n"
+        "- Keep explanations brief if detailed coverage exists in another file\n"
+        "- Add cross-references using markdown links: [Title](path/to/file.md)\n"
+        "- Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
+        f"{files_list}\n"
+    )
+
+
 def build_full_readme_prompt(
     planned_sections: List[str],
     config: ReadmeConfig,
@@ -994,6 +1027,7 @@ def build_full_readme_prompt(
     context_data: Optional[List[Dict[str, Any]]] = None,
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
+    markdown_references: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
     qa_feedback: Optional[Dict[str, Any]] = None,
     cross_repo_topology: Optional[Dict[str, Any]] = None,
@@ -1035,6 +1069,10 @@ def build_full_readme_prompt(
     sections_instructions = "\n\n---\n\n".join(section_blocks)
     context_block = _build_context_block(context)
     diagrams_block = _build_diagrams_block(diagram_placeholders or [])
+    markdown_refs_block = _build_markdown_references_block(
+        markdown_references or [],
+        current_file_path=document_title or ""
+    )
 
     # ---- Context data block ----
     context_data_block = ""
@@ -1093,6 +1131,7 @@ def build_full_readme_prompt(
         "reads as a cohesive whole (not isolated fragments).\n\n"
         f"{context_block}"
         f"{diagrams_block}"
+        f"{markdown_refs_block}"
         f"{title_block}"
         f"{context_data_block}"
         f"{memory_block}"
@@ -1120,6 +1159,7 @@ def build_update_readme_prompt(
     context_data: Optional[List[Dict[str, Any]]] = None,
     document_title: Optional[str] = None,
     diagram_placeholders: Optional[List[Dict[str, Any]]] = None,
+    markdown_references: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
     modified_nodes_old: Optional[List[Any]] = None,
     deleted_nodes: Optional[List[Any]] = None,
@@ -1145,6 +1185,10 @@ def build_update_readme_prompt(
 
     context_block = _build_context_block(context)
     diagrams_block = _build_diagrams_block(diagram_placeholders or [])
+    markdown_refs_block = _build_markdown_references_block(
+        markdown_references or [],
+        current_file_path=document_title or ""
+    )
 
     # ---- Context data block ----
     context_data_block = ""
@@ -1240,6 +1284,7 @@ def build_update_readme_prompt(
         "```markdown fences.\n\n"
         f"{context_block}"
         f"{diagrams_block}"
+        f"{markdown_refs_block}"
         f"{context_data_block}"
         f"{changed_files_block}"
         f"{modified_nodes_block}"

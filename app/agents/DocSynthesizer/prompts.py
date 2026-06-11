@@ -19,11 +19,22 @@ def build_analyse_requirements_prompt(
     files_info: str,
     existing_diagram_specs: str,
     existing_markdown_files: str,
+    node_count_info: str = "",
+    max_diagrams_hint: str = "",
+    min_diagrams_hint: str = "",
+    max_markdowns_hint: str = "",
+    min_markdowns_hint: str = "",
 ) -> str:
-    return f"""\
+    return f"""
 You are a documentation planning assistant.
 
 Given the repository information below, and the details of the current commit changes (if it's an update), decide which diagrams and markdown files (besides the main README) would be most valuable for the documentation.
+
+{node_count_info}
+{max_diagrams_hint}
+{min_diagrams_hint}
+{max_markdowns_hint}
+{min_markdowns_hint}
 
 PRINCIPLES — apply these to every diagram type:
 
@@ -94,6 +105,7 @@ Before deciding on diagram specs and markdown files:
 2. Which domains have complex enough interactions to warrant sequence diagrams?
 3. Are there existing specs that already cover these domains? (Don't duplicate)
 4. What markdown files would add unique value beyond the main README?
+5. Respect the repository size constraints mentioned above.
 Verify your diagram specs against the cluster data before finalizing.
 </scratchpad>
 

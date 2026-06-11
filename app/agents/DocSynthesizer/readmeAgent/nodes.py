@@ -660,6 +660,7 @@ async def generate_sections_node(
     changed_files = _changed_file_paths_from_state(state)
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
+    markdown_references = state.get("markdown_references") or []
     qa_feedback = state.get("qa_feedback")
 
     # ── Memory: load hierarchical memories (global + repo + user prefs) ────
@@ -709,6 +710,7 @@ async def generate_sections_node(
         sections: List[str],
         existing_override: Optional[str],
         document_title: Optional[str],
+        markdown_references: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
         is_update = bool(existing_override and local_config.get("mode") == "update")
 
@@ -730,6 +732,7 @@ async def generate_sections_node(
                 context_data=context_chunks,
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
+                markdown_references=markdown_references,
                 memory_context=readme_memory_ctx,
                 modified_nodes_old=state.get("modified_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
@@ -751,6 +754,7 @@ async def generate_sections_node(
                 context_data=context_chunks,
                 document_title=document_title,
                 diagram_placeholders=diagram_placeholders,
+                markdown_references=markdown_references,
                 memory_context=readme_memory_ctx,
                 qa_feedback=qa_feedback,
                 cross_repo_topology=state.get("cross_repo_topology"),
@@ -886,6 +890,7 @@ async def generate_sections_node(
         list(planned_sections),
         existing_readme,
         None,
+        markdown_references=markdown_references,
     )
 
     outputs = []
@@ -907,11 +912,15 @@ async def generate_sections_node(
             if existing_readme and file_path.lower().endswith("readme.md"):
                 use_existing = existing_readme
 
+            # Filter references to exclude the current file
+            relevant_refs = [ref for ref in markdown_references if ref.get("file_path") != file_path]
+
             content = await _generate_content(
                 local_config,
                 sections,
                 use_existing,
                 output_cfg.get("title"),
+                markdown_references=relevant_refs,
             )
             outputs.append({
                 "file_path": file_path,

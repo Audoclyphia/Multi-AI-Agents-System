@@ -212,6 +212,19 @@ def _should_run_agent(name: str, repo_ctx: Dict[str, Any]) -> bool:
 Current filtering rules:
 - API agent is skipped when `has_api=False` (e.g., frontend repos)
 
+## Documentation Heuristics
+
+The DocSynthesizer uses KG node count heuristics to limit documentation generation based on repository size:
+
+- **Empty repos** (0 nodes): No documentation generated
+- **Config-only repos** (0 code nodes): README only
+- **Tiny repos** (≤60 nodes): Min 1 diagram, max 2 diagrams; max 1 additional markdown
+- **Small repos** (60-200 nodes): Min 1 diagram, max 3 diagrams; max 2 additional markdowns
+- **Medium repos** (200-400 nodes): Min 2 diagrams, max 5 diagrams; max 4 additional markdowns
+- **Large repos** (≥400 nodes): Min 3 diagrams, max 8 diagrams; max 6 additional markdowns
+
+Minimums are flexible - the LLM chooses diagram types based on repo structure (clusters/modules). These thresholds are configurable via environment variables (prefix: `DOC_HEURISTICS_`). See `DocumentationHeuristicsSettings` in `app/config/settings.py`.
+
 ---
 
 ## QA Verification Gate

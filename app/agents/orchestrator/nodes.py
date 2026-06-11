@@ -305,7 +305,8 @@ def _infer_feature_modules(repo_context: Dict[str, Any]) -> List[str]:
     return deduped
 
 
-def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _infer_artifact_plan_default(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Original artifact planning logic without heuristics (fallback)."""
     project_types = {str(x).lower() for x in (repo_context.get("project_types") or [])}
     tech_stack = [str(x).lower() for x in (repo_context.get("tech_stack") or [])]
     has_api = _boolish(repo_context.get("has_api")) or "api" in project_types
@@ -417,6 +418,217 @@ def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
+    # Apply global max_artifact_plan_size as a safety net
+    from app.config.settings import get_settings
+    max_size = get_settings().max_artifact_plan_size
+    if len(artifacts) > max_size:
+        logger.warning(
+            "Artifact plan capped at %d (was %d). "
+            "Increase max_artifact_plan_size to generate more docs.",
+            max_size, len(artifacts)
+        )
+        # Always keep README (index 0), trim from the low-priority end
+        required = [a for a in artifacts if a.get("required")][:max_size]
+        optional = [a for a in artifacts if not a.get("required")]
+        artifacts = _dedupe_artifacts(required + optional)[:max_size]
+
+    return artifacts
+
+
+def _infer_artifact_plan(repo_context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    # Get node counts from repository context (may not be present if KG query failed)
+    total_nodes = repo_context.get("total_nodes")
+    code_nodes = repo_context.get("code_nodes")
+    
+    # If node counts are not available (KG query failed), skip heuristics and use default behavior
+    if total_nodes is None or code_nodes is None:
+        logger.info("Orchestrator: Node counts not available, skipping heuristics and using default artifact planning")
+        # Fall back to original behavior without heuristics
+        return _infer_artifact_plan_default(repo_context)
+    
+    # Check if we should generate docs at all using heuristics
+    from app.agents.common.heuristics import should_generate_docs
+    if not should_generate_docs(total_nodes, code_nodes):
+        logger.info("Orchestrator: Repository has no nodes, skipping artifact planning")
+        return []
+    
+    # Config-only repo: README only
+    if code_nodes == 0:
+        logger.info("Orchestrator: Repository has no code nodes, generating README only")
+        return [
+            {
+                "doc_type": "README",
+                "file_path": "README.md",
+                "title": "README",
+                "owner_agent": "readme",
+                "required": True,
+                "priority": "high",
+                "rationale": "Primary entry-point documentation.",
+                "sections": _sections_for_doc_type("README"),
+            }
+        ]
+    
+    project_types = {str(x).lower() for x in (repo_context.get("project_types") or [])}
+    tech_stack = [str(x).lower() for x in (repo_context.get("tech_stack") or [])]
+    has_api = _boolish(repo_context.get("has_api")) or "api" in project_types
+    has_tests = _boolish(repo_context.get("has_tests"))
+    has_infra = "infrastructure" in project_types or any(
+        marker in " ".join(tech_stack)
+        for marker in ("docker", "kubernetes", "helm", "terraform")
+    )
+    has_security_signal = any(
+        marker in " ".join(tech_stack)
+        for marker in ("auth", "oauth", "jwt", "security", "keycloak")
+    )
+
+    artifacts: List[Dict[str, Any]] = [
+        {
+            "doc_type": "README",
+            "file_path": "README.md",
+            "title": "README",
+            "owner_agent": "readme",
+            "required": True,
+            "priority": "high",
+            "rationale": "Primary entry-point documentation.",
+            "sections": _sections_for_doc_type("README"),
+        }
+    ]
+
+    if has_api or has_tests:
+        artifacts.append(
+            {
+                "doc_type": "CONTRIBUTING_GUIDE",
+                "file_path": "CONTRIBUTING.md",
+                "title": "Contributing Guide",
+                "owner_agent": "readme",
+                "required": True,
+                "priority": "high",
+                "rationale": "Repository has API/test surface and benefits from contributor workflow guidance.",
+                "sections": _sections_for_doc_type("CONTRIBUTING_GUIDE"),
+            }
+        )
+
+    if has_api or len(repo_context.get("core_components") or []) > 3:
+        artifacts.append(
+            {
+                "doc_type": "ARCHITECTURE",
+                "file_path": "docs/ARCHITECTURE.md",
+                "title": "Architecture Guide",
+                "owner_agent": "readme",
+                "required": True,
+                "priority": "high",
+                "rationale": "Cross-module architecture context is needed for maintainability.",
+                "sections": _sections_for_doc_type("ARCHITECTURE"),
+            }
+        )
+
+    if has_security_signal:
+        artifacts.append(
+            {
+                "doc_type": "SECURITY",
+                "file_path": "docs/SECURITY.md",
+                "title": "Security Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Security/auth signals were detected in the stack.",
+                "sections": _sections_for_doc_type("SECURITY"),
+            }
+        )
+
+    if has_infra:
+        artifacts.append(
+            {
+                "doc_type": "DEPLOYMENT_GUIDE",
+                "file_path": "docs/DEPLOYMENT.md",
+                "title": "Deployment Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Infrastructure/deployment tech was detected.",
+                "sections": _sections_for_doc_type("DEPLOYMENT_GUIDE"),
+            }
+        )
+
+    if has_tests or has_api or has_infra:
+        artifacts.append(
+            {
+                "doc_type": "TROUBLESHOOTING",
+                "file_path": "docs/TROUBLESHOOTING.md",
+                "title": "Troubleshooting",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "medium",
+                "rationale": "Operational complexity indicates need for troubleshooting guidance.",
+                "sections": _sections_for_doc_type("TROUBLESHOOTING"),
+            }
+        )
+
+    for module_name in _infer_feature_modules(repo_context):
+        slug = _slugify(module_name)
+        artifacts.append(
+            {
+                "doc_type": "MODULE_GUIDE",
+                "file_path": f"docs/modules/{slug}.md",
+                "title": f"{module_name} Module Guide",
+                "owner_agent": "readme",
+                "required": False,
+                "priority": "low",
+                "rationale": "Feature/module signal detected in repository context.",
+                "sections": _sections_for_doc_type("MODULE_GUIDE"),
+            }
+        )
+
+    # Get deterministic cap and minimum for markdowns (excluding README)
+    from app.agents.common.heuristics import get_max_markdowns_for_repo, get_min_markdowns_for_repo
+    max_markdowns = get_max_markdowns_for_repo(total_nodes)
+    min_markdowns = get_min_markdowns_for_repo(total_nodes)
+    
+    # Apply cap (excluding README which is always index 0)
+    if len(artifacts) > max_markdowns + 1:  # +1 for README
+        logger.info(
+            "Orchestrator: Inferred %d artifacts, capping at %d based on repo size (%d nodes)",
+            len(artifacts), max_markdowns + 1, total_nodes
+        )
+        artifacts = artifacts[:max_markdowns + 1]
+    
+    # Ensure at least minimum markdowns are included (excluding README)
+    # Note: This is deterministic enforcement for Orchestrator's artifact planning.
+    # DocSynthesizer uses prompt hints for minimums since it uses LLM-based planning.
+    current_markdowns = len(artifacts) - 1  # -1 for README
+    if current_markdowns < min_markdowns:
+        logger.info(
+            "Orchestrator: Adding markdown artifacts to meet minimum of %d (currently %d)",
+            min_markdowns, current_markdowns
+        )
+        # Add CONTRIBUTING.md if not already present and repo has tests or API
+        if min_markdowns > 0 and (has_api or has_tests):
+            if not any(a.get("file_path") == "CONTRIBUTING.md" for a in artifacts):
+                artifacts.append({
+                    "doc_type": "CONTRIBUTING_GUIDE",
+                    "file_path": "CONTRIBUTING.md",
+                    "title": "Contributing Guide",
+                    "owner_agent": "readme",
+                    "required": True,
+                    "priority": "high",
+                    "rationale": "Repository has API/test surface and benefits from contributor workflow guidance.",
+                    "sections": _sections_for_doc_type("CONTRIBUTING_GUIDE"),
+                })
+        # Add ARCHITECTURE.md if still below minimum and repo has API or core components
+        if len(artifacts) - 1 < min_markdowns and (has_api or len(repo_context.get("core_components") or []) > 3):
+            if not any(a.get("file_path") == "docs/ARCHITECTURE.md" for a in artifacts):
+                artifacts.append({
+                    "doc_type": "ARCHITECTURE",
+                    "file_path": "docs/ARCHITECTURE.md",
+                    "title": "Architecture Guide",
+                    "owner_agent": "readme",
+                    "required": True,
+                    "priority": "high",
+                    "rationale": "Cross-module architecture context is needed for maintainability.",
+                    "sections": _sections_for_doc_type("ARCHITECTURE"),
+                })
+    
+    # Also apply global max_artifact_plan_size as a safety net
     from app.config.settings import get_settings
     max_size = get_settings().max_artifact_plan_size
     if len(artifacts) > max_size:
@@ -649,7 +861,35 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
     task_data = state.get("task_data", {})
     repo_context = _extract_repository_context(task_data)
 
-    # 1.1 Load persisted documentation configuration in the active planner path
+    # 1.1 Fetch node counts from KG for heuristic-based documentation sizing
+    try:
+        from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
+        from app.infrastructure.knowledge_graph import queries as kg_queries
+
+        kg = Neo4jKG(repo_id.removeprefix("repo://") if repo_id.startswith("repo://") else repo_id)
+        node_counts_rows = await kg.execute_query(kg_queries.repository_node_counts(), {"repo_id": repo_id})
+        
+        # Parse node counts
+        total_nodes = 0
+        code_nodes = 0
+        if node_counts_rows:
+            for row in node_counts_rows:
+                kind = row.get("kind")
+                count = row.get("count", 0)
+                total_count = row.get("total_count", 0)
+                if total_count:
+                    total_nodes = total_count
+                if kind in ["CLASS", "FUNCTION", "INTERFACE"]:
+                    code_nodes += count
+        
+        # Add to repo_context (only if query succeeded)
+        repo_context["total_nodes"] = total_nodes
+        repo_context["code_nodes"] = code_nodes
+    except Exception as exc:
+        logger.warning("Orchestrator: Failed to fetch node counts for %s: %s. Falling back to default behavior without heuristics.", repo_id, exc)
+        # Don't set total_nodes/code_nodes on failure - _infer_artifact_plan will skip heuristics if not present
+
+    # 1.2 Load persisted documentation configuration in the active planner path
     documentation_config = _get_documentation_config_with_fallback(state, repo_id)
     
     # 2. Determine Task Type

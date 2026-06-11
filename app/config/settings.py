@@ -258,6 +258,124 @@ class LangMemSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LANGMEM_")
 
 
+class DocumentationHeuristicsSettings(BaseSettings):
+    """Heuristic thresholds for documentation generation based on KG node counts."""
+    
+    # Normalized node count thresholds (based on production statistics)
+    tiny_repo_max_nodes: int = Field(
+        default=60,
+        validation_alias=AliasChoices("TINY_REPO_MAX_NODES"),
+        description="Max nodes for 'tiny' repo classification"
+    )
+    small_repo_max_nodes: int = Field(
+        default=200,
+        validation_alias=AliasChoices("SMALL_REPO_MAX_NODES"),
+        description="Max nodes for 'small' repo classification"
+    )
+    medium_repo_max_nodes: int = Field(
+        default=400,
+        validation_alias=AliasChoices("MEDIUM_REPO_MAX_NODES"),
+        description="Max nodes for 'medium' repo classification"
+    )
+    
+    # Diagram caps by repo size (README is always generated separately)
+    tiny_repo_max_diagrams: int = Field(
+        default=2,
+        validation_alias=AliasChoices("TINY_REPO_MAX_DIAGRAMS"),
+        description="Max diagrams for tiny repos (≤60 nodes): 1 class + 1 sequence max"
+    )
+    small_repo_max_diagrams: int = Field(
+        default=3,
+        validation_alias=AliasChoices("SMALL_REPO_MAX_DIAGRAMS"),
+        description="Max diagrams for small repos (60-200 nodes)"
+    )
+    medium_repo_max_diagrams: int = Field(
+        default=5,
+        validation_alias=AliasChoices("MEDIUM_REPO_MAX_DIAGRAMS"),
+        description="Max diagrams for medium repos (200-400 nodes)"
+    )
+    large_repo_max_diagrams: int = Field(
+        default=8,
+        validation_alias=AliasChoices("LARGE_REPO_MAX_DIAGRAMS"),
+        description="Max diagrams for large repos (≥400 nodes)"
+    )
+    
+    # Markdown caps by repo size (excluding README which is always generated)
+    tiny_repo_max_markdowns: int = Field(
+        default=1,
+        validation_alias=AliasChoices("TINY_REPO_MAX_MARKDOWNS"),
+        description="Max additional markdown files for tiny repos (≤60 nodes, e.g., CONTRIBUTING.md)"
+    )
+    small_repo_max_markdowns: int = Field(
+        default=2,
+        validation_alias=AliasChoices("SMALL_REPO_MAX_MARKDOWNS"),
+        description="Max additional markdown files for small repos (60-200 nodes)"
+    )
+    medium_repo_max_markdowns: int = Field(
+        default=4,
+        validation_alias=AliasChoices("MEDIUM_REPO_MAX_MARKDOWNS"),
+        description="Max additional markdown files for medium repos (200-400 nodes)"
+    )
+    large_repo_max_markdowns: int = Field(
+        default=6,
+        validation_alias=AliasChoices("LARGE_REPO_MAX_MARKDOWNS"),
+        description="Max additional markdown files for large repos (≥400 nodes)"
+    )
+    
+    # Minimum diagrams by repo size (flexible, not hard types)
+    tiny_repo_min_diagrams: int = Field(
+        default=1,
+        validation_alias=AliasChoices("TINY_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for tiny repos (≤60 nodes)"
+    )
+    small_repo_min_diagrams: int = Field(
+        default=1,
+        validation_alias=AliasChoices("SMALL_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for small repos (60-200 nodes)"
+    )
+    medium_repo_min_diagrams: int = Field(
+        default=2,
+        validation_alias=AliasChoices("MEDIUM_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for medium repos (200-400 nodes)"
+    )
+    large_repo_min_diagrams: int = Field(
+        default=3,
+        validation_alias=AliasChoices("LARGE_REPO_MIN_DIAGRAMS"),
+        description="Minimum diagrams for large repos (≥400 nodes)"
+    )
+    
+    # Minimum markdowns by repo size (excluding README)
+    tiny_repo_min_markdowns: int = Field(
+        default=0,
+        validation_alias=AliasChoices("TINY_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for tiny repos"
+    )
+    small_repo_min_markdowns: int = Field(
+        default=0,
+        validation_alias=AliasChoices("SMALL_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for small repos"
+    )
+    medium_repo_min_markdowns: int = Field(
+        default=1,
+        validation_alias=AliasChoices("MEDIUM_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for medium repos"
+    )
+    large_repo_min_markdowns: int = Field(
+        default=2,
+        validation_alias=AliasChoices("LARGE_REPO_MIN_MARKDOWNS"),
+        description="Minimum additional markdown files for large repos"
+    )
+    
+    # Minimum code nodes to generate diagrams (config-only repos get README only)
+    min_code_nodes_for_diagrams: int = Field(
+        default=3,
+        validation_alias=AliasChoices("MIN_CODE_NODES_FOR_DIAGRAMS"),
+        description="Minimum CLASS/FUNCTION nodes required to generate diagrams"
+    )
+    
+    model_config = SettingsConfigDict(env_prefix="DOC_HEURISTICS_")
+
+
 class Settings(BaseSettings):
     app_name: str = "Audoclyphia-AI"
     debug: bool = Field(default=False)
@@ -306,6 +424,9 @@ class Settings(BaseSettings):
     checkpoint: CheckpointSettings = Field(default_factory=CheckpointSettings)
     memory_store: MemoryStoreSettings = Field(default_factory=MemoryStoreSettings)
     langmem: LangMemSettings = Field(default_factory=LangMemSettings)
+    documentation_heuristics: DocumentationHeuristicsSettings = Field(
+        default_factory=DocumentationHeuristicsSettings
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",

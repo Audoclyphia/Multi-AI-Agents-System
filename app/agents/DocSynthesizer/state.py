@@ -215,6 +215,23 @@ class DiagramPlaceholder(TypedDict):
 
 
 # -----------------------------------------------------------------------
+# Markdown reference contract  (derived at planning time)
+# -----------------------------------------------------------------------
+
+class MarkdownReference(TypedDict, total=False):
+    """Reference to another markdown file being generated.
+
+    Built automatically from ``markdown_outputs`` during planning:
+    - ``file_path``  path to the markdown file (e.g. ``"docs/ARCHITECTURE.md"``)
+    - ``title``     human-friendly title (e.g. ``"Architecture"``)
+    - ``description`` brief description of content
+    """
+    file_path: str
+    title: str
+    description: str
+
+
+# -----------------------------------------------------------------------
 # Per-agent lane state  (sent via Send for parallel fan-out)
 # -----------------------------------------------------------------------
 
@@ -294,6 +311,9 @@ class DocSynthesizerState(TypedDict, total=False):
     # Diagram <-> README binding  (derived from diagram_specs at plan time)
     diagram_placeholders: List[DiagramPlaceholder]
     generated_diagrams: Annotated[Dict[str, str], _merge_dicts]    # key -> actual file path
+
+    # Markdown cross-references  (derived from markdown_outputs at plan time)
+    markdown_references: List[MarkdownReference]  # other markdown files being generated
 
     # Output assembly
     documentation_sections: Annotated[Dict[str, str], _merge_dicts]  # agent_name -> raw output
