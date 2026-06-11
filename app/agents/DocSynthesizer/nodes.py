@@ -1815,9 +1815,8 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
             continue
             
         # --- PREPARE UPDATE STATE FOR RETRY ---
-        # Clone the state and force 'update' mode so agents patch their drafts
+        # Clone the state and preserve original task_type for retries
         retry_state = dict(state)
-        retry_state["task_type"] = "update"
         
         # Extract the draft content they just generated
         draft_content = state.get("documentation_sections", {}).get(name)

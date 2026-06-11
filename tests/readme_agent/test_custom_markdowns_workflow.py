@@ -16,24 +16,49 @@ from app.agents.DocSynthesizer.nodes import analyse_node
 from app.agents.DocSynthesizer.state import DocSynthesizerState
 
 
+@pytest.fixture
+def base_state() -> Dict[str, Any]:
+    """Base state with minimal required fields."""
+    return {
+        "repository_id": "test-repo-123",
+        "task_id": "task-456",
+        "user_id": "user-789",
+        "agent_configs": {
+            "readme": {},
+            "uml": [],
+            "artifact_plan": []
+        },
+        "retrieved_context": [],
+        "messages": [],
+        "repository_context": {
+            "total_nodes": 100,
+            "code_nodes": 50,
+            "name": "test-repo",
+            "language": "Python",
+            "description": "Test repository",
+            "tech_stack": ["FastAPI", "PostgreSQL"]
+        },
+        "task_type": "initialize",
+        "added_nodes": [],
+        "modified_nodes": [],
+        "deleted_nodes": [],
+        "files": []
+    }
+
+
+@pytest.fixture
+def mock_config() -> Dict[str, Any]:
+    """Mock LangGraph config."""
+    return {
+        "configurable": {
+            "llm": AsyncMock(),
+            "tools": []
+        }
+    }
+
+
 class TestCustomMarkdownsWorkflow:
     """Test suite for custom_markdowns workflow logic."""
-
-    @pytest.fixture
-    def base_state(self) -> Dict[str, Any]:
-        """Base state with minimal required fields."""
-        return {
-            "repository_id": "test-repo-123",
-            "task_id": "task-456",
-            "user_id": "user-789",
-            "agent_configs": {
-                "readme": {},
-                "uml": [],
-                "artifact_plan": []
-            },
-            "retrieved_context": [],
-            "messages": []
-        }
 
     @pytest.fixture
     def mock_llm_response_with_markdown(self) -> Mock:
@@ -409,9 +434,9 @@ class TestPromptGeneration:
 
     def test_prompt_mentions_empty_existing_files(self):
         """Verify prompt clearly states behavior when existing files is empty."""
-        from app.agents.DocSynthesizer.prompts import build_requirements_analysis_prompt
+        from app.agents.DocSynthesizer.prompts import build_analyse_requirements_prompt
         
-        prompt = build_requirements_analysis_prompt(
+        prompt = build_analyse_requirements_prompt(
             repo_name="test-repo",
             language="Python",
             description="Test repo",
@@ -434,11 +459,11 @@ class TestPromptGeneration:
 
     def test_prompt_mentions_non_empty_existing_files(self):
         """Verify prompt clearly states behavior when existing files exist."""
-        from app.agents.DocSynthesizer.prompts import build_requirements_analysis_prompt
+        from app.agents.DocSynthesizer.prompts import build_analyse_requirements_prompt
         
         existing_files = json.dumps(["README.md", "ARCHITECTURE.md"])
         
-        prompt = build_requirements_analysis_prompt(
+        prompt = build_analyse_requirements_prompt(
             repo_name="test-repo",
             language="Python",
             description="Test repo",

@@ -1,6 +1,6 @@
 """Tests for documentation config merge helpers."""
 
-from app.agents.tils import extract_readme_config, merge_documentation_configs
+from app.agents.config_utils import extract_readme_config, merge_documentation_configs
 
 
 def test_merge_documentation_configs_preserves_nested_readme_fields():
