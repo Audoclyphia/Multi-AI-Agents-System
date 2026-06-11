@@ -268,18 +268,6 @@ class ProtobufMapper:
                 }
             )
 
-        existing_paths = {f["path"] for f in code_files}
-        for path in pb_task.added:
-            path_str = str(path).strip()
-            if path_str and path_str not in existing_paths:
-                code_files.append({
-                    "path": path_str,
-                    "content": "",
-                    "language": "",
-                    "state": "ADDED"
-                })
-                existing_paths.add(path_str)
-
         errors: List[Dict[str, Any]] = []
         for error in pb_task.errors:
             errors.append({

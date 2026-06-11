@@ -248,20 +248,6 @@ class WorkflowRuntime:
         if current_changelog_content is None:
             current_changelog_content = {}
 
-        # Strip file content from state and only retain modified/changed files (change-set optimization)
-        # The agents will fetch actual content on-demand from KG to reduce memory copy overhead.
-        changed_files = []
-        for f in (task.files or []):
-            f_path = f.get("path") if isinstance(f, dict) else getattr(f, "path", "")
-            f_state = f.get("state") if isinstance(f, dict) else getattr(f, "state", "")
-            f_lang = f.get("language") if isinstance(f, dict) else getattr(f, "language", "")
-            if f_state != "UNCHANGED":
-                changed_files.append({
-                    "path": f_path,
-                    "language": f_lang,
-                    "state": f_state,
-                })
-
         has_api = task.config.get("has_api", False)
         has_cli = task.config.get("has_cli", False)
         has_tests = task.config.get("has_tests", False)
@@ -332,7 +318,7 @@ class WorkflowRuntime:
             "added": list(task.added_nodes or []),
             "modified": list(task.modified_nodes or []),
             "deleted": list(task.deleted_nodes or []),
-            "files": changed_files,
+            "files": task.files,
             "current_readme_files": current_readme_contents,
             "current_diagram_files": current_diagram_contents,
             "current_api_doc_files": current_api_doc_files,
