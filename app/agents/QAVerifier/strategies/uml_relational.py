@@ -81,7 +81,7 @@ class UMLRelationalStrategy(DocVerificationStrategy):
         elif "sequenceDiagram" in doc:
             edges = self._parse_mermaid_sequence(doc)
             attr_claims = []
-        elif "architecture-beta" in doc or any(c4 in doc for c4 in ["C4Context", "C4Container", "C4Component"]):
+        elif any(kw in doc for kw in ["architecture-beta", "flowchart", "graph"]) or any(c4 in doc for c4 in ["C4Context", "C4Container", "C4Component"]):
             edges = self._parse_mermaid_arch(doc)
             attr_claims = []
         else:
@@ -291,7 +291,7 @@ class UMLRelationalStrategy(DocVerificationStrategy):
         return edges
 
     def _parse_mermaid_arch(self, doc: str) -> List:
-        """Extract node→node edges from architecture-beta or C4 diagrams."""
+        """Extract node→node edges from architecture-beta, flowchart, or C4 diagrams."""
         edges = []
         
         # 1. Parse architecture-beta edges: e.g. api:L -- R:app
@@ -303,7 +303,17 @@ class UMLRelationalStrategy(DocVerificationStrategy):
             if src != dst:
                 edges.append((src, None, dst))
                 
-        # 2. Parse C4 macros: e.g. Rel(user, system, "Uses"), Rel_Back(system, user, "Sends emails to")
+        # 2. Parse flowchart/graph edges: e.g. A --> B, A -.->|label| B, A ==> B, A <--> B
+        flowchart_re = re.compile(
+            r'(\w+)(?:\([^)]+\)|\[[^\]]+\]|\{[^}]+\})?\s*(?:-->|-\.->|<-->|==>)\s*(?:\|[^|]+\|\s*)?(\w+)(?:\([^)]+\)|\[[^\]]+\]|\{[^}]+\})?',
+            re.MULTILINE,
+        )
+        for m in flowchart_re.finditer(doc):
+            src, dst = m.group(1), m.group(2)
+            if src != dst:
+                edges.append((src, None, dst))
+
+        # 3. Parse C4 macros: e.g. Rel(user, system, "Uses"), Rel_Back(system, user, "Sends emails to")
         # Handles any Rel_*(src, dst, ...)
         c4_re = re.compile(r'Rel(?:_[A-Za-z]+)?\(\s*([\w]+)\s*,\s*([\w]+)\s*,', re.MULTILINE)
         for m in c4_re.finditer(doc):

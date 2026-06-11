@@ -69,6 +69,10 @@ def check_mermaid_syntax(
         *error_text* is a human-readable description capped at 800 chars.
     """
     raw = _strip_fences(content)
+    # NOTE: _strip_fences removes only ```mermaid``` code fences, NOT "---" YAML frontmatter.
+    # Frontmatter is intentionally preserved here so mmdc and Kroki backends receive
+    # the full diagram string including any config block. The structural backend's
+    # _infer_diagram_type() calls _strip_frontmatter() before type detection.
     dtype = (diagram_type or "").lower()
 
     forced = os.environ.get("MERMAID_CHECKER", "").lower()
@@ -237,18 +241,48 @@ def _check_kroki(raw: str, dtype: str = "") -> tuple[bool, str]:
 
 # ── Backend 3: Structural (pure Python regex) ─────────────────────────
 
+def _infer_diagram_type(raw: str) -> str:
+    """Infer diagram type from the first meaningful line of Mermaid source."""
+    clean = _strip_frontmatter(raw)
+    for line in clean.splitlines():
+        stripped = line.strip().lower()
+        if not stripped or stripped.startswith('%'):
+            continue
+        if stripped.startswith("classdiagram"):
+            return "class"
+        if stripped.startswith("sequencediagram"):
+            return "sequence"
+        if stripped.startswith(("architecture-beta", "flowchart", "graph")):
+            return "architecture"
+        # C4 diagrams — treated as architecture for rule purposes
+        if stripped.startswith(("c4context", "c4container", "c4component", "c4dynamic", "c4deployment")):
+            return "architecture"
+        break  # only look at first non-comment line
+    return ""
+
+
 def check_structural(raw: str, dtype: str) -> tuple[bool, str]:
-    """Regex-based heuristic validator.  Catches the most common LLM mistakes."""
+    """Regex-based heuristic validator.  Catches the most common LLM mistakes.
+
+    If *dtype* is empty the diagram type is inferred from the content's
+    declaration line so that type-specific rules always fire correctly.
+    """
     errors: list[str] = []
     lines = raw.splitlines()
 
+    # Auto-detect when the caller did not supply a diagram type.
+    # NOTE: _infer_diagram_type strips "---...---" frontmatter via _strip_frontmatter()
+    # before inspecting the declaration line, so type-specific rules fire correctly
+    # even when the diagram has an ELK or other config block prepended.
+    effective_dtype = dtype if dtype else _infer_diagram_type(raw)
+
     errors.extend(_check_balanced_blocks(lines))
 
-    if dtype in ("sequence", ""):
+    if effective_dtype in ("sequence", ""):
         errors.extend(_check_sequence_rules(lines))
-    if dtype in ("class", ""):
+    if effective_dtype in ("class", ""):
         errors.extend(_check_class_rules(lines))
-    if dtype in ("architecture", ""):
+    if effective_dtype in ("architecture", ""):
         errors.extend(_check_architecture_rules(lines))
 
     if errors:
@@ -259,7 +293,7 @@ def check_structural(raw: str, dtype: str) -> tuple[bool, str]:
 # ── Block balance ─────────────────────────────────────────────────────
 
 _BLOCK_OPEN_RE = re.compile(
-    r'^\s*(loop|alt|else|opt|par|and|rect|critical|break|box)\b', re.IGNORECASE
+    r'^\s*(loop|alt|else|opt|par|and|rect|critical|break|box|subgraph)\b', re.IGNORECASE
 )
 _BLOCK_CLOSE_RE = re.compile(r'^\s*end\b', re.IGNORECASE)
 
@@ -378,15 +412,42 @@ _ARCH_BETA_IN_RE = re.compile(r'\bin\s+\w+\s*$', re.IGNORECASE)
 
 
 def _check_architecture_rules(lines: list[str]) -> list[str]:
-    """Heuristic checks specific to ``architecture-beta`` diagrams.
-
-    Returns an empty list for C4 diagrams — C4 validation is handled by the
-    ``sanitize_mermaid`` sanitizer pass and the mmdc / Kroki backends.
-    """
+    """Heuristic checks specific to flowchart and architecture-beta diagrams."""
     errors: list[str] = []
 
-    # Only apply to architecture-beta (skip C4Context / C4Container).
     decl = _strip_frontmatter('\n'.join(lines)).split('\n', 1)[0].strip().lower()
+    
+    # Flowchart / graph rules
+    if decl.startswith(("flowchart", "graph")):
+        for lineno, line in enumerate(lines, 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("%"):
+                continue
+
+            # Rule: class-diagram arrows are invalid in flowchart/graph context.
+            # --|>  <|--  ..>  <..  --*  --o  are all classDiagram-only syntax.
+            if re.search(r'--\s*\|>|<\|-+|\.\.|--\*|--o', stripped):
+                errors.append(
+                    f"Line {lineno}: class-diagram arrow (`--|>`, `<|--`, `..>`, `--*`, `--o`) "
+                    "is not valid in flowchart/graph — use `-->` instead. "
+                    f"(line: `{stripped[:70]}`)"
+                )
+
+            # Rule: subgraph IDs must not contain spaces before any brackets [ or ( or "
+            # e.g., "subgraph Application Tier [Application Tier]" -> ID is "Application Tier"
+            if stripped.lower().startswith("subgraph"):
+                subgraph_match = re.match(r'^\s*subgraph\s+([^\[\("]+)', stripped, re.IGNORECASE)
+                if subgraph_match:
+                    subgraph_id = subgraph_match.group(1).strip()
+                    if ' ' in subgraph_id:
+                        errors.append(
+                            f"Line {lineno}: subgraph ID `{subgraph_id}` contains spaces. "
+                            "Subgraph IDs must be single words without spaces (e.g., `App_Tier`). "
+                            "Use brackets for display names, like: `subgraph App_Tier [App Tier]`"
+                        )
+        return errors
+
+    # Only apply to architecture-beta (skip C4Context / C4Container).
     if not decl.startswith("architecture-beta"):
         return errors
 
@@ -513,11 +574,12 @@ def _check_class_rules(lines: list[str]) -> list[str]:
                 "each relationship must be on its own line."
             )
 
-        # (REMOVED for now) Rule: NO invisible links (`~~~`) in class diagrams
-        # if '~~~' in stripped:
-        #     errors.append(
-        #         f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
-        #         "They only work in flowchart. Remove this line or replace it with a valid relationship."
-        #     )
+        # Rule: invisible links (`~~~`) are NOT supported in class diagrams.
+        # They are a flowchart-only feature and produce parse errors in classDiagram.
+        if '~~~' in stripped:
+            errors.append(
+                f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
+                "They only work in flowchart. Remove this line or replace it with a valid relationship."
+            )
 
     return errors

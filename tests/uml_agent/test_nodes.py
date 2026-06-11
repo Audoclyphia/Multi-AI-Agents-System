@@ -417,29 +417,33 @@ class TestBugFixes:
         assert not content.startswith("---")
 
     async def test_design6_memory_fix_moved_to_render_check(self, run_config, monkeypatch):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import write_memories_hierarchical
-        
-        written_memories = []
-        def mock_write(store, domain, repo_id, memories, **kwargs):
-            written_memories.append(memories)
-            
-        monkeypatch.setattr("app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes.write_memories_hierarchical", mock_write)
-        
+        from unittest.mock import AsyncMock
+
+        recorded_calls = []
+
+        async def mock_record_episodic(store, project_id, repo_id, content, metadata=None):
+            recorded_calls.append({"content": content, "metadata": metadata or {}})
+
+        monkeypatch.setattr(
+            "app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes.langmem_manager.record_episodic_memory",
+            mock_record_episodic,
+        )
+
         # Case: render_check_node success after attempt > 0
         lane_state = make_lane_state(DiagramType.CLASS)
         lane_state["render_fix_attempts"] = 1
         lane_state["render_error_history"] = ["error 1"]
         lane_state["diagram_content"] = "classDiagram\n  class A"
         lane_state["diagram_key"] = "cls"
-        
+
         # Mock successful syntax check
         from app.agents.DocSynthesizer.UMLDiagramAgent.generators.mermaid import MermaidGenerator
         async def mock_check(self, content, dtype): return True, ""
         monkeypatch.setattr(MermaidGenerator, "check_syntax", mock_check)
-        
+
         await render_check_node(lane_state, run_config)
-        assert len(written_memories) == 1
-        assert written_memories[0][0]["type"] == "render_fix"
+        assert len(recorded_calls) == 1
+        assert "render_fix" in recorded_calls[0]["metadata"].get("event", "")
 
     async def test_design8_clutter_check_triggers_llm(self, run_config, fake_llm, monkeypatch):
         lane_state = make_lane_state(DiagramType.CLASS)
