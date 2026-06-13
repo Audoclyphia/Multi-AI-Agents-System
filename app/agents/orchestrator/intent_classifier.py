@@ -21,7 +21,7 @@ def classify_intent(state: "OrchestratorState") -> Dict[str, Any]:
     
     Deterministic rules (no LLM, no KG):
     1. agent_feedback is non-empty OR pr_comments present -> FEEDBACK
-    2. task_type in ("initialize", "update") -> DATA_QUERY
+    2. task_type in ("initialize", "update", "regenerate") -> DATA_QUERY
     3. task_type in ("status", "config", "health") -> SYSTEM_QUERY
     4. Ambiguous -> default to DATA_QUERY (safe fallback)
     """

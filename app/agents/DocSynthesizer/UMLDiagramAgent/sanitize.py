@@ -68,9 +68,9 @@ def sanitize_mermaid(content: str, diagram_type: Optional[str] = None) -> str:
 def _strip_fences(text: str) -> str:
     """Remove ````mermaid`` … `````` fences, keep inner content."""
     text = text.strip()
-    # Strip opening fence
-    text = re.sub(r'^```mermaid\s*\n?', '', text, count=1)
-    # Strip closing fence (last ```)
+    # Strip ```mermaid or plain ``` opener
+    text = re.sub(r'^```(?:mermaid)?\s*\n?', '', text, count=1, flags=re.IGNORECASE)
+    # Strip closing ```
     text = re.sub(r'\n?```\s*$', '', text, count=1)
     return text.strip()
 

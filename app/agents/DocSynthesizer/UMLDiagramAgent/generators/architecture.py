@@ -39,13 +39,13 @@ SYNTAX_RULES: str = (
 
 
 # Currently not used (might get deleted soon)
-DETECTION_GUIDANCE = """
-## Architecture type detection
-- Single entry point + MVC packages (controller/service/repository) → MONOLITHIC
-- Multiple entry points + docker-compose/k8s + inter-service comms → MICROSERVICES
-- Monolithic: use architecture-beta with exactly 5 components (one per layer)
-- Microservices: use architecture-beta with one service node per deployed service
-"""
+# DETECTION_GUIDANCE = """
+# ## Architecture type detection
+# - Single entry point + MVC packages (controller/service/repository) → MONOLITHIC
+# - Multiple entry points + docker-compose/k8s + inter-service comms → MICROSERVICES
+# - Monolithic: use architecture-beta with exactly 5 components (one per layer)
+# - Microservices: use architecture-beta with one service node per deployed service
+# """
 
 # (Might get deleted soon too) Injected only in the render prompt, not system prompt
 # SYNTAX_RULES = """

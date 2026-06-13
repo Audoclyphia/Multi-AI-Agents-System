@@ -157,6 +157,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         - Keep LIMIT reasonable (<=60) to avoid overloading context.
         - Do NOT return text_embedding or centroid properties — they are
           large float arrays.
+        - SCHEMA CONSTRAINTS: REPOSITORY nodes do NOT have `file_count`, `languages`, or `version` properties. MODULE/DEPENDENCY nodes do NOT have `version` property. Use `get_repository_overview` for repository metadata.
 
         Args:
             query: A valid Cypher query string.

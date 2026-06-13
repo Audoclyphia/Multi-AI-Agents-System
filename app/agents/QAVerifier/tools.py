@@ -9,6 +9,8 @@ _IDENTIFIER_RE = re.compile(
     r'\b([A-Z][a-zA-Z0-9]{2,}|[a-z][a-z0-9_]*[A-Z][a-zA-Z0-9]*|[a-z_]{3,})\b'
 )
 
+_FRONTMATTER_RE = re.compile(r'^---[\s\S]*?---\s*', re.MULTILINE)
+
 _STOP_WORDS = {
     "the", "and", "for", "with", "this", "that", "are", "not",
     "use", "used", "can", "may", "will", "from", "into", "via", "its",
@@ -21,7 +23,9 @@ _STOP_WORDS = {
     "pip", "npm", "yarn", "bash", "sh", "cmd", "python", "node", "java",
     "import", "export", "class", "def", "return", "if", "else", "while",
     "for", "try", "except", "with", "as", "from", "myproject", "example",
-    "demo", "sample", "test", "main", "app", "lib", "src", "dist"
+    "demo", "sample", "test", "main", "app", "lib", "src", "dist",
+    # Mermaid/diagram config tokens — not code entity names
+    "elk", "config", "layout", "direction", "theme", "mermaid",
 }
 
 def extract_entity_tokens(text: str) -> Set[str]:
@@ -30,7 +34,10 @@ def extract_entity_tokens(text: str) -> Set[str]:
     Scans the entire text to ensure identifiers are caught even if the LLM
     fails to wrap them in markdown backticks.
     """
-    raw = set(_IDENTIFIER_RE.findall(text))
+    # Strip Mermaid YAML frontmatter so config keys (elk, layout, config)
+    # are not mistaken for code entity names.
+    clean_text = _FRONTMATTER_RE.sub('', text)
+    raw = set(_IDENTIFIER_RE.findall(clean_text))
     return {t for t in raw if t.lower() not in _STOP_WORDS and len(t) >= 3}
 
 

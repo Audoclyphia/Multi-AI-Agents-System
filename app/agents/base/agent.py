@@ -10,12 +10,18 @@ from typing import Dict, Any, List, Optional, TypeVar, Generic
 from dataclasses import dataclass, field
 import asyncio
 import logging
+import time
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph
 
 from ...domain.enums.agent_type import AgentType
+from ...infrastructure.llm.provider import _estimate_tokens
+
+# Cost estimation: $0.14 / $0.28 per 1M tokens for input/output
+_COST_PER_1M_INPUT_TOKENS = 0.14
+_COST_PER_1M_OUTPUT_TOKENS = 0.28
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +75,14 @@ class BaseAgent(ABC, Generic[S]):
         self.checkpointer = checkpointer
 
         self.tools: List[Any] = self._initialize_tools()
-        self._compiled_graph = self._build_workflow().compile(
+        logger.info("[%s] BaseAgent.__init__: building and compiling workflow", self.agent_type.value)
+        workflow = self._build_workflow()
+        logger.info("[%s] BaseAgent.__init__: workflow built, now compiling", self.agent_type.value)
+        self._compiled_graph = workflow.compile(
             checkpointer=checkpointer,
             store=store,
         )
+        logger.info("[%s] BaseAgent.__init__: workflow compiled successfully", self.agent_type.value)
 
     # ------------------------------------------------------------------
     # Abstract hooks
@@ -109,11 +119,20 @@ class BaseAgent(ABC, Generic[S]):
         public helper such as ``generate`` / ``update``) **or** arbitrary
         kwargs forwarded to ``create_initial_state``.
         """
+        logger.info("[%s] execute() called with kwargs keys: %s", self.agent_type.value, list(kwargs.keys()))
         provided_initial_state = kwargs.pop("initial_state", None)
         initial_state = provided_initial_state or self.create_initial_state(**kwargs)
+        logger.info("[%s] execute() initial_state keys: %s", self.agent_type.value, list(initial_state.keys()))
+
+        # Track execution metrics
+        start_time = time.time()
+        retry_count = 0  # Explicitly count retries (not attempts)
+        total_input_tokens = 0
+        total_output_tokens = 0
 
         for attempt in range(self.max_retries):
             try:
+                logger.info("[%s] execute() attempt %d/%d", self.agent_type.value, attempt + 1, self.max_retries)
                 # Copy state dynamically to avoid mutating lists (e.g. messages) across retries
                 state_to_run = dict(initial_state)
                 for k, v in state_to_run.items():
@@ -124,16 +143,65 @@ class BaseAgent(ABC, Generic[S]):
                 if "messages" in state_to_run:
                     state_to_run["messages"] = list(state_to_run["messages"])
 
+                # Estimate input tokens before processing (with error handling)
+                try:
+                    messages = state_to_run.get("messages", [])
+                    input_tokens = _estimate_tokens(str(messages))
+                    total_input_tokens += input_tokens
+                except Exception as e:
+                    logger.warning("[%s] Failed to estimate input tokens: %s", self.agent_type.value, e)
+                    input_tokens = 0
+
                 processed_state = await self._pre_process(state_to_run)
-                final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=self._get_run_config(processed_state))
+                logger.info("[%s] execute() invoking compiled graph", self.agent_type.value)
+                logger.info("[%s] execute() processed_state keys before invoke: %s", self.agent_type.value, list(processed_state.keys()))
+                run_config = self._get_run_config(processed_state)
+                logger.info("[%s] execute() run_config keys: %s", self.agent_type.value, list(run_config.keys()))
+                if "configurable" in run_config:
+                    logger.info("[%s] execute() run_config.configurable keys: %s", self.agent_type.value, list(run_config["configurable"].keys()))
+                    logger.info("[%s] execute() run_config.configurable.kg=%s", self.agent_type.value, bool(run_config["configurable"].get("kg")))
+                try:
+                    final_state = await self._compiled_graph.ainvoke(dict(processed_state), config=run_config)
+                    logger.info("[%s] execute() graph invocation complete, final_state keys: %s", self.agent_type.value, list(final_state.keys()))
+                except Exception as e:
+                    logger.error("[%s] execute() graph invocation failed with exception: %s", self.agent_type.value, e, exc_info=True)
+                    raise
 
                 if final_state.get("error"):
                     raise RuntimeError(final_state["error"])
 
                 result = await self._post_process(final_state)
+                
+                # Estimate output tokens (with error handling)
+                try:
+                    output_content = result.get("content", "")
+                    output_tokens = _estimate_tokens(str(output_content))
+                    total_output_tokens += output_tokens
+                except Exception as e:
+                    logger.warning("[%s] Failed to estimate output tokens: %s", self.agent_type.value, e)
+                    output_tokens = 0
+                
+                # Add execution metrics to metadata
+                execution_time = time.time() - start_time
+                total_tokens = total_input_tokens + total_output_tokens
+                # Calculate cost using separate input/output pricing
+                input_cost_usd = (total_input_tokens / 1_000_000) * _COST_PER_1M_INPUT_TOKENS
+                output_cost_usd = (total_output_tokens / 1_000_000) * _COST_PER_1M_OUTPUT_TOKENS
+                estimated_cost_usd = input_cost_usd + output_cost_usd
+                
+                metadata = result.get("metadata", {})
+                metadata["execution_time_seconds"] = execution_time
+                metadata["retry_count"] = retry_count  # Number of retries that occurred
+                metadata["input_tokens"] = total_input_tokens
+                metadata["output_tokens"] = total_output_tokens
+                metadata["total_tokens"] = total_tokens
+                metadata["input_cost_usd"] = input_cost_usd
+                metadata["output_cost_usd"] = output_cost_usd
+                metadata["estimated_cost_usd"] = estimated_cost_usd
+                
                 return AgentResult(
                     content=result.get("content", ""),
-                    metadata=result.get("metadata", {}),
+                    metadata=metadata,
                     status="success",
                     intermediate_steps=result.get("intermediate_steps", []),
                 )
@@ -145,10 +213,28 @@ class BaseAgent(ABC, Generic[S]):
                     self.max_retries,
                     e,
                 )
+                retry_count += 1  # Increment retry count on failure
                 if attempt == self.max_retries - 1:
+                    execution_time = time.time() - start_time
+                    total_tokens = total_input_tokens + total_output_tokens
+                    # Calculate cost using separate input/output pricing
+                    input_cost_usd = (total_input_tokens / 1_000_000) * _COST_PER_1M_INPUT_TOKENS
+                    output_cost_usd = (total_output_tokens / 1_000_000) * _COST_PER_1M_OUTPUT_TOKENS
+                    estimated_cost_usd = input_cost_usd + output_cost_usd
                     return AgentResult(
                         content="",
-                        metadata={"error": str(e), "attempts": attempt + 1},
+                        metadata={
+                            "error": str(e),
+                            "attempts": attempt + 1,
+                            "execution_time_seconds": execution_time,
+                            "retry_count": retry_count,
+                            "input_tokens": total_input_tokens,
+                            "output_tokens": total_output_tokens,
+                            "total_tokens": total_tokens,
+                            "input_cost_usd": input_cost_usd,
+                            "output_cost_usd": output_cost_usd,
+                            "estimated_cost_usd": estimated_cost_usd,
+                        },
                         status="failed",
                         error_message=str(e),
                     )

@@ -221,18 +221,19 @@ async def entity_check_node(
     the KG entity inventory. Returns a TierResult containing only the
     entity‑related issues and score.
     """
+    logger.info("Tier1/entity_check: START - node executing")
     kg = config["configurable"].get("kg")
     doc = state.get("document_content", "")
     doc_type = state.get("doc_type", "readme").lower()
 
     if doc_type == "comments":
-        logger.info("Tier1/entity_check: skipping for doc_type='comments'")
-        return {"tier1_result": TierResult(tier=1, passed=True, score=1.0, issues=[], used_node_uris=[], claim_verdicts=[])}
+        logger.info("Tier1/entity_check: skipping for doc_type='comments' with score=0.8")
+        return {"tier1_result": TierResult(tier=1, passed=True, score=0.8, issues=["Skipped for doc_type='comments'"], used_node_uris=[], claim_verdicts=[])}
 
     tokens = extract_entity_tokens(doc)
     if not tokens:
-        logger.info("Tier1/entity_check: no identifiers found, skipping")
-        return {"tier1_result": TierResult(tier=1, passed=True, score=1.0, issues=[], used_node_uris=[], claim_verdicts=[])}
+        logger.info("Tier1/entity_check: no identifiers found, treating as partial pass with score=0.8")
+        return {"tier1_result": TierResult(tier=1, passed=True, score=0.8, issues=["No entities found to verify - partial pass"], used_node_uris=[], claim_verdicts=[])}
 
     kg_entities: Set[str] = set()
     if kg:
@@ -270,6 +271,7 @@ async def structural_rules_node(
     Apply doc‑type‑specific structural rules, security scanning, and link validation.
     Merges results with any existing Tier1 entry (e.g., from entity_check_node).
     """
+    logger.info("Tier1/structural_rules: START - node executing")
     if not TIER1_STRUCTURAL_RULES_ENABLED:
         return {}
 
@@ -324,7 +326,7 @@ async def structural_rules_node(
 
     # ---- Merge results ----
     overall_passed = all(passed_flags) if passed_flags else True
-    overall_score = min(scores) if scores else 1.0
+    overall_score = min(scores) if scores else 0.8  # Default to 0.8 if no checks ran (partial pass)
 
     logger.info("Tier1/structural_rules: doc_type=%s passed=%s score=%.2f failures=%d", doc_type, overall_passed, overall_score, len(issues)-len(existing.get("issues",[])))
     return {

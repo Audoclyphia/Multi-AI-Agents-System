@@ -248,7 +248,6 @@ def _sections_for_doc_type(doc_type: str) -> List[str]:
             "requirements",
         ],
         "ARCHITECTURE": [
-            "project_overview",
             "architecture",
             "project_structure",
             "development",
@@ -1215,7 +1214,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
         deleted_nodes = state.get("deleted_nodes") or task_data.get("deleted") or []
         files = state.get("files") or task_data.get("files") or []
 
-        if task_type == "update":
+        if task_type in ("update", "regenerate"):
             existing_docs = state.get("existing_docs") or {}
             if not existing_docs:
                 existing_docs = _extract_existing_docs(task_data)

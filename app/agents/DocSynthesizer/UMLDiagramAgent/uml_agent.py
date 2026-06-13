@@ -126,6 +126,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         return {
             "repository_id": kwargs.get("repository_id", ""),
             "task_id": kwargs.get("task_id", ""),
+            # "project_id": kwargs.get("project_id", ""),
             "user_id": kwargs.get("user_id"),
             "messages": kwargs.get("messages") or [],
             "config": config,
@@ -309,6 +310,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            # project_id=project_id,
             user_id=user_id,
             config=config or {"diagrams": {}},
             retrieved_context=retrieved_context,
@@ -366,6 +368,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         state = self.create_initial_state(
             repository_id=repository_id,
             task_id=task_id,
+            # project_id=project_id,
             user_id=user_id,
             config=config or {"diagrams": {}},
             existing_diagram_content=existing_diagram_content,

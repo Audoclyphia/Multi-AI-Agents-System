@@ -119,7 +119,7 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
             if isinstance(result, list):
                 all_claims.extend(result)
             elif isinstance(result, Exception):
-                logger.warning("ChunkedClaimStrategy: claim extraction error: %s", result)
+                logger.warning("ChunkedClaimStrategy: claim extraction error: %s", result, exc_info=True)
 
         if not all_claims:
             logger.warning("ChunkedClaimStrategy: no claims extracted, vacuous pass.")
@@ -356,6 +356,10 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
                 ),
                 timeout=LLM_TIMEOUT_SECONDS,
             )
+            
+            # Debug: log response type and content
+            logger.debug("ChunkedClaimStrategy: response type=%s, content type=%s", type(response), type(response.content))
+            
             raw = (response.content or "").strip()
 
             # Strip markdown fences the LLM might add despite instructions.
@@ -369,25 +373,42 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
             parsed = json.loads(raw)
 
+            # Handle various LLM response formats
             if isinstance(parsed, list):
                 return [c for c in parsed if isinstance(c, str) and c.strip()]
-            if isinstance(parsed, dict) and "claims" in parsed:
-                return [c for c in parsed["claims"] if isinstance(c, str) and c.strip()]
+            
+            if isinstance(parsed, dict):
+                # Try common keys in order of preference
+                for key in ["claims", "data", "items", "results"]:
+                    if key in parsed:
+                        value = parsed[key]
+                        # Handle nested {"data": {"claims": [...]}}
+                        if isinstance(value, dict) and "claims" in value:
+                            value = value["claims"]
+                        if isinstance(value, list):
+                            return [c for c in value if isinstance(c, str) and c.strip()]
+                
+                # Fallback: extract any string values that look like claims (>20 chars)
+                potential_claims = [v for v in parsed.values() if isinstance(v, str) and len(v) > 20]
+                if potential_claims:
+                    return potential_claims
 
             logger.warning(
-                "ChunkedClaimStrategy: unexpected claim format from LLM: %s",
+                "ChunkedClaimStrategy: unexpected claim format from LLM: %s. Raw response: %s",
                 type(parsed),
+                raw[:200],
             )
             return []
 
         except json.JSONDecodeError as exc:
             logger.warning(
-                "ChunkedClaimStrategy: JSON parse error in claim extraction: %s", exc
+                "ChunkedClaimStrategy: JSON parse error in claim extraction: %s. Raw: %s", exc, raw[:200]
             )
             return []
         except Exception as exc:
             logger.error(
-                "ChunkedClaimStrategy: unexpected error in claim extraction: %s", exc
+                "ChunkedClaimStrategy: unexpected error in claim extraction: %s. Raw: %s", exc, raw[:200],
+                exc_info=True
             )
             return []
 

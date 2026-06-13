@@ -95,7 +95,11 @@ class RepositoryStore:
             .execute()
         )
         if getattr(res, "data", None) and len(res.data) > 0:
-            return RepositoryStore._normalize_config(json.loads(res.data[0].get("config", {})))
+            config_data = res.data[0].get("config", {})
+            # Config might be stored as dict or JSON string - handle both
+            if isinstance(config_data, str):
+                config_data = json.loads(config_data)
+            return RepositoryStore._normalize_config(config_data)
 
         return _default_documentation_config()
 

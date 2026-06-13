@@ -780,7 +780,7 @@ def cluster_summaries_fallback() -> str:
 def repository_overview() -> str:
     return """
     // Count files and collect languages
-    CALL {
+    CALL () {
         MATCH (f:KGNode {kind: 'FILE'})
         WHERE f.repo_id = $repo_id
         RETURN count(DISTINCT f) AS file_count,
@@ -788,7 +788,7 @@ def repository_overview() -> str:
     }
 
     // Collect file paths (ordered, capped at 200)
-    CALL {
+    CALL () {
         MATCH (f:KGNode {kind: 'FILE'})
         WHERE f.repo_id = $repo_id
           AND f.file_path IS NOT NULL
@@ -799,7 +799,7 @@ def repository_overview() -> str:
     }
 
     // Collect external module dependencies
-    CALL {
+    CALL () {
         MATCH (f:KGNode {kind: 'FILE'})-[:USES|DEPENDS|INHERITS|IMPLEMENTS]->(dep:KGNode {kind: 'MODULE'})
         WHERE f.repo_id = $repo_id
           AND dep.repo_id <> $repo_id

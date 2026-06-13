@@ -99,6 +99,31 @@ GENERATION_GUIDANCE: str = (
 )
 
 
+SYNTAX_RULES: str = (
+    "## classDiagram — hard syntax rules (any violation breaks rendering)\n\n"
+    "1. **No nested namespaces.** Mermaid supports ONE level only.\n"
+    "   WRONG: `namespace A { namespace B { class Foo {} } }`\n"
+    "   RIGHT: `namespace B { class Foo {} }` (flat list)\n\n"
+    "2. **Annotations INSIDE class bodies only.**\n"
+    "   WRONG: `namespace X { <<interface>> Foo }`\n"
+    "   RIGHT: `namespace X { class Foo { <<Interface>> } }`\n\n"
+    "3. **Relationships OUTSIDE all namespace blocks.**\n"
+    "   WRONG: `namespace X { A <|-- B }`\n"
+    "   RIGHT: close all namespaces first, then: `A <|-- B`\n\n"
+    "4. **Plain class names in all relationship lines — never qualified.**\n"
+    "   WRONG: `pkg::Linear ..|> pkg::Base`\n"
+    "   RIGHT: `Linear ..|> Base`\n\n"
+    "5. **One relationship per line — never mix two arrow operators.**\n"
+    "   WRONG: `A --> B : \"1\" *-- \"0..*\" label`\n"
+    "   RIGHT: `A \"1\" *-- \"0..*\" B : label`\n\n"
+    "6. **No `~~~` invisible links** — they are flowchart-only and crash "
+    "the classDiagram renderer.\n\n"
+    "7. **Members inside namespaces must use block form.**\n"
+    "   WRONG: `namespace X { Foo : +bar() }`\n"
+    "   RIGHT: `namespace X { class Foo { +bar() } }`\n"
+)
+
+
 # ── Retrieval calls ──────────────────────────────────────────────────
 
 def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:

@@ -21,7 +21,7 @@ Reference: https://arxiv.org/html/2511.14136v1, https://galileo.ai/blog/benchmar
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from uuid import uuid4
 

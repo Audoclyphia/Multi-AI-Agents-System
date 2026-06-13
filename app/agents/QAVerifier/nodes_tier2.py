@@ -34,15 +34,16 @@ async def tier2_verify_node(
     This node never branches on doc_type itself.  Unknown doc_types fall back
     to ChunkedClaimStrategy via the registry — this node never sees a KeyError.
     """
+    logger.info("Tier2/tier2_verify_node: START - node executing")
     doc_type = state.get("doc_type")
 
     if not doc_type:
-        logger.warning("Tier2: no doc_type in state, skipping.")
+        logger.warning("Tier2: no doc_type in state, treating as partial pass with score=0.7")
         return {
             "tier2_result": TierResult(
                 tier=2,
                 passed=True,
-                score=1.0,
+                score=0.7,
                 issues=["Tier 2 skipped — no doc_type present in state."],
                 used_node_uris=[],
                 claim_verdicts=[],

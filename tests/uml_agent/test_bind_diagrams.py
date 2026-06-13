@@ -24,6 +24,12 @@ async def bind_diagrams_node(state: dict, config: Any) -> Dict[str, Any]:
         except (json.JSONDecodeError, TypeError):
             pass
 
+    # Filter placeholders to only include diagrams that were actually generated
+    # (some may have been pruned by the UML agent due to repo size or other constraints)
+    actual_diagram_keys = set(diagram_mermaid_map.keys()) | set(generated.keys())
+    filtered_placeholders = [ph for ph in placeholders if ph["key"] in actual_diagram_keys]
+    placeholders = filtered_placeholders
+
     original_readme = readme
     for ph in placeholders:
         key = ph["key"]
@@ -107,6 +113,42 @@ async def test_bind_diagrams():
     assert "![Architecture](docs/new_path.mmd)" in readme2, "Fallback path replacement failed"
     assert "```mermaid" not in readme2, "Mermaid block should not be present"
     print("Test Case 2 Passed!\n")
+
+    # Test case 3: Pruned diagram placeholder should be filtered out
+    state3 = {
+        "documentation_sections": {
+            "readme": "Here is the arch diagram:\n![Architecture](docs/arch.mmd)\nAnd the sequence:\n![Sequence](docs/seq.mmd)\nEnd of readme."
+        },
+        "generated_diagrams": {
+            "arch": "docs/arch.mmd"
+            # Note: "sequence" is NOT in generated_diagrams - it was pruned
+        },
+        "diagram_placeholders": [
+            {"key": "arch", "markdown": "![Architecture](docs/arch.mmd)", "path": "docs/arch.mmd"},
+            {"key": "sequence", "markdown": "![Sequence](docs/seq.mmd)", "path": "docs/seq.mmd"}  # This should be filtered out
+        ],
+        "sub_agent_results": {
+            "diagrams": {
+                "content": json.dumps({
+                    "arch": "---\ntitle: test\n---\ngraph TD\n  A-->B"
+                    # Note: "sequence" is NOT in diagram_mermaid_map - it was pruned
+                })
+            }
+        }
+    }
+
+    print("Running Test Case 3 (Pruned Diagram Filtering)...")
+    result3 = await bind_diagrams_node(state3, None)
+    readme3 = result3["documentation_sections"]["readme"]
+    print("Resulting README:")
+    print("-" * 20)
+    print(readme3)
+    print("-" * 20)
+    assert "```mermaid" in readme3, "Mermaid block for arch should be present"
+    assert "graph TD\n  A-->B" in readme3, "Mermaid content for arch should be present"
+    assert "![Sequence](docs/seq.mmd)" in readme3, "Pruned diagram placeholder should remain as-is (not replaced)"
+    assert "![Architecture](docs/arch.mmd)" not in readme3, "Generated diagram placeholder should be replaced"
+    print("Test Case 3 Passed!\n")
 
     print("All tests passed successfully!")
 

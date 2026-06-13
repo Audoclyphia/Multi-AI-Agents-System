@@ -65,9 +65,11 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         self.requesting_agent_type = requesting_agent
         self._knowledge_graph = knowledge_graph
         self._judge_llm = judge_llm or llm
+        logger.info("QAVerifierAgent.__init__: kg=%s, judge_llm=%s", bool(knowledge_graph), bool(judge_llm))
         super().__init__(
             agent_type=AgentType.QA_VERIFIER,
             llm=llm,
+            max_retries=1,  # Must be at least 1 to execute the workflow (for loop needs range(max_retries) to be non-empty)
             checkpointer=checkpointer,
             store=store,
         )
@@ -112,6 +114,7 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         }
 
     def _build_workflow(self) -> StateGraph:
+        logger.info("QAVerifierAgent._build_workflow: building workflow")
         wf = StateGraph(QAVerifierState)
 
         wf.add_node("tier1_entity", entity_check_node)
@@ -135,6 +138,7 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
         wf.add_edge("tier3", "assemble_verdict")
         wf.add_edge("assemble_verdict", END)
 
+        logger.info("QAVerifierAgent._build_workflow: workflow built with nodes: %s", ["tier1_entity", "tier1", "tier2", "tier3", "assemble_verdict"])
         return wf
 
     # ------------------------------------------------------------------
@@ -168,6 +172,11 @@ class QAVerifierAgent(BaseAgent[QAVerifierState]):
     # ------------------------------------------------------------------
 
     async def _post_process(self, final_state: Dict[str, Any]) -> Dict[str, Any]:
+        logger.info("QAVerifierAgent._post_process: final_state keys=%s", list(final_state.keys()))
+        logger.info("QAVerifierAgent._post_process: tier1_result=%s, tier2_result=%s, tier3_result=%s",
+                    bool(final_state.get("tier1_result")),
+                    bool(final_state.get("tier2_result")),
+                    bool(final_state.get("tier3_result")))
         return {
             "content": final_state.get("document_content", ""),
             "metadata": {

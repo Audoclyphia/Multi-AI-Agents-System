@@ -39,6 +39,12 @@ from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
 logger = logging.getLogger(__name__)
 
+
+_class_strategy = STRATEGY_REGISTRY.get(DiagramType.CLASS)
+_class_syntax_rules = (
+    _class_strategy.syntax_rules if _class_strategy else ""
+)
+
 # ── Constants ─────────────────────────────────────────────────────────
 
 def _label_to_heading(label: str) -> str:
@@ -454,13 +460,22 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
 
         qa_feedback = state.get("qa_feedback")
         if qa_feedback:
-            issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
-            feedback_instruction = (
-                f"\n\n### ⚠️ PREVIOUS QA FEEDBACK ⚠️\n"
-                f"Your previous attempt failed Quality Assurance validation.\n"
-                f"You MUST fix the following issues:\n{issues}\n"
+            issues = "\n".join(
+                f"- {issue}" for issue in qa_feedback.get("issues", [])
             )
-            messages.append(SystemMessage(content=feedback_instruction))
+            feedback_instruction = (
+                f"⚠️ PREVIOUS ATTEMPT FAILED QA REVIEW ⚠️\n"
+                f"Your previous diagram was rejected. You MUST fix all of the "
+                f"following issues in this attempt:\n{issues}\n\n"
+                f"Now enumerate the entities and relationships you will include, "
+                f"ensuring every issue above is addressed."
+            )
+            # Replace the last HumanMessage with an augmented version
+            # to avoid a multi-turn injection that confuses the model.
+            original_human = messages[-1].content
+            messages[-1] = HumanMessage(
+                content=f"{original_human}\n\n{feedback_instruction}"
+            )
             
         extract_response = await llm.ainvoke(messages)
         messages.append(extract_response)
@@ -682,10 +697,13 @@ async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             llm = config.get("configurable", {}).get("llm")
             if llm:
                 simplify_prompt = (
-                    "You are a Mermaid expert. The following class diagram is too cluttered. "
-                    f"Simplify it to have at most {UML_MAX_CLASS_NAMESPACES} namespaces and {UML_MAX_CLASS_ENTITIES} classes "
-                    "by merging or removing the least important elements. "
-                    "Return ONLY the valid Mermaid code."
+                    "You are a Mermaid.js expert. The class diagram below is too cluttered. "
+                    f"Simplify it to at most {UML_MAX_CLASS_NAMESPACES} namespaces and "
+                    f"{UML_MAX_CLASS_ENTITIES} classes by merging or removing the least "
+                    "important elements.\n\n"
+                    "CRITICAL: You MUST obey every rule below or the diagram will fail to render.\n\n"
+                    + (_class_syntax_rules or "") + "\n\n"
+                    "Return ONLY the valid fenced ```mermaid ... ``` code block."
                 )
                 try:
                     if tracer:
@@ -729,6 +747,11 @@ async def sanitize_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 except Exception as e:
                     logger.warning("Simplify LLM pass failed for %s: %s", diagram_key, e)
 
+    if (isinstance(prompt_builder, MermaidGenerator)
+            and diagram_content
+            and dtype_value == "class"
+            and not diagram_content.startswith("---")):
+        diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content    
 
     if tracer:
         tracer.sanitization(diagram_key, pre_sanitize, diagram_content)
@@ -941,11 +964,11 @@ async def collect_result_node(state: SpecificDiagramState, config: RunnableConfi
     raw_type = spec.get("type", "")
     dtype_val = raw_type.value if isinstance(raw_type, DiagramType) else str(raw_type).lower()
 
-    if (isinstance(prompt_builder, MermaidGenerator)
-            and diagram_content
-            and dtype_val == "class"
-            and not diagram_content.startswith("---")):
-        diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
+    # if (isinstance(prompt_builder, MermaidGenerator)
+    #         and diagram_content
+    #         and dtype_val == "class"
+    #         and not diagram_content.startswith("---")):
+    #     diagram_content = _MERMAID_ELK_FRONTMATTER + diagram_content
 
     if diagram_content:
         logger.info("Lane '%s' complete: %d chars", diagram_key, len(diagram_content))

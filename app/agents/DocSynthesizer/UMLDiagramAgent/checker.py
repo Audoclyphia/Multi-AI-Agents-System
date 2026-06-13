@@ -106,7 +106,9 @@ def check_mermaid_syntax(
 
 def _strip_fences(text: str) -> str:
     text = text.strip()
-    text = re.sub(r'^```mermaid\s*\n?', '', text, count=1)
+    # Strip ```mermaid or plain ``` opener
+    text = re.sub(r'^```(?:mermaid)?\s*\n?', '', text, count=1, flags=re.IGNORECASE)
+    # Strip closing ```
     text = re.sub(r'\n?```\s*$', '', text, count=1)
     return text.strip()
 
@@ -178,7 +180,10 @@ _KROKI_DEFAULT = "https://kroki.io"
 
 
 def _kroki_enabled() -> bool:
+    """Return True only when KROKI_URL is explicitly set to a non-disabled value."""
     val = os.environ.get("KROKI_URL", "").strip()
+    if not val:
+        return False  # unset = disabled (opt-in semantics)
     return val.lower() not in ("disabled", "false", "0", "off")
 
 
@@ -541,6 +546,8 @@ _MIXED_ARROWS_RE = re.compile(
 def _check_class_rules(lines: list[str]) -> list[str]:
     errors: list[str] = []
     namespace_depth = 0
+    brace_depth_at_ns_open: list[int] = []  # brace depth when each namespace opened
+    brace_depth = 0
     has_nested_ns = False
 
     for lineno, line in enumerate(lines, 1):
@@ -548,23 +555,36 @@ def _check_class_rules(lines: list[str]) -> list[str]:
         if not stripped or stripped.startswith('%'):
             continue
 
-        # Track namespace depth to detect nesting
+        open_b = stripped.count('{')
+        close_b = stripped.count('}')
+
         if _NAMESPACE_RE.match(stripped):
             namespace_depth += 1
+            brace_depth_at_ns_open.append(brace_depth)
             if namespace_depth > 1 and not has_nested_ns:
                 errors.append(
-                    f"Line {lineno}: nested namespaces are NOT supported by Mermaid — "
-                    "use only one flat level of `namespace {{ }}`."
+                    f"Line {lineno}: nested namespaces are NOT supported by "
+                    "Mermaid — use only one flat level of `namespace {{ }}`."
                 )
                 has_nested_ns = True
-        if stripped == '}':
+
+        brace_depth += open_b - close_b
+
+        # Close a namespace when brace_depth falls back to where it was
+        # before the namespace opened (i.e., the namespace brace closed).
+        while (
+            brace_depth_at_ns_open
+            and brace_depth <= brace_depth_at_ns_open[-1]
+        ):
+            brace_depth_at_ns_open.pop()
             namespace_depth = max(0, namespace_depth - 1)
 
-        # Rule: no ClassName::MethodName or ns::Class in relationship lines
+        # Rule: no ClassName::MethodName qualified names
         if _QUALIFIED_NAME_RE.search(stripped) and '::' in stripped:
             errors.append(
-                f"Line {lineno}: `::` qualified names are invalid in Mermaid class diagrams — "
-                f"use plain unqualified `ClassName`. (line: `{stripped[:80]}`)"
+                f"Line {lineno}: `::` qualified names are invalid in Mermaid "
+                f"class diagrams — use plain unqualified `ClassName`. "
+                f"(line: `{stripped[:80]}`)"
             )
 
         # Rule: only one arrow operator per relationship line
@@ -574,12 +594,11 @@ def _check_class_rules(lines: list[str]) -> list[str]:
                 "each relationship must be on its own line."
             )
 
-        # Rule: invisible links (`~~~`) are NOT supported in class diagrams.
-        # They are a flowchart-only feature and produce parse errors in classDiagram.
+        # Rule: invisible links (`~~~`) are NOT supported in class diagrams
         if '~~~' in stripped:
             errors.append(
-                f"Line {lineno}: invisible links (`~~~`) are NOT supported in class diagrams. "
-                "They only work in flowchart. Remove this line or replace it with a valid relationship."
+                f"Line {lineno}: invisible links (`~~~`) are NOT supported in "
+                "class diagrams. Remove this line."
             )
 
     return errors

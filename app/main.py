@@ -642,10 +642,98 @@ class WorkflowRuntime:
                 if final_output.get("documentation") or final_output.get("changelog") or final_output.get("agent_results"):
                     emitter.set_milestone("M3_all_agents_produced_output", True)
                 
+                # Extract QA results and set M4/M5 milestones
+                agent_results = result.get("agent_results", {})
+                
+                # Collect QA results from both orchestrator-level QA (changelog) and DocSynthesizer internal QA
+                all_qa_results = []
+                
+                # 1. Orchestrator-level QA (changelog verifier)
+                qa_result = agent_results.get("qa_verifier", {})
+                qa_metadata = qa_result.get("metadata", {})
+                if qa_metadata:
+                    all_qa_results.append(qa_metadata)
+                
+                # 2. DocSynthesizer internal QA (readme, diagrams, api, comments)
+                doc_result = agent_results.get("doc_synthesizer", {})
+                doc_metadata = doc_result.get("metadata", {})
+                doc_qa_results = doc_metadata.get("qa_results", {}) if isinstance(doc_metadata, dict) else {}
+                for agent_qa in doc_qa_results.values():
+                    if isinstance(agent_qa, dict) and agent_qa.get("verification_passed") is not None:
+                        all_qa_results.append(agent_qa)
+                
+                # Aggregate QA outcomes across all verified artifacts
+                total_artifacts = len(all_qa_results)
+                tier1_pass = 0
+                tier2_pass = 0
+                tier3_pass = 0
+                overall_scores = []
+                
+                for qa_meta in all_qa_results:
+                    tier1_result = qa_meta.get("tier1_result", {})
+                    if tier1_result and tier1_result.get("passed"):
+                        tier1_pass += 1
+                    
+                    tier2_result = qa_meta.get("tier2_result", {})
+                    if tier2_result and tier2_result.get("passed"):
+                        tier2_pass += 1
+                    
+                    tier3_result = qa_meta.get("tier3_result", {})
+                    if tier3_result and tier3_result.get("passed"):
+                        tier3_pass += 1
+                    
+                    score = qa_meta.get("overall_score", 0.0)
+                    if score is not None:
+                        overall_scores.append(score)
+                
+                # Set M4: tier1 syntax passed (if any artifact passed tier1)
+                m4_passed = tier1_pass > 0 if total_artifacts > 0 else False
+                emitter.set_milestone("M4_qa_tier1_syntax_passed", m4_passed)
+                
+                # Set M5: tier2 semantic passed (if any artifact passed tier2)
+                m5_passed = tier2_pass > 0 if total_artifacts > 0 else False
+                emitter.set_milestone("M5_qa_tier2_semantic_passed", m5_passed)
+                
+                # Set M6: PR opened (check if pull_request_url exists in result)
+                pull_request_url = result.get("pull_request_url") or final_output.get("pull_request_url")
+                m6_passed = bool(pull_request_url)
+                emitter.set_milestone("M6_pr_opened", m6_passed)
+                
+                # Set QA outcomes if available
+                if total_artifacts > 0 and overall_scores:
+                    overall_score = sum(overall_scores) / len(overall_scores)
+                    
+                    emitter.set_qa_outcomes(
+                        pass_rate=overall_score,
+                        tier1_pass=tier1_pass,
+                        tier2_pass=tier2_pass,
+                        tier3_pass=tier3_pass,
+                        total_artifacts=total_artifacts,
+                    )
+                
                 # Record agent failures for reliability metrics
                 failed_agents = result.get("agents_failed", [])
                 for agent in failed_agents:
                     emitter.record_agent_failure(agent)
+                
+                # Record agent latency, cost, and retry metrics from agent results
+                agent_results = result.get("agent_results", {})
+                for agent_name, agent_data in agent_results.items():
+                    if isinstance(agent_data, dict):
+                        metadata = agent_data.get("metadata", {})
+                        # Record latency
+                        execution_time = metadata.get("execution_time_seconds")
+                        if execution_time is not None:
+                            emitter.record_agent_latency(agent_name, execution_time)
+                        # Record cost
+                        estimated_cost = metadata.get("estimated_cost_usd")
+                        if estimated_cost is not None:
+                            emitter.record_agent_cost(agent_name, estimated_cost)
+                        # Record retries
+                        retry_count = metadata.get("retry_count", 0)
+                        if retry_count > 0:
+                            for _ in range(retry_count):
+                                emitter.record_retry()
                 
                 # Emit the CLEAR metrics sidecar
                 clear_path = emitter.emit()

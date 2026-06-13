@@ -505,6 +505,12 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
 
             if qa_feedback:
                 init_kwargs["qa_feedback"] = qa_feedback
+            
+            # Pass markdown_references from state to readme agent
+            markdown_references = state.get("markdown_references") or []
+            if markdown_references:
+                init_kwargs["markdown_references"] = markdown_references
+                logger.info("DocSynthesizer: passing %d markdown_references to readme agent", len(markdown_references))
 
             # Pass project_context and existing project readme if any.
             # is_main is set by the orchestrator from the DB repositories.is_main column.

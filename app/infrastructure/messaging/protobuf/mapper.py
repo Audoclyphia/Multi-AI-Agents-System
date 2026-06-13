@@ -311,21 +311,90 @@ class ProtobufMapper:
         return task
 
     @classmethod
+    def task_from_update_task(
+        cls,
+        pb_task: pb.UpdateTask,
+        project_id: Optional[str] = None,
+        correlation_id: Optional[str] = None,
+    ) -> DocumentationTask:
+        """Convert UpdateTask protobuf to domain DocumentationTask."""
+        repository = cls.repository_from_pb(pb_task.repository)
+        metadata = cls.task_metadata_from_pb(pb_task.metadata)
+
+        # Convert commits
+        commits = []
+        for pb_commit in pb_task.commits:
+            commits.append({
+                "sha": str(pb_commit.sha),
+                "message": str(pb_commit.message),
+            })
+
+        # Convert changed files
+        changed_files = []
+        for pb_file in pb_task.changed_files:
+            changed_files.append({
+                "filename": str(pb_file.filename),
+                "status": pb.ChangeStatus.Name(pb_file.status),
+            })
+
+        # Convert file contents
+        file_contents = {}
+        for path, pb_content in pb_task.file_contents.items():
+            file_contents[str(path)] = str(pb_content.content)
+
+        # Convert current readme files
+        readme_files = []
+        for pb_readme in pb_task.current_readme_files:
+            readme_files.append({
+                "path": str(pb_readme.path),
+                "content": str(pb_readme.content),
+            })
+
+        task = DocumentationTask(
+            metadata=metadata,
+            repository=repository,
+            installation_id=str(pb_task.installation.id) if pb_task.HasField('installation') else None,
+            added_nodes=[],  # Update tasks don't have added nodes
+            modified_nodes=[],  # Update tasks don't have modified nodes
+            deleted_nodes=[],  # Update tasks don't have deleted nodes
+            files=[],  # Update tasks use changed_files instead
+            commit_message=[c["message"] for c in commits],
+            status=TaskStatus.PENDING,
+            config={
+                "repo_id": repository.full_name,
+                "project_id": project_id,
+                "config_id": str(pb_task.config_id) if pb_task.HasField('config_id') else None,
+                "commits": commits,
+                "changed_files": changed_files,
+                "file_contents": file_contents,
+                "current_readme_files": readme_files,
+            },
+        )
+        return task
+
+    @classmethod
     def task_from_wrapper(
         cls,
         wrapper: pb.TaskWrapper,
         correlation_id: Optional[str] = None,
     ) -> DocumentationTask:
-        """Convert inbound TaskWrapper (multi_agent_task) to DocumentationTask."""
+        """Convert inbound TaskWrapper to domain DocumentationTask."""
         task_field = wrapper.WhichOneof("task")
-        if task_field != "multi_agent_task":
-            raise ValueError(f"Unsupported inbound task type '{task_field}'. Expected 'multi_agent_task'.")
-
-        return cls.task_from_multi_agent_task(
-            wrapper.multi_agent_task,
-            project_id=wrapper.project_id or None,
-            correlation_id=correlation_id,
-        )
+        
+        if task_field == "multi_agent_task":
+            return cls.task_from_multi_agent_task(
+                wrapper.multi_agent_task,
+                project_id=wrapper.project_id or None,
+                correlation_id=correlation_id,
+            )
+        elif task_field == "update_task":
+            return cls.task_from_update_task(
+                wrapper.update_task,
+                project_id=wrapper.project_id or None,
+                correlation_id=correlation_id,
+            )
+        else:
+            raise ValueError(f"Unsupported inbound task type '{task_field}'. Expected 'multi_agent_task' or 'update_task'.")
     
     # ==================== To Protobuf ====================
 

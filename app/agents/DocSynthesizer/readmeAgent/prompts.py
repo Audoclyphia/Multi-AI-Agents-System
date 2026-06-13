@@ -236,6 +236,14 @@ entry points, and file summaries).  Your ONLY job is to identify any \
 8. After your tool calls are answered, respond with a brief text summary \
    and stop — do NOT issue further calls.
 
+## IMPORTANT SCHEMA CONSTRAINTS
+
+When writing Cypher queries, DO NOT assume these properties exist:
+- REPOSITORY nodes do NOT have: `file_count`, `languages`, `version` properties
+- MODULE/DEPENDENCY nodes do NOT have: `version` property
+- Use `get_repository_overview` tool instead for repository metadata (file count, languages, dependencies)
+- For dependencies, query MODULE nodes directly using their `name` property only
+
 <scratchpad>
 Before making tool calls, reason through:
 1. What specific facts are needed for each planned section?
@@ -962,13 +970,17 @@ def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
 # 6.  Full-README prompt (single-pass generation with context)
 # ============================================================================
 
-def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]]) -> str:
+def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]], is_main_readme: bool = False) -> str:
     """Render a prompt block listing diagrams the LLM must embed.
 
     Each entry in ``diagram_placeholders`` is a ``DiagramPlaceholder``-like
     dict with ``key``, ``markdown``, and ``path`` fields.  The LLM is told
     to embed each image ref at a suitable location in the README
     (typically the Architecture section).
+    
+    Args:
+        diagram_placeholders: List of diagram placeholders
+        is_main_readme: If True, this is the main README.md and should include mandatory diagram section
     """
     if not diagram_placeholders:
         return ""
@@ -976,24 +988,41 @@ def _build_diagrams_block(diagram_placeholders: List[Dict[str, Any]]) -> str:
     if not lines:
         return ""
     images_list = "\n".join(f"- {line}" for line in lines)
-    return (
-        "\n\n---\n\n## Diagram Images to Embed\n\n"
-        "The following diagram images will be generated and saved alongside the document. "
-        "Review these diagrams and embed them at appropriate locations (usually inside the "
-        "Architecture section, or where they best illustrate the text) ONLY if they are relevant "
-        "to the scope of this specific document. If a diagram is not relevant, do NOT embed it. "
-        "When embedding, copy the exact Markdown image reference — do not alter the path or alt-text:\n\n"
-        f"{images_list}\n"
-    )
+    
+    if is_main_readme:
+        return (
+            "\n\n---\n\n## Diagram Images to Embed\n\n"
+            "CRITICAL: The following diagram images will be generated and saved alongside the document. You MUST:\n"
+            "1. Add a '## Diagrams' section near the end of this document that lists all diagrams with links\n"
+            "2. Embed each diagram at its most relevant location in the document (usually Architecture section)\n"
+            "3. Copy the exact Markdown image reference — do not alter the path or alt-text\n"
+            "4. If a diagram is not relevant to this document's scope, explicitly mention it in the Diagrams section with a note about its relevance\n\n"
+            f"{images_list}\n"
+        )
+    else:
+        return (
+            "\n\n---\n\n## Diagram Images to Embed\n\n"
+            "The following diagram images will be generated and saved alongside the document. "
+            "Review these diagrams and embed them at appropriate locations (usually inside the "
+            "Architecture section, or where they best illustrate the text) ONLY if they are relevant "
+            "to the scope of this specific document. If a diagram is not relevant, do NOT embed it. "
+            "When embedding, copy the exact Markdown image reference — do not alter the path or alt-text:\n\n"
+            f"{images_list}\n"
+        )
 
 
-def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], current_file_path: str = "") -> str:
+def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], current_file_path: str = "", is_main_readme: bool = False) -> str:
     """Render a prompt block listing other markdown files being generated.
 
     Instructs the LLM to:
     - Avoid duplicating content that will be covered in other files
     - Add cross-references to other files where appropriate
     - Keep explanations brief when detailed coverage exists elsewhere
+    
+    Args:
+        markdown_references: List of other markdown files being generated
+        current_file_path: Path of the current file being generated (to filter itself out)
+        is_main_readme: If True, this is the main README.md and should include mandatory documentation section
     """
     if not markdown_references:
         return ""
@@ -1010,14 +1039,26 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
         lines.append(f"- **{title}** ({ref.get('file_path')}): {desc}")
 
     files_list = "\n".join(lines)
-    return (
-        "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
-        "The following additional markdown files will also be generated. When writing this document:\n"
-        "- Keep explanations brief if detailed coverage exists in another file\n"
-        "- Add cross-references using markdown links: [Title](path/to/file.md)\n"
-        "- Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
-        f"{files_list}\n"
-    )
+    
+    if is_main_readme:
+        return (
+            "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
+            "CRITICAL: The following additional markdown files will also be generated. You MUST:\n"
+            "1. Add a '## Additional Documentation' section near the end of this document that lists these files with links\n"
+            "2. Use the exact format: For more details, see [Title](path/to/file.md)\n"
+            "3. Keep explanations brief if detailed coverage exists in another file\n"
+            "4. Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
+            f"{files_list}\n"
+        )
+    else:
+        return (
+            "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
+            "The following additional markdown files will also be generated. When writing this document:\n"
+            "- Keep explanations brief if detailed coverage exists in another file\n"
+            "- Add cross-references using markdown links: [Title](path/to/file.md)\n"
+            "- Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
+            f"{files_list}\n"
+        )
 
 
 def build_full_readme_prompt(
@@ -1068,10 +1109,13 @@ def build_full_readme_prompt(
 
     sections_instructions = "\n\n---\n\n".join(section_blocks)
     context_block = _build_context_block(context)
-    diagrams_block = _build_diagrams_block(diagram_placeholders or [])
+    # document_title is only set for custom markdowns, not for main README
+    is_main_readme = document_title is None or document_title == ""
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme)
     markdown_refs_block = _build_markdown_references_block(
         markdown_references or [],
-        current_file_path=document_title or ""
+        current_file_path=document_title or "",
+        is_main_readme=is_main_readme
     )
 
     # ---- Context data block ----
@@ -1184,10 +1228,13 @@ def build_update_readme_prompt(
     )
 
     context_block = _build_context_block(context)
-    diagrams_block = _build_diagrams_block(diagram_placeholders or [])
+    # document_title is only set for custom markdowns, not for main README
+    is_main_readme = document_title is None or document_title == ""
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme)
     markdown_refs_block = _build_markdown_references_block(
         markdown_references or [],
-        current_file_path=document_title or ""
+        current_file_path=document_title or "",
+        is_main_readme=is_main_readme
     )
 
     # ---- Context data block ----

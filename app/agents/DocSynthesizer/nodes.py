@@ -1112,11 +1112,24 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         for mf in markdown_files:
             new_file_path = mf.get("file_path", "docs/extra.md")
             if new_file_path.lower() not in existing_markdowns_paths:
+                # Assign sections based on document type - use existing SECTION_PROMPTS keys
+                file_path_lower = new_file_path.lower()
+                if "architecture" in file_path_lower:
+                    sections = ["architecture", "project_structure"]  # No project_overview to avoid duplication with README
+                elif "contributing" in file_path_lower:
+                    sections = ["development", "testing"]
+                elif "security" in file_path_lower:
+                    sections = ["architecture"]  # Focus on architecture/security aspects
+                elif "changelog" in file_path_lower:
+                    sections = []  # Changelog has its own format, skip standard sections
+                else:
+                    sections = ["project_overview", "development"]  # Default
+                
                 existing_markdowns.append({
                     "path": new_file_path,
                     "title": mf.get("title", "Extra Docs"),
                     "description": mf.get("rationale", ""),  # Capture LLM's rationale as description
-                    "sections": ["project_overview", "development", "architecture"]  # Default or inferred
+                    "sections": sections
                 })
                 existing_markdowns_paths.add(new_file_path.lower())
                 # Also add to DB config artifact plan
@@ -1133,6 +1146,31 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             len(markdown_files),
             len(existing_markdown_files_list)
         )
+
+    # Validate and fix sections for ALL markdowns (both DB-loaded and LLM-suggested)
+    # to ensure they're appropriate for the document type (not README-specific sections for non-README files)
+    # This filtering must happen AFTER all markdowns are added to catch LLM-suggested files too
+    readme_only_sections = {
+        "title_description", "features", "requirements", 
+        "installation", "quickstart", "usage", "getting_started"
+    }
+    
+    for md in existing_markdowns:
+        if isinstance(md, dict):
+            path = md.get("path", "").lower()
+            sections = md.get("sections", [])
+            if not isinstance(sections, list):
+                sections = []
+            
+            # For non-README files, filter out README-specific sections
+            if path and not path.endswith("readme.md"):
+                filtered_sections = [s for s in sections if s not in readme_only_sections]
+                if filtered_sections != sections:
+                    logger.info(
+                        "DocSynthesizer: Filtered README-only sections from %s: %s -> %s",
+                        path, sections, filtered_sections
+                    )
+                    md["sections"] = filtered_sections
 
     if existing_markdowns:
         readme_cfg["custom_markdowns"] = existing_markdowns
@@ -1207,8 +1245,28 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
     # 
     # Check both: (1) "diagrams" not in agent_configs, OR
     #             (2) "diagrams" in agent_configs but the inner "diagrams" dict is empty
+    #             (3) "diagrams" in agent_configs but specs are corrupted (empty dicts)
     existing_diagram_config = agent_configs.get("diagrams", {})
     existing_diagrams = existing_diagram_config.get("diagrams", {}) if isinstance(existing_diagram_config, dict) else {}
+    
+    # Filter out corrupted specs (empty dicts) from existing_diagrams
+    valid_existing_diagrams = {
+        k: v for k, v in existing_diagrams.items()
+        if isinstance(v, dict) and v.get("type")  # Only keep specs that have a 'type' field
+    }
+    
+    if valid_existing_diagrams != existing_diagrams:
+        logger.warning(
+            "DocSynthesizer: Filtered out %d corrupted diagram specs (empty dicts) from DB",
+            len(existing_diagrams) - len(valid_existing_diagrams)
+        )
+        if valid_existing_diagrams:
+            existing_diagram_config["diagrams"] = valid_existing_diagrams
+            agent_configs["diagrams"] = existing_diagram_config
+        else:
+            # All specs were corrupted, remove the config entirely
+            agent_configs["diagrams"] = {}
+            existing_diagrams = {}
     
     if specs and "diagrams" in planned and not existing_diagrams:
         # Use the standalone translation function (not a method, so no self needed)
@@ -1233,6 +1291,11 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
         readme_cfg = dict(agent_configs.get("readme") or {})
         readme_cfg["markdown_references"] = markdown_refs
         agent_configs["readme"] = readme_cfg
+        logger.info("DocSynthesizer: built %d markdown_references for README", len(markdown_refs))
+    elif not markdown_outputs:
+        logger.info("DocSynthesizer: no markdown_outputs to build references from")
+    elif "readme" not in planned:
+        logger.info("DocSynthesizer: readme not in planned agents, skipping markdown_references")
 
     logger.info(
         "DocSynthesizer: planned=%s | diagram_placeholders=%d | markdown_references=%d | task_type=%s",
@@ -1387,6 +1450,18 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
         len(placeholders),
         sum(1 for ph in placeholders if ph["key"] in diagram_mermaid_map),
     )
+
+    # Filter placeholders to only include diagrams that were actually generated
+    # (some may have been pruned by the UML agent due to repo size or other constraints)
+    actual_diagram_keys = set(diagram_mermaid_map.keys()) | set(generated.keys())
+    filtered_placeholders = [ph for ph in placeholders if ph["key"] in actual_diagram_keys]
+    if len(filtered_placeholders) < len(placeholders):
+        logger.info(
+            "DocSynthesizer: filtered %d placeholder(s) for pruned diagrams: %s",
+            len(placeholders) - len(filtered_placeholders),
+            [ph["key"] for ph in placeholders if ph["key"] not in actual_diagram_keys]
+        )
+        placeholders = filtered_placeholders
 
     def _replace_diagrams_in_text(text: str, markdown_file_path: Optional[str] = None) -> str:
         """Replace diagram placeholders in markdown text.
@@ -1602,6 +1677,8 @@ async def assemble_node(state: DocSynthesizerState, config: RunnableConfig) -> D
     meta["sub_agent_results"] = results
     # Include API content in metadata so callers receive it through BaseAgent.execute
     meta["api_documentation"] = api_content
+    # Include QA results so main.py can set M4/M5 milestones
+    meta["qa_results"] = state.get("qa_results", {})
 
     return {"final_documentation": final, "metadata": meta}
 
@@ -1620,6 +1697,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
     cfg = config.get("configurable", {})
     verifier = cfg.get("qa_verifier")
     store = cfg.get("store")
+    logger.info("DocSynthesizer qa_verify_node: verifier=%s", bool(verifier))
     if verifier is None:
         logger.info("DocSynthesizer: no qa_verifier registered, skipping QA")
         return {}
@@ -1689,6 +1767,7 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
         doc_type = doc_type_mapping.get(name, "readme")
 
         try:
+            logger.info("DocSynthesizer: Calling verifier.execute() for agent='%s', doc_type='%s', content_len=%d", name, doc_type, len(str(content)))
             result = await verifier.execute(
                 document_content=str(content),
                 doc_type=doc_type,
@@ -1700,11 +1779,24 @@ async def qa_verify_node(state: DocSynthesizerState, config: RunnableConfig) -> 
                 added_nodes=state.get("added_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
             )
+            logger.info("DocSynthesizer: verifier.execute() returned for agent='%s', has_metadata=%s", name, hasattr(result, "metadata"))
             qa_meta = result.metadata if hasattr(result, "metadata") else {}
             qa_results[name] = qa_meta
             passed = qa_meta.get("verification_passed", True)
             score = qa_meta.get("overall_score", 1.0)
-            logger.info("DocSynthesizer: QA for '%s' passed=%s score=%.2f", name, passed, score)
+            
+            # Log detailed QA results for debugging
+            feedback = qa_meta.get("feedback", {})
+            tier_scores = feedback.get("tier_scores", {})
+            issues = feedback.get("issues", [])
+            
+            logger.info(
+                "DocSynthesizer: QA for '%s' passed=%s score=%.2f tier_scores=%s issues=%d",
+                name, passed, score, tier_scores, len(issues)
+            )
+            if issues:
+                logger.info("DocSynthesizer: QA issues for '%s': %s", name, issues[:5])  # Log first 5 issues
+            
             if not passed:
                 failed_agents.append(name)
                 feedback = qa_meta.get("feedback", {})

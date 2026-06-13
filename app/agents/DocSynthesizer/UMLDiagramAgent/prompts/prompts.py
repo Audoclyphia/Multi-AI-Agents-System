@@ -58,6 +58,11 @@ def build_system_prompt(
         "diagram based on the repository context you are given.  You do NOT "
         "have internet access — every claim in the diagram must be grounded "
         "in the provided context.\n\n"
+        "## CRITICAL: Diagram the USER'S repository code, NOT the documentation system\n"
+        "The context you receive is about the user's repository (classes, functions, "
+        "services, etc.). Do NOT diagram the documentation system's internal workflow "
+        "(e.g., get_repository_overview, batch:added_nodes, cypher_query). These are "
+        "internal tool names, NOT user code components.\n\n"
         "<scratchpad>\n"
         "Before drawing, silently work through:\n"
         "1. IDENTIFY primary entities: List classes/services/functions from context with evidence\n"
@@ -275,6 +280,18 @@ _KNOWN_SOURCE_HEADINGS: Dict[str, str] = {
     "get_cluster_summaries": "Cluster Summaries",
 }
 
+# Internal system queries that should be filtered out from diagram context
+# to prevent LLM from diagramming the documentation system itself
+_INTERNAL_SYSTEM_QUERIES = {
+    "get_repository_overview",
+    "get_cluster_summaries",
+    "batch:added_nodes",
+    "batch:modified_nodes",
+    "batch:deleted_nodes",
+    "batch:module_hierarchy",
+    "type_specific:architecture_components",
+}
+
 
 def _humanize_chunk_label(source: str, query: str) -> str:
     """Derive a human-readable section heading from a context chunk's source and query.
@@ -312,6 +329,8 @@ def _build_context_data_block(
     - Empty / error chunks are silently skipped so the LLM sees no label noise.
     - Raw internal query labels are replaced with human-readable section headings
       via ``_humanize_chunk_label`` so the LLM cannot confuse them with code entities.
+    - Internal system queries (e.g., get_repository_overview, batch:added_nodes) are
+      filtered out to prevent LLM from diagramming the documentation system itself.
     """
     if max_chars is None:
         max_chars = _MAX_CONTEXT_BLOCK_CHARS
@@ -326,6 +345,11 @@ def _build_context_data_block(
         source = chunk.get("source", "unknown")
         query = chunk.get("query", "")
         data = chunk.get("data", "")
+
+        # Filter out internal system queries to prevent LLM from diagramming
+        # the documentation system's internal workflow instead of the user's repo
+        if query in _INTERNAL_SYSTEM_QUERIES:
+            continue
 
         # Parse data so we can inspect its contents
         if isinstance(data, str):

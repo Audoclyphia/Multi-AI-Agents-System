@@ -18,9 +18,12 @@ def _tier_result_value(result: Any, key: str, default: Any) -> Any:
 
 def assemble_verdict_node(state: QAVerifierState) -> Dict[str, Any]:
     """Final node that merges all tier results into a single verdict."""
+    logger.info("assemble_verdict_node: START - assembling verdict")
     t1 = state.get("tier1_result")
     t2 = state.get("tier2_result")
     t3 = state.get("tier3_result")
+    logger.info("assemble_verdict_node: tier1_result=%s, tier2_result=%s, tier3_result=%s", 
+                bool(t1), bool(t2), bool(t3))
 
     present_tiers = {
         1: t1,
@@ -42,7 +45,10 @@ def assemble_verdict_node(state: QAVerifierState) -> Dict[str, Any]:
         weight = float(OVERALL_WEIGHTS.get(tier_num, 0.0))
         weighted_total += score * weight
         weight_sum += weight
-        passed = passed and bool(_tier_result_value(tier_result, "passed", True))
+        tier_passed = bool(_tier_result_value(tier_result, "passed", True))
+        
+        # All tiers must pass for overall to pass
+        passed = passed and tier_passed
 
         tier_issues = _tier_result_value(tier_result, "issues", []) or []
         if isinstance(tier_issues, list):

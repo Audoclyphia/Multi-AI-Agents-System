@@ -87,6 +87,7 @@ def _parse_judge_payload(raw: str) -> Dict[str, Any]:
 
 async def llm_judge_node(state: QAVerifierState, config: RunnableConfig) -> Dict[str, Any]:
     """Judge the generated document against peripheral KG nodes."""
+    logger.info("Tier3/llm_judge: START - node executing")
     cfg = config.get("configurable", {})
     llm = cfg.get("judge_llm") or cfg.get("llm")
     kg = cfg.get("kg")

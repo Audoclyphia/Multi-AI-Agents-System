@@ -115,6 +115,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
     # ---- Input ----------------------------------------------------------
     repository_id: str
     task_id: str
+    # project_id: Optional[str]
     user_id: Optional[str]  # User identifier for personalized memory
 
     # ---- Configuration ---------------------------------------------------
@@ -172,6 +173,7 @@ class UMLDiagramAgentState(TypedDict, total=False):
 class SpecificDiagramState(TypedDict, total=False):
     # ---- Inputs (set by fan_out_node) -----------------------------------
     repository_id: str
+    project_id: Optional[str]
     user_id: Optional[str]
     diagram_key: str
     spec: DiagramSpec

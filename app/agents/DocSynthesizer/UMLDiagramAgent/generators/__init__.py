@@ -35,6 +35,7 @@ from .class_ import (
     is_context_sufficient as class_ctx_check,
     is_affected_by_changes as class_affected,
     GENERATION_GUIDANCE as CLASS_GUIDANCE,
+    SYNTAX_RULES as CLASS_SYNTAX_RULES,
 )
 from .sequence import (
     get_retrieval_calls as sequence_retrieval,
@@ -63,6 +64,7 @@ STRATEGY_REGISTRY: Dict[DiagramType, DiagramStrategy] = {
         generation_guidance=CLASS_GUIDANCE,
         is_context_sufficient=class_ctx_check,
         is_affected_by_changes=class_affected,
+        syntax_rules=CLASS_SYNTAX_RULES, 
     ),
     DiagramType.SEQUENCE: DiagramStrategy(
         get_retrieval_calls=sequence_retrieval,

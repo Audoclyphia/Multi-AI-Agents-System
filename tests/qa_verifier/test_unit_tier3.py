@@ -99,3 +99,23 @@ def test_assemble_verdict_node_uses_dict_tier_results():
     assert result["verification_passed"] is True
     assert result["overall_score"] > 0.8
     assert result["feedback"]["tier_scores"] == {"tier1": 1.0, "tier2": 0.8, "tier3": 0.9}
+
+
+def test_assemble_verdict_node_tier3_does_not_override_tier1_tier2_failures():
+    """When tier3 passes but tier1/tier2 fail, overall should fail (not pass).
+    
+    This tests the fix for the bug where tier3 passing with score >= 0.7
+    would override all other tiers, preventing the retry mechanism from
+    re-invoking failing agents.
+    """
+    state = QAVerifierState(
+        tier1_result={"passed": False, "score": 0.3, "issues": ["hallucinations detected"]},
+        tier2_result={"passed": False, "score": 0.4, "issues": ["structural issues"]},
+        tier3_result={"passed": True, "score": 0.8, "issues": ["minor issues"]},
+    )
+    result = assemble_verdict_node(state)
+    # Overall should FAIL because tier1 and tier2 failed
+    assert result["verification_passed"] is False
+    assert result["overall_score"] < 0.6  # Should be low due to tier1/tier2 failures
+    assert "hallucinations detected" in result["feedback"]["issues"]
+    assert "structural issues" in result["feedback"]["issues"]

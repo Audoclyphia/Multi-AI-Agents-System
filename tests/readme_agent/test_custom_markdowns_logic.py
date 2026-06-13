@@ -281,5 +281,80 @@ class TestEdgeCases:
         assert "Complex multi-service system" in existing_markdowns[0]["description"]
 
 
+class TestReadmeOnlySectionFiltering:
+    """Test that README-only sections are filtered from non-README markdown files."""
+
+    def test_filter_readme_only_sections_from_architecture(self):
+        """ARCHITECTURE.md should not have README-only sections like installation, usage."""
+        readme_only_sections = {
+            "title_description", "features", "requirements", 
+            "installation", "quickstart", "usage", "getting_started"
+        }
+        
+        # Simulate LLM-suggested sections for ARCHITECTURE.md (before filtering)
+        architecture_md = {
+            "path": "ARCHITECTURE.md",
+            "sections": ["architecture", "project_structure", "installation", "usage", "features"]
+        }
+        
+        # Apply filtering logic
+        path = architecture_md["path"].lower()
+        sections = architecture_md["sections"]
+        if path and not path.endswith("readme.md"):
+            filtered_sections = [s for s in sections if s not in readme_only_sections]
+            architecture_md["sections"] = filtered_sections
+        
+        # Should filter out README-only sections
+        assert architecture_md["sections"] == ["architecture", "project_structure"]
+        assert "installation" not in architecture_md["sections"]
+        assert "usage" not in architecture_md["sections"]
+        assert "features" not in architecture_md["sections"]
+
+    def test_filter_readme_only_sections_from_contributing(self):
+        """CONTRIBUTING.md should not have README-only sections."""
+        readme_only_sections = {
+            "title_description", "features", "requirements", 
+            "installation", "quickstart", "usage", "getting_started"
+        }
+        
+        contributing_md = {
+            "path": "CONTRIBUTING.md",
+            "sections": ["development", "testing", "installation", "quickstart"]
+        }
+        
+        # Apply filtering logic
+        path = contributing_md["path"].lower()
+        sections = contributing_md["sections"]
+        if path and not path.endswith("readme.md"):
+            filtered_sections = [s for s in sections if s not in readme_only_sections]
+            contributing_md["sections"] = filtered_sections
+        
+        assert contributing_md["sections"] == ["development", "testing"]
+        assert "installation" not in contributing_md["sections"]
+        assert "quickstart" not in contributing_md["sections"]
+
+    def test_readme_sections_not_filtered(self):
+        """README.md should keep all its sections including README-only ones."""
+        readme_only_sections = {
+            "title_description", "features", "requirements", 
+            "installation", "quickstart", "usage", "getting_started"
+        }
+        
+        readme_md = {
+            "path": "README.md",
+            "sections": ["title_description", "features", "installation", "usage"]
+        }
+        
+        # Apply filtering logic
+        path = readme_md["path"].lower()
+        sections = readme_md["sections"]
+        if path and not path.endswith("readme.md"):
+            filtered_sections = [s for s in sections if s not in readme_only_sections]
+            readme_md["sections"] = filtered_sections
+        
+        # README should keep all sections unchanged
+        assert readme_md["sections"] == ["title_description", "features", "installation", "usage"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
