@@ -689,6 +689,42 @@ SECTION_PROMPTS: Dict[str, str] = {
         'the following guidelines."'
     ),
 
+    "additional_documentation": (
+        "Generate the Additional Documentation section.\n\n"
+        "### ⚠️ CRITICAL REQUIREMENT ⚠️:\n"
+        "You MUST reference the markdown files listed in the '⚠️ CRITICAL: Other Documentation Files Being Generated ⚠️' "
+        "section at the top of this prompt. DO NOT list source code files (.py, .js, etc.) — only reference the "
+        "MARKDOWN documentation files (.md) that are being generated alongside this README.\n\n"
+        "### Requirements:\n"
+        "- Use `## 📚 Additional Documentation` or `## Additional Documentation` as header\n"
+        "- Create a bulleted list with markdown links to EACH file listed in the 'Other Documentation Files Being Generated' section\n"
+        "- Use EXACTLY the file paths provided in that section\n"
+        "- Format: `- [Title](file_path) - Description`\n"
+        "- {verbosity_instruction}\n\n"
+        "### What to Include:\n"
+        "**ONLY the markdown files listed in 'Other Documentation Files Being Generated' at the top of this prompt.**\n"
+        "These are files like ARCHITECTURE.md, CONTRIBUTING.md, API_REFERENCE.md, etc.\n\n"
+        "### What NOT to Include:\n"
+        "- Source code files (shapes.py, main.js, etc.)\n"
+        "- Module docstrings\n"
+        "- Internal code documentation\n"
+        "- Any files not explicitly listed in 'Other Documentation Files Being Generated'\n\n"
+        "### Content Structure:\n"
+        "Brief intro: 'For more detailed information, see the following documentation:'\n"
+        "Then list ONLY the markdown files from 'Other Documentation Files Being Generated' section.\n\n"
+        "### Example Format (use actual files from prompt context):\n"
+        "```markdown\n"
+        "## 📚 Additional Documentation\n\n"
+        "For more detailed information, see the following documentation:\n\n"
+        "- [Architecture Overview](ARCHITECTURE.md) - System design and component interactions\n"
+        "- [Contributing Guide](CONTRIBUTING.md) - Guidelines for contributors\n"
+        "```\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Simple bulleted list with links\n"
+        "- STANDARD: List with brief one-line descriptions from the 'Other Documentation Files' section\n"
+        "- DETAILED: List with enhanced descriptions explaining what readers will find in each file"
+    ),
+
     "license": (
         "Generate the License section.\n\n"
         "### Requirements:\n"
@@ -1035,29 +1071,48 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
     lines = []
     for ref in other_files:
         title = ref.get("title", ref.get("file_path", ""))
+        file_path = ref.get("file_path", "")
         desc = ref.get("description", "")
-        lines.append(f"- **{title}** ({ref.get('file_path')}): {desc}")
+        lines.append(f"- **{title}** (`{file_path}`): {desc}")
 
     files_list = "\n".join(lines)
     
     if is_main_readme:
         return (
-            "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
-            "CRITICAL: The following additional markdown files will also be generated. You MUST:\n"
-            "1. Add a '## Additional Documentation' section near the end of this document that lists these files with links\n"
-            "2. Use the exact format: For more details, see [Title](path/to/file.md)\n"
-            "3. Keep explanations brief if detailed coverage exists in another file\n"
-            "4. Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
-            f"{files_list}\n"
+            "\n\n" + "="*80 + "\n"
+            "## ⚠️ CRITICAL: Other Documentation Files Being Generated ⚠️\n"
+            "="*80 + "\n\n"
+            "The following MARKDOWN DOCUMENTATION FILES (not source code files!) will be generated alongside this README:\n\n"
+            f"{files_list}\n\n"
+            "**MANDATORY REQUIREMENT FOR 'additional_documentation' SECTION:**\n"
+            "When you generate the 'Additional Documentation' section, you MUST:\n"
+            "1. List ONLY the markdown files shown above (those ending in .md)\n"
+            "2. Use the EXACT file paths shown above\n"
+            "3. Create markdown links using format: `- [Title](file_path) - Description`\n"
+            "4. DO NOT list source code files like .py, .js, .ts files\n"
+            "5. DO NOT refer to module docstrings or internal code documentation\n\n"
+            "**EXAMPLE of what the Additional Documentation section should look like:**\n"
+            "```markdown\n"
+            "## 📚 Additional Documentation\n\n"
+            "For more detailed information, see the following documentation:\n\n"
+        ) + "\n".join(f"- [{ref.get('title', ref.get('file_path', ''))}]({ref.get('file_path', '')}) - {ref.get('description', '')}" for ref in other_files) + (
+            "\n```\n\n"
+            "**Other Guidelines:**\n"
+            "- Keep the main README focused on overview/getting-started\n"
+            "- Avoid duplicating content that will be covered in the referenced files\n"
+            "- Direct readers to specialized docs for detailed information\n\n"
+            "="*80 + "\n\n"
         )
     else:
         return (
             "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
-            "The following additional markdown files will also be generated. When writing this document:\n"
-            "- Keep explanations brief if detailed coverage exists in another file\n"
-            "- Add cross-references using markdown links: [Title](path/to/file.md)\n"
-            "- Avoid duplicating content that will be thoroughly covered elsewhere\n\n"
-            f"{files_list}\n"
+            "The following additional markdown files will also be generated alongside this document.\n\n"
+            f"{files_list}\n\n"
+            "**IMPORTANT INSTRUCTIONS:**\n"
+            "- When you mention topics that are covered in detail in another file, add a cross-reference using markdown links: `[Title](path/to/file.md)`\n"
+            "- Keep explanations brief when detailed coverage exists in another file\n"
+            "- Avoid duplicating extensive content that will be thoroughly covered elsewhere\n"
+            "- Think of this document as part of a documentation suite - guide readers to the right place for details\n"
         )
 
 
@@ -1167,8 +1222,10 @@ def build_full_readme_prompt(
         "Every structural or factual claim MUST be derived from the Repository Context and Retrieved Context blocks. "
         "If a fact is not in those blocks, omit it entirely.\n\n"
         "Generate a complete, professional Markdown document based on the provided scope.\n"
-        "The document must contain EXACTLY the sections listed below, in the "
-        "order given.  Output **only** valid Markdown — no meta-commentary, "
+        "The document must contain the sections listed below in the order given. "
+        "If the 'Other Documentation Files Being Generated' section above requires you to add an "
+        "'Additional Documentation' section, add it near the end (after main content, before Contributing/License).\n\n"
+        "Output **only** valid Markdown — no meta-commentary, "
         "no wrapping ```markdown fences, no explanations outside the document "
         "itself.\n\n"
         "Each section should flow naturally into the next so the document "
@@ -1327,7 +1384,9 @@ def build_update_readme_prompt(
         "3. **Add** any new sections from the planned list that are missing.\n"
         "4. **Remove** information that is no longer supported by the context.\n"
         "5. Keep the same overall structure, tone, and formatting style.\n"
-        "6. Output **only** valid Markdown — no meta-commentary, no wrapping "
+        "6. If the 'Other Documentation Files Being Generated' section above requires you to add or update an "
+        "'Additional Documentation' section, ensure it's included with proper links.\n"
+        "7. Output **only** valid Markdown — no meta-commentary, no wrapping "
         "```markdown fences.\n\n"
         f"{context_block}"
         f"{diagrams_block}"
@@ -1342,7 +1401,7 @@ def build_update_readme_prompt(
         f"{feedback_block}\n\n"
         f"{title_block}"
         "---\n\n"
-        "## Expected Sections\n\n{sections_csv}\n\n"
+        f"## Expected Sections\n\n{sections_csv}\n\n"
         "---\n\n"
         "## Current Markdown document to Update\n\n"
         f"{existing_readme}\n\n"

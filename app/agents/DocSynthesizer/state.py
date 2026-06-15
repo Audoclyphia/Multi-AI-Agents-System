@@ -225,10 +225,12 @@ class MarkdownReference(TypedDict, total=False):
     - ``file_path``  path to the markdown file (e.g. ``"docs/ARCHITECTURE.md"``)
     - ``title``     human-friendly title (e.g. ``"Architecture"``)
     - ``description`` brief description of content
+    - ``sections``    list of section names (e.g. ``["Overview", "Features"]``)
     """
     file_path: str
     title: str
     description: str
+    sections: List[str]
 
 
 # -----------------------------------------------------------------------
@@ -257,6 +259,8 @@ class AgentLaneState(TypedDict, total=False):
     files: List[Dict[str, Any]]
     diagram_specs: List[DiagramSpec]
     retrieval_tasks: Dict[str, Any]
+    diagram_placeholders: List[DiagramPlaceholder]
+    markdown_references: List[MarkdownReference]
 
 
 # -----------------------------------------------------------------------

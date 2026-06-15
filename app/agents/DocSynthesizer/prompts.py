@@ -62,7 +62,15 @@ Markdown Files:
   - If "Existing Markdown Files" is NOT EMPTY (contains one or more files), you MUST return an EMPTY array [] for markdown_files. DO NOT suggest any new files.
   - Do NOT suggest redundant markdown files for ALL files or ALL directories, only needed comprehensive module/feature level markdowns.
   - If this is an update commit and changes touch existing markdown specs, prefer updating existing markdowns over creating new ones.
-
+  - API RULES:
+    - DO NOT generate files like api_reference.md, api_docs.md, endpoints.md, or any markdown whose primary purpose is listing or documenting API endpoints.
+    - Another agent is responsible for generating API endpoint documentation (e.g., api_documentation.yaml).
+    - You MAY generate an api.md file ONLY if it provides HIGH-LEVEL or CONCEPTUAL value, such as:
+        - how to use the API
+        - authentication flow
+        - request/response patterns
+        - integration examples
+    - An api.md MUST NOT duplicate or enumerate endpoints in a reference-style format.
 Repository:
 - Name: {repo_name}
 - Language: {language}

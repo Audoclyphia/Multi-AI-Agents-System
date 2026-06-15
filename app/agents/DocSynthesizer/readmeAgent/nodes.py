@@ -655,6 +655,26 @@ async def plan_sections_node(
 
     valid_sections = [s for s in planned if s in ALL_AVAILABLE_SECTIONS]
 
+    # Auto-inject "additional_documentation" section when markdown_references exist
+    markdown_references = state.get("markdown_references") or []
+    if markdown_references:
+        # Filter out self-references (markdown files for this document)
+        other_docs = [ref for ref in markdown_references if ref.get("file_path", "").lower() not in ("readme.md", "")]
+        if other_docs:
+            # Add additional_documentation before contributing and license sections
+            if "additional_documentation" not in valid_sections:
+                # Insert before "contributing" or "license", or at the end
+                insert_idx = len(valid_sections)
+                for sec in ["contributing", "license"]:
+                    if sec in valid_sections:
+                        insert_idx = valid_sections.index(sec)
+                        break
+                valid_sections.insert(insert_idx, "additional_documentation")
+                logger.info(
+                    "plan_sections: auto-injected 'additional_documentation' section for %d markdown file(s)",
+                    len(other_docs)
+                )
+
     return {
         "repository_context": context,
         "planned_sections": valid_sections,

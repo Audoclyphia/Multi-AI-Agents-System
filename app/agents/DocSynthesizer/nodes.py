@@ -160,16 +160,18 @@ def build_markdown_references(markdown_outputs: List[Dict[str, Any]]) -> List[Di
     for output in markdown_outputs:
         if not isinstance(output, dict):
             continue
-        file_path = output.get("file_path") or output.get("filePath", "")
+        file_path = output.get("path") or output.get("file_path", "")
         if not file_path or not file_path.strip():
             continue
         title = output.get("title", "")
         # Use description from LLM's rationale if available, otherwise use title
         description = output.get("description") or title or f"Documentation file: {file_path}"
+        sections = output.get("sections", [])
         references.append({
             "file_path": file_path,
             "title": title,
-            "description": description
+            "description": description,
+            "sections": sections
         })
     return references
 
@@ -1149,43 +1151,6 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
             len(existing_markdown_files_list)
         )
 
-    # Validate and fix sections for ALL markdowns (both DB-loaded and LLM-suggested)
-    # to ensure they're appropriate for the document type (not README-specific sections for non-README files)
-    # This filtering must happen AFTER all markdowns are added to catch LLM-suggested files too
-    readme_only_sections = {
-        "title_description", "features", "requirements", 
-        "installation", "quickstart", "usage", "getting_started"
-    }
-    
-    for md in existing_markdowns:
-        if isinstance(md, dict):
-            path = md.get("path", "").lower()
-            sections = md.get("sections")
-            if sections is None:
-                if "architecture" in path:
-                    sections = ["title_description", "architecture", "project_structure"]
-                elif "contributing" in path:
-                    sections = ["title_description", "development", "testing", "contributing"]
-                elif "security" in path:
-                    sections = ["title_description", "architecture"]
-                elif "changelog" in path:
-                    sections = []
-                else:
-                    sections = ["title_description", "project_overview", "development"]
-                md["sections"] = sections
-            elif not isinstance(sections, list):
-                sections = []
-                md["sections"] = sections
-            
-            # For non-README files, filter out README-specific sections
-            if path and not path.endswith("readme.md"):
-                filtered_sections = [s for s in sections if s not in readme_only_sections]
-                if filtered_sections != sections:
-                    logger.info(
-                        "DocSynthesizer: Filtered README-only sections from %s: %s -> %s",
-                        path, sections, filtered_sections
-                    )
-                    md["sections"] = filtered_sections
 
     if existing_markdowns:
         readme_cfg["custom_markdowns"] = existing_markdowns
@@ -1361,6 +1326,8 @@ def fan_out_agents(
                 files=state.get("files") or [],
                 diagram_specs=state.get("diagram_specs") or [],
                 retrieval_tasks=state.get("retrieval_tasks") or {},
+                diagram_placeholders=state.get("diagram_placeholders") or [],
+                markdown_references=state.get("markdown_references") or [],
             ),
         )
         for name in planned
