@@ -200,3 +200,188 @@ def test_artifacts_root_from_settings():
             os.environ.pop("ARTIFACTS_ROOT", None)
         else:
             os.environ["ARTIFACTS_ROOT"] = original_value
+
+
+@pytest.mark.asyncio
+async def test_clear_emission_recursive_metadata_and_subagents(mock_settings, sample_task, tmp_path):
+    """Test that CLEAR emission correctly records metrics from nested sub-agents recursively."""
+    artifacts_dir = tmp_path / "test_clear_emission"
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    mock_settings.artifacts_root = str(artifacts_dir)
+
+    runtime = WorkflowRuntime()
+    
+    # Orchestrator output with nested sub-agents in doc_synthesizer metadata
+    mock_orchestrator = AsyncMock()
+    mock_orchestrator.run = AsyncMock(return_value={
+        "final_output": {
+            "documentation": "# Test README",
+            "changelog": "## Test Changelog",
+            "agents_failed": [],
+        },
+        "agents_failed": [],
+        "agent_results": {
+            "doc_synthesizer": {
+                "status": "success",
+                "metadata": {
+                    "execution_time_seconds": 15.0,
+                    "estimated_cost_usd": 0.002,
+                    "retry_count": 1,
+                    "sub_agent_results": {
+                        "readme": {
+                            "status": "success",
+                            "metadata": {
+                                "execution_time_seconds": 5.0,
+                                "estimated_cost_usd": 0.0005,
+                                "retry_count": 0,
+                            }
+                        },
+                        "diagrams": {
+                            "status": "failed",
+                            "metadata": {
+                                "execution_time_seconds": 3.0,
+                                "estimated_cost_usd": 0.0003,
+                                "retry_count": 2,
+                            }
+                        }
+                    }
+                }
+            },
+            "changelog": {
+                "status": "success",
+                "metadata": {
+                    "execution_time_seconds": 2.0,
+                    "estimated_cost_usd": 0.0002,
+                }
+            }
+        }
+    })
+    
+    with patch.object(runtime, "_get_orchestrator", return_value=mock_orchestrator):
+        with patch.object(runtime, "_build_task_data_async", return_value={"files": []}):
+            with patch.object(runtime, "_extract_generated_files", return_value=[]):
+                with patch("app.main.create_emitter_for_repo") as mock_create_emitter:
+                    mock_emitter = MagicMock()
+                    mock_emitter.start_run = MagicMock()
+                    mock_emitter.set_milestone = MagicMock()
+                    mock_emitter.record_agent_failure = MagicMock()
+                    mock_emitter.record_agent_latency = MagicMock()
+                    mock_emitter.record_agent_cost = MagicMock()
+                    mock_emitter.record_retry = MagicMock()
+                    mock_emitter.emit = MagicMock(return_value=Path("test/clear_metrics.json"))
+                    mock_create_emitter.return_value = mock_emitter
+                    
+                    result = await runtime._run_task_async(sample_task)
+                    
+                    # Verify latency and cost were recorded for top-level and sub-agents
+                    mock_emitter.record_agent_latency.assert_any_call("doc_synthesizer", 15.0)
+                    mock_emitter.record_agent_latency.assert_any_call("readme", 5.0)
+                    mock_emitter.record_agent_latency.assert_any_call("diagrams", 3.0)
+                    mock_emitter.record_agent_latency.assert_any_call("changelog", 2.0)
+                    
+                    mock_emitter.record_agent_cost.assert_any_call("doc_synthesizer", 0.002)
+                    mock_emitter.record_agent_cost.assert_any_call("readme", 0.0005)
+                    mock_emitter.record_agent_cost.assert_any_call("diagrams", 0.0003)
+                    mock_emitter.record_agent_cost.assert_any_call("changelog", 0.0002)
+                    
+                    # Verify retries were recorded (1 from doc_synthesizer, 2 from diagrams = 3 retries total)
+                    assert mock_emitter.record_retry.call_count == 3
+                    
+                    # Verify sub-agent failure was recorded
+                    mock_emitter.record_agent_failure.assert_any_call("diagrams")
+                    
+                    # Verify emit was called
+                    mock_emitter.emit.assert_called_once()
+    
+    assert result["status"] == TaskStatus.COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_clear_emission_total_artifacts_from_generated_files(mock_settings, sample_task, tmp_path):
+    """Test that qa_outcomes.total_artifacts uses the number of generated files instead of QA verifier runs."""
+    artifacts_dir = tmp_path / "test_clear_emission"
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    mock_settings.artifacts_root = str(artifacts_dir)
+
+    runtime = WorkflowRuntime()
+    
+    mock_orchestrator = AsyncMock()
+    mock_orchestrator.run = AsyncMock(return_value={
+        "final_output": {},
+        "agents_failed": [],
+        "agent_results": {
+            "doc_synthesizer": {
+                "status": "success",
+                "metadata": {
+                    "qa_results": {
+                        "readme": {
+                            "verification_passed": True,
+                            "overall_score": 0.8,
+                            "tier1_result": {"passed": True},
+                            "tier2_result": {"passed": True},
+                            "tier3_result": {"passed": False},
+                        }
+                    }
+                }
+            }
+        }
+    })
+    
+    # Mock generated_files to return 3 files
+    mock_files = [MagicMock(), MagicMock(), MagicMock()]
+    
+    with patch.object(runtime, "_get_orchestrator", return_value=mock_orchestrator):
+        with patch.object(runtime, "_build_task_data_async", return_value={"files": []}):
+            with patch.object(runtime, "_extract_generated_files", return_value=mock_files):
+                with patch("app.main.create_emitter_for_repo") as mock_create_emitter:
+                    mock_emitter = MagicMock()
+                    mock_emitter.start_run = MagicMock()
+                    mock_emitter.set_milestone = MagicMock()
+                    mock_emitter.set_qa_outcomes = MagicMock()
+                    mock_emitter.emit = MagicMock(return_value=Path("test/clear_metrics.json"))
+                    mock_create_emitter.return_value = mock_emitter
+                    
+                    await runtime._run_task_async(sample_task)
+                    
+                    # Verify total_artifacts passed to set_qa_outcomes is 3 (length of generated files)
+                    # and not 1 (length of QA results)
+                    mock_emitter.set_qa_outcomes.assert_called_once_with(
+                        pass_rate=0.8,
+                        tier1_pass=1,
+                        tier2_pass=1,
+                        tier3_pass=0,
+                        total_artifacts=3
+                    )
+
+
+@pytest.mark.asyncio
+async def test_clear_emission_latency_capture_timing(mock_settings, sample_task, tmp_path):
+    """Test that CLEAR emitter.start_run is called before orchestrator.run begins."""
+    artifacts_dir = tmp_path / "test_clear_emission"
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    mock_settings.artifacts_root = str(artifacts_dir)
+
+    runtime = WorkflowRuntime()
+    call_order = []
+    
+    mock_orchestrator = AsyncMock()
+    
+    # Track order of start_run vs orchestrator run
+    async def track_run(*args, **kwargs):
+        call_order.append("orchestrator_run")
+        return {"agents_failed": []}
+    mock_orchestrator.run.side_effect = track_run
+    
+    mock_emitter = MagicMock()
+    mock_emitter.start_run = MagicMock(side_effect=lambda *args: call_order.append("start_run"))
+    mock_emitter.emit = MagicMock(return_value=Path("test/clear_metrics.json"))
+    
+    with patch.object(runtime, "_get_orchestrator", return_value=mock_orchestrator):
+        with patch.object(runtime, "_build_task_data_async", return_value={"files": []}):
+            with patch.object(runtime, "_extract_generated_files", return_value=[]):
+                with patch("app.main.create_emitter_for_repo", return_value=mock_emitter):
+                    await runtime._run_task_async(sample_task)
+                    
+                    # Verify start_run was called before orchestrator_run
+                    assert call_order == ["start_run", "orchestrator_run"]
+
