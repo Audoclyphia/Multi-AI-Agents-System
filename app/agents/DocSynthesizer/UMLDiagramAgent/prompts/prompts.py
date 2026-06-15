@@ -348,7 +348,7 @@ def _build_context_data_block(
 
         # Filter out internal system queries to prevent LLM from diagramming
         # the documentation system's internal workflow instead of the user's repo
-        if query in _INTERNAL_SYSTEM_QUERIES:
+        if any(query.startswith(q) for q in _INTERNAL_SYSTEM_QUERIES):
             continue
 
         # Parse data so we can inspect its contents

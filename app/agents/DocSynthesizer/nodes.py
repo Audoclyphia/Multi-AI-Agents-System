@@ -1112,18 +1112,20 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
         for mf in markdown_files:
             new_file_path = mf.get("file_path", "docs/extra.md")
             if new_file_path.lower() not in existing_markdowns_paths:
-                # Assign sections based on document type - use existing SECTION_PROMPTS keys
-                file_path_lower = new_file_path.lower()
-                if "architecture" in file_path_lower:
-                    sections = ["architecture", "project_structure"]  # No project_overview to avoid duplication with README
-                elif "contributing" in file_path_lower:
-                    sections = ["development", "testing"]
-                elif "security" in file_path_lower:
-                    sections = ["architecture"]  # Focus on architecture/security aspects
-                elif "changelog" in file_path_lower:
-                    sections = []  # Changelog has its own format, skip standard sections
-                else:
-                    sections = ["project_overview", "development"]  # Default
+                # Use sections provided by LLM if present, otherwise fallback to heuristics
+                sections = mf.get("sections")
+                if not sections or not isinstance(sections, list):
+                    file_path_lower = new_file_path.lower()
+                    if "architecture" in file_path_lower:
+                        sections = ["title_description", "architecture", "project_structure"]
+                    elif "contributing" in file_path_lower:
+                        sections = ["title_description", "development", "testing", "contributing"]
+                    elif "security" in file_path_lower:
+                        sections = ["title_description", "architecture"]
+                    elif "changelog" in file_path_lower:
+                        sections = []  # Changelog has its own format, skip standard sections
+                    else:
+                        sections = ["title_description", "project_overview", "development"]  # Default
                 
                 existing_markdowns.append({
                     "path": new_file_path,
@@ -1158,9 +1160,22 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
     for md in existing_markdowns:
         if isinstance(md, dict):
             path = md.get("path", "").lower()
-            sections = md.get("sections", [])
-            if not isinstance(sections, list):
+            sections = md.get("sections")
+            if sections is None:
+                if "architecture" in path:
+                    sections = ["title_description", "architecture", "project_structure"]
+                elif "contributing" in path:
+                    sections = ["title_description", "development", "testing", "contributing"]
+                elif "security" in path:
+                    sections = ["title_description", "architecture"]
+                elif "changelog" in path:
+                    sections = []
+                else:
+                    sections = ["title_description", "project_overview", "development"]
+                md["sections"] = sections
+            elif not isinstance(sections, list):
                 sections = []
+                md["sections"] = sections
             
             # For non-README files, filter out README-specific sections
             if path and not path.endswith("readme.md"):

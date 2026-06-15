@@ -927,7 +927,9 @@ async def generate_sections_node(
             if output_cfg.get("include_badges") is not None:
                 local_config["include_badges"] = output_cfg["include_badges"]
 
-            sections = output_cfg.get("sections") or list(planned_sections)
+            sections = output_cfg.get("sections")
+            if sections is None:
+                sections = list(planned_sections)
             include_folder_structure = output_cfg.get("include_folder_structure")
             if include_folder_structure is False and "project_structure" in sections:
                 sections = [s for s in sections if s != "project_structure"]

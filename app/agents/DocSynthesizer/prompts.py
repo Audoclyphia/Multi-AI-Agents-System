@@ -95,9 +95,11 @@ Existing Markdown Files (already planned, do not duplicate):
 
 Return **only** a JSON object with two keys: "diagram_specs" and "markdown_files".
 "diagram_specs" should be an array of objects: {{ "diagram_type": "<type>", "label": "<short title>", "description": "<scope and what to cover>" }}
-"markdown_files" should be an array of objects: {{ "doc_type": "<type>", "file_path": "<path>", "title": "<title>", "rationale": "<why>" }}
+"markdown_files" should be an array of objects: {{ "doc_type": "<type>", "file_path": "<path>", "title": "<title>", "rationale": "<why>", "sections": ["<section_name1>", "<section_name2>"] }}
 
 Allowed diagram_type values: architecture, sequence, class.
+Allowed section names for markdown_files: title_description, project_overview, features, requirements, installation, quickstart, usage, configuration, api, cli_reference, architecture, project_structure, development, testing, contributing, license. 
+CRITICAL: Choose ONLY the sections that make sense for the specific markdown document. Do NOT just blindly use standard README sections for every file. For example, ARCHITECTURE.md might just have ["title_description", "architecture", "project_structure"], while CONTRIBUTING.md might have ["title_description", "development", "testing", "contributing"].
 
 <scratchpad>
 Before deciding on diagram specs and markdown files:
