@@ -82,6 +82,7 @@ ALL_AVAILABLE_SECTIONS: List[str] = [
     "development",
     "testing",
     "contributing",
+    "additional_documentation",  # Cross-references to other markdown files
     "license",
 ]
 

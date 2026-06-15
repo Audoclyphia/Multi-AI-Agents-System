@@ -485,8 +485,9 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             normalized.append({
                 "file_path": file_path,
                 "title": raw.get("title"),
+                "description": raw.get("description"),
                 "tone": None,
-                "sections": None,
+                "sections": raw.get("sections"),
                 "include_badges": None,
                 "include_folder_structure": None,
                 "image_path": None,

@@ -280,7 +280,7 @@ _KNOWN_SOURCE_HEADINGS: Dict[str, str] = {
     "get_cluster_summaries": "Cluster Summaries",
 }
 
-# Internal system queries that should be filtered out from diagram context
+# Internal system queries and tool names that should be filtered out from diagram context
 # to prevent LLM from diagramming the documentation system itself
 _INTERNAL_SYSTEM_QUERIES = {
     "get_repository_overview",
@@ -290,6 +290,20 @@ _INTERNAL_SYSTEM_QUERIES = {
     "batch:deleted_nodes",
     "batch:module_hierarchy",
     "type_specific:architecture_components",
+}
+
+# Internal tool names that should be hidden from LLM
+_INTERNAL_TOOL_SOURCES = {
+    "get_repository_overview",
+    "get_cluster_summaries",
+    "get_architecture_components",
+    "get_class_relationships",
+    "get_call_chain",
+    "get_node_code_snippets",
+    "get_function_logic",
+    "cypher_query",
+    "semantic_search",
+    "validate_mermaid",
 }
 
 
@@ -331,6 +345,8 @@ def _build_context_data_block(
       via ``_humanize_chunk_label`` so the LLM cannot confuse them with code entities.
     - Internal system queries (e.g., get_repository_overview, batch:added_nodes) are
       filtered out to prevent LLM from diagramming the documentation system itself.
+    - Internal tool source names (e.g., get_architecture_components, cypher_query) are
+      hidden from the LLM to prevent them being diagrammed as user code components.
     """
     if max_chars is None:
         max_chars = _MAX_CONTEXT_BLOCK_CHARS
@@ -348,7 +364,7 @@ def _build_context_data_block(
 
         # Filter out internal system queries to prevent LLM from diagramming
         # the documentation system's internal workflow instead of the user's repo
-        if query in _INTERNAL_SYSTEM_QUERIES:
+        if any(query.startswith(q) for q in _INTERNAL_SYSTEM_QUERIES):
             continue
 
         # Parse data so we can inspect its contents
@@ -377,11 +393,23 @@ def _build_context_data_block(
         # Use a human-readable heading instead of the raw query label
         heading = _humanize_chunk_label(source, query)
 
-        block = (
-            f"### Context #{rendered_index} [{source}]\n"
-            f"**{heading}**\n"
-            f"```json\n{data_str}\n```"
-        )
+        # CRITICAL FIX: Do NOT show internal tool source names to the LLM
+        # They are implementation details, not user code entities
+        # Only show the humanized heading describing what the data represents
+        if source in _INTERNAL_TOOL_SOURCES:
+            # Hide internal tool names - only show the semantic heading
+            block = (
+                f"### Context #{rendered_index}\n"
+                f"**{heading}**\n"
+                f"```json\n{data_str}\n```"
+            )
+        else:
+            # For user-facing sources, show both source and heading
+            block = (
+                f"### Context #{rendered_index} [{source}]\n"
+                f"**{heading}**\n"
+                f"```json\n{data_str}\n```"
+            )
 
         if total + len(block) > max_chars:
             parts.append(
