@@ -119,3 +119,18 @@ def test_assemble_verdict_node_tier3_does_not_override_tier1_tier2_failures():
     assert result["overall_score"] < 0.6  # Should be low due to tier1/tier2 failures
     assert "hallucinations detected" in result["feedback"]["issues"]
     assert "structural issues" in result["feedback"]["issues"]
+
+
+@pytest.mark.asyncio
+async def test_llm_judge_node_parses_out_of_scope_content():
+    kg = _MockKG([_Node("Service", "repo://r/Service")])
+    llm = _JudgeLLM(
+        '{"score": 7, "verdict": "partial", "hallucinated_claims": [], "missing_entities": [], "contradicted_facts": [], "out_of_scope_content": ["Detailed architecture found in README"], "rationale": "mostly fine but some out of scope details"}'
+    )
+    state = QAVerifierState(document_content="doc", doc_type="readme", generated_node_uris=[])
+    result = await llm_judge_node(state, {"configurable": {"llm": llm, "kg": kg}})
+    tier3 = result["tier3_result"]
+    assert tier3["passed"] is True
+    assert tier3["score"] == 0.7
+    assert any("Out of scope content" in issue for issue in tier3["issues"])
+    assert any("Detailed architecture found in README" in issue for issue in tier3["issues"])

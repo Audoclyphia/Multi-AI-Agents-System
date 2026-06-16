@@ -121,10 +121,12 @@ async def llm_judge_node(state: QAVerifierState, config: RunnableConfig) -> Dict
     peripheral_text = _format_peripheral_nodes(peripheral_nodes)
     used_uris = [str(getattr(node, "uri", "")) for node in peripheral_nodes if getattr(node, "uri", None)]
 
+    doc_type = state.get("doc_type", "unknown")
     response = await asyncio.wait_for(
         llm.ainvoke([
-            SystemMessage(content=LLM_JUDGE_SYSTEM),
+            SystemMessage(content=LLM_JUDGE_SYSTEM.format(doc_type=doc_type)),
             HumanMessage(content=LLM_JUDGE_USER.format(
+                doc_type=doc_type,
                 document_content=document_content[:7000],
                 peripheral_nodes_text=peripheral_text,
             )),
@@ -149,6 +151,7 @@ async def llm_judge_node(state: QAVerifierState, config: RunnableConfig) -> Dict
         ("hallucinated_claims", "Hallucinated claims"),
         ("contradicted_facts", "Contradicted facts"),
         ("missing_entities", "Missing entities"),
+        ("out_of_scope_content", "Out of scope content"),
     ):
         values = parsed.get(key) or []
         if isinstance(values, list) and values:

@@ -40,20 +40,24 @@ knowledge graph nodes that represent the actual codebase facts.
 Important:
 - The KG nodes were not available to the documentation generator.
 - Use them to detect hallucinations, unsupported claims, and omissions.
+- CHECK DOCUMENT SCOPE: Ensure the content is appropriate for the document type ({doc_type}). E.g., don't put detailed architecture in a basic README, or endpoint details in an architecture doc if they belong in API docs.
 - Return only JSON. No markdown fences, no preamble.
 
 Schema:
-{
+{{
 	"score": <int 1-10>,
 	"verdict": "pass" | "partial" | "fail",
 	"hallucinated_claims": [<string>, ...],
 	"missing_entities": [<string>, ...],
 	"contradicted_facts": [<string>, ...],
+	"out_of_scope_content": [<string>, ...],
 	"rationale": <string>
-}
+}}
 """
 
 LLM_JUDGE_USER = """
+Document Type: {doc_type}
+
 Documentation to judge:
 ---
 {document_content}
@@ -66,3 +70,4 @@ Ground truth KG nodes (not seen by the generator):
 
 Judge the documentation and return only JSON.
 """
+

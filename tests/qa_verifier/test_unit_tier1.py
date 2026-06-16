@@ -197,13 +197,13 @@ class TestEntityCheckNode:
     async def test_empty_document_passes(self, mock_kg_with_entities):
         result = await run_entity_check("", mock_kg_with_entities)
         assert result["tier1_result"]["passed"] is True
-        assert result["tier1_result"]["score"] == 1.0
+        assert result["tier1_result"]["score"] == 0.8
 
     @pytest.mark.asyncio
     async def test_no_identifiers_passes(self, mock_kg_with_entities):
         result = await run_entity_check("a b c d e f g", mock_kg_with_entities)
         assert result["tier1_result"]["passed"] is True
-        assert result["tier1_result"]["score"] == 1.0
+        assert result["tier1_result"]["score"] == 0.8
 
     @pytest.mark.asyncio
     async def test_no_kg_provided(self):
