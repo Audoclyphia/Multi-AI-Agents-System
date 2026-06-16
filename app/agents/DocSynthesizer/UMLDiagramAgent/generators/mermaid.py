@@ -15,11 +15,11 @@ class MermaidGenerator(DiagramPromptBuilder):
     def build_system_prompt(self, spec, guidance):
         return _build_mermaid_system(spec, guidance)   # still uses MERMAID_SYNTAX internally
 
-    def build_generation_prompt(self, spec, repository_context, context_data=None, memory_context="", syntax_rules="", cross_repo_topology=None):
-        return _build_mermaid_generation(spec, repository_context, context_data, memory_context=memory_context, syntax_rules=syntax_rules, cross_repo_topology=cross_repo_topology)
+    def build_generation_prompt(self, spec, repository_context, context_data=None, memory_context="", syntax_rules="", cross_repo_topology=None, user_prompt=None):
+        return _build_mermaid_generation(spec, repository_context, context_data, memory_context=memory_context, syntax_rules=syntax_rules, cross_repo_topology=cross_repo_topology, user_prompt=user_prompt)
 
-    def build_update_generation_prompt(self, spec, repository_context, context_data, existing_content, memory_context="", syntax_rules="", cross_repo_topology=None):
-        return _build_mermaid_update(spec, repository_context, context_data, existing_content, memory_context=memory_context, syntax_rules=syntax_rules, cross_repo_topology=cross_repo_topology)
+    def build_update_generation_prompt(self, spec, repository_context, context_data, existing_content, memory_context="", syntax_rules="", cross_repo_topology=None, user_prompt=None):
+        return _build_mermaid_update(spec, repository_context, context_data, existing_content, memory_context=memory_context, syntax_rules=syntax_rules, cross_repo_topology=cross_repo_topology, user_prompt=user_prompt)
 
     def build_validation_prompt(self, spec, diagram_content, context_data):
         return _build_mermaid_validation(spec, diagram_content, context_data)

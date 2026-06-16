@@ -48,7 +48,7 @@ from ..base.agent import BaseAgent, AgentResult
 from .nodes import (
     shared_retrieval_node, analyse_node, plan_node, fan_out_agents, agent_lane_node,
     bind_diagrams_node, assemble_node, _slugify,
-    qa_verify_node, retry_dispatch_node, route_after_qa,
+    qa_verify_node, retry_dispatch_node, route_after_qa, process_user_prompt_node
 )
 from ...infrastructure.persistence.relational_db.document_store import DocumentStore
 import hashlib
@@ -251,6 +251,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
     def _build_workflow(self) -> StateGraph:
         wf = StateGraph(DocSynthesizerState)
 
+        wf.add_node("process_user_prompt", process_user_prompt_node)
         wf.add_node("shared_retrieval", shared_retrieval_node)
         wf.add_node("analyse", analyse_node)
         wf.add_node("plan", plan_node)
@@ -260,7 +261,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_node("retry_dispatch", retry_dispatch_node)
         wf.add_node("assemble", assemble_node)
 
-        wf.set_entry_point("shared_retrieval")
+        wf.set_entry_point("process_user_prompt")
+        wf.add_edge("process_user_prompt", "shared_retrieval")
         wf.add_edge("shared_retrieval", "analyse")
         wf.add_edge("analyse", "plan")
         wf.add_conditional_edges("plan", fan_out_agents, ["agent_lane", "bind_diagrams"])

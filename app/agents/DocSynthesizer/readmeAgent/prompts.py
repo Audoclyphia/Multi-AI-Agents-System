@@ -1127,9 +1127,24 @@ def build_full_readme_prompt(
     memory_context: str = "",
     qa_feedback: Optional[Dict[str, Any]] = None,
     cross_repo_topology: Optional[Dict[str, Any]] = None,
+    user_prompt: Optional[str] = None,
+    file_path: str = "readme.md",
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
+    
+    Args:
+        planned_sections: List of section names to generate
+        config: README configuration
+        context: Repository context dict
+        context_data: Retrieved context chunks from KG
+        document_title: Optional custom title for the document
+        diagram_placeholders: List of diagram placeholders to embed
+        markdown_references: List of other markdown files being generated
+        memory_context: Past learnings and patterns
+        qa_feedback: QA validation feedback for retry
+        cross_repo_topology: Cross-repository relationships
+        user_prompt: User-provided requirements (already scoped to README by user_prompt_handler)
     """
     verbosity_map = {
         Verbosity.MINIMAL: "Keep content MINIMAL — only essential information, very concise.",
@@ -1197,6 +1212,19 @@ def build_full_readme_prompt(
 
     memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
 
+    # User prompt block (already scoped to README by user_prompt_handler)
+    user_prompt_block = ""
+    if user_prompt and user_prompt.strip():
+        from ..user_prompt_handler import format_user_prompt_for_agent
+        formatted_prompt = format_user_prompt_for_agent("readme", user_prompt)
+        user_prompt_block = (
+            f"{formatted_prompt}\n\n"
+            f"⚠️ IMPORTANT: You are currently generating the file: `{file_path}`.\n"
+            "If the user instructions above ask to modify a specific file (e.g., 'main readme', 'architecture.md'), "
+            "ONLY apply those instructions if they match the file you are currently generating. "
+            "Ignore instructions meant for other files.\n"
+        )
+
     feedback_block = ""
     if qa_feedback:
         issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
@@ -1236,6 +1264,7 @@ def build_full_readme_prompt(
         f"{title_block}"
         f"{context_data_block}"
         f"{memory_block}"
+        f"{user_prompt_block}"
         f"{topology_block}"
         f"{feedback_block}\n\n"
         "---\n\n"
@@ -1267,6 +1296,8 @@ def build_update_readme_prompt(
     added_nodes: Optional[List[Any]] = None,
     qa_feedback: Optional[Dict[str, Any]] = None,
     cross_repo_topology: Optional[Dict[str, Any]] = None,
+    user_prompt: Optional[str] = None,
+    file_path: str = "readme.md",
 ) -> str:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
@@ -1274,6 +1305,9 @@ def build_update_readme_prompt(
     The LLM receives the current README content and is instructed to
     preserve sections that are still accurate while updating sections
     affected by the changed files.
+    
+    Args:
+        user_prompt: User-provided requirements (already scoped to README by user_prompt_handler)
     """
     verbosity_map = {
         Verbosity.MINIMAL: "Keep content MINIMAL — only essential information, very concise.",
@@ -1356,6 +1390,19 @@ def build_update_readme_prompt(
 
     memory_block = f"\n\n---\n\n{memory_context}" if memory_context else ""
 
+    # User prompt block (already scoped to README by user_prompt_handler)
+    user_prompt_block = ""
+    if user_prompt and user_prompt.strip():
+        from ..user_prompt_handler import format_user_prompt_for_agent
+        formatted_prompt = format_user_prompt_for_agent("readme", user_prompt)
+        user_prompt_block = (
+            f"{formatted_prompt}\n\n"
+            f"⚠️ IMPORTANT: You are currently generating the file: `{file_path}`.\n"
+            "If the user instructions above ask to modify a specific file (e.g., 'main readme', 'architecture.md'), "
+            "ONLY apply those instructions if they match the file you are currently generating. "
+            "Ignore instructions meant for other files.\n"
+        )
+
     feedback_block = ""
     if qa_feedback:
         issues = "\n".join(f"- {issue}" for issue in qa_feedback.get("issues", []))
@@ -1397,6 +1444,7 @@ def build_update_readme_prompt(
         f"{added_nodes_block}"
         f"{deleted_nodes_block}"
         f"{memory_block}"
+        f"{user_prompt_block}"
         f"{topology_block}"
         f"{feedback_block}\n\n"
         f"{title_block}"
