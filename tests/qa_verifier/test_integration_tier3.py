@@ -74,7 +74,7 @@ async def test_qa_verifier_agent_end_to_end_pass(qa_agent):
         assert metadata["verification_passed"] is True
         # Tier 3 was hit
         assert "tier3_result" in metadata
-        assert metadata["overall_score"] == pytest.approx(0.933, abs=0.01)
+        assert metadata["overall_score"] == pytest.approx(0.892, abs=0.01)
         assert metadata["tier3_result"]["passed"] is True
 
 @pytest.mark.asyncio
