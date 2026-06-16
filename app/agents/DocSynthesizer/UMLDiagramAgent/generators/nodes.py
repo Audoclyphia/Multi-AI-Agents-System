@@ -368,6 +368,10 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
     
+    # ── Extract user_prompt from config (already scoped to UML by process_user_prompt_node) ────
+    diagrams_config = state.get("config") or {}
+    scoped_user_prompt = diagrams_config.get("user_prompt", "")
+    
     # ── Memory: Read user preferences only (LangMem handles learning) ────
     user_prefs = []
     if user_id and store:
@@ -417,6 +421,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             memory_context=uml_memory_ctx,
             syntax_rules=syntax_rules,
             cross_repo_topology=state.get("cross_repo_topology"),
+            user_prompt=scoped_user_prompt,
         )
     else:
         user_prompt = prompt_builder.build_generation_prompt(
@@ -426,6 +431,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             memory_context=uml_memory_ctx,
             syntax_rules=syntax_rules,
             cross_repo_topology=state.get("cross_repo_topology"),
+            user_prompt=scoped_user_prompt,
         )
 
     # Preparing the mermaid tool

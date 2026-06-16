@@ -25,6 +25,8 @@ from .kg_optimization_utils import extract_node_metadata, has_sufficient_file_me
 from app.agents.DocSynthesizer import memory_manager
 from .graph_tools import fetch_cross_repo_topology
 from app.agents.DocSynthesizer import langmem_manager
+from .user_prompt_handler import process_user_prompt
+
 logger = logging.getLogger(__name__)
 
 
@@ -741,6 +743,81 @@ async def shared_retrieval_node(
         "retrieved_context": context_chunks,
         "retrieval_tasks": batch_results
     }
+
+
+async def process_user_prompt_node(
+    state: DocSynthesizerState,
+    config: RunnableConfig,
+) -> Dict[str, Any]:
+    """Process and classify user prompt with safety guardrails.
+    
+    This node:
+    1. Extracts user_prompt from agent_configs
+    2. Sanitizes it to prevent injection attacks
+    3. Classifies it semantically by agent using LLM
+    4. Stores scoped prompts in agent_configs for each sub-agent
+    5. Logs any security warnings
+    """
+    agent_configs = dict(state.get("agent_configs") or {})
+    raw_user_prompt = agent_configs.get("user_prompt", "")
+    
+    if not raw_user_prompt or not raw_user_prompt.strip():
+        logger.info("No user prompt provided, skipping processing")
+        return {}
+    
+    # Get LLM from config
+    cfg = config.get("configurable", {})
+    llm = cfg.get("llm")
+    
+    if not llm:
+        logger.warning("No LLM available for user prompt classification, using keyword fallback")
+    
+    # Process with full guardrails
+    try:
+        scoped_prompts, warnings = await process_user_prompt(raw_user_prompt, llm)
+        
+        # Log warnings
+        if warnings:
+            logger.warning("User prompt processing warnings: %s", warnings)
+            for warning in warnings:
+                logger.warning("  - %s", warning)
+        
+        # Update agent_configs with scoped prompts
+        # Remove the top-level user_prompt and add scoped versions
+        if "user_prompt" in agent_configs:
+            del agent_configs["user_prompt"]
+        
+        # Add scoped prompts to each agent's config
+        for agent_name, scoped_prompt in scoped_prompts.items():
+            if scoped_prompt.strip():  # Only add if non-empty
+                # Map agent names to config keys
+                config_key_map = {
+                    "readme": "readme",
+                    "uml": "diagrams",
+                    "api": "api",
+                    "comments": "comments",
+                }
+                config_key = config_key_map.get(agent_name, agent_name)
+                
+                if config_key not in agent_configs:
+                    agent_configs[config_key] = {}
+                
+                agent_configs[config_key]["user_prompt"] = scoped_prompt
+                logger.info(
+                    "Assigned user prompt to %s agent (%d chars)",
+                    agent_name,
+                    len(scoped_prompt),
+                )
+        
+        return {"agent_configs": agent_configs}
+        
+    except Exception as e:
+        logger.error("Error processing user prompt: %s", e, exc_info=True)
+        # On error, remove user_prompt entirely to prevent issues downstream
+        if "user_prompt" in agent_configs:
+            del agent_configs["user_prompt"]
+        return {"agent_configs": agent_configs}
+
 
 # ---------------------------------------------------------------------------
 # Node functions

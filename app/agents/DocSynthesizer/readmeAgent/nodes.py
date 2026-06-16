@@ -718,6 +718,8 @@ async def generate_sections_node(
     if user_id and store:
         user_prefs = await memory_manager.read_user_preferences(store, user_id)
     
+    # ── Extract user_prompt from config (already scoped to README by process_user_prompt_node) ────
+    scoped_user_prompt = readme_config.get("user_prompt", "")
     user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
     readme_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
@@ -756,6 +758,7 @@ async def generate_sections_node(
         existing_override: Optional[str],
         document_title: Optional[str],
         markdown_references: Optional[List[Dict[str, Any]]] = None,
+        file_path: str = "readme.md",
     ) -> str:
         is_update = bool(existing_override and local_config.get("mode") == "update")
 
@@ -784,6 +787,8 @@ async def generate_sections_node(
                 added_nodes=state.get("added_nodes") or [],
                 qa_feedback=qa_feedback,
                 cross_repo_topology=state.get("cross_repo_topology"),
+                user_prompt=scoped_user_prompt,
+                file_path=file_path,
             )
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
@@ -803,6 +808,8 @@ async def generate_sections_node(
                 memory_context=readme_memory_ctx,
                 qa_feedback=qa_feedback,
                 cross_repo_topology=state.get("cross_repo_topology"),
+                user_prompt=scoped_user_prompt,
+                file_path=file_path,
             )
 
         try:
@@ -862,6 +869,8 @@ async def generate_sections_node(
                         added_nodes=state.get("added_nodes") or [],
                         qa_feedback=qa_feedback,
                         cross_repo_topology=state.get("cross_repo_topology"),
+                        user_prompt=scoped_user_prompt,
+                        file_path=file_path,
                     )
                 else:
                     user_prompt = build_full_readme_prompt(
@@ -874,6 +883,8 @@ async def generate_sections_node(
                         memory_context=readme_memory_ctx,
                         qa_feedback=qa_feedback,
                         cross_repo_topology=state.get("cross_repo_topology"),
+                        user_prompt=scoped_user_prompt,
+                        file_path=file_path,
                     )
                 response2 = await llm.ainvoke([
                     SystemMessage(content=system_prompt),
@@ -936,6 +947,7 @@ async def generate_sections_node(
         existing_readme,
         None,
         markdown_references=markdown_references,
+        file_path="readme.md",
     )
 
     outputs = []
@@ -968,6 +980,7 @@ async def generate_sections_node(
                 use_existing,
                 output_cfg.get("title"),
                 markdown_references=relevant_refs,
+                file_path=file_path,
             )
             outputs.append({
                 "file_path": file_path,

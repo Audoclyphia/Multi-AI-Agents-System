@@ -353,6 +353,7 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         context_data: Optional[List[Dict[str, Any]]] = None,
         memory_context: str = "",
         cross_repo_topology: Optional[Dict] = None,
+        user_prompt: Optional[str] = None,
     ) -> str:
         """Build the user prompt for generating a PlantUML diagram."""
         # Reuse the same structure as Mermaid prompts, but with PlantUML-specific notes.
@@ -373,11 +374,18 @@ class PlantUMLGenerator(DiagramPromptBuilder):
                 f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
             )
 
+        # Add user_prompt formatting
+        user_prompt_block = ""
+        if user_prompt and user_prompt.strip():
+            from ...user_prompt_handler import format_user_prompt_for_agent
+            user_prompt_block = format_user_prompt_for_agent("uml", user_prompt)
+
         return (
             f"{spec_block}\n"
             f"{context_block}\n\n"
             f"{memory_block}\n\n"
             f"{topology_block}"
+            f"{user_prompt_block}"
             f"{constraints}\n"
             "---\n"
         )
@@ -390,9 +398,10 @@ class PlantUMLGenerator(DiagramPromptBuilder):
         existing_content: str,
         memory_context: str = "",
         cross_repo_topology: Optional[Dict] = None,
+        user_prompt: Optional[str] = None,
     ) -> str:
         """Build the prompt for updating an existing PlantUML diagram."""
-        base_prompt = self.build_generation_prompt(spec, repository_context, context_data, memory_context, cross_repo_topology=cross_repo_topology)
+        base_prompt = self.build_generation_prompt(spec, repository_context, context_data, memory_context, cross_repo_topology=cross_repo_topology, user_prompt=user_prompt)
         diagram_type = spec["type"]
         if isinstance(diagram_type, DiagramType):
             diagram_type = diagram_type.value

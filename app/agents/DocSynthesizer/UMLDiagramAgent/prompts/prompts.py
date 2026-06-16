@@ -432,6 +432,7 @@ def build_generation_prompt(
     memory_context: str = "",
     syntax_rules: str = "",
     cross_repo_topology: Optional[Dict[str, Any]] = None,
+    user_prompt: Optional[str] = None,
 ) -> str:
     """Build the user-message prompt for single-pass diagram generation.
 
@@ -439,9 +440,13 @@ def build_generation_prompt(
     - The diagram spec (type, title, scope, description).
     - A structured context block from ``repository_context``.
     - Raw context chunks from KG retrieval.
+    - User-provided guidance (already scoped to UML by user_prompt_handler).
 
     The system prompt (``build_system_prompt``) supplies persona, syntax,
     and generation guidance — this function supplies the *data*.
+    
+    Args:
+        user_prompt: User-provided diagram requirements (already scoped to UML by user_prompt_handler)
     """
     diagram_type = spec["type"]
     if isinstance(diagram_type, DiagramType):
@@ -542,6 +547,17 @@ def build_generation_prompt(
             f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
         )
 
+    # User prompt block (already scoped to UML by user_prompt_handler)
+    user_prompt_block = ""
+    if user_prompt and user_prompt.strip():
+        # Only include if it mentions diagram-related terms
+        prompt_lower = user_prompt.lower()
+        diagram_keywords = ["diagram", "architecture", "visual", "uml", "class", "sequence", "flow", "component", "mermaid", "hierarchy", "structure"]
+        
+        if any(kw in prompt_lower for kw in diagram_keywords):
+            from ...user_prompt_handler import format_user_prompt_for_agent
+            user_prompt_block = format_user_prompt_for_agent("uml", user_prompt)
+
     syntax_tail = (
         f"\n\n---\n\n## Syntax Checklist — Read this last before writing the diagram\n\n"
         f"{syntax_rules}"
@@ -552,6 +568,7 @@ def build_generation_prompt(
         f"{context_block}"
         f"{raw_block}"
         f"{memory_block}\n\n"
+        f"{user_prompt_block}"
         f"{topology_block}"
         f"{constraints_block}\n"
         "---\n"
@@ -568,11 +585,15 @@ def build_update_generation_prompt(
     memory_context: str = "",
     syntax_rules: str = "",
     cross_repo_topology: Optional[Dict[str, Any]] = None,
+    user_prompt: Optional[str] = None,
 ) -> str:
     """Build a generation prompt that asks the LLM to *update* an existing diagram.
 
     Re-uses ``build_generation_prompt`` for the base content, then appends
     the existing diagram + update instructions.
+    
+    Args:
+        user_prompt: User-provided diagram requirements (already scoped to UML by user_prompt_handler)
     """
     base_prompt = build_generation_prompt(
         spec=spec,
@@ -581,6 +602,7 @@ def build_update_generation_prompt(
         memory_context=memory_context,
         syntax_rules=syntax_rules,
         cross_repo_topology=cross_repo_topology,
+        user_prompt=user_prompt,
     )
 
     diagram_type = spec["type"]

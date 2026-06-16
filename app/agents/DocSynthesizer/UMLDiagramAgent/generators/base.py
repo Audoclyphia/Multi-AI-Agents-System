@@ -26,6 +26,7 @@ class DiagramPromptBuilder(ABC):
         memory_context: str = "",
         syntax_rules: str = "",
         cross_repo_topology: Optional[Dict] = None,
+        user_prompt: Optional[str] = None,
     ) -> str:
         """Build the user prompt for generating a diagram."""
 
@@ -39,6 +40,7 @@ class DiagramPromptBuilder(ABC):
         memory_context: str = "",
         syntax_rules: str = "",
         cross_repo_topology: Optional[Dict] = None,
+        user_prompt: Optional[str] = None,
     ) -> str:
         """Build the user prompt for updating an existing diagram."""
 
