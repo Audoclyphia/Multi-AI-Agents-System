@@ -556,6 +556,34 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
 
             # No tool call — LLM is done, extract the diagram content
             diagram_content = (response.content or "").strip()
+            
+            # CRITICAL CHECK: If in update mode, verify that content was actually updated, not regenerated
+            if update_mode and existing_content:
+                # Simple heuristic: check if the new diagram shares significant overlap with old one
+                # If less than 20% of lines are preserved, it's likely a regeneration
+                old_lines = set(existing_content.split('\n'))
+                new_lines = set(diagram_content.split('\n'))
+                preserved_lines = old_lines & new_lines
+                
+                if old_lines:
+                    preservation_ratio = len(preserved_lines) / len(old_lines)
+                    if preservation_ratio < 0.2:
+                        logger.warning(
+                            "UMLDiagramAgent: Generated diagram for '%s' preserves only %.1f%% of original content! "
+                            "This suggests REGENERATION instead of incremental UPDATE. "
+                            "Old: %d lines, New: %d lines, Preserved: %d lines. "
+                            "Consider improving the update prompt or using a different model.",
+                            diagram_key, preservation_ratio * 100,
+                            len(old_lines), len(new_lines), len(preserved_lines)
+                        )
+                    else:
+                        logger.info(
+                            "UMLDiagramAgent: Updated diagram for '%s' preserves %.1f%% of original content. "
+                            "Old: %d lines, New: %d lines, Preserved: %d lines.",
+                            diagram_key, preservation_ratio * 100,
+                            len(old_lines), len(new_lines), len(preserved_lines)
+                        )
+            
             break
 
         if tracer:

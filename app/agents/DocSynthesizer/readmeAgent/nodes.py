@@ -832,8 +832,31 @@ async def generate_sections_node(
                     len(patch.modified_sections), len(patch.added_sections), len(patch.deleted_sections)
                 )
                 
-                # Apply the patches to the existing readme
-                readme_content = apply_readme_patch(existing_override, patch)
+                # CRITICAL CHECK: Detect if LLM is regenerating instead of updating
+                total_patch_ops = len(patch.modified_sections) + len(patch.added_sections) + len(patch.deleted_sections)
+                if total_patch_ops == 0:
+                    logger.warning(
+                        "generate_sections: LLM returned EMPTY patch in update mode! "
+                        "This means no changes were detected. Keeping existing content."
+                    )
+                    readme_content = existing_override
+                elif len(patch.modified_sections) > len(sections) * 0.8:
+                    # If more than 80% of sections are marked as "modified", the LLM is likely regenerating
+                    logger.warning(
+                        "generate_sections: LLM marked %d/%d sections as modified (>80%%). "
+                        "This suggests regeneration instead of incremental update! "
+                        "Consider improving the update prompt or using a different model.",
+                        len(patch.modified_sections), len(sections)
+                    )
+                    # Apply the patches anyway, but log the warning
+                    readme_content = apply_readme_patch(existing_override, patch)
+                else:
+                    logger.info(
+                        "generate_sections: Applying %d patch operations to existing README (%d chars)",
+                        total_patch_ops, len(existing_override)
+                    )
+                    # Apply the patches to the existing readme
+                    readme_content = apply_readme_patch(existing_override, patch)
             else:
                 response = await llm.ainvoke([
                     SystemMessage(content=system_prompt),
