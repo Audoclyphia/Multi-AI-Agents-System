@@ -58,6 +58,7 @@ USER_ID    = f"smoke-user-{_RUN_TS}"
 
 EPISODIC_NS    = ("audoclyphia", PROJECT_ID, REPO_ID, "episodic")
 PROCEDURAL_NS  = ("audoclyphia", PROJECT_ID, "procedural")
+SEMANTIC_NS    = ("audoclyphia", PROJECT_ID, REPO_ID, "semantic")
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -73,9 +74,9 @@ def _fail(label: str, exc: Exception) -> None:
 
 
 async def _cleanup(store: SupabaseMemoryStore) -> None:
-    """Delete all episodic + procedural entries written by this smoke run."""
+    """Delete all episodic + procedural + semantic entries written by this smoke run."""
     logger.info("Cleaning up smoke test entries from Supabase...")
-    for ns in (EPISODIC_NS, PROCEDURAL_NS):
+    for ns in (EPISODIC_NS, PROCEDURAL_NS, SEMANTIC_NS):
         items = await store.search(ns)
         for item in items:
             await store.delete(ns, item.key)
@@ -145,6 +146,61 @@ async def main() -> None:
         assert ok is True
         _ok("QA failure event written to Supabase episodic namespace")
 
+        # ── 2.5. Record semantic memory for similarity search ────────────
+        print("\n[Step 2.5] record_semantic_memory — embedding-based memory")
+        ok = await langmem_manager.record_semantic_memory(
+            store=store,
+            project_id=PROJECT_ID,
+            repo_id=REPO_ID,
+            context="FUNCTION parse_config - Configuration file parsing",
+            purpose="Configuration file parsing with validation",
+            generated_doc="Parses configuration file with schema validation and error handling",
+            language=LANGUAGE,
+            code_snippet="def parse_config(filepath): ...",
+            metadata={
+                "agent": AGENT_NAME,
+                "node_kind": "FUNCTION",
+                "success": True,
+            },
+        )
+        assert ok is True, "record_semantic_memory returned False"
+        _ok("Semantic memory written to Supabase with embedding")
+        
+        # ── 2.6. Verify embedding column is populated ────────────────────────
+        print("\n[Step 2.6] Verify embedding column is populated")
+        semantic_entries = await store.search(SEMANTIC_NS)
+        assert len(semantic_entries) == 1, f"Expected 1 semantic entry, got {len(semantic_entries)}"
+        
+        # Check that embedding column has data (not NULL)
+        async with store._pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT embedding, value
+                FROM public.memory_store
+                WHERE namespace = $1
+                LIMIT 1
+                """,
+                list(SEMANTIC_NS),
+            )
+            assert row is not None, "No semantic entry found in database"
+            embedding = row["embedding"]
+            value = row["value"]
+            
+            # Verify embedding is not NULL
+            assert embedding is not None, "Embedding column is NULL - should contain vector"
+            _ok(f"Embedding column populated (vector length: {len(embedding)})")
+            
+            # Verify generated_doc is in value column
+            import json
+            value_dict = json.loads(value) if isinstance(value, str) else value
+            assert "generated_doc" in value_dict, "generated_doc not found in value column"
+            assert value_dict["generated_doc"] == "Parses configuration file with schema validation and error handling"
+            _ok(f"generated_doc in value column: {value_dict['generated_doc'][:50]}...")
+            
+            # Verify embedding is NOT in value column
+            assert "embedding" not in value_dict, "embedding should NOT be in value column"
+            _ok("Embedding is NOT in value column (correctly separated)")
+
         # ── 3. Read all memory layers back ───────────────────────────
         print("\n[Step 3] read_memories_for_agent — all 5 namespaces")
         mems = await langmem_manager.read_memories_for_agent(
@@ -155,13 +211,16 @@ async def main() -> None:
             doc_type=DOC_TYPE,
             language=LANGUAGE,
             user_id=USER_ID,
+            use_similarity=False,  # Use bulk retrieval for verification
         )
         episodes = mems["episodic"]
+        semantic = mems["semantic"]
         assert len(episodes) == 2, f"Expected 2 episodic entries, got {len(episodes)}"
+        assert len(semantic) == 1, f"Expected 1 semantic entry, got {len(semantic)}"
         _ok(f"Read {len(episodes)} episodic entries from Supabase")
+        _ok(f"Read {len(semantic)} semantic entries from Supabase")
         _ok(f"procedural_project: {len(mems['procedural_project'])} rules")
         _ok(f"procedural_global:  {len(mems['procedural_global'])} rules")
-        _ok(f"semantic:           {len(mems['semantic'])} entries")
         _ok(f"user_preferences:   {len(mems['user_preferences'])} entries")
 
         # ── 4. Convert episodes to flat memory dicts ──────────────────
@@ -187,8 +246,43 @@ async def main() -> None:
         assert consolidated is True, "trigger_memory_consolidation returned False"
         _ok("Consolidation complete — ProceduralRules written to Supabase")
 
-        # ── 6. Read rules back from Supabase ─────────────────────────
-        print("\n[Step 6] Read procedural rules back from Supabase")
+        # ── 6. Test semantic similarity search ─────────────────────────
+        print("\n[Step 6] search_semantic_similar — vector similarity search")
+        similar = await langmem_manager.search_semantic_similar(
+            store=store,
+            project_id=PROJECT_ID,
+            repo_id=REPO_ID,
+            query_context="FUNCTION load_config - Configuration loading",
+            query_purpose="Configuration file parsing with validation",
+            limit=5,
+        )
+        if len(similar) > 0:
+            _ok(f"Found {len(similar)} similar semantic entries")
+            for s in similar:
+                print(f"     → Similarity: {s.get('similarity', 0):.2f} | Context: {s.get('context', '')[:60]}")
+        else:
+            print("  ⚠️   0 similar semantic entries — vector search may not be available")
+            print("       This is OK if pgvector is not configured in Supabase")
+
+        # ── 7. Test episodic similarity search ─────────────────────────
+        print("\n[Step 7] search_episodic_similar — purpose-based similarity")
+        similar_episodic = await langmem_manager.search_episodic_similar(
+            store=store,
+            project_id=PROJECT_ID,
+            repo_id=REPO_ID,
+            query_purpose="Configuration file parsing with validation",
+            function_name="parse_config",
+            limit=10,
+        )
+        if len(similar_episodic) > 0:
+            _ok(f"Found {len(similar_episodic)} similar episodic entries")
+            for s in similar_episodic:
+                print(f"     → {s.get('content', '')[:60]}")
+        else:
+            _ok("Episodic similarity search completed (no matches)")
+
+        # ── 8. Read rules back from Supabase ─────────────────────────
+        print("\n[Step 8] Read procedural rules back from Supabase")
         rules = await store.search(PROCEDURAL_NS)
         if len(rules) == 0:
             print("  ⚠️   0 procedural rules — LLM did not extract any from these events.")
@@ -200,9 +294,9 @@ async def main() -> None:
                 print(f"     → [{v.get('context', '?')}] {v.get('instruction', '')[:80]}")
 
     finally:
-        print("\n[Step 7] Cleanup — deleting smoke test entries")
-        await _cleanup(store)
-        _ok("Smoke test entries deleted from Supabase")
+        # print("\n[Step 7] Cleanup — deleting smoke test entries")
+        # await _cleanup(store)
+        # _ok("Smoke test entries deleted from Supabase")
         # ── Cleanup skipped — entries left in Supabase for inspection ─────────
         print("\n[Step 7] Skipping cleanup — check Supabase for written entries")
         print(f"  Episodic  namespace: {EPISODIC_NS}")

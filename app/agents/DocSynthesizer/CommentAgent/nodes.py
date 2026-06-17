@@ -162,6 +162,9 @@ async def retrieve_memories_node(
     LangMem is the single source of truth for both episodic (raw events)
     and procedural (consolidated rules) memories.  user_preferences are
     still read through memory_manager because LangMem has no equivalent.
+    
+    Note: Episodic memory is retrieved in bulk here. Similarity-based filtering
+    happens per-node in build_prompt using search_episodic_similar for efficiency.
     """
     store = state["config"].get("store")
     repository_id = state["repository_id"]
@@ -182,6 +185,7 @@ async def retrieve_memories_node(
     episodic_examples: List[Dict] = []
     if store is not None:
         try:
+            # Retrieve procedural rules and semantic entries (no similarity needed)
             langmem_ctx = await langmem_manager.read_memories_for_agent(
                 store=store,
                 project_id=project_id,
@@ -190,16 +194,17 @@ async def retrieve_memories_node(
                 doc_type="comment",
                 language=language,
                 user_id=user_id,
+                use_similarity=False,  # Episodic filtered per-node later
             )
             # Procedural rules: distilled by LangMem's consolidation LLM
             procedural_rules = (
                 langmem_ctx.get("procedural_project", [])
                 + langmem_ctx.get("procedural_global", [])
             )
-            # Episodic entries: raw success/failure events — used as few-shot examples
+            # Episodic entries: retrieved in bulk, filtered per-node for efficiency
             episodic_examples = langmem_ctx.get("episodic", [])
             logger.info(
-                "CommentAgent: LangMem retrieved %d procedural rules, %d episodic events",
+                "CommentAgent: LangMem retrieved %d procedural rules, %d episodic events (bulk)",
                 len(procedural_rules), len(episodic_examples),
             )
         except Exception as exc:
@@ -468,7 +473,9 @@ async def generate_batch_comments_node(
 
     batch = batches[idx]
     memories = list(state.get("memories", [])) + list(state.get("memory_entries", []))
-
+    store = state["config"].get("store")
+    repository_id = state["repository_id"]
+    project_id = state.get("project_id") or repository_id
 
     # ── Build per-node memory context using purpose similarity ────────────────
     # For each node, find the memory entries whose purpose is most similar
@@ -477,9 +484,40 @@ async def generate_batch_comments_node(
     embedding_checker = state["config"].get("embedding_checker")
     relevance_threshold = state["config"].get("relevance_threshold", 0.4)
 
-    def _get_relevant_memories(node_purpose: str) -> tuple:
-        """Return (good_examples, failure_patterns) most relevant to node_purpose."""
-        if not memories or not node_purpose:
+    async def _get_relevant_memories(node_purpose: str, function_name: Optional[str] = None) -> tuple:
+        """Return (good_examples, failure_patterns) most relevant to node_purpose.
+        
+        Uses similarity-based search from langmem_manager for efficiency.
+        Falls back to in-memory filtering if similarity search fails.
+        """
+        if not node_purpose:
+            return [], []
+        
+        # Try similarity-based search first
+        if store is not None:
+            try:
+                similar_episodic = await langmem_manager.search_episodic_similar(
+                    store=store,
+                    project_id=project_id,
+                    repo_id=repository_id,
+                    query_purpose=node_purpose,
+                    function_name=function_name,
+                    limit=10,
+                )
+                # Convert to flat memory format
+                flat_similar = langmem_manager.episodic_entries_to_comment_memories(
+                    similar_episodic,
+                    default_language=state["config"].get("language", "python"),
+                )
+                good = [m for m in flat_similar if m.get("type") == "good_example"][:2]
+                failures = [m for m in flat_similar if m.get("type") == "failure_pattern"][:1]
+                if good or failures:
+                    return good, failures
+            except Exception as exc:
+                logger.warning("CommentAgent: similarity search failed, falling back to in-memory filtering: %s", exc)
+        
+        # Fallback: use in-memory filtering with existing memories
+        if not memories:
             return [], []
 
         scored = []
@@ -517,7 +555,7 @@ async def generate_batch_comments_node(
         lang    = node.get("language", "text")
 
         # Per-node memory: find examples relevant to THIS node's purpose
-        good, failures = _get_relevant_memories(purpose)
+        good, failures = await _get_relevant_memories(purpose, function_name=node.get("name"))
         node_memory = ""
         if good:
             ex = "\n".join(
@@ -1385,6 +1423,7 @@ async def reflect_node(
     repository_id = state.get("repository_id")
     project_id = state.get("project_id") or repository_id
     node_purpose = node.get("summary", {}).get("purpose", "")
+    node_name = node.get("name", "")
     try:
         recorded = await langmem_manager.record_episodic_memory(
             store=store,
@@ -1400,6 +1439,7 @@ async def reflect_node(
                 "purpose": node_purpose,
                 "event": "success",
             },
+            function_name=node_name,
         )
         if recorded:
             logger.info("CommentAgent: recorded episodic memory for reflect_node success")
@@ -1410,6 +1450,35 @@ async def reflect_node(
             )
     except Exception as _lm_exc:
         logger.warning("CommentAgent: failed to record episodic success memory: %s", _lm_exc)
+
+    # ── LangMem: record semantic memory for similarity search ───────────────
+    try:
+        context = f"{node.get('kind', '')} {node_name}"
+        semantic_recorded = await langmem_manager.record_semantic_memory(
+            store=store,
+            project_id=project_id,
+            repo_id=repository_id,
+            context=context,
+            purpose=node_purpose,
+            generated_doc=comment_text,
+            language=language,
+            code_snippet=node.get("code_snippet", ""),
+            metadata={
+                "agent": "comment",
+                "node_kind": node.get("kind", ""),
+                "node_uri": node.get("uri", ""),
+                "success": True,
+            },
+        )
+        if semantic_recorded:
+            logger.info("CommentAgent: recorded semantic memory for reflect_node success")
+        else:
+            logger.warning(
+                "CommentAgent: semantic memory not persisted for reflect_node success "
+                "(store missing or write failed)"
+            )
+    except Exception as _sem_exc:
+        logger.warning("CommentAgent: failed to record semantic memory: %s", _sem_exc)
 
     return {
         "last_failure_reason": None,

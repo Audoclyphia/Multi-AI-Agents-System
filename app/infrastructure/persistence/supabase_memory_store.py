@@ -140,7 +140,8 @@ class SupabaseMemoryStore:
                 ALTER TABLE public.memory_store
                     ADD COLUMN IF NOT EXISTS memory_type text DEFAULT 'episodic',
                     ADD COLUMN IF NOT EXISTS agent_name text NULL,
-                    ADD COLUMN IF NOT EXISTS repository_id text NULL;
+                    ADD COLUMN IF NOT EXISTS repository_id text NULL,
+                    ADD COLUMN IF NOT EXISTS embedding public.vector(768) NULL;
                 """
             )
             await conn.execute(
@@ -152,6 +153,20 @@ class SupabaseMemoryStore:
             await conn.execute(
                 "CREATE INDEX IF NOT EXISTS memory_store_repo_idx ON public.memory_store (repository_id);"
             )
+            # Create ivfflat index for vector similarity search
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS embedding_idx ON public.memory_store USING ivfflat (embedding vector_cosine_ops);"
+            )
+            
+            # Try to alter existing embedding column to 768 dimensions if it has wrong dimensions
+            try:
+                await conn.execute(
+                    "ALTER TABLE public.memory_store ALTER COLUMN embedding TYPE public.vector(768) USING embedding::public.vector(768);"
+                )
+                logger.info("SupabaseMemoryStore: altered embedding column to 768 dimensions")
+            except Exception as exc:
+                # Column might not exist or already has correct dimensions
+                logger.debug("SupabaseMemoryStore: could not alter embedding column - %s", exc)
 
         logger.info("SupabaseMemoryStore: connected & schema initialized (pool ready)")
         return self
@@ -174,8 +189,17 @@ class SupabaseMemoryStore:
         value: Dict[str, Any],
         *,
         agent_name: Optional[str] = None,
+        embedding: Optional[List[float]] = None,
     ) -> None:
-        """Upsert a value into the memory_store table with auto-parsed metadata columns."""
+        """Upsert a value into the memory_store table with auto-parsed metadata columns.
+        
+        Args:
+            namespace: Namespace tuple
+            key: Unique key within namespace
+            value: Dictionary to store as JSONB (embedding should NOT be included here)
+            agent_name: Optional agent name override
+            embedding: Optional embedding vector to store in the embedding column
+        """
         self._require_pool()
         value_json = json.dumps(value, default=str)
         m_type, agent_ns, repo = parse_namespace(namespace)
@@ -193,23 +217,31 @@ class SupabaseMemoryStore:
         )
 
         async with self._pool.acquire() as conn:
+            # Convert embedding list to pgvector array literal string
+            embedding_literal = None
+            if embedding is not None:
+                # pgvector expects array literal format: '[0.1, -0.2, 0.3]'
+                embedding_literal = f"[{','.join(str(x) for x in embedding)}]"
+            
             await conn.execute(
                 """
                 INSERT INTO public.memory_store
-                    (namespace, key, value, memory_type, agent_name, repository_id, created_at, updated_at)
+                    (namespace, key, value, embedding, memory_type, agent_name, repository_id, created_at, updated_at)
                 VALUES
-                    ($1, $2, $3::jsonb, $4, $5, $6, NOW(), NOW())
+                    ($1, $2, $3::jsonb, $4::public.vector, $5, $6, $7, NOW(), NOW())
                 ON CONFLICT (namespace, key)
                 DO UPDATE SET
                     value         = $3::jsonb,
-                    memory_type   = $4,
-                    agent_name    = $5,
-                    repository_id = $6,
+                    embedding     = $4::public.vector,
+                    memory_type   = $5,
+                    agent_name    = $6,
+                    repository_id = $7,
                     updated_at    = NOW()
                 """,
                 list(namespace),
                 key,
                 value_json,
+                embedding_literal,
                 m_type,
                 resolved_agent,
                 repo,
@@ -289,6 +321,77 @@ class SupabaseMemoryStore:
                 list(namespace),
                 key,
             )
+
+    async def search_similar(
+        self,
+        namespace: Tuple[str, ...],
+        query_embedding: List[float],
+        *,
+        limit: int = 10,
+        similarity_threshold: float = 0.7,
+    ) -> List[_StoreItem]:
+        """Vector similarity search using pgvector cosine similarity.
+
+        Returns entries from the namespace sorted by cosine similarity to the query embedding.
+        Only returns entries with similarity >= threshold.
+
+        Args:
+            namespace: Namespace tuple to search within
+            query_embedding: Query embedding vector (list of floats)
+            limit: Maximum number of results to return
+            similarity_threshold: Minimum cosine similarity (0-1)
+
+        Returns:
+            List of _StoreItem with .value and .similarity attribute
+        """
+        self._require_pool()
+        
+        if not query_embedding:
+            logger.warning("SupabaseMemoryStore.search_similar: query_embedding is empty")
+            return []
+
+        async with self._pool.acquire() as conn:
+            try:
+                # Convert query_embedding to array literal string for pgvector
+                query_embedding_literal = f"[{','.join(str(x) for x in query_embedding)}]"
+                
+                rows = await conn.fetch(
+                    """
+                    SELECT 
+                        key, 
+                        value,
+                        1 - (embedding <=> $2::public.vector) as similarity
+                    FROM public.memory_store
+                    WHERE namespace = $1
+                        AND embedding IS NOT NULL
+                        AND 1 - (embedding <=> $2::public.vector) >= $3
+                    ORDER BY similarity DESC
+                    LIMIT $4
+                    """,
+                    list(namespace),
+                    query_embedding_literal,
+                    similarity_threshold,
+                    limit,
+                )
+
+                items: List[_StoreItem] = []
+                for row in rows:
+                    raw = row["value"]
+                    val = json.loads(raw) if isinstance(raw, str) else (raw or {})
+                    item = _StoreItem(namespace=namespace, key=row["key"], value=val)
+                    # Attach similarity score as attribute
+                    setattr(item, "similarity", row["similarity"])
+                    items.append(item)
+                return items
+
+            except Exception as exc:
+                # pgvector might not be available or column might not exist
+                logger.warning(
+                    "SupabaseMemoryStore.search_similar: vector search failed - %s. "
+                    "Falling back to empty results.",
+                    exc,
+                )
+                return []
 
     # ------------------------------------------------------------------
     # Helpers

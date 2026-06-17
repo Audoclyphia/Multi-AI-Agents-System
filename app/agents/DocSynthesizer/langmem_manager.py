@@ -35,6 +35,65 @@ logger = logging.getLogger(__name__)
 
 
 # ═══════════════════════════════════════════════════════════════════════
+# EMBEDDING MODEL CACHE
+# ═══════════════════════════════════════════════════════════════════════
+
+_embedding_model = None
+_embedding_model_lock = None
+
+
+def _get_embedding_model():
+    """Load and cache the sentence-transformers embedding model."""
+    global _embedding_model, _embedding_model_lock
+    if _embedding_model is not None:
+        return _embedding_model
+    
+    if _embedding_model_lock is None:
+        import threading
+        _embedding_model_lock = threading.Lock()
+    
+    with _embedding_model_lock:
+        if _embedding_model is not None:
+            return _embedding_model
+        
+        try:
+            from sentence_transformers import SentenceTransformer
+            from app.config.settings import get_settings
+            
+            model_name = get_settings().llm.embedding_model_name or "sentence-transformers/all-mpnet-base-v2"
+            logger.info("langmem_manager: loading embedding model: %s", model_name)
+            _embedding_model = SentenceTransformer(model_name)
+            logger.info("langmem_manager: embedding model loaded")
+            return _embedding_model
+        except ImportError:
+            logger.warning("langmem_manager: sentence-transformers not installed, embeddings disabled")
+            return None
+        except Exception as exc:
+            logger.warning("langmem_manager: failed to load embedding model: %s", exc)
+            return None
+
+
+def generate_embedding(text: str) -> List[float]:
+    """Generate embedding vector for text using sentence-transformers.
+    
+    Raises RuntimeError if embedding model is not available.
+    """
+    if not text or not text.strip():
+        raise ValueError("Text cannot be empty")
+    
+    model = _get_embedding_model()
+    if model is None:
+        raise RuntimeError("Embedding model not available - check EMBEDDING_MODEL_NAME env var")
+    
+    try:
+        embedding = model.encode(text, convert_to_numpy=False)
+        return embedding.tolist() if hasattr(embedding, 'tolist') else list(embedding)
+    except Exception as exc:
+        logger.error("langmem_manager.generate_embedding: failed - %s", exc)
+        raise RuntimeError(f"Failed to generate embedding: {exc}")
+
+
+# ═══════════════════════════════════════════════════════════════════════
 # LLM helper
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -58,11 +117,11 @@ def _is_dict_store(store: Any) -> bool:
     )
 
 
-async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str, Any]) -> bool:
+async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str, Any], *, embedding: Optional[List[float]] = None) -> bool:
     """Put one entry into the store.
 
-    * Plain dict (tests): appends value to store[namespace] list.
-    * LangGraph BaseStore (SupabaseMemoryStore, InMemoryStore, …): calls store.put().
+    * Plain dict (tests): appends value to store[namespace] list (embedding ignored).
+    * LangGraph BaseStore (SupabaseMemoryStore, InMemoryStore, …): calls store.put() with embedding.
     """
     if store is None:
         return False
@@ -73,7 +132,11 @@ async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str
             if namespace not in store:
                 store[namespace] = []
             if isinstance(store[namespace], list):
-                store[namespace].append(value)
+                # For dict stores, include embedding in value for testing
+                entry_with_embedding = value.copy()
+                if embedding is not None:
+                    entry_with_embedding["embedding"] = embedding
+                store[namespace].append(entry_with_embedding)
             else:
                 store[namespace] = value
             return True
@@ -83,7 +146,14 @@ async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str
 
     # ── LangGraph BaseStore path ────────────────────────────────────────
     try:
-        res = store.put(namespace, key, value)
+        # Check if store.put accepts embedding parameter
+        import inspect
+        sig = inspect.signature(store.put)
+        if "embedding" in sig.parameters:
+            res = store.put(namespace, key, value, embedding=embedding)
+        else:
+            # Fallback for stores that don't support embedding
+            res = store.put(namespace, key, value)
         if inspect.isawaitable(res):
             await res
         return True
@@ -140,10 +210,19 @@ async def record_episodic_memory(
     repo_id: str,
     content: Union[str, Dict[str, Any]],
     metadata: Optional[Dict[str, Any]] = None,
+    function_name: Optional[str] = None,
 ) -> bool:
     """Record a raw interaction or failure event to episodic memory.
 
     Namespace: ("audoclyphia", project_id, repo_id, "episodic")
+    
+    Args:
+        store: Memory store instance
+        project_id: Project identifier
+        repo_id: Repository identifier
+        content: Event content (success/failure message)
+        metadata: Additional metadata (kind, language, purpose, etc.)
+        function_name: Optional function name for targeted retrieval
     """
     if store is None:
         logger.warning(
@@ -156,10 +235,15 @@ async def record_episodic_memory(
     namespace = ("audoclyphia", project_id, repo_id, "episodic")
     key = f"epi_{uuid.uuid4().hex}"
 
+    # Add function_name to metadata if provided
+    enhanced_metadata = metadata.copy() if metadata else {}
+    if function_name:
+        enhanced_metadata["function_name"] = function_name
+
     entry = {
         "content": content,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "metadata": metadata or {},
+        "metadata": enhanced_metadata,
     }
 
     ok = await _put(store, namespace, key, entry)
@@ -236,6 +320,267 @@ def episodic_entries_to_comment_memories(
 
 
 # ═══════════════════════════════════════════════════════════════════════
+# SEMANTIC MEMORY
+# ═══════════════════════════════════════════════════════════════════════
+
+async def record_semantic_memory(
+    store: Any,
+    project_id: str,
+    repo_id: str,
+    context: str,
+    purpose: str,
+    generated_doc: str,
+    language: str = "python",
+    code_snippet: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Record a semantic memory entry with embedding for similarity search.
+
+    Namespace: ("audoclyphia", project_id, repo_id, "semantic")
+    
+    Args:
+        store: Memory store instance
+        project_id: Project identifier
+        repo_id: Repository identifier
+        context: Context description (e.g., "FUNCTION validateToken - JWT auth")
+        purpose: Purpose of the documented item
+        generated_doc: The generated documentation
+        language: Programming language
+        code_snippet: Optional code snippet for context
+        metadata: Additional metadata (agent, node_kind, etc.)
+    
+    Returns:
+        True if successfully recorded, False otherwise
+    """
+    if store is None:
+        logger.warning(
+            "langmem_manager.record_semantic_memory: store is None — "
+            "semantic memory for repo %s was not persisted",
+            repo_id,
+        )
+        return False
+
+    namespace = ("audoclyphia", project_id, repo_id, "semantic")
+    key = f"sem_{uuid.uuid4().hex}"
+
+    # Generate embedding for similarity search
+    embedding_text = f"{context} {purpose}"
+    try:
+        embedding = generate_embedding(embedding_text)
+    except (RuntimeError, ValueError) as exc:
+        logger.warning(
+            "langmem_manager.record_semantic_memory: failed to generate embedding - %s",
+            exc,
+        )
+        return False
+
+    # Entry value does NOT include embedding - it goes in the embedding column
+    entry = {
+        "context": context,
+        "purpose": purpose,
+        "generated_doc": generated_doc,
+        "language": language,
+        "code_snippet": code_snippet,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "metadata": metadata or {},
+    }
+
+    # Pass embedding separately to put method
+    ok = await _put(store, namespace, key, entry, embedding=embedding)
+    if not ok:
+        logger.warning(
+            "langmem_manager.record_semantic_memory: _put failed for repo %s",
+            repo_id,
+        )
+    return ok
+
+
+async def search_semantic_similar(
+    store: Any,
+    project_id: str,
+    repo_id: str,
+    query_context: str,
+    query_purpose: str,
+    *,
+    limit: int = 5,
+    similarity_threshold: float = 0.7,
+) -> List[Dict[str, Any]]:
+    """Search semantic memory for similar contexts using vector similarity.
+
+    Args:
+        store: Memory store instance
+        project_id: Project identifier
+        repo_id: Repository identifier
+        query_context: Context description to search for
+        query_purpose: Purpose description to search for
+        limit: Maximum number of results
+        similarity_threshold: Minimum cosine similarity (0-1)
+
+    Returns:
+        List of similar semantic entries with similarity scores
+    """
+    if store is None:
+        logger.warning("langmem_manager.search_semantic_similar: store is None")
+        return []
+
+    # Generate query embedding
+    query_text = f"{query_context} {query_purpose}"
+    try:
+        query_embedding = generate_embedding(query_text)
+    except (RuntimeError, ValueError) as exc:
+        logger.warning(
+            "langmem_manager.search_semantic_similar: failed to generate query embedding - %s",
+            exc,
+        )
+        return []
+
+    namespace = ("audoclyphia", project_id, repo_id, "semantic")
+
+    # Check if store supports vector search
+    if hasattr(store, "search_similar"):
+        try:
+            items = await store.search_similar(
+                namespace=namespace,
+                query_embedding=query_embedding,
+                limit=limit,
+                similarity_threshold=similarity_threshold,
+            )
+            
+            results = []
+            for item in items:
+                result = item.value.copy()
+                result["similarity"] = getattr(item, "similarity", 0.0)
+                results.append(result)
+            
+            logger.info(
+                "langmem_manager.search_semantic_similar: found %d similar entries",
+                len(results),
+            )
+            return results
+        except Exception as exc:
+            logger.warning(
+                "langmem_manager.search_semantic_similar: vector search failed - %s",
+                exc,
+            )
+            return []
+    else:
+        # Fallback: retrieve all and compute similarity locally
+        logger.info("langmem_manager.search_semantic_similar: store does not support vector search, using fallback")
+        all_entries = await _search(store, namespace)
+        
+        # Compute cosine similarity locally
+        try:
+            from scipy.spatial.distance import cosine
+        except ImportError:
+            logger.warning("langmem_manager.search_semantic_similar: scipy not available, returning empty")
+            return []
+        
+        results = []
+        for entry in all_entries:
+            entry_embedding = entry.get("embedding")
+            if entry_embedding and isinstance(entry_embedding, list):
+                similarity = 1 - cosine(query_embedding, entry_embedding)
+                if similarity >= similarity_threshold:
+                    result = entry.copy()
+                    result["similarity"] = similarity
+                    results.append(result)
+        
+        # Sort by similarity and limit
+        results.sort(key=lambda x: x["similarity"], reverse=True)
+        return results[:limit]
+
+
+async def search_episodic_similar(
+    store: Any,
+    project_id: str,
+    repo_id: str,
+    query_purpose: str,
+    function_name: Optional[str] = None,
+    *,
+    limit: int = 10,
+) -> List[Dict[str, Any]]:
+    """Search episodic memory for similar events using purpose similarity.
+
+    First tries exact function_name match, then falls back to purpose-based similarity.
+
+    Args:
+        store: Memory store instance
+        project_id: Project identifier
+        repo_id: Repository identifier
+        query_purpose: Purpose description to search for
+        function_name: Optional exact function name to match
+        limit: Maximum number of results
+
+    Returns:
+        List of similar episodic entries
+    """
+    if store is None:
+        logger.warning("langmem_manager.search_episodic_similar: store is None")
+        return []
+
+    namespace = ("audoclyphia", project_id, repo_id, "episodic")
+    all_entries = await _search(store, namespace)
+
+    # If function_name provided, try exact match first
+    if function_name:
+        exact_matches = [
+            e for e in all_entries
+            if e.get("metadata", {}).get("function_name") == function_name
+        ]
+        if exact_matches:
+            logger.info(
+                "langmem_manager.search_episodic_similar: found %d exact matches for function %s",
+                len(exact_matches),
+                function_name,
+            )
+            return exact_matches[:limit]
+
+    # Otherwise, use purpose-based similarity
+    if not query_purpose:
+        # No purpose, return most recent entries
+        return all_entries[:limit]
+
+    # Compute purpose similarity using embeddings
+    try:
+        query_embedding = generate_embedding(query_purpose)
+    except (RuntimeError, ValueError) as exc:
+        logger.warning(
+            "langmem_manager.search_episodic_similar: failed to generate query embedding - %s",
+            exc,
+        )
+        return all_entries[:limit]
+
+    # Compute similarity for entries with purpose
+    try:
+        from scipy.spatial.distance import cosine
+    except ImportError:
+        logger.warning("langmem_manager.search_episodic_similar: scipy not available, returning recent entries")
+        return all_entries[:limit]
+    
+    scored = []
+    for entry in all_entries:
+        entry_purpose = entry.get("metadata", {}).get("purpose", "")
+        if entry_purpose:
+            try:
+                entry_embedding = generate_embedding(entry_purpose)
+                similarity = 1 - cosine(query_embedding, entry_embedding)
+                scored.append((entry, similarity))
+            except (RuntimeError, ValueError):
+                # Skip entries where embedding generation fails
+                continue
+
+    # Sort by similarity and return top results
+    scored.sort(key=lambda x: x[1], reverse=True)
+    results = [entry for entry, _ in scored[:limit]]
+    
+    logger.info(
+        "langmem_manager.search_episodic_similar: found %d similar episodic entries",
+        len(results),
+    )
+    return results
+
+
+# ═══════════════════════════════════════════════════════════════════════
 # READ MEMORIES  (retrieves all four memory layers for an agent)
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -247,6 +592,9 @@ async def read_memories_for_agent(
     doc_type: str,
     language: str,
     user_id: Optional[str] = None,
+    query_purpose: Optional[str] = None,
+    function_name: Optional[str] = None,
+    use_similarity: bool = True,
 ) -> Dict[str, Any]:
     """Retrieve episodic, procedural (global + project), and semantic memories.
 
@@ -257,11 +605,35 @@ async def read_memories_for_agent(
     Global Procedural : ("audoclyphia", "skills", doc_type, language)
     Episodic          : ("audoclyphia", project_id, repo_id, "episodic")
     User Preferences  : ("_user_", user_id)   — only when user_id is given
+
+    Args:
+        store: Memory store instance
+        project_id: Project identifier
+        repo_id: Repository identifier
+        agent_name: Agent name (for logging)
+        doc_type: Document type
+        language: Programming language
+        user_id: Optional user ID for preferences
+        query_purpose: Optional purpose for similarity-based episodic retrieval
+        function_name: Optional function name for exact episodic match
+        use_similarity: If True, use similarity search for episodic memory
     """
     semantic_entries   = await _search(store, ("audoclyphia", project_id, repo_id, "semantic"))
     proj_rules         = await _search(store, ("audoclyphia", project_id, "procedural"))
     global_rules       = await _search(store, ("audoclyphia", "skills", doc_type, language))
-    episodes           = await _search(store, ("audoclyphia", project_id, repo_id, "episodic"))
+    
+    # Use similarity search for episodic if requested, otherwise retrieve all
+    if use_similarity and (query_purpose or function_name):
+        episodes = await search_episodic_similar(
+            store=store,
+            project_id=project_id,
+            repo_id=repo_id,
+            query_purpose=query_purpose or "",
+            function_name=function_name,
+            limit=20,
+        )
+    else:
+        episodes = await _search(store, ("audoclyphia", project_id, repo_id, "episodic"))
 
     user_prefs: List[Dict[str, Any]] = []
     if user_id:
