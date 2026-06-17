@@ -117,6 +117,38 @@ async def test_trigger_memory_consolidation(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_record_episodic_memory_requires_store():
+    ok = await langmem_manager.record_episodic_memory(
+        store=None,
+        project_id="test-proj",
+        repo_id="test-repo",
+        content="should not persist",
+    )
+    assert ok is False
+
+
+@pytest.mark.asyncio
+async def test_episodic_entries_to_comment_memories_qa_and_quality():
+    episodes = [
+        {
+            "content": "[QA failure] Agent: comment. Reason: Too generic; missing parameters",
+            "metadata": {"purpose": "QA verifier failure correction", "language": "python"},
+        },
+        {
+            "content": "[Quality check success] FUNCTION 'foo' passed. Good comment: Validates input.",
+            "metadata": {"kind": "FUNCTION", "language": "python", "purpose": "Validate user input"},
+        },
+    ]
+    flat = langmem_manager.episodic_entries_to_comment_memories(episodes, default_language="python")
+    assert len(flat) == 2
+    qa = next(m for m in flat if "Too generic" in m.get("failure_reason", ""))
+    assert qa["type"] == "failure_pattern"
+    assert qa["purpose"] == "QA verifier failure correction"
+    good = next(m for m in flat if m["type"] == "good_example")
+    assert "Validates input" in good["comment"]
+
+
+@pytest.mark.asyncio
 async def test_log_qa_failure_memory():
     from app.agents.DocSynthesizer.nodes import log_qa_failure_memory
     
@@ -130,13 +162,13 @@ async def test_log_qa_failure_memory():
     }
     
     await log_qa_failure_memory(
-        agent_name="comment_agent",
+        agent_name="comments",
         feedback=feedback,
         state=state,
-        store=store
+        store=store,
     )
     
-    # Verify the entry has been written to store for repository scope ("comment", repo_id)
+    # Legacy repo namespace (memory_manager)
     repo_key = ("comment", "test-repo-owner/test-repo-name")
     assert repo_key in store
     entries = store[repo_key]
@@ -144,5 +176,16 @@ async def test_log_qa_failure_memory():
     assert entries[0]["type"] == "failure_pattern"
     assert "Overall bad comment style" in entries[0]["failure_reason"]
     assert "Issue 1" in entries[0]["failure_reason"]
+
+    # LangMem episodic namespace
+    episodic_key = (
+        "audoclyphia",
+        "test-repo-owner/test-repo-name",
+        "test-repo-owner/test-repo-name",
+        "episodic",
+    )
+    assert episodic_key in store
+    assert len(store[episodic_key]) == 1
+    assert "[QA failure]" in store[episodic_key][0]["content"]
 
 

@@ -107,14 +107,31 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             store=store,
         )
 
+    def wire_store(self, store: Any) -> None:
+        """Assign the shared memory store to this agent and all sub-agents."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
+        self.store = store
+        for sub in self.sub_agents.values():
+            wire_store_to_agent(sub, store)
+        wire_store_to_agent(self._qa_verifier, store)
+
     def register_sub_agent(self, name: str, agent: Any) -> None:
         """Register a sub-agent (e.g. ``'readme'``, ``'diagrams'``)."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
         self.sub_agents[name] = agent
+        if self.store is not None:
+            wire_store_to_agent(agent, self.store)
         logger.info("DocSynthesizer: registered sub-agent '%s'", name)
 
     def register_qa_verifier(self, agent: Any) -> None:
         """Register the QA verifier agent for per-sub-agent validation."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
         self._qa_verifier = agent
+        if self.store is not None:
+            wire_store_to_agent(agent, self.store)
         logger.info("DocSynthesizer: registered qa_verifier")
 
     # ------------------------------------------------------------------
@@ -908,7 +925,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         user_preferences = None
         if user_id and self.store:
             from app.agents.DocSynthesizer import memory_manager
-            user_preferences = memory_manager.read_user_preferences(self.store, user_id)
+            user_preferences = await memory_manager.read_user_preferences(self.store, user_id)
 
         result = await agent.generate(
             task_id=task_id,

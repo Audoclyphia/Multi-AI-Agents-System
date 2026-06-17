@@ -172,11 +172,25 @@ class SupabaseMemoryStore:
         namespace: Tuple[str, ...],
         key: str,
         value: Dict[str, Any],
+        *,
+        agent_name: Optional[str] = None,
     ) -> None:
         """Upsert a value into the memory_store table with auto-parsed metadata columns."""
         self._require_pool()
         value_json = json.dumps(value, default=str)
-        m_type, agent, repo = parse_namespace(namespace)
+        m_type, agent_ns, repo = parse_namespace(namespace)
+
+        # agent_name resolution priority:
+        #   1. explicit kwarg passed by the caller
+        #   2. metadata.agent inside the value dict  (episodic events)
+        #   3. agent field at top level of value     (procedural rules)
+        #   4. agent parsed from namespace
+        resolved_agent = (
+            agent_name
+            or (value.get("metadata") or {}).get("agent")
+            or value.get("agent")
+            or agent_ns
+        )
 
         async with self._pool.acquire() as conn:
             await conn.execute(
@@ -197,7 +211,7 @@ class SupabaseMemoryStore:
                 key,
                 value_json,
                 m_type,
-                agent,
+                resolved_agent,
                 repo,
             )
 

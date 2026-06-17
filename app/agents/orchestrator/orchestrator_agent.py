@@ -87,28 +87,34 @@ class OrchestratorAgent:
         # Replace with a persistent store for production.
         self._store: Any = store if store is not None else {}
 
+        from app.infrastructure.persistence.store_wiring import wire_orchestrator_agents
+
+        wire_orchestrator_agents(self)
+
         self._graph = self._build_graph(checkpointer)
 
     def register_doc_synthesizer(self, agent: Any) -> None:
         """Attach the DocSynthesizer after construction."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
         self._doc_synthesizer = agent
-        # Inject the shared store into the sub-agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        wire_store_to_agent(agent, self._store)
         logger.info("Orchestrator: registered doc_synthesizer")
 
     def register_changelog_agent(self, agent: Any) -> None:
         """Attach the ChangelogComposer after construction."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
         self._changelog_agent = agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        wire_store_to_agent(agent, self._store)
         logger.info("Orchestrator: registered changelog_agent")
 
     def register_qa_verifier(self, agent: Any) -> None:
         """Attach the QAVerifier after construction."""
+        from app.infrastructure.persistence.store_wiring import wire_store_to_agent
+
         self._qa_verifier = agent
-        if hasattr(agent, "store"):
-            agent.store = self._store
+        wire_store_to_agent(agent, self._store)
         logger.info("Orchestrator: registered qa_verifier")
 
     # ------------------------------------------------------------------

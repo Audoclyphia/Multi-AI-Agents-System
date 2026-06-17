@@ -205,29 +205,10 @@ async def retrieve_memories_node(
         except Exception as exc:
             logger.warning("CommentAgent: failed to retrieve LangMem memories: %s", exc)
 
-    # Convert episodic entries into the flat memory format the rest of the
-    # workflow expects (type / kind / language / purpose / comment / failure_reason).
-    flat_memories: List[Dict] = []
-    for ep in episodic_examples:
-        content = ep.get("content", "")
-        meta = ep.get("metadata", {})
-        if "[Quality check success]" in content:
-            flat_memories.append({
-                "type": "good_example",
-                "kind": meta.get("kind", ""),
-                "language": meta.get("language", language),
-                "purpose": "",
-                "comment": content.replace("[Quality check success]", "").strip(),
-            })
-        elif "[Quality check failure]" in content:
-            flat_memories.append({
-                "type": "failure_pattern",
-                "kind": meta.get("kind", ""),
-                "language": meta.get("language", language),
-                "failure_reason": content.replace("[Quality check failure]", "").strip(),
-                "bad_comment": "",
-                "purpose": "",
-            })
+    flat_memories = langmem_manager.episodic_entries_to_comment_memories(
+        episodic_examples,
+        default_language=language,
+    )
 
     return {
         "memories": flat_memories,
@@ -923,6 +904,8 @@ async def build_prompt_node(
                     scored.append((score, m))
                 except Exception:
                     pass
+            else:
+                scored.append((0.0, m))
 
         scored.sort(key=lambda x: x[0], reverse=True)
         sorted_entries = [m for _, m in scored]
@@ -1325,8 +1308,9 @@ async def reflect_node(
         store = comment_config.get("store")
         repository_id = state.get("repository_id")
         project_id = state.get("project_id") or repository_id
+        node_purpose = node.get("summary", {}).get("purpose", "")
         try:
-            await langmem_manager.record_episodic_memory(
+            recorded = await langmem_manager.record_episodic_memory(
                 store=store,
                 project_id=project_id,
                 repo_id=repository_id,
@@ -1337,9 +1321,18 @@ async def reflect_node(
                     "kind": node.get("kind", ""),
                     "language": language,
                     "node_uri": node.get("uri", ""),
+                    "purpose": node_purpose,
+                    "bad_comment": comment_text[:300],
+                    "event": "failure",
                 },
             )
-            logger.info("CommentAgent: recorded episodic memory for reflect_node failure")
+            if recorded:
+                logger.info("CommentAgent: recorded episodic memory for reflect_node failure")
+            else:
+                logger.warning(
+                    "CommentAgent: episodic memory not persisted for reflect_node failure "
+                    "(store missing or write failed)"
+                )
         except Exception as _lm_exc:
             logger.warning("CommentAgent: failed to record episodic memory: %s", _lm_exc)
 
@@ -1391,8 +1384,9 @@ async def reflect_node(
     store = comment_config.get("store")
     repository_id = state.get("repository_id")
     project_id = state.get("project_id") or repository_id
+    node_purpose = node.get("summary", {}).get("purpose", "")
     try:
-        await langmem_manager.record_episodic_memory(
+        recorded = await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repository_id,
@@ -1403,10 +1397,17 @@ async def reflect_node(
                 "kind": node.get("kind", ""),
                 "language": language,
                 "node_uri": node.get("uri", ""),
+                "purpose": node_purpose,
                 "event": "success",
             },
         )
-        logger.info("CommentAgent: recorded episodic memory for reflect_node success")
+        if recorded:
+            logger.info("CommentAgent: recorded episodic memory for reflect_node success")
+        else:
+            logger.warning(
+                "CommentAgent: episodic memory not persisted for reflect_node success "
+                "(store missing or write failed)"
+            )
     except Exception as _lm_exc:
         logger.warning("CommentAgent: failed to record episodic success memory: %s", _lm_exc)
 

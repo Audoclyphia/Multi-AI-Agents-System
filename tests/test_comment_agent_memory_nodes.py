@@ -1,96 +1,183 @@
-"""Integration tests for CommentAgent memory and preference workflow nodes.
-
-Runs with:
-    pytest tests/test_comment_agent_memory_nodes.py
-"""
+"""Integration tests for CommentAgent memory and preference workflow nodes."""
 
 import pytest
-from app.agents.DocSynthesizer.CommentAgent.nodes import (
-    retrieve_memories_node,
-    update_memories_node,
-    build_prompt_node,
-)
-from app.agents.DocSynthesizer.CommentAgent.state import CommentVerbosity
+from unittest.mock import AsyncMock, MagicMock
+
+from app.agents.DocSynthesizer import langmem_manager
+from app.agents.DocSynthesizer.langmem_manager import ProceduralRule
+
+
+def _comment_nodes():
+    pytest.importorskip("langchain_neo4j")
+    from app.agents.DocSynthesizer.CommentAgent import nodes as comment_nodes
+    return comment_nodes
+
 
 @pytest.mark.asyncio
-async def test_retrieve_memories_node():
+async def test_retrieve_memories_node_reads_langmem_episodic_and_procedural():
+    comment_nodes = _comment_nodes()
     store = {}
     repo_id = "test/repo"
+    project_id = repo_id
     user_id = "user123"
 
-    # Populate store with mock hierarchical data
-    # Repo namespace: ("comment", repo_id)
-    store[("comment", repo_id)] = [
-        {"type": "good_example", "kind": "FUNCTION", "language": "python", "comment": "Repo Success"}
+    await langmem_manager.record_episodic_memory(
+        store=store,
+        project_id=project_id,
+        repo_id=repo_id,
+        content=(
+            "[Quality check failure] FUNCTION 'calcTotal': "
+            "Comment is not semantically relevant. Bad comment: Adds numbers."
+        ),
+        metadata={
+            "agent": "comment",
+            "kind": "FUNCTION",
+            "language": "python",
+            "purpose": "Calculate the sum of invoice line items.",
+            "bad_comment": "Adds numbers.",
+        },
+    )
+    await langmem_manager.record_episodic_memory(
+        store=store,
+        project_id=project_id,
+        repo_id=repo_id,
+        content="[QA failure] Agent: comment. Reason: Overall bad comment style",
+        metadata={
+            "agent": "comment",
+            "source": "qa_verifier",
+            "purpose": "QA verifier failure correction",
+        },
+    )
+    store[("audoclyphia", project_id, "procedural")] = [
+        {
+            "rule": "Semantic relevance",
+            "context": "python comments",
+            "instruction": "Describe behavior, not the function name.",
+        }
     ]
-    # Global namespace: ("_global_", "comment")
-    store[("_global_", "comment")] = [
-        {"type": "good_example", "kind": "FUNCTION", "language": "python", "comment": "Global Success"}
-    ]
-    # User namespace: ("_user_", user_id)
     store[("_user_", user_id)] = [
         {"type": "preference", "category": "tone", "value": "concise"}
     ]
 
     state = {
         "repository_id": repo_id,
+        "project_id": project_id,
         "user_id": user_id,
-        "config": {"store": store},
+        "config": {"store": store, "language": "python"},
     }
 
-    result = await retrieve_memories_node(state)
+    result = await comment_nodes.retrieve_memories_node(state)
 
-    # Check results
-    assert "memories" in result
-    assert "user_preferences" in result
     assert len(result["user_preferences"]) == 1
     assert result["user_preferences"][0]["value"] == "concise"
+    assert len(result["procedural_rules"]) == 1
+    assert result["procedural_rules"][0]["rule"] == "Semantic relevance"
 
-    # Flat memories should include both global and repo entries
-    comments = [m.get("comment") for m in result["memories"]]
-    assert "Repo Success" in comments
-    assert "Global Success" in comments
+    memories = result["memories"]
+    assert len(memories) == 2
+    purposes = {m.get("purpose") for m in memories}
+    assert "Calculate the sum of invoice line items." in purposes
+    assert "QA verifier failure correction" in purposes
+    failure = next(
+        m for m in memories
+        if m["type"] == "failure_pattern" and "semantic" in m["failure_reason"].lower()
+    )
+    assert failure["bad_comment"] == "Adds numbers."
 
 
 @pytest.mark.asyncio
-async def test_update_memories_node():
+async def test_update_memories_node_consolidates_episodic_into_procedural(monkeypatch):
+    comment_nodes = _comment_nodes()
     store = {}
     repo_id = "test/repo"
-    
-    memory_entries = [
+    project_id = repo_id
+
+    await langmem_manager.record_episodic_memory(
+        store=store,
+        project_id=project_id,
+        repo_id=repo_id,
+        content="[Quality check failure] FUNCTION 'foo': not relevant",
+        metadata={"agent": "comment", "purpose": "Validate user input"},
+    )
+
+    mock_mgr = AsyncMock()
+    mock_mgr.ainvoke = AsyncMock(return_value={
+        "memories": [
+            ProceduralRule(
+                rule="Stay relevant",
+                context="python FUNCTION comments",
+                instruction="Match comment semantics to code purpose.",
+            )
+        ]
+    })
+    monkeypatch.setattr(
+        "app.agents.DocSynthesizer.langmem_manager.create_memory_manager",
+        MagicMock(return_value=mock_mgr),
+    )
+    monkeypatch.setattr(
+        "app.agents.DocSynthesizer.langmem_manager._get_consolidation_llm",
+        MagicMock(),
+    )
+
+    state = {
+        "repository_id": repo_id,
+        "project_id": project_id,
+        "config": {"store": store},
+    }
+
+    result = await comment_nodes.update_memories_node(state)
+    assert result["current_step"] == "complete"
+
+    rules = store[("audoclyphia", project_id, "procedural")]
+    assert len(rules) == 1
+    assert rules[0]["rule"] == "Stay relevant"
+
+
+@pytest.mark.asyncio
+async def test_build_prompt_node_includes_episodic_failure_with_purpose():
+    comment_nodes = _comment_nodes()
+    from app.agents.DocSynthesizer.CommentAgent.state import CommentVerbosity
+
+    node = {
+        "name": "calc_total",
+        "kind": "FUNCTION",
+        "uri": "repo://test/repo#calc_total",
+        "summary": {"purpose": "Calculate sum total of prices."},
+    }
+
+    memories = [
         {
-            "type": "good_example",
+            "type": "failure_pattern",
             "kind": "FUNCTION",
             "language": "python",
-            "comment": "Fully descriptive comment for a function.",
-            "purpose": "A neat helper.",
+            "purpose": "Calculate sum total of prices.",
+            "failure_reason": "Comment is not semantically relevant",
+            "bad_comment": "Adds numbers together",
         }
     ]
 
     state = {
-        "repository_id": repo_id,
-        "config": {"store": store},
-        "memory_entries": memory_entries,
+        "current_node": node,
+        "memories": memories,
+        "config": {
+            "language": "python",
+            "verbosity": CommentVerbosity.STANDARD,
+        },
     }
 
-    result = await update_memories_node(state)
-    assert result["current_step"] == "complete"
+    result = await comment_nodes.build_prompt_node(state)
+    prompt = result["current_prompt"]
 
-    # Verify both repository and global memory pools updated
-    repo_pool = store.get(("comment", repo_id))
-    global_pool = store.get(("_global_", "comment"))
-
-    assert repo_pool is not None
-    assert len(repo_pool) == 1
-    assert repo_pool[0]["comment"] == "Fully descriptive comment for a function."
-
-    assert global_pool is not None
-    assert len(global_pool) == 1
-    assert global_pool[0]["comment"] == "Fully descriptive comment for a function."
+    assert "What NOT to do" in prompt
+    assert "semantically relevant" in prompt
+    assert "Adds numbers together" in prompt
 
 
 @pytest.mark.asyncio
 async def test_build_prompt_node_with_user_preferences():
+    comment_nodes = _comment_nodes()
+    from app.agents.DocSynthesizer.CommentAgent.state import CommentVerbosity
+
     node = {
         "name": "calc_total",
         "kind": "FUNCTION",
@@ -112,11 +199,9 @@ async def test_build_prompt_node_with_user_preferences():
         },
     }
 
-    result = await build_prompt_node(state)
-    
-    assert "current_prompt" in result
+    result = await comment_nodes.build_prompt_node(state)
     prompt = result["current_prompt"]
-    
+
     assert "## User Preferences" in prompt
     assert "Tone: concise and neat" in prompt
     assert "Audience: beginners" in prompt

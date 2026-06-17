@@ -392,7 +392,9 @@ async def log_qa_failure_memory(
         "readme": "readme",
         "api": "api",
         "diagrams": "uml",
-        "comments": "comment"
+        "comments": "comment",
+        "comment": "comment",
+        "comment_agent": "comment",
     }
     name = name_mapping.get(agent_name, "readme")
     if name == "comment":
@@ -466,7 +468,11 @@ async def log_qa_failure_memory(
             project_id=project_id,
             repo_id=repository_id,
             content=f"[QA failure] Agent: {name}. Reason: {failure_text}",
-            metadata={"agent": name, "source": "qa_verifier"},
+            metadata={
+                "agent": name,
+                "source": "qa_verifier",
+                "purpose": "QA verifier failure correction",
+            },
         )
         logger.info("log_qa_failure_memory: episodic memory recorded for agent %s", name)
     except Exception as e:
