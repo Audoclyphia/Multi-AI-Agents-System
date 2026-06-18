@@ -227,28 +227,6 @@ async def retrieve_memories_node(
 # 3. Resolve Nodes from URIs (replaces get_modified_files)
 # ============================================================================
 
-def _extract_relative_path(uri: str, repo_id: str) -> str:
-    """Extract relative file path from a node URI or a file path that might be a URI."""
-    if not uri:
-        return ""
-    # Strip the fragment identifier (#...)
-    path_part = uri.split("#")[0]
-    # Strip repo_id prefix if present
-    if repo_id:
-        repo_prefix = repo_id
-        if not repo_prefix.endswith("/"):
-            repo_prefix += "/"
-        if path_part.startswith(repo_prefix):
-            return path_part[len(repo_prefix):]
-    # Fallback: remove prefix repo:// and then skip owner/repo
-    clean_path = path_part.removeprefix("repo://")
-    if "://" in clean_path or not clean_path:
-        return clean_path
-    parts = clean_path.split("/")
-    if len(parts) > 2:
-        return "/".join(parts[2:])
-    return clean_path
-
 
 def _truncate_snippet(snippet: str, max_chars: int = _MAX_SNIPPET_CHARS) -> str:
     """Keep batch prompts bounded while preserving the start and end of long snippets."""
@@ -297,54 +275,12 @@ async def resolve_nodes_from_uris_node(
             "CommentAgent: %d/%d URIs could not be resolved: %s",
             len(failed_uris), len(input_uris), failed_uris[:5],
         )
-
-    # Derive unique file paths from the resolved nodes first to prevent function URIs as file paths.
-    derived_files = []
-    seen_files = set()
     
-    # Map input_files to preserve their existing fields (language, state, content)
-    input_files_dict = {}
+    modified_files = []
     for f in state.get("input_files") or []:
         if isinstance(f, dict) and f.get("path"):
-            input_files_dict[f["path"]] = f
-            normalized_p = _extract_relative_path(f["path"], repo_id)
-            input_files_dict[normalized_p] = f
-
-    for node in resolved_nodes:
-        f_path = node.get("file_path")
-        if f_path and f_path not in seen_files:
-            seen_files.add(f_path)
-            matching_file = input_files_dict.get(f_path)
-            if matching_file:
-                # Retain the exact dict structure
-                derived_files.append(matching_file)
-            else:
-                derived_files.append({
-                    "path": f_path,
-                    "language": node.get("language") or "",
-                    "state": "MODIFIED",
-                })
-
-    # Fallback to input_files if no nodes resolved successfully
-    if not derived_files:
-        for f in state.get("input_files") or []:
-            if isinstance(f, dict) and f.get("path"):
-                p = _extract_relative_path(f["path"], repo_id)
-                derived_files.append({
-                    "path": p,
-                    "language": f.get("language") or "",
-                    "state": f.get("state") or "MODIFIED",
-                })
-            elif isinstance(f, str):
-                p = _extract_relative_path(f, repo_id)
-                derived_files.append({
-                    "path": p,
-                    "language": "",
-                    "state": "MODIFIED",
-                })
-
-    modified_files = derived_files
-
+            modified_files.append(f)
+    
     logger.info(
         "CommentAgent: resolved %d/%d URIs across %d files",
         len(resolved_nodes), len(input_uris), len(modified_files),
@@ -716,12 +652,9 @@ async def process_file_node(
     for f in input_files:
         # Account for both 'filename' (gRPC payload style) and 'path'
         f_name = f.get("path") or f.get("filename")
-        if f_name:
-            if "://" in f_name or "#" in f_name:
-                f_name = _extract_relative_path(f_name, state.get("repository_id", ""))
-            if f_name == file_path:
-                content = f.get("content", "")
-                break
+        if f_name == file_path:
+            content = f.get("content", "")
+            break
 
     if not content:
         logger.warning("CommentAgent: %s missing from orchestrator file payload", file_path)
@@ -1421,7 +1354,7 @@ async def reflect_node(
     # ── LangMem: record episodic memory for this success ──────────────────
     store = comment_config.get("store")
     repository_id = state.get("repository_id")
-    project_id = state.get("project_id") or repository_id
+    project_id = state.get("project_id")
     node_purpose = node.get("summary", {}).get("purpose", "")
     node_name = node.get("name", "")
     try:
@@ -1512,13 +1445,10 @@ async def store_edit_node(
     if node.get("kind") == 'FILE':
         for file in state.get("input_files") or []:
             f_name = file.get("path")
-            if f_name:
-                if "://" in f_name or "#" in f_name:
-                    f_name = _extract_relative_path(f_name, state.get("repository_id", ""))
-                if f_name == node.get("file_path"):
-                    content = file.get("content", "")
-                    code_lines = len(content.split('\n'))
-                    break
+            if f_name == node.get("file_path"):
+                content = file.get("content", "")
+                code_lines = len(content.split('\n'))
+                break
     raw_end_line   = meta.get("end_line", raw_start_line + code_lines - 1)       # stored in metadata_json same as start_line
     language = node.get("language") or state["config"].get("language", "python")
 

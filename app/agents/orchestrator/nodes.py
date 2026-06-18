@@ -1092,7 +1092,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     repository_context: Optional[Dict[str, Any]] = _extract_repository_context(task_data)
 
     # Setup project documentation debounce and cross-repo context
-    project_id = _extract_project_id(state, repo_id)
+    project_id = task_data.get("project_id")
 
     skip_project_readme = False
     if project_id:
@@ -1234,6 +1234,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
                 agent_feedback=agent_feedback,
+                project_id=task_data.get("project_id")
             )
         else:
             logger.info("Orchestrator: Invoking DocSynthesizer (initialize mode) with final configs: %s", agent_configs)
@@ -1250,6 +1251,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 deleted_nodes=deleted_nodes,
                 files=files,
                 agent_feedback=agent_feedback,
+                project_id=task_data.get("project_id")
             )
 
         content = agent_result.content

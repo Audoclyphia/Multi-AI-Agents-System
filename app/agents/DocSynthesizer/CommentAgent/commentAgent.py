@@ -255,6 +255,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             "repository_id": self.knowledge_graph.repo_id,
             "task_id": kwargs.get("task_id", ""),
             "user_id": kwargs.get("user_id"),
+            "project_id": kwargs.get("project_id", ""),
             "input_node_uris": kwargs.get("input_node_uris", []),
             "input_files": kwargs.get("input_files", []),
             "config": kwargs.get("config", self._get_default_config()),
@@ -300,6 +301,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
         qa_feedback: Optional[Dict[str, Any]] = None,
         user_id: Optional[str] = None,
         user_preferences: Optional[List[Dict[str, Any]]] = None,
+        project_id: str = ""
     ) -> Dict[str, Any]:
         """Generate comments for the specified node URIs.
 
@@ -346,6 +348,7 @@ class CommentAgent(BaseAgent[CommentAgentState]):
             qa_feedback=qa_feedback,
             user_id=user_id,
             user_preferences=user_preferences,
+            project_id=project_id
         )
 
         initial_state.update({

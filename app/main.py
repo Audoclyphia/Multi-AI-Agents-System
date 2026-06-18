@@ -327,6 +327,7 @@ class WorkflowRuntime:
             "current_api_doc_files": current_api_doc_files,
             "current_change_log_file": current_changelog_content,
             "agent_configs": agent_configs,
+            "project_id": task.config.get("project_id")
         }
 
     @staticmethod

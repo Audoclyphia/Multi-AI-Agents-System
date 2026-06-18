@@ -157,6 +157,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "messages": [],
             "agent_type": AgentType.DOC_SYNTHESIZER,
             "repository_id": kwargs.get("repository_id", ""),
+            "project_id": kwargs.get("project_id", ""),
             "task_id": kwargs.get("task_id", ""),
             "user_id": kwargs.get("user_id"),  # Optional user for personalized memory
             "task_type": kwargs.get("task_type", "initialize"),
@@ -935,6 +936,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             qa_feedback=qa_feedback,
             user_id=user_id,
             user_preferences=user_preferences,
+            project_id=state.get("repository_context", {}).get("project_id", "")
         )
         # result = {"file_results": [...], "all_patches": [...], "files_processed": N, "total_comments": N}
         summary = (

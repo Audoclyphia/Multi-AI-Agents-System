@@ -285,6 +285,7 @@ class DocSynthesizerState(TypedDict, total=False):
 
     # Repository context
     repository_id: str
+    project_id: str
     task_id: str
     user_id: Optional[str]  # User identifier for personalized memory
     repository_context: Dict[str, Any]

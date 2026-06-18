@@ -116,6 +116,7 @@ class CommentAgentState(TypedDict, total=False):
     repository_id: str
     task_id: str
     user_id: Optional[str]
+    project_id: str
 
     # ── Configuration ──
     config: CommentConfig

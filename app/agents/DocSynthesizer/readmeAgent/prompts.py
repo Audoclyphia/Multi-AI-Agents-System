@@ -395,6 +395,8 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- What this module, feature, or project does.\n"
         "- Key benefit or primary responsibility.\n"
         "- Primary use case.\n\n"
+        "### Badge Guidance:\n"
+        "Only include badges that are relevant to the purpose of this specific document. For example, do NOT add a testing badge to CONTRIBUTING.md or a CI badge to a plain changelog.\n"
         "### Verbosity Guidance:\n"
         "- MINIMAL: Title + one sentence description.\n"
         "- STANDARD: Title + tagline + 2-3 sentence paragraph.\n"
@@ -524,26 +526,13 @@ SECTION_PROMPTS: Dict[str, str] = {
 
     "api": (
         "Generate the API Reference section.\n\n"
-        "### CRITICAL GROUNDING RULE:\n"
-        "Document ONLY the endpoints and handlers listed under "
-        "'## API Endpoints (from Knowledge Graph)' in the Repository Context above.\n"
-        "If that section says no endpoint details are available, write exactly:\n"
-        "  > API endpoint details are not available in the current context index.\n"
-        "Do NOT invent endpoint paths, HTTP methods, request/response schemas, "
-        "or handler signatures that are not explicitly present in the context.\n\n"
+        "### NOTE:\n"
+        "Do NOT generate API documentation here. Instead, reference the generated API file `api_documentation.yaml`.\n"
+        "Include a brief note linking to the file.\n"
         "### Requirements:\n"
         "- Use `## API Reference` or `## API` as header\n"
-        "- Document only the routes/handlers confirmed in the context\n"
+        "- Reference the external API documentation file.\n"
         "- {verbosity_instruction}\n\n"
-        "### Format (use only for endpoints confirmed in context):\n"
-        "### `METHOD /path`\n\n"
-        "Handler: `function_name` — Description from context.\n\n"
-        "**Parameters:** (only if present in context)\n"
-        "**Returns:** (only if present in context)\n\n"
-        "### Verbosity Guidance:\n"
-        "- MINIMAL: Route + one-line description per endpoint\n"
-        "- STANDARD: Route + handler name + purpose from context\n"
-        "- DETAILED: Route + handler + purpose + code snippet if available in context"
     ),
 
     "cli_reference": (
@@ -750,10 +739,14 @@ SECTION_PROMPTS: Dict[str, str] = {
 def get_badge_instructions(
     config: ReadmeConfig, context: Dict[str, Any]
 ) -> str:
-    """Get badge generation instructions based on config."""
+    """Get badge generation instructions based on config and file context.
+    Only include badges for main README.md; other markdown files should omit badges.
+    """
+    # If badges are disabled entirely
     if config["include_badges"] == BadgeStyle.NONE:
-        return "Do NOT include any badges in the README."
+        return "Do NOT include any badges in this document."
 
+    # Custom badge list
     if config["include_badges"] == BadgeStyle.CUSTOM:
         custom_badges = config.get("custom_badges", [])
         if custom_badges:
@@ -761,10 +754,16 @@ def get_badge_instructions(
             return f"Include ONLY these custom badges at the top:\n{badges_list}"
         return "No custom badges provided. Skip the badges section."
 
-    # DETECTED
+    # Detected badges – only for the main README
     detected = context.get("detected_badges", [])
-    if detected:
+    if context.get("file_path") == "README.md" and detected:
         return "Include these detected badges at the top of the document:\n" + "\n".join(detected)
+
+    # For non-README files, omit badges
+    if context.get("file_path") != "README.md":
+        return ""
+
+    # Default standard badges for README
     return (
         "Include standard open-source badges where appropriate. "
         "Use shields.io static badges for: build status, language version, license, "
@@ -1065,6 +1064,10 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
 
     # Filter out the current file (if specified)
     other_files = [ref for ref in markdown_references if ref.get("file_path") != current_file_path]
+    # Ensure the generated API documentation file is referenced
+    api_file = "api_documentation.yaml"
+    if not any(ref.get("file_path") == api_file for ref in other_files):
+        other_files.append({"title": "API Documentation", "file_path": api_file, "description": "Generated API reference file"})
     if not other_files:
         return ""
 
