@@ -344,30 +344,6 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         return translate_diagram_specs_to_uml_config(specs)
 
     @staticmethod
-    def _normalize_existing_readme(existing_raw: Any) -> str:
-        """Convert existing README payload to a plain string for the ReadmeAgent.
-
-        ``existing_docs["readme"]`` is a ``Dict[str, str]``
-        mapping ``file_path -> content`` to preserve per-file structure.
-        ReadmeAgent still expects a single ``str``.  We serialise the dict
-        with HTML comment headers so the LLM can distinguish file boundaries
-        while still receiving a plain string.
-
-        Falls back to ``str(existing_raw)`` for any other type so we never
-        silently pass a raw dict to an agent expecting a string.
-        """
-        if isinstance(existing_raw, str):
-            return existing_raw
-        if isinstance(existing_raw, dict):
-            parts = [
-                f"<!-- file: {path} -->\n{content}"
-                for path, content in existing_raw.items()
-                if path and isinstance(content, str) and content.strip()
-            ]
-            return "\n\n".join(parts)
-        return ""
-
-    @staticmethod
     def _supports_preloaded_context_kwargs(callable_obj: Any) -> bool:
         """Return True when callable supports retrieved/repository preloaded kwargs."""
         target = callable_obj
@@ -506,8 +482,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         )
 
         if is_native_readme_agent:
-            existing_raw = (state.get("existing_docs") or {}).get("readme", "")
-            existing = self._normalize_existing_readme(existing_raw)
+            existing = (state.get("existing_docs") or {}).get("readme", "")
 
             init_kwargs: Dict[str, Any] = {
                 "repository_id": repo_id,
@@ -539,7 +514,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             should_generate_project_readme = bool(preloaded_repo_ctx.get("is_main", False))
 
             if task_type == "update":
-                init_kwargs["existing_readme"] = existing
+                init_kwargs["existing_markdowns"] = existing
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
             
             if should_generate_project_readme and project_id:
@@ -547,7 +522,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     "project_id": project_id,
                     "project_name": preloaded_repo_ctx.get("project_name") or "",
                     "project_description": preloaded_repo_ctx.get("project_description") or "",
-                    "topology": {},
+                    "topology": state.get("cross_repo_topology", {}),
                     "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
                 }
                 
@@ -600,9 +575,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             return payload
 
         if task_type == "update":
-            existing_raw = (state.get("existing_docs") or {}).get("readme", "")
-            existing = self._normalize_existing_readme(existing_raw)
-            
+            existing = (state.get("existing_docs") or {}).get("readme", "")            
             # Extract changed files for backward compatibility in mock agents
             file_changes = state.get("file_changes") or []
             changed_file_paths = [

@@ -236,7 +236,7 @@ class WorkflowRuntime:
             return result
 
         # Map logical artifact -> possible doc_type values stored in DB
-        readme_candidates = ["README", "readme", "README.md"]
+        readme_candidates = ["README", "readme", "README.md", "OTHER"]
         changelog_candidates = ["CHANGELOG", "changelog", "CHANGELOG.md"]
         api_candidates = ["API_REFERENCE", "API_DOCUMENTATION", "API", "api"]
         diagram_candidates = ["DIAGRAM", "DIAGRAMS", "diagram", "diagrams", "uml"]

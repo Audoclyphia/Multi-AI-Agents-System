@@ -701,7 +701,7 @@ async def generate_sections_node(
     context = state.get("repository_context", {})
     planned_sections = state.get("planned_sections", [])
     context_chunks = state.get("retrieved_context", [])
-    existing_readme = state.get("existing_readme")
+    existing_markdowns = state.get("existing_markdowns", {})
     changed_files = _changed_file_paths_from_state(state)
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
@@ -967,7 +967,7 @@ async def generate_sections_node(
     main_content = await _generate_content(
         readme_config,
         list(planned_sections),
-        existing_readme,
+        existing_markdowns.get("README.md", ""),
         None,
         markdown_references=markdown_references,
         file_path="readme.md",
@@ -989,18 +989,15 @@ async def generate_sections_node(
             if include_folder_structure is False and "project_structure" in sections:
                 sections = [s for s in sections if s != "project_structure"]
 
-            use_existing = None
             file_path = str(output_cfg.get("file_path", ""))
-            if existing_readme and file_path.lower().endswith("readme.md"):
-                use_existing = existing_readme
-
+            existing_file = existing_markdowns.get(file_path, "")
             # Filter references to exclude the current file
             relevant_refs = [ref for ref in markdown_references if ref.get("file_path") != file_path]
 
             content = await _generate_content(
                 local_config,
                 sections,
-                use_existing,
+                existing_file,
                 output_cfg.get("title"),
                 markdown_references=relevant_refs,
                 file_path=file_path,
@@ -1027,147 +1024,149 @@ async def grounded_validation_node(
     state: ReadmeAgentState,
     config: RunnableConfig,
 ) -> Dict[str, Any]:
-    """Validate and improve the README with context grounding.
-
-    Unlike the old validation that only saw the draft, this node receives
-    both the README *and* the retrieved context so it can verify claims.
-    """
+    """Validate and improve all generated markdown files with context grounding."""
     llm = config.get("configurable", {}).get("llm")
-    readme = state.get("readme_content", "")
     readme_config = state["config"]
     context_chunks = state.get("retrieved_context", [])
-    readme_outputs = list(state.get("readme_outputs") or [])
-    existing_readme = state.get("existing_readme")
-    is_update = bool(existing_readme and readme_config.get("mode") == "update")
+    existing_markdowns = state.get("existing_markdowns") or {}
+    is_update = bool(existing_markdowns and readme_config.get("mode") == "update")
 
-    logger.info(
-        "grounded_validation: input readme %d chars", len(readme),
-    )
-
-    if llm is None or not readme:
-        logger.info(
-            "grounded_validation: skipping (llm=%s, readme_len=%d)",
-            "None" if llm is None else "present", len(readme),
-        )
+    if llm is None:
         return {
-            "readme_content": readme,
-            "readme_outputs": readme_outputs,
+            "readme_content": state.get("readme_content", ""),
+            "readme_outputs": state.get("readme_outputs", []),
             "current_step": "complete",
         }
 
-    # from ..tool_utils import build_context_digest
-    # digest = build_context_digest(context_chunks)
-    validation_prompt = build_grounded_validation_prompt(
-        readme_config,
-        context_chunks,
-        planned_sections=state.get("planned_sections") or [],
-    )
-
-    metadata: Dict[str, Any] = {}
-
-    try:
-        response = await llm.ainvoke([
-            SystemMessage(content=validation_prompt),
-            HumanMessage(content=f"Review and improve this README:\n\n{readme}"),
-        ])
-        validated = (response.content or "").strip()
-        logger.info(
-            "grounded_validation: LLM returned %d chars, "
-            "preview=%.200s",
-            len(validated), validated[:200],
+    async def _validate_document(
+        draft: str,
+        existing_content: str,
+        file_path: str,
+        sections: List[str]
+    ) -> tuple[str, Dict[str, Any]]:
+        if not draft:
+            return draft, {}
+            
+        validation_prompt = build_grounded_validation_prompt(
+            readme_config,
+            context_chunks,
+            planned_sections=sections,
         )
-
-        # Guard: if the validation LLM returned near-empty content,
-        # keep the original README instead of replacing it with nothing.
-        if len(validated) < 50:
-            logger.warning(
-                "grounded_validation: LLM returned near-empty response "
-                "(%d chars) — keeping original README (%d chars).",
-                len(validated), len(readme),
-            )
-            validated = readme
-    except Exception:
-        logger.exception("Validation failed — keeping original")
-        validated = readme
-
-    if is_update and existing_readme:
+        
+        metadata: Dict[str, Any] = {}
         try:
-            import difflib
-            diff_lines = list(difflib.unified_diff(
-                existing_readme.splitlines(keepends=True),
-                validated.splitlines(keepends=True),
-                fromfile="existing_readme",
-                tofile="proposed_readme",
-                n=3
-            ))
-            readme_diff = "".join(diff_lines)
-            if not readme_diff:
-                # No changes detected by diff
-                metadata["update_skipped"] = True
-                metadata["update_skip_reason"] = "No changes detected in diff."
-                validated = existing_readme
+            response = await llm.ainvoke([
+                SystemMessage(content=validation_prompt),
+                HumanMessage(content=f"Review and improve this markdown document ({file_path}):\n\n{draft}"),
+            ])
+            validated = (response.content or "").strip()
+            
+            if len(validated) < 50:
+                logger.warning(
+                    "grounded_validation: LLM returned near-empty response for %s "
+                    "(%d chars) — keeping original draft.",
+                    file_path, len(validated),
+                )
+                validated = draft
             else:
-                decision_prompt = build_update_needed_prompt(readme_diff)
-                decision_resp = await llm.ainvoke([
-                    HumanMessage(content=decision_prompt),
-                ])
-                decision = _parse_json_payload(decision_resp.content)
-                if decision.get("should_update") is False:
-                    metadata["update_skipped"] = True
-                    metadata["update_skip_reason"] = decision.get("reason")
-                    validated = existing_readme
+                logger.info(
+                    "grounded_validation: LLM validated %s, returned %d chars.",
+                    file_path, len(validated),
+                )
         except Exception:
-            logger.exception("Update-needed check failed — proceeding with update")
+            logger.exception("Validation failed for %s — keeping original draft", file_path)
+            validated = draft
 
-    logger.info(
-        "grounded_validation: final output %d chars", len(validated),
-    )
+        if is_update and existing_content:
+            try:
+                import difflib
+                diff_lines = list(difflib.unified_diff(
+                    existing_content.splitlines(keepends=True),
+                    validated.splitlines(keepends=True),
+                    fromfile=f"existing_{file_path}",
+                    tofile=f"proposed_{file_path}",
+                    n=3
+                ))
+                readme_diff = "".join(diff_lines)
+                if not readme_diff:
+                    metadata["update_skipped"] = True
+                    metadata["update_skip_reason"] = "No changes detected in diff."
+                    validated = existing_content
+                else:
+                    decision_prompt = build_update_needed_prompt(readme_diff)
+                    decision_resp = await llm.ainvoke([
+                        HumanMessage(content=decision_prompt),
+                    ])
+                    decision = _parse_json_payload(decision_resp.content)
+                    if decision.get("should_update") is False:
+                        metadata["update_skipped"] = True
+                        metadata["update_skip_reason"] = decision.get("reason")
+                        validated = existing_content
+            except Exception:
+                logger.exception("Update-needed check failed for %s — proceeding with update", file_path)
+                
+        return validated, metadata
 
-    # ── Memory: record episodic memory via LangMem ───────────────────────
+    # 1. Validate main README
+    main_draft = state.get("readme_content", "")
+    main_existing = existing_markdowns.get("README.md", "")
+    val_main, main_metadata = await _validate_document(main_draft, main_existing, "README.md", state.get("planned_sections") or [])
+
+    # 2. Validate custom outputs
+    readme_outputs = list(state.get("readme_outputs") or [])
+    val_outputs = []
+    for out in readme_outputs:
+        file_path = out.get("file_path", "")
+        draft = out.get("content", "")
+        existing_content = existing_markdowns.get(file_path, "")
+        val_content, _ = await _validate_document(draft, existing_content, file_path, []) ## to fix
+        
+        new_out = dict(out)
+        new_out["content"] = val_content
+        val_outputs.append(new_out)
+
+    # Memory recording for main readme
     store = config.get("configurable", {}).get("store")
     repo_id_mem = state.get("repository_id", "")
     project_id = state.get("project_id") or repo_id_mem
-    readme_cfg = state.get("config", {})
     
-    if validated and len(validated) >= 50:
-        # Success case
+    if val_main and len(val_main) >= 50:
         await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repo_id_mem,
-            content=f"[README success] Generated complete README ({len(validated)} chars). "
-                   f"Tone: {readme_cfg.get('tone', 'N/A')}, "
-                   f"Audience: {readme_cfg.get('audience', 'N/A')}, "
-                   f"Verbosity: {readme_cfg.get('verbosity', 'N/A')}. "
-                   f"Preview: {validated[:200]}...",
+            content=f"[README success] Generated complete README ({len(val_main)} chars). "
+                   f"Tone: {readme_config.get('tone', 'N/A')}, "
+                   f"Audience: {readme_config.get('audience', 'N/A')}, "
+                   f"Verbosity: {readme_config.get('verbosity', 'N/A')}. "
+                   f"Preview: {val_main[:200]}...",
             metadata={
                 "agent": "readme",
                 "event": "success",
-                "tone": str(readme_cfg.get("tone", "")),
-                "audience": str(readme_cfg.get("audience", "")),
-                "verbosity": str(readme_cfg.get("verbosity", "")),
-                "length": len(validated),
+                "tone": str(readme_config.get("tone", "")),
+                "audience": str(readme_config.get("audience", "")),
+                "verbosity": str(readme_config.get("verbosity", "")),
+                "length": len(val_main),
             },
         )
-    elif len(validated) < 50:
-        # Failure case
+    elif len(val_main) < 50:
         await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repo_id_mem,
-            content=f"[README failure] LLM returned near-empty README ({len(validated)} chars). "
-                   f"Output: {validated[:100]}",
+            content=f"[README failure] LLM returned near-empty README ({len(val_main)} chars). "
+                   f"Output: {val_main[:100]}",
             metadata={
                 "agent": "readme",
                 "event": "failure",
                 "failure_reason": "near_empty_output",
-                "length": len(validated),
+                "length": len(val_main),
             },
         )
 
     return {
-        "readme_content": validated,
-        "readme_outputs": readme_outputs,
-        "metadata": metadata,
+        "readme_content": val_main,
+        "readme_outputs": val_outputs,
+        "metadata": main_metadata,
         "current_step": "complete",
     }
