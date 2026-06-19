@@ -484,18 +484,28 @@ class Neo4jKG(KnowledgeGraphProvider):
         - Non-CLASS 1-hop neighbours are returned as-is (1 hop).
         - CLASS nodes found at 1 hop are included, and their own
           direct neighbours are also returned (2 hops through CLASS).
+        - DTOs and models related to FUNCTION/ENDPOINT are included (3 hops).
         """
         cypher = """
         // 1-hop: all direct neighbours (any kind)
         MATCH (src:KGNode {uri: $uri})-[r]->(dst:KGNode)
-        RETURN DISTINCT properties(dst) AS dst_props, type(r) AS rel_type
+        RETURN DISTINCT properties(dst) AS dst_props, type(r) AS rel_type, 1 AS hop
 
         UNION
 
         // 2-hop: neighbours of CLASS nodes found at 1 hop
         MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(dst:KGNode)
         WHERE mid.kind = 'CLASS'
-        RETURN DISTINCT properties(dst) AS dst_props, type(r2) AS rel_type
+        RETURN DISTINCT properties(dst) AS dst_props, type(r2) AS rel_type, 2 AS hop
+
+        UNION
+
+        // 3-hop: DTOs and models related to FUNCTION/ENDPOINT
+        MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(mid2:KGNode)-[r3]->(dst:KGNode)
+        WHERE mid.kind IN ('FUNCTION', 'CLASS')
+          AND mid2.kind IN ('CLASS', 'INTERFACE')
+          AND dst.kind IN ('CLASS', 'INTERFACE')
+        RETURN DISTINCT properties(dst) AS dst_props, type(r3) AS rel_type, 3 AS hop
         """
         rows = self.query(cypher, {"uri": node_uri}) or []
         return [self._props_to_node(row["dst_props"]) for row in rows]

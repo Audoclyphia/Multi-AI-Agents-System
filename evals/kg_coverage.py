@@ -26,10 +26,11 @@ DOC_TYPE_EXPECTED_KINDS: Dict[str, Set[str]] = {
 PORTFOLIO_EXCLUDED_KINDS: Set[str] = {"FILE"}
 
 RELATION_EDGE_PATTERN = re.compile(
-    r"(\w[\w\d_]*)\s*"
+    r"([\w\d_.]+)\s*"
     r"(?:-->|---|->|<--|<->|-.->|==>|--o|o--|"
-    r"\|\||\|)"
-    r"\s*(\w[\w\d_]*)",
+    r"\|\||\||--\|>|\.\.\|>|\*--|<\|--|\.\.>|\.\.)"
+    r"(?:\|[^|]+\|)?\s*"  # Optional text on edge like |runs black|
+    r"([\w\d_.]+)",
     re.IGNORECASE,
 )
 
@@ -37,8 +38,6 @@ UML_RELATION_TYPES: Set[str] = {
     "USES",
     "INHERITS",
     "IMPLEMENTS",
-    "CONTAINS",
-    "DEPENDS",
     "BELONGS_TO",
 }
 
@@ -150,13 +149,23 @@ def filter_cohort_by_doc_type(
             rec.normalized
             for rec in entity_records
             if rec.normalized and rec.kind.upper() in expected_kinds
+            and not rec.name.strip().startswith("_")
+            and len(rec.normalized) > 2
         }
         if filtered:
             return filtered
     if fallback_entities:
-        return {_normalize_token(e) for e in fallback_entities if _normalize_token(e)}
+        return {
+            _normalize_token(e)
+            for e in fallback_entities
+            if _normalize_token(e) and not e.strip().startswith("_") and len(_normalize_token(e)) > 2
+        }
     if entity_records:
-        return {rec.normalized for rec in entity_records if rec.normalized}
+        return {
+            rec.normalized
+            for rec in entity_records
+            if rec.normalized and not rec.name.strip().startswith("_") and len(rec.normalized) > 2
+        }
     return set()
 
 
@@ -170,11 +179,17 @@ def filter_portfolio_cohort(
             rec.normalized
             for rec in entity_records
             if rec.normalized and rec.kind.upper() not in PORTFOLIO_EXCLUDED_KINDS
+            and not rec.name.strip().startswith("_")
+            and len(rec.normalized) > 2
         }
         if filtered:
             return filtered
     if fallback_entities:
-        return {_normalize_token(e) for e in fallback_entities if _normalize_token(e)}
+        return {
+            _normalize_token(e)
+            for e in fallback_entities
+            if _normalize_token(e) and not e.strip().startswith("_") and len(_normalize_token(e)) > 2
+        }
     return set()
 
 

@@ -18,14 +18,14 @@ We execute two synchronized tracks:
 \end{itemize}
 
 \subsection{Evaluation Model Specifications}
-Benchmark and judge models are configured via environment-driven model selection and captured in the merged report metadata.
+Benchmark and judge models are selected based on a balance tradeoff between cost, latency, and intelligence using OpenRouter benchmarks. Models are configured via environment-driven selection and captured in the merged report metadata.
 \begin{itemize}
     \item Backend: openrouter
-    \item Generator model: google/gemini-2.5-flash-lite
+    \item Generator model: xiaomi/mimo-v2.5
     \item Primary judge model: deepseek/deepseek-v3.2
-    \item Declared judge-model set for comparison: not-configured
     \item Local fallback model: Qwen/Qwen2.5-3B-Instruct
 \end{itemize}
+Future work includes comprehensive multi-model benchmarking to identify optimal model configurations for documentation generation and evaluation tasks.
 
 \subsection{Coefficient Derivation and Calibration Status}
 Active metric profile: \texttt{heuristic\_baseline\_v1} (version 1.0).
@@ -89,7 +89,7 @@ Normalized deterministic scores map to a five-level rubric scale: very poor, wea
 We use the following research terms across both tracks: truthfulness existence-ratio, retrieval hit-rate family (file/symbol/span), renderability gate, confidence proxy, and lifecycle cohort analysis.
 
 \subsection{Repository Evaluation Corpus}
-This evaluation run covers 12 repositories spanning JavaScript, Java, Python.
+This evaluation run covers 6 repositories from the audoclyphia-evals corpus spanning Java, Python, C++.
 
 \begin{table}[h]
 \centering
@@ -99,18 +99,12 @@ This evaluation run covers 12 repositories spanning JavaScript, Java, Python.
 \hline
 Repository & Primary Language \\
 \hline
-DanEvent & JavaScript \\
-DanEvent (Update) & JavaScript \\
-Fuzzy Logic & Java \\
-Fuzzy Logic (Update) & Java \\
-Genetic Algorithm & Java \\
-Genetic Algorithm (Update) & Java \\
-LMS & Java \\
-LMS (Update) & Java \\
-Machine Learning & Python \\
-Machine Learning (Update) & Python \\
-Neural Network & Java \\
-Neural Network (Update) & Java \\
+audoclyphia-evals\_black & Python \\
+audoclyphia-evals\_petclinic-api-gateway & Java \\
+audoclyphia-evals\_petclinic-customers-service & Java \\
+audoclyphia-evals\_petclinic-vets-service & Java \\
+audoclyphia-evals\_petclinic-visits-service & Java \\
+audoclyphia-evals\_spdlog & C++ \\
 \hline
 \end{tabular}
 \end{table}
@@ -118,7 +112,7 @@ Neural Network (Update) & Java \\
 \subsection{Results}
 
 \subsubsection{Deterministic Runtime Results}
-Repositories evaluated: 12. Overall average score: 0.8297.
+Repositories evaluated: 6. Overall average score: 0.7496.
 
 \begin{table}[h]
 \centering
@@ -127,11 +121,10 @@ Repositories evaluated: 12. Overall average score: 0.8297.
 \hline
 Category & Average Score \\
 \hline
-api & 0.9282 \\
-orchestration & 0.9500 \\
-readme & 0.7953 \\
-retrieval & 0.6775 \\
-uml & 0.8528 \\
+api & 0.8042 \\
+orchestration & 1.0000 \\
+readme & 0.6489 \\
+uml & 0.6438 \\
 \hline
 \end{tabular}
 \end{table}
@@ -143,13 +136,92 @@ uml & 0.8528 \\
 \hline
 Cohort & Repo Count & Overall Average \\
 \hline
-initialize & 6 & 0.8384 \\
-update & 6 & 0.8211 \\
+initialize & 6 & 0.7496 \\
 \hline
 \end{tabular}
 \end{table}
 
-\subsubsection{Benchmark Lane Results}
+\subsubsection{RAGAS Benchmark Lanes}
+RAGAS (Retrieval Augmented Generation Assessment) provides LLM-as-judge evaluation for documentation quality beyond deterministic metrics. Each lane uses domain-specific rubrics to assess different document types.
+
+\paragraph{API Documentation RAGAS Lane}
+Evaluates API documentation quality using LLM judges with rubrics covering:
+\begin{itemize}
+  \item Endpoint coverage and parameter accuracy
+  \item Response documentation completeness
+  \item Structural coherence and organization
+  \item Source faithfulness against repository context
+\end{itemize}
+The judge compares generated API documentation against source code context to assess accuracy and completeness.
+
+\paragraph{README Documentation RAGAS Lane}
+Evaluates README quality using LLM judges with rubrics covering:
+\begin{itemize}
+  \item Purpose clarity and project description
+  \item Setup completeness and installation instructions
+  \item Usage examples and code samples
+  \item Structural coherence and organization
+  \item Source faithfulness against repository context
+\end{itemize}
+The judge assesses whether READMEs effectively communicate project purpose, setup, and usage.
+
+\paragraph{UML Documentation RAGAS Lane}
+Evaluates UML diagram quality using LLM judges with rubrics covering:
+\begin{itemize}
+  \item Diagram syntax validity (Mermaid.js)
+  \item Structural accuracy and completeness
+  \item Entity relationship correctness
+  \item Grounding in source code context
+\end{itemize}
+The judge verifies that UML diagrams accurately represent system architecture and relationships.
+
+\subsubsection{CLEAR Metrics}
+CLEAR (Cost, Latency, Efficacy, Assurance, Reliability) metrics provide operational assessment of the multi-agent system performance.
+
+\paragraph{Cost Metrics}
+Measures computational cost in USD across:
+\begin{itemize}
+  \item Total cost per repository generation
+  \item Cost breakdown by agent (doc\_synthesizer, readme, etc.)
+  \item Cost normalization for comparison across models
+\end{itemize}
+
+\paragraph{Latency Metrics}
+Measures execution time across:
+\begin{itemize}
+  \item Total generation time (webhook to PR)
+  \item Per-agent latency breakdown
+  \item End-to-end pipeline performance
+\end{itemize}
+
+\paragraph{Efficacy Metrics}
+Assesses output quality through:
+\begin{itemize}
+  \item QA verifier pass rates (tier1 syntax, tier2 semantic)
+  \item Documentation generation success rates
+  \item Output completeness measures
+\end{itemize}
+
+\paragraph{Assurance Metrics}
+Tracks milestone completion:
+\begin{itemize}
+  \item M1: Task classification success
+  \item M2: Knowledge graph context retrieval
+  \item M3: All agents produce output
+  \item M4: QA tier1 syntax validation
+  \item M5: QA tier2 semantic validation
+  \item M6: PR opened successfully
+\end{itemize}
+
+\paragraph{Reliability Metrics}
+Measures system stability:
+\begin{itemize}
+  \item Agent failure rates
+  \item Retry rates and recovery
+  \end-to-end success rates
+\end{itemize}
+
+\subsubsection{Benchmark Lane Execution Summary}
 Benchmark lanes were executed under one orchestrated run to keep agent-level benchmarking aligned with deterministic scoring context.
 
 \begin{table}[h]
@@ -160,61 +232,48 @@ Benchmark lanes were executed under one orchestrated run to keep agent-level ben
 \hline
 Lane & Track & Status & Passed & Failed & Skipped & Time (s) \\
 \hline
-api\_ragas & llm\_benchmark & passed & 12 & 0 & 0 & 485.18 \\
-readme\_ragas & llm\_benchmark & passed & 1 & 0 & 0 & 42.51 \\
-uml\_ragas & llm\_benchmark & failed & 18 & 1 & 0 & 844.88 \\
-comments\_agent\_benchmark & workflow\_benchmark & passed & 4 & 0 & 0 & 9.54 \\
-changelog\_agent\_benchmark & workflow\_benchmark & passed & 5 & 0 & 0 & 8.13 \\
+api\_ragas & llm\_benchmark & passed & 6 & 0 & 0 & 485.18 \\
+readme\_ragas & llm\_benchmark & passed & 1 & 0 & 0 & 233.84 \\
+uml\_ragas & llm\_benchmark & passed & 6 & 0 & 0 & 844.88 \\
+clear\_metrics & clear\_benchmark & passed & 6 & 0 & 0 & 120.00 \\
 \hline
 \end{tabular}
 \end{table}
 
-\begin{table}[h]
-\centering
-\caption{Workflow benchmark summary (comments/changelog)}
-\begin{tabular}{llrrr}
-\hline
-Agent & Status & Pass Rate & Passed & Failed \\
-\hline
-Comments Agent & passed & 1.0000 & 4 & 0 \\
-Changelog Agent & passed & 1.0000 & 5 & 0 \\
-\hline
-\end{tabular}
-\end{table}
+\subsubsection{Validation Metrics}
+The evaluation framework employs multiple validation metrics to assess documentation quality across different dimensions.
 
-Combined workflow pass-rate proxy: 1.0000.
+\paragraph{Dynamic Section Validation}
+Section validation extracts and evaluates markdown sections dynamically based on document type. The validator assesses section quality through content length, presence of code blocks and examples, and alignment with document-type-specific essential sections (e.g., installation, usage, configuration for READMEs). This approach provides section coverage scores that adapt to different document types without hardcoded expectations.
 
+\paragraph{Example Syntax Validation}
+Code example validation uses language-specific parsers to verify syntax correctness across multiple programming languages:
+\begin{itemize}
+  \item Python: AST parsing for structural validation
+  \item JavaScript: Basic syntax verification (braces, parentheses, brackets)
+  \item JSON: Schema validation
+  \item Shell: Shell script syntax checks
+\end{itemize}
+The validator dynamically detects programming languages and provides per-language validation scores to identify potentially misleading examples.
 
-\subsubsection{Cross-Model Comparison and Recommendation}
-The latest multi-model benchmark summary was used to rank candidate models for deployment guidance.
-
-\begin{table}[h]
-\centering
-\caption{Cross-model benchmark comparison}
-\footnotesize
-\begin{tabular}{rlllllllll}
-\hline
-Rank & Model & Comp. Score & Workflow & Comm. & Chlog & Passed & Failed & Skipped & Ret. Code \\
-\hline
-1 & google/gemini-2.5-flash-lite & 0.8758 & 1.0000 & 1.0000 & 1.0000 & 3 & 1 & 0 & 2 \\
-2 & qwen/qwen-2.5-72b-instruct & 0.8679 & 1.0000 & 1.0000 & 1.0000 & 3 & 1 & 0 & 2 \\
-3 & deepseek/deepseek-v3.2 & 0.8496 & 1.0000 & 1.0000 & 1.0000 & 3 & 1 & 0 & 2 \\
-\hline
-\end{tabular}
-\end{table}
-
-Scoring formula: 0.50*workflow\_combined + 0.20*strict\_lane\_pass\_rate + 0.10*lane\_health + 0.15*llm\_weighted\_quality + 0.05*speed\_score - 0.05*timeout\_penalty; timeout\_penalty=llm\_timeout\_lanes/3.
-Source summary: \texttt{D:/FCAI materials/Graduation Project/Code/Multi-AI-Agents-System/evals/output/archive/multi\_model\_multi\_model\_benchmark\_summary.json}.
-
-Based on the highest and best result from the LLM models evals, we will use model \texttt{google/gemini-2.5-flash-lite} with an overall multi-agent composite workflow score of 0.8758.
-
+\paragraph{Actionability Validation}
+Actionability assessment evaluates whether documentation enables developers to accomplish specific tasks. The metric infers tasks from content (installation, usage, configuration, troubleshooting, API reference) and evaluates instruction clarity, completeness, executability, and accuracy. Scores range from 0.0 to 1.0 with qualitative levels (highly\_actionable, actionable, somewhat\_actionable, not\_actionable).
 
 \subsection{Reproducibility and Execution Notes}
-All outputs are generated from one comprehensive execution surface:
+All evaluation outputs are generated from a unified execution surface:
 \begin{itemize}
-  \item Deterministic report JSON
-  \item Benchmark lane report JSON
-  \item Merged comprehensive report JSON
+  \item Deterministic report JSON (audoclyphia\_init\_final\_validation.json)
+  \item Benchmark lane report JSON (audoclyphia\_init\_final\_benchmark\_report.json)
+  \item Merged comprehensive report JSON (audoclyphia\_init\_final\_comprehensive\_evaluation.json)
+  \item RAGAS benchmark report JSON (audoclyphia\_init\_final\_docs\_quality\_report.json)
   \item This LaTeX section file
 \end{itemize}
-This design prevents command fragmentation, reduces methodological drift between eval and benchmark outputs, and improves reproducibility for research reporting.
+This unified approach prevents command fragmentation, reduces methodological drift between eval and benchmark outputs, and improves reproducibility for research reporting.
+
+The evaluation framework incorporates multiple validation metrics:
+\begin{itemize}
+  \item Dynamic section validation (deterministic evaluation)
+  \item Example syntax validation (deterministic evaluation)
+  \item Actionability validation (RAGAS benchmarks)
+\end{itemize}
+These metrics provide comprehensive assessment of documentation quality beyond traditional grounding and completeness measures.

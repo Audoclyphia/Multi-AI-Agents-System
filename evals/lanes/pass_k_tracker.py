@@ -32,22 +32,34 @@ async def score_with_pass_k(
             "high_variance_dims": [...],     # flag for human review
             "k": k,
             "runs_succeeded": n,
+            "errors": [error_messages],      # NEW: track errors for debugging
         }
     """
     if k is None:
         k = int(os.environ.get("EVAL_JUDGE_RUNS", "1"))
 
     runs = []
-    for _ in range(k):
+    errors = []
+    
+    for i in range(k):
         try:
             result = await score_fn(**score_fn_kwargs)
             if isinstance(result, dict):
                 runs.append(result)
-        except Exception:
-            pass
+        except Exception as exc:
+            # Capture error details instead of silently swallowing
+            error_msg = f"Run {i+1}/{k} failed: {type(exc).__name__}: {str(exc)}"
+            errors.append(error_msg)
     
     if not runs:
-        return {"scores": {}, "variance": {}, "high_variance_dims": [], "k": k, "runs_succeeded": 0}
+        return {
+            "scores": {}, 
+            "variance": {}, 
+            "high_variance_dims": [], 
+            "k": k, 
+            "runs_succeeded": 0,
+            "errors": errors  # Return captured errors
+        }
     
     dims = list(runs[0].keys())
     median_scores = {}
@@ -68,4 +80,5 @@ async def score_with_pass_k(
         "high_variance_dims": high_variance,
         "k": k,
         "runs_succeeded": len(runs),
+        "errors": errors if errors else None  # Include errors if any occurred
     }

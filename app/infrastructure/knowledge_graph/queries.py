@@ -874,6 +874,36 @@ def entry_points() -> str:
     """
 
 
+def service_components() -> str:
+    """
+    Return service-oriented components (CLASS, INTERFACE, SERVICE, CONTROLLER)
+    for service-oriented architectures like microservices.
+
+    Cypher parameters:
+        $repo_id : str – repository identifier.
+
+    Returns columns:
+        uri – stable URI of the component
+        name – component name
+        kind – node kind (CLASS, INTERFACE, SERVICE, CONTROLLER)
+        file_path – source file
+        summary_purpose – LLM purpose summary
+        code_snippet – source code snippet
+    """
+    return """
+    MATCH (n:KGNode)
+    WHERE n.repo_id = $repo_id
+      AND n.kind IN ('CLASS', 'INTERFACE', 'SERVICE', 'CONTROLLER')
+    RETURN n.uri AS uri,
+           n.name AS name,
+           n.kind AS kind,
+           n.file_path AS file_path,
+           n.summary_purpose AS summary_purpose,
+           n.code_snippet AS code_snippet
+    LIMIT 50
+    """
+
+
 def file_details(include_code: bool = False) -> str:
     code_field = ", f.code_snippet AS code_snippet" if include_code else ""
     return f"""

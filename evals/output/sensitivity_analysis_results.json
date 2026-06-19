@@ -2,47 +2,51 @@
   "methodology": "monte_carlo_spearman_rank_correlation",
   "description": "For each trial, all category weights are independently perturbed by uniform noise in [-noise_pct, +noise_pct], renormalised to sum=1, and per-repo overall scores are recomputed. Spearman rank correlation against the baseline ordering measures ranking stability.",
   "base_weights": {
-    "api": 0.35,
-    "readme": 0.3,
-    "uml": 0.2,
-    "orchestration": 0.15,
-    "retrieval": 0.15
+    "api": 0.2,
+    "readme": 0.2,
+    "uml": 0.15,
+    "comments": 0.15,
+    "changelog": 0.1,
+    "orchestration": 0.1,
+    "retrieval": 0.1
   },
   "noise_10pct": {
     "n_trials": 1000,
     "noise_pct": 0.1,
     "n_repos": 12,
     "baseline_scores": {
-      "AbanobEssam19__Test_DanEvent": 0.8479,
-      "AbanobEssam19__Test_DanEvent_update": 0.8344,
-      "AbanobEssam19__Test_fuzzy_logic": 0.8111,
-      "AbanobEssam19__Test_fuzzy_logic_update": 0.792,
-      "AbanobEssam19__Test_genetic_algorithm": 0.8359,
-      "AbanobEssam19__Test_genetic_algorithm_update": 0.8168,
-      "AbanobEssam19__Test_LMS": 0.8418,
-      "AbanobEssam19__Test_LMS_update": 0.828,
-      "AbanobEssam19__Test_ml": 0.8222,
-      "AbanobEssam19__Test_ml_update": 0.8027,
-      "AbanobEssam19__Test_nn": 0.8716,
-      "AbanobEssam19__Test_nn_update": 0.8526
+      "AbanobEssam19__Test_DanEvent": 0.8417,
+      "AbanobEssam19__Test_DanEvent_update": 0.8279,
+      "AbanobEssam19__Test_fuzzy_logic": 0.8149,
+      "AbanobEssam19__Test_fuzzy_logic_update": 0.7963,
+      "AbanobEssam19__Test_genetic_algorithm": 0.8378,
+      "AbanobEssam19__Test_genetic_algorithm_update": 0.8193,
+      "AbanobEssam19__Test_LMS": 0.8395,
+      "AbanobEssam19__Test_LMS_update": 0.8254,
+      "AbanobEssam19__Test_ml": 0.8185,
+      "AbanobEssam19__Test_ml_update": 0.7996,
+      "AbanobEssam19__Test_nn": 0.8737,
+      "AbanobEssam19__Test_nn_update": 0.8552
     },
     "rank_correlation": {
-      "mean": 0.9943,
-      "std": 0.0078,
-      "min": 0.958,
-      "p5": 0.979,
+      "mean": 0.9821,
+      "std": 0.015,
+      "min": 0.9161,
+      "p5": 0.958,
       "p95": 1.0
     },
     "score_variance": {
-      "mean_std": 0.0029,
+      "mean_std": 0.003,
       "max_std": 0.004
     },
     "weight_importance_rank_disruption": {
-      "api": 0.1189,
+      "api": 0.0559,
       "readme": 0.1958,
-      "uml": 0.3007,
-      "orchestration": 0.0839,
-      "retrieval": 0.0909
+      "uml": 0.3357,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.1469,
+      "retrieval": 0.1888
     }
   },
   "noise_20pct": {
@@ -50,36 +54,38 @@
     "noise_pct": 0.2,
     "n_repos": 12,
     "baseline_scores": {
-      "AbanobEssam19__Test_DanEvent": 0.8479,
-      "AbanobEssam19__Test_DanEvent_update": 0.8344,
-      "AbanobEssam19__Test_fuzzy_logic": 0.8111,
-      "AbanobEssam19__Test_fuzzy_logic_update": 0.792,
-      "AbanobEssam19__Test_genetic_algorithm": 0.8359,
-      "AbanobEssam19__Test_genetic_algorithm_update": 0.8168,
-      "AbanobEssam19__Test_LMS": 0.8418,
-      "AbanobEssam19__Test_LMS_update": 0.828,
-      "AbanobEssam19__Test_ml": 0.8222,
-      "AbanobEssam19__Test_ml_update": 0.8027,
-      "AbanobEssam19__Test_nn": 0.8716,
-      "AbanobEssam19__Test_nn_update": 0.8526
+      "AbanobEssam19__Test_DanEvent": 0.8417,
+      "AbanobEssam19__Test_DanEvent_update": 0.8279,
+      "AbanobEssam19__Test_fuzzy_logic": 0.8149,
+      "AbanobEssam19__Test_fuzzy_logic_update": 0.7963,
+      "AbanobEssam19__Test_genetic_algorithm": 0.8378,
+      "AbanobEssam19__Test_genetic_algorithm_update": 0.8193,
+      "AbanobEssam19__Test_LMS": 0.8395,
+      "AbanobEssam19__Test_LMS_update": 0.8254,
+      "AbanobEssam19__Test_ml": 0.8185,
+      "AbanobEssam19__Test_ml_update": 0.7996,
+      "AbanobEssam19__Test_nn": 0.8737,
+      "AbanobEssam19__Test_nn_update": 0.8552
     },
     "rank_correlation": {
-      "mean": 0.9758,
-      "std": 0.0199,
-      "min": 0.8811,
-      "p5": 0.9371,
+      "mean": 0.9612,
+      "std": 0.0281,
+      "min": 0.8531,
+      "p5": 0.9087,
       "p95": 1.0
     },
     "score_variance": {
       "mean_std": 0.0059,
-      "max_std": 0.0079
+      "max_std": 0.0081
     },
     "weight_importance_rank_disruption": {
-      "api": 0.1189,
+      "api": 0.0559,
       "readme": 0.1958,
-      "uml": 0.3007,
-      "orchestration": 0.0839,
-      "retrieval": 0.0909
+      "uml": 0.3357,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.1469,
+      "retrieval": 0.1888
     }
   },
   "noise_30pct": {
@@ -87,36 +93,38 @@
     "noise_pct": 0.3,
     "n_repos": 12,
     "baseline_scores": {
-      "AbanobEssam19__Test_DanEvent": 0.8479,
-      "AbanobEssam19__Test_DanEvent_update": 0.8344,
-      "AbanobEssam19__Test_fuzzy_logic": 0.8111,
-      "AbanobEssam19__Test_fuzzy_logic_update": 0.792,
-      "AbanobEssam19__Test_genetic_algorithm": 0.8359,
-      "AbanobEssam19__Test_genetic_algorithm_update": 0.8168,
-      "AbanobEssam19__Test_LMS": 0.8418,
-      "AbanobEssam19__Test_LMS_update": 0.828,
-      "AbanobEssam19__Test_ml": 0.8222,
-      "AbanobEssam19__Test_ml_update": 0.8027,
-      "AbanobEssam19__Test_nn": 0.8716,
-      "AbanobEssam19__Test_nn_update": 0.8526
+      "AbanobEssam19__Test_DanEvent": 0.8417,
+      "AbanobEssam19__Test_DanEvent_update": 0.8279,
+      "AbanobEssam19__Test_fuzzy_logic": 0.8149,
+      "AbanobEssam19__Test_fuzzy_logic_update": 0.7963,
+      "AbanobEssam19__Test_genetic_algorithm": 0.8378,
+      "AbanobEssam19__Test_genetic_algorithm_update": 0.8193,
+      "AbanobEssam19__Test_LMS": 0.8395,
+      "AbanobEssam19__Test_LMS_update": 0.8254,
+      "AbanobEssam19__Test_ml": 0.8185,
+      "AbanobEssam19__Test_ml_update": 0.7996,
+      "AbanobEssam19__Test_nn": 0.8737,
+      "AbanobEssam19__Test_nn_update": 0.8552
     },
     "rank_correlation": {
-      "mean": 0.9521,
-      "std": 0.037,
-      "min": 0.7413,
-      "p5": 0.8811,
-      "p95": 1.0
+      "mean": 0.9339,
+      "std": 0.05,
+      "min": 0.7273,
+      "p5": 0.8462,
+      "p95": 0.993
     },
     "score_variance": {
-      "mean_std": 0.0089,
-      "max_std": 0.012
+      "mean_std": 0.009,
+      "max_std": 0.0122
     },
     "weight_importance_rank_disruption": {
-      "api": 0.1189,
+      "api": 0.0559,
       "readme": 0.1958,
-      "uml": 0.3007,
-      "orchestration": 0.0839,
-      "retrieval": 0.0909
+      "uml": 0.3357,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.1469,
+      "retrieval": 0.1888
     }
   }
 }

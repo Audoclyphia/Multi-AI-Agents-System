@@ -337,6 +337,13 @@ async def llm_processing_node(
         # Get context nodes specific to this endpoint
         endpoint_context = kg_context_nodes.get(uri, [])
         
+        # Check if context is sufficient for generation
+        context_sufficient = (
+            len(code_snippets) > 100 or  # Has meaningful code snippets
+            len(endpoint_context) > 0 or  # Has related context nodes
+            len(summary) > 50  # Has meaningful summary
+        )
+        
         # Add hint for regeneration to help LLM correct errors
         enhanced_summary = summary
         if endpoints_to_regenerate and endpoint in endpoints_to_regenerate:
@@ -345,16 +352,30 @@ async def llm_processing_node(
         qa_feedback = state.get("qa_feedback")
 
         try:
-            generated_doc = await doc_generator.generate(
-                endpoint,
-                enhanced_summary,
-                code_snippets,
-                method,
-                context_nodes=endpoint_context,
-                memory_context=api_memory_ctx,
-                qa_feedback=qa_feedback,
-                cross_repo_topology=state.get("cross_repo_topology"),
-            )
+            if not context_sufficient:
+                # Generate minimal documentation with placeholders when context insufficient
+                generated_doc = {
+                    "method": method or "GET",
+                    "summary": summary or f"Insufficient context for {endpoint}",
+                    "description": "Documentation generation skipped due to insufficient context (code_snippets < 100 chars, no related context, summary < 50 chars)",
+                    "operation_id": "",
+                    "tags": [],
+                    "parameters": [],
+                    "requestBody": None,
+                    "responses": {"200": {"description": "Success"}},
+                    "examples": None,
+                }
+            else:
+                generated_doc = await doc_generator.generate(
+                    endpoint,
+                    enhanced_summary,
+                    code_snippets,
+                    method,
+                    context_nodes=endpoint_context,
+                    memory_context=api_memory_ctx,
+                    qa_feedback=qa_feedback,
+                    cross_repo_topology=state.get("cross_repo_topology"),
+                )
             all_generated_docs.append({
                 "endpoint": endpoint,
                 "documentation": generated_doc
@@ -562,7 +583,7 @@ async def reflector_node(
     
     # Check if we should trigger regeneration
     regeneration_count = state.get("regeneration_count", 0)
-    max_regenerations = state.get("max_regenerations", 2)
+    max_regenerations = state.get("max_regenerations", 3)
     
     should_regenerate = (
         len(needs_regeneration) > 0 and 

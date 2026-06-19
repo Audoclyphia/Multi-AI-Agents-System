@@ -21,6 +21,20 @@ from .metric_profile import (
 )
 from .rubrics import score_to_rubric_label, score_to_rubric_level
 
+# Dynamic section validator (optional, falls back to hardcoded if import fails)
+try:
+    from .lanes.section_validator import validate_sections_dynamic, DocType
+    DYNAMIC_SECTION_VALIDATOR_AVAILABLE = True
+except ImportError:
+    DYNAMIC_SECTION_VALIDATOR_AVAILABLE = False
+
+# Dynamic example validator (optional, falls back gracefully if import fails)
+try:
+    from .lanes.example_validator import validate_examples_dynamic
+    DYNAMIC_EXAMPLE_VALIDATOR_AVAILABLE = True
+except ImportError:
+    DYNAMIC_EXAMPLE_VALIDATOR_AVAILABLE = False
+
 VALID_HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 README_EXPECTED_SECTIONS = [
     "features",
@@ -339,17 +353,51 @@ def evaluate_readme_document(
     headings = _extract_headings(text)
     heading_count_score = _clamp01(_safe_div(float(len(headings)), 8.0))
 
-    normalized_headings = [h.lower() for h in headings]
-    found_sections = 0
+    # Initialize variables
     missing_sections: List[str] = []
-    for section in README_EXPECTED_SECTIONS:
-        if any(section in h for h in normalized_headings):
-            found_sections += 1
-        else:
-            missing_sections.append(section)
-
-    section_coverage = _safe_div(float(found_sections), float(len(README_EXPECTED_SECTIONS)))
+    
+    # Try dynamic section validation if available
+    dynamic_validation_result = None
+    if DYNAMIC_SECTION_VALIDATOR_AVAILABLE:
+        try:
+            # Map doc_type string to DocType enum
+            doc_type_enum = DocType.README if doc_type.lower() == "readme" else DocType.UNKNOWN
+            dynamic_validation_result = validate_sections_dynamic(text, doc_type_enum)
+            section_coverage = dynamic_validation_result["content_quality_score"]
+            notes.extend([f"Dynamic validation: {issue}" for issue in dynamic_validation_result.get("issues", [])[:3]])
+        except Exception as exc:
+            # Fall back to hardcoded if dynamic validation fails
+            notes.append(f"Dynamic section validation failed, using fallback: {exc}")
+            dynamic_validation_result = None
+    
+    # Fallback to hardcoded sections if dynamic validation not available or failed
+    if dynamic_validation_result is None:
+        normalized_headings = [h.lower() for h in headings]
+        found_sections = 0
+        missing_sections = []
+        for section in README_EXPECTED_SECTIONS:
+            if any(section in h for h in normalized_headings):
+                found_sections += 1
+            else:
+                missing_sections.append(section)
+        section_coverage = _safe_div(float(found_sections), float(len(README_EXPECTED_SECTIONS)))
+        if missing_sections:
+            notes.append("Missing README sections: " + ", ".join(missing_sections[:5]))
+    
     code_block_presence = 1.0 if "```" in text else 0.0
+    
+    # Try dynamic example validation if available
+    example_validation_result = None
+    if DYNAMIC_EXAMPLE_VALIDATOR_AVAILABLE and code_block_presence > 0:
+        try:
+            example_validation_result = validate_examples_dynamic(text)
+            notes.extend([f"Example validation: {issue}" for issue in example_validation_result.get("issues", [])[:3]])
+            if example_validation_result.get("invalid_count", 0) > 0:
+                notes.append(f"Found {example_validation_result['invalid_count']} invalid code examples")
+        except Exception as exc:
+            # Fall back gracefully if example validation fails
+            notes.append(f"Dynamic example validation failed: {exc}")
+            example_validation_result = None
 
     words = re.findall(r"[A-Za-z0-9_]+", text)
     word_count = len(words)
@@ -412,28 +460,64 @@ def evaluate_readme_document(
 
     confidence_proxy = _confidence_from_notes(notes)
 
+    # Build metrics dictionary
+    readme_metrics = {
+        "base_score": round(base_score, 4),
+        "section_coverage": round(section_coverage, 4),
+        "code_block_presence": round(code_block_presence, 4),
+        "heading_count_score": round(heading_count_score, 4),
+        "readability_proxy": round(readability_proxy, 4),
+        "length_score": round(length_score, 4),
+        "existence_ratio": round(truth["existence_ratio"], 4),
+        "entity_recall": round(truth["entity_recall"], 4),
+        "code_coverage": round(truth["entity_recall"], 4),
+        "entity_mentions": round(truth["entity_mentions"], 4),
+        "kg_entities": round(truth["kg_entities"], 4),
+        "entity_matches": round(truth["entity_matches"], 4),
+        "truthfulness_validated": round(truth["truthfulness_validated"], 4),
+        "undocumented_entities": truth.get("undocumented_entities", []),
+        "cohort_kinds": truth.get("cohort_kinds", []),
+        "word_count": float(word_count),
+        "avg_sentence_len": round(avg_sentence_len, 4),
+        "confidence_proxy": round(confidence_proxy, 4),
+    }
+    
+    # Add dynamic validation results if available
+    if dynamic_validation_result:
+        readme_metrics["dynamic_section_validation"] = {
+            "section_count": dynamic_validation_result.get("section_count", 0),
+            "essential_sections_present": dynamic_validation_result.get("essential_sections_present", 0),
+            "essential_sections_missing": dynamic_validation_result.get("essential_sections_missing", []),
+            "overall_quality_score": dynamic_validation_result.get("overall_quality_score", 0.0),
+            "content_quality_score": dynamic_validation_result.get("content_quality_score", 0.0),
+            "dynamic_validation_used": True,
+        }
+    else:
+        readme_metrics["dynamic_section_validation"] = {
+            "dynamic_validation_used": False,
+            "reason": "Dynamic validator not available or failed"
+        }
+    
+    # Add example validation results if available
+    if example_validation_result:
+        readme_metrics["example_syntax_validation"] = {
+            "example_count": example_validation_result.get("example_count", 0),
+            "valid_count": example_validation_result.get("valid_count", 0),
+            "invalid_count": example_validation_result.get("invalid_count", 0),
+            "unknown_count": example_validation_result.get("unknown_count", 0),
+            "overall_syntax_score": example_validation_result.get("overall_syntax_score", 0.0),
+            "by_language": example_validation_result.get("by_language", {}),
+            "example_validation_used": True,
+        }
+    else:
+        readme_metrics["example_syntax_validation"] = {
+            "example_validation_used": False,
+            "reason": "No code blocks found or validator not available"
+        }
+    
     return _build_result(
         score=score,
-        metrics={
-            "base_score": round(base_score, 4),
-            "section_coverage": round(section_coverage, 4),
-            "code_block_presence": round(code_block_presence, 4),
-            "heading_count_score": round(heading_count_score, 4),
-            "readability_proxy": round(readability_proxy, 4),
-            "length_score": round(length_score, 4),
-            "existence_ratio": round(truth["existence_ratio"], 4),
-            "entity_recall": round(truth["entity_recall"], 4),
-            "code_coverage": round(truth["entity_recall"], 4),
-            "entity_mentions": round(truth["entity_mentions"], 4),
-            "kg_entities": round(truth["kg_entities"], 4),
-            "entity_matches": round(truth["entity_matches"], 4),
-            "truthfulness_validated": round(truth["truthfulness_validated"], 4),
-            "undocumented_entities": truth.get("undocumented_entities", []),
-            "cohort_kinds": truth.get("cohort_kinds", []),
-            "word_count": float(word_count),
-            "avg_sentence_len": round(avg_sentence_len, 4),
-            "confidence_proxy": round(confidence_proxy, 4),
-        },
+        metrics=readme_metrics,
         notes=notes,
     )
 
@@ -578,20 +662,45 @@ def evaluate_uml_documents(
             notes.append("Low UML relation coverage: many KG relations are not represented in diagrams.")
 
     renderability_policy = get_uml_renderability_policy(metric_profile)
-    if svg_render_success_ratio < 1.0:
+
+    # Distinguish standalone .mmd files from markdown-embedded mermaid blocks.
+    # Standalone files (e.g. "diagram.mmd", "docs/arch.mmd") are expected to have
+    # paired .svg renders. Embedded blocks (e.g. "ARCHITECTURE.md_mermaid_0.mmd")
+    # were extracted inline from markdown — they have no SVG and should not trigger
+    # the renderability penalty.
+    standalone_mmd = [
+        name for name in diagram_sources
+        if "_mermaid_" not in str(name)
+    ]
+    standalone_missing_svg = [
+        name for name in missing_svg_files
+        if "_mermaid_" not in str(name)
+    ]
+    standalone_total = len(standalone_mmd)
+    standalone_missing_count = len(standalone_missing_svg)
+    all_embedded = standalone_total == 0  # every diagram is a markdown-embedded block
+
+    if not all_embedded and svg_render_success_ratio < 1.0 and standalone_missing_count > 0:
         if str(renderability_policy.get("mode", "hard_cap")) == "soft_penalty":
             alpha = float(renderability_policy.get("soft_penalty_alpha", 0.20))
-            penalty_factor = _clamp01(1.0 - alpha * (1.0 - svg_render_success_ratio))
+            # Penalty proportional to standalone missing ratio only
+            standalone_missing_ratio = _safe_div(float(standalone_missing_count), float(standalone_total))
+            penalty_factor = _clamp01(1.0 - alpha * standalone_missing_ratio)
             score = _clamp01(score * penalty_factor)
             notes.append(
-                "UML score received soft renderability penalty because at least one Mermaid diagram failed SVG render validation."
+                "UML score received soft renderability penalty because standalone Mermaid diagrams lack SVG renders."
             )
         else:
             hard_cap = float(renderability_policy.get("hard_cap", 0.70))
             score = min(score, hard_cap)
             notes.append(
-                f"UML score capped at {hard_cap:.2f} because at least one Mermaid diagram failed SVG render validation."
+                f"UML score capped at {hard_cap:.2f} because standalone Mermaid diagrams lack SVG render validation."
             )
+    elif all_embedded:
+        notes.append(
+            "All UML diagrams are markdown-embedded blocks; SVG renderability check skipped."
+        )
+
 
     if missing_svg_files:
         preview = ", ".join(missing_svg_files[:3])
@@ -1095,7 +1204,7 @@ def evaluate_orchestrator_result(
 
     if documentation_present == 0.0:
         notes.append("No top-level README documentation field in orchestrator output.")
-    if comments_agent_status < 0.5:
+    if task_type != "initialize" and comments_agent_status < 0.5:
         notes.append("Comments agent status indicates degraded workflow quality.")
     if task_type != "initialize" and changelog_agent_status < 0.5:
         notes.append("Changelog agent status indicates degraded workflow quality.")
@@ -1108,17 +1217,18 @@ def evaluate_orchestrator_result(
 
     weights = get_base_metric_weights(metric_profile, "orchestration")
     if task_type == "initialize":
-        cl_w = weights.get("changelog_agent_status", 0.0)
-        remaining_keys = [k for k in weights if k != "changelog_agent_status"]
+        ignored_keys = {"comments_agent_status", "changelog_agent_status"}
+        ignored_w = sum(weights.get(k, 0.0) for k in ignored_keys)
+        remaining_keys = [k for k in weights if k not in ignored_keys]
         total_remaining = sum(weights[k] for k in remaining_keys)
-        if cl_w > 0 and total_remaining > 0:
-            scale = (total_remaining + cl_w) / total_remaining
+        if ignored_w > 0 and total_remaining > 0:
+            scale = (total_remaining + ignored_w) / total_remaining
             weights = {
-                k: (weights[k] * scale if k != "changelog_agent_status" else 0.0)
+                k: (weights[k] * scale if k not in ignored_keys else 0.0)
                 for k in weights
             }
         else:
-            weights = {**weights, "changelog_agent_status": 0.0}
+            weights = {k: (0.0 if k in ignored_keys else weights[k]) for k in weights}
     
     score = _clamp01(
         weights.get("field_presence", 0.0) * field_presence

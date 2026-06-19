@@ -1,0 +1,112 @@
+{
+  "methodology": "monte_carlo_spearman_rank_correlation",
+  "description": "For each trial, all category weights are independently perturbed by uniform noise in [-noise_pct, +noise_pct], renormalised to sum=1, and per-repo overall scores are recomputed. Spearman rank correlation against the baseline ordering measures ranking stability.",
+  "base_weights": {
+    "api": 0.2,
+    "readme": 0.2,
+    "uml": 0.15,
+    "comments": 0.15,
+    "changelog": 0.1,
+    "orchestration": 0.1,
+    "retrieval": 0.1
+  },
+  "noise_10pct": {
+    "n_trials": 1000,
+    "noise_pct": 0.1,
+    "n_repos": 6,
+    "baseline_scores": {
+      "audoclyphia-evals_black": 0.7257,
+      "audoclyphia-evals_petclinic-api-gateway": 0.7279,
+      "audoclyphia-evals_petclinic-customers-service": 0.7357,
+      "audoclyphia-evals_petclinic-vets-service": 0.7257,
+      "audoclyphia-evals_petclinic-visits-service": 0.7458,
+      "audoclyphia-evals_spdlog": 0.7167
+    },
+    "rank_correlation": {
+      "mean": 0.9716,
+      "std": 0.0286,
+      "min": 0.9429,
+      "p5": 0.9429,
+      "p95": 1.0
+    },
+    "score_variance": {
+      "mean_std": 0.0039,
+      "max_std": 0.0042
+    },
+    "weight_importance_rank_disruption": {
+      "api": 0.0571,
+      "readme": 0.1143,
+      "uml": 0.1714,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.0,
+      "retrieval": 0.0
+    }
+  },
+  "noise_20pct": {
+    "n_trials": 1000,
+    "noise_pct": 0.2,
+    "n_repos": 6,
+    "baseline_scores": {
+      "audoclyphia-evals_black": 0.7257,
+      "audoclyphia-evals_petclinic-api-gateway": 0.7279,
+      "audoclyphia-evals_petclinic-customers-service": 0.7357,
+      "audoclyphia-evals_petclinic-vets-service": 0.7257,
+      "audoclyphia-evals_petclinic-visits-service": 0.7458,
+      "audoclyphia-evals_spdlog": 0.7167
+    },
+    "rank_correlation": {
+      "mean": 0.9664,
+      "std": 0.0402,
+      "min": 0.8286,
+      "p5": 0.9429,
+      "p95": 1.0
+    },
+    "score_variance": {
+      "mean_std": 0.0078,
+      "max_std": 0.0084
+    },
+    "weight_importance_rank_disruption": {
+      "api": 0.0571,
+      "readme": 0.1143,
+      "uml": 0.1714,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.0,
+      "retrieval": 0.0
+    }
+  },
+  "noise_30pct": {
+    "n_trials": 1000,
+    "noise_pct": 0.3,
+    "n_repos": 6,
+    "baseline_scores": {
+      "audoclyphia-evals_black": 0.7257,
+      "audoclyphia-evals_petclinic-api-gateway": 0.7279,
+      "audoclyphia-evals_petclinic-customers-service": 0.7357,
+      "audoclyphia-evals_petclinic-vets-service": 0.7257,
+      "audoclyphia-evals_petclinic-visits-service": 0.7458,
+      "audoclyphia-evals_spdlog": 0.7167
+    },
+    "rank_correlation": {
+      "mean": 0.9521,
+      "std": 0.0549,
+      "min": 0.8286,
+      "p5": 0.8286,
+      "p95": 1.0
+    },
+    "score_variance": {
+      "mean_std": 0.0117,
+      "max_std": 0.0127
+    },
+    "weight_importance_rank_disruption": {
+      "api": 0.0571,
+      "readme": 0.1143,
+      "uml": 0.1714,
+      "comments": 0.0,
+      "changelog": 0.0,
+      "orchestration": 0.0,
+      "retrieval": 0.0
+    }
+  }
+}

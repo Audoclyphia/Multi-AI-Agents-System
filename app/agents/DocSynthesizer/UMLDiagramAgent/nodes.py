@@ -207,6 +207,26 @@ async def shared_bulk_retrieval_node(
             relevant_sections=[],
         ))
 
+    # 4. Service components (for service-oriented architectures)
+    if "cypher_query" in tool_map:
+        service_cypher = kg_queries.service_components()
+        params_json = json.dumps({"repo_id": repo_id})
+        if tracer:
+            tracer.tool_call("shared_retrieval", "cypher_query",
+                             {"query": service_cypher.strip()[:200], "params": params_json, "_label": "service_components"})
+        raw = await invoke_tool(
+            tool_map, "cypher_query",
+            {"query": service_cypher.strip(), "params": params_json},
+        )
+        if tracer:
+            tracer.tool_result("shared_retrieval", "cypher_query:service_components", raw)
+        context_chunks.append(ContextChunk(
+            source="service_components",
+            query="service_components(repo_id)",
+            data=raw,
+            relevant_sections=[],
+        ))
+
     logger.info(
         "Shared bulk retrieval: %d context chunks for repo %s",
         len(context_chunks), repo_id,

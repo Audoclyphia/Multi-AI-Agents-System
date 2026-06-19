@@ -1,0 +1,745 @@
+{
+  "lane": "uml_quality_nli",
+  "overall_composite": 0.7204,
+  "repo_count": 6,
+  "per_repo": {
+    "audoclyphia-evals_black": {
+      "diagrams": [
+        {
+          "file": "API.md[0]",
+          "scores": {
+            "entailment": 0.9583333333333334,
+            "coverage": 1.0
+          },
+          "composite": 0.9792,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[0]",
+          "scores": {
+            "entailment": 0.9583333333333334,
+            "coverage": 1.0
+          },
+          "composite": 0.9792,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[1]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.6
+          },
+          "composite": 0.8,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[2]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "DEVELOPMENT.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "DEVELOPMENT.md[1]",
+          "scores": {
+            "entailment": 0.9583333333333334,
+            "coverage": 1.0
+          },
+          "composite": 0.9792,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "PROJECT_README.md[0]",
+          "scores": {
+            "entailment": 0.9166666666666666,
+            "coverage": 0.8
+          },
+          "composite": 0.8583,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "architecture_black_code_formatter_system_architecture.mmd",
+          "scores": {
+            "entailment": 0.9583333333333334,
+            "coverage": 1.0
+          },
+          "composite": 0.9792,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_blackd_http_server_flow.mmd",
+          "scores": {
+            "entailment": 0.9583333333333334,
+            "coverage": 1.0
+          },
+          "composite": 0.9792,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_file_formatting_pipeline.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.9554
+    },
+    "audoclyphia-evals_petclinic-api-gateway": {
+      "diagrams": [
+        {
+          "file": "ARCHITECTURE.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[1]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.2
+          },
+          "composite": 0.6,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[2]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[3]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[4]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "DEPLOYMENT.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "PROJECT_README.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.4666666666666667
+          },
+          "composite": 0.7333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "architecture_petclinic_api_gateway_system_architecture.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_owner_details_retrieval_sequence.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_owner_form_submission_sequence.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_visit_submission_sequence.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[1]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[2]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.2
+          },
+          "composite": 0.6,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[3]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[4]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.9083
+    },
+    "audoclyphia-evals_petclinic-customers-service": {
+      "diagrams": [
+        {
+          "file": "API_REFERENCE.md[0]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[1]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "API_REFERENCE.md[2]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[0]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[1]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[2]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "README.md[0]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "README.md[1]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "README.md[2]",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "architecture_petclinic_customers_service_architecture.mmd",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_owner_management_flow.mmd",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_pet_management_flow.mmd",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-vets-service": {
+      "diagrams": [
+        {
+          "file": "architecture_system_architecture.mmd",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_vetresource_api_flow.mmd",
+          "scores": {
+            "entailment": 0.0,
+            "coverage": 1.0
+          },
+          "composite": 0.5,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-visits-service": {
+      "diagrams": [
+        {
+          "file": "ARCHITECTURE.md[0]",
+          "scores": {
+            "entailment": 0.125,
+            "coverage": 1.0
+          },
+          "composite": 0.5625,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[1]",
+          "scores": {
+            "entailment": 0.15384615384615385,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.5103,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "architecture_petclinic_visits_service_architecture.mmd",
+          "scores": {
+            "entailment": 0.125,
+            "coverage": 1.0
+          },
+          "composite": 0.5625,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_visit_api_request_flow.mmd",
+          "scores": {
+            "entailment": 0.15384615384615385,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.5103,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.5364
+    },
+    "audoclyphia-evals_spdlog": {
+      "diagrams": [
+        {
+          "file": "ARCHITECTURE.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[1]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.4666666666666667
+          },
+          "composite": 0.7333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[2]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.26666666666666666
+          },
+          "composite": 0.6333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[3]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[4]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[5]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.7333333333333333
+          },
+          "composite": 0.8667,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "ARCHITECTURE.md[6]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "PROJECT_README.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "USAGE.md[0]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "USAGE.md[1]",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "architecture_spdlog_architecture_overview.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_asynchronous_logging_flow.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_file_rotation_flow.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.7333333333333333
+          },
+          "composite": 0.8667,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_logger_registry_and_lifecycle_flow.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        },
+        {
+          "file": "sequence_synchronous_logging_flow.mmd",
+          "scores": {
+            "entailment": 1.0,
+            "coverage": 0.8666666666666667
+          },
+          "composite": 0.9333,
+          "variance": {
+            "entailment": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.9222
+    }
+  }
+}

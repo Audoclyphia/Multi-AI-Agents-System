@@ -288,6 +288,52 @@ class DocumentationGeneratorTool:
     def __init__(self, llm: Optional[Any] = None):
         self.llm = llm
     
+    def extract_parameter_types(self, code_snippets: str) -> Dict[str, str]:
+        """Extract parameter types from code snippets using regex.
+        
+        Matches common annotation patterns:
+        - @RequestParam, @PathVariable, @RequestBody (Spring/Java)
+        - @PathParam, @QueryParam (JAX-RS)
+        - function parameters with type hints (Python/TypeScript)
+        
+        Returns:
+            Dict mapping parameter names to their types
+        """
+        import re
+        param_types = {}
+        
+        if not code_snippets:
+            return param_types
+        
+        # Match Spring/Java annotations: @RequestParam("name") Type name
+        patterns = [
+            r'@RequestParam\(["\'](\w+)["\']\s+(\w+)\s+(\w+)',  # @RequestParam("name") Type param
+            r'@PathVariable\(["\'](\w+)["\']\s+(\w+)\s+(\w+)',  # @PathVariable("id") Type param
+            r'@RequestBody\s+(\w+)\s+(\w+)',  # @RequestBody Type body
+            r'@PathParam\(["\'](\w+)["\']\s+(\w+)\s+(\w+)',  # @PathParam("id") Type param
+            r'@QueryParam\(["\'](\w+)["\']\s+(\w+)\s+(\w+)',  # @QueryParam("name") Type param
+        ]
+        
+        for pattern in patterns:
+            matches = re.findall(pattern, code_snippets, re.IGNORECASE)
+            for match in matches:
+                if len(match) == 3:
+                    param_name = match[0]
+                    param_type = match[1]
+                    param_types[param_name] = param_type
+                elif len(match) == 2:
+                    param_type = match[0]
+                    param_name = match[1]
+                    param_types[param_name] = param_type
+        
+        # Match Python type hints
+        python_pattern = r'(\w+):\s*(\w+)'
+        python_matches = re.findall(python_pattern, code_snippets, re.IGNORECASE)
+        for param_name, param_type in python_matches:
+            param_types[param_name] = param_type
+        
+        return param_types
+    
     async def generate(
         self,
         endpoint: str,

@@ -1,0 +1,1316 @@
+{
+  "lane": "docs_quality_ragas",
+  "overall_composite": 0.7421,
+  "repo_count": 6,
+  "per_repo": {
+    "audoclyphia-evals_black": {
+      "docs": [
+        {
+          "endpoint_coverage": 0.0,
+          "parameter_accuracy": 0.0,
+          "response_documentation": 0.5,
+          "structural_coherence": 0.5,
+          "source_faithfulness": 0.0,
+          "composite": 0.15,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\API.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "component_accuracy": 0.0,
+          "relationship_accuracy": 0.0,
+          "completeness": 0.0,
+          "source_faithfulness": 0.0,
+          "composite": 0.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "component_accuracy": 0.0,
+          "relationship_accuracy": 0.0,
+          "completeness": 0.0,
+          "source_faithfulness": 0.0,
+          "composite": 0.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.2875,
+      "doc_count": 4,
+      "by_type": {
+        "api_reference": [
+          0.15
+        ],
+        "architecture": [
+          0.0,
+          0.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-api-gateway": {
+      "docs": [
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.8,
+          "source_faithfulness": 0.0,
+          "composite": 0.435,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.5,
+          "source_faithfulness": 0.5,
+          "composite": 0.5,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "endpoint_coverage": 0.0,
+          "parameter_accuracy": 0.0,
+          "response_documentation": 0.0,
+          "structural_coherence": 0.0,
+          "source_faithfulness": 1.0,
+          "composite": 0.2,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\docs\\API_REFERENCE.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.5338,
+      "doc_count": 4,
+      "by_type": {
+        "architecture": [
+          0.435,
+          0.5
+        ],
+        "readme": [
+          1.0
+        ],
+        "api_reference": [
+          0.2
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-customers-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 0.5,
+          "source_faithfulness": 1.0,
+          "composite": 0.9,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 0.0,
+          "usage_examples": 0.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 0.6,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.75,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          0.9
+        ],
+        "readme": [
+          0.6
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-vets-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 1.0,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          1.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-visits-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 1.0,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          1.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_spdlog": {
+      "docs": [
+        {
+          "endpoint_coverage": 1.0,
+          "parameter_accuracy": 1.0,
+          "response_documentation": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\API.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 0.5,
+          "source_faithfulness": 1.0,
+          "composite": 0.9,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.5,
+          "source_faithfulness": 1.0,
+          "composite": 0.625,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.8812,
+      "doc_count": 4,
+      "by_type": {
+        "api_reference": [
+          1.0
+        ],
+        "architecture": [
+          0.9,
+          0.625
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    }
+  },
+  "logged_metrics": [
+    {
+      "metric": "endpoint_coverage",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.701678"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.701678"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.702181"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.702181"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.702181"
+    },
+    {
+      "metric": "composite",
+      "value": 0.15000000000000002,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\API.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:00:35.702181"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:02.130088"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:02.130088"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:02.130088"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:02.130088"
+    },
+    {
+      "metric": "composite",
+      "value": 0.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:02.130631"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:21.697113"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:21.697113"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:21.697113"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:21.697113"
+    },
+    {
+      "metric": "composite",
+      "value": 0.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:21.697113"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:01:33.157439"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:11.201176"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:11.201176"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.8,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:11.201176"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:11.201176"
+    },
+    {
+      "metric": "composite",
+      "value": 0.43500000000000005,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:11.201176"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:15.507518"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:15.507518"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:15.507518"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:15.507518"
+    },
+    {
+      "metric": "composite",
+      "value": 0.5,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:15.507518"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:16.413559"
+    },
+    {
+      "metric": "endpoint_coverage",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.969178"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.970224"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.970224"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.970224"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.970224"
+    },
+    {
+      "metric": "composite",
+      "value": 0.2,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\docs\\API_REFERENCE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:36.970224"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:40.899808"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:40.899808"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:40.899808"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:40.899808"
+    },
+    {
+      "metric": "composite",
+      "value": 0.9,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:40.899808"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "composite",
+      "value": 0.6000000000000001,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:43.423184"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:55.321898"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:55.321898"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:55.321898"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:55.321898"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:55.322953"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:57.424232"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:58.417495"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:58.417495"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:58.417495"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:58.417495"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:02:58.417495"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:00.482316"
+    },
+    {
+      "metric": "endpoint_coverage",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\API.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:13.217674"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:15.292941"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:15.292941"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:15.292941"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:15.292941"
+    },
+    {
+      "metric": "composite",
+      "value": 0.9,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:15.292941"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:37.251460"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:37.251998"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:37.251998"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:37.251998"
+    },
+    {
+      "metric": "composite",
+      "value": 0.625,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:37.251998"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T09:03:38.572823"
+    }
+  ],
+  "health_checks": {
+    "ragas_llm": {
+      "is_healthy": false,
+      "details": "Ragas LLM is None"
+    },
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    },
+    "nli_model": {
+      "is_healthy": true,
+      "details": "NLI model responsive (prediction shape: 1)"
+    }
+  }
+}
