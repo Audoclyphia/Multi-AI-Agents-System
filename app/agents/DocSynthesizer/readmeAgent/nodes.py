@@ -334,47 +334,9 @@ async def agentic_retrieval_node(
     # Phase 1: deterministic bulk retrieval (no LLM)                      #
     # ------------------------------------------------------------------ #
 
-    # 1a. Repository overview
-    if not has_overview and "get_repository_overview" in tool_map:
-        raw = await invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
-        context_chunks.append(ContextChunk(
-            source="get_repository_overview",
-            query="get_repository_overview(repo_id)",
-            data=raw,
-            relevant_sections=["title_description", "project_structure",
-                               "installation", "requirements"],
-        ))
-
-    # 1b. Cluster summaries
-    if not has_clusters and "get_cluster_summaries" in tool_map:
-        raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
-        context_chunks.append(ContextChunk(
-            source="get_cluster_summaries",
-            query="get_cluster_summaries(repo_id)",
-            data=raw,
-            relevant_sections=["title_description", "features", "architecture"],
-        ))
-
-    # 1c. Batch Cypher queries
     if "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             chunk_query = f"batch:{label}"
-            existing_chunk = _find_context_chunk(
-                context_chunks, source="relational", query=chunk_query
-            )
-            if existing_chunk:
-                existing_data = existing_chunk.get("data")
-                has_non_empty_data = existing_data not in (None, "", [], {}, (), set())
-                is_error_payload = (
-                    isinstance(existing_data, dict)
-                    and (
-                        bool(existing_data.get("error"))
-                        or bool(existing_data.get("errors"))
-                        or existing_data.get("status") == "error"
-                    )
-                )
-                if has_non_empty_data and not is_error_payload:
-                    continue
 
             if label == "entry_points_and_snippets" and _overview_has_entry_point_details(context_chunks):
                 continue
@@ -390,6 +352,7 @@ async def agentic_retrieval_node(
                     continue
 
             context_chunks.append(ContextChunk(
+                name=label,
                 source="relational",
                 query=chunk_query,
                 data=raw,
@@ -492,6 +455,7 @@ async def agentic_retrieval_node(
                         )
                     )
                     context_chunks.append(ContextChunk(
+                        name=tc["name"],
                         source=(
                             "relational" if tc["name"] == "cypher_query"
                             else "semantic"
@@ -783,6 +747,7 @@ async def generate_sections_node(
                 markdown_references=markdown_references,
                 memory_context=readme_memory_ctx,
                 modified_nodes_old=state.get("modified_nodes") or [],
+                after_modification_nodes=state.get("after_modification_nodes", []),
                 deleted_nodes=state.get("deleted_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
                 qa_feedback=qa_feedback,
@@ -888,6 +853,7 @@ async def generate_sections_node(
                         diagram_placeholders=diagram_placeholders,
                         memory_context=readme_memory_ctx,
                         modified_nodes_old=state.get("modified_nodes") or [],
+                        after_modification_nodes=state.get("after_modification_nodes", []),
                         deleted_nodes=state.get("deleted_nodes") or [],
                         added_nodes=state.get("added_nodes") or [],
                         qa_feedback=qa_feedback,

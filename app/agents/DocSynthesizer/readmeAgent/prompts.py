@@ -967,10 +967,10 @@ def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
     parts: List[str] = []
     total = 0
     for i, chunk in enumerate(context_data, 1):
-        source = chunk.get("source", "unknown")
-        query = chunk.get("query", "")
+        name = chunk.get("name", "")
         data = chunk.get("data", "")
-        sections = chunk.get("relevant_sections", [])
+        if name == "added nodes" or name == "modified nodes":
+            continue
 
         # Summarise data — it could be dict, list, or string
         if isinstance(data, (dict, list)):
@@ -982,10 +982,8 @@ def _build_context_data_block(context_data: List[Dict[str, Any]]) -> str:
         if len(data_str) > 15_000:
             data_str = data_str[:15_000] + "\n... (truncated)"
 
-        sections_str = ", ".join(sections) if sections else "general"
         block = (
-            f"### Context #{i} [{source}] (for: {sections_str})\n"
-            f"Query: `{query[:200]}`\n"
+            f"### Context #{i} [{name}]\n"
             f"```json\n{data_str}\n```"
         )
 
@@ -1082,8 +1080,8 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
     
     if is_main_readme:
         return (
-            "\n\n" + "="*80 + "\n"
-            "## ⚠️ CRITICAL: Other Documentation Files Being Generated ⚠️\n"
+            "\n\n" + "="*80 + "\n" +
+            "## ⚠️ CRITICAL: Other Documentation Files Being Generated ⚠️\n"+
             "="*80 + "\n\n"
             "The following MARKDOWN DOCUMENTATION FILES (not source code files!) will be generated alongside this README:\n\n"
             f"{files_list}\n\n"
@@ -1103,7 +1101,7 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
             "**Other Guidelines:**\n"
             "- Keep the main README focused on overview/getting-started\n"
             "- Avoid duplicating content that will be covered in the referenced files\n"
-            "- Direct readers to specialized docs for detailed information\n\n"
+            "- Direct readers to specialized docs for detailed information\n\n" +
             "="*80 + "\n\n"
         )
     else:
@@ -1283,6 +1281,38 @@ def build_full_readme_prompt(
 # 6b. Update-README prompt (incremental update with existing content)
 # ============================================================================
 
+def _prepare_added_nodes(added_nodes: List[Dict[str, Any]]) -> str:
+    if not added_nodes:
+        return ""
+    prepared = ""
+    for node in added_nodes:
+        kind = node.kind
+        if kind in ["ENDPOINT", "FUNCTION", "INTERFACE", "CLASS"]:
+            name = node.name
+            summary = node.summary.purpose
+            code = node.code_snippet[:400]
+            prepared = prepared + '/n' + f"{name} (Kind: {kind}) summary: {summary} code: {code}"
+    return prepared
+
+def _prepare_modified_nodes(modified_nodes: List[Dict[str, Any]], after_modification_nodes: List[Dict[str, Any]]) -> str:
+    if not modified_nodes or not after_modification_nodes:
+        return ""
+    
+    prepared = ""
+    for old_node in modified_nodes:
+        for new_node in after_modification_nodes:
+            if old_node.get("uri") == new_node.uri:
+                name = old_node.get("name", "unknown")
+                kind = old_node.get("kind", "unknown")
+                old_summary = old_node.get("summary", {}).get("purpose", "")
+                new_summary = new_node.summary.purpose
+                old_code = old_node.get("code_snippet", "")[:1000]
+                new_code = new_node.code_snippet[:1000]
+                prepared = prepared + ('\n' + f"{name} (Kind: {kind}) summary: {old_summary} -> {new_summary}" +
+                '\n' + f"Old Code: {old_code}" + '\n' + f"New Code: {new_code}")
+
+    return prepared
+
 def build_update_readme_prompt(
     planned_sections: List[str],
     config: ReadmeConfig,
@@ -1295,6 +1325,7 @@ def build_update_readme_prompt(
     markdown_references: Optional[List[Dict[str, Any]]] = None,
     memory_context: str = "",
     modified_nodes_old: Optional[List[Any]] = None,
+    after_modification_nodes: Optional[List[Any]] = None,
     deleted_nodes: Optional[List[Any]] = None,
     added_nodes: Optional[List[Any]] = None,
     qa_feedback: Optional[Dict[str, Any]] = None,
@@ -1344,7 +1375,7 @@ def build_update_readme_prompt(
     # ---- Changed files block ----
     changed_files_block = ""
     if changed_files:
-        files_list = "\n".join(f"- `{f}`" for f in changed_files[:50])
+        files_list = "\n".join(f"- `{f}`" for f in changed_files)
         changed_files_block = (
             "\n\n---\n\n## Changed Files\n\n"
             "The following files were modified.  Focus your updates on "
@@ -1354,25 +1385,23 @@ def build_update_readme_prompt(
         
     modified_nodes_block = ""
     if modified_nodes_old:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in modified_nodes_old[:50])
         modified_nodes_block = (
-            "\n\n---\n\n## Modified Nodes (State BEFORE modification)\n\n"
-            "The following components were modified. This is their historical state:\n\n"
-            f"{nodes_list}\n"
+            "\n\n---\n\n## Modified Nodes\n\n"
+            "The following components were modified. Each pair represent the node before and after modification:\n\n"
+            f"{_prepare_modified_nodes(modified_nodes_old, after_modification_nodes)}\n"
         )
 
     added_nodes_block = ""
     if added_nodes:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n}`" for n in added_nodes[:50])
         added_nodes_block = (
             "\n\n---\n\n## Added Nodes\n\n"
             "The following components were NEWLY added. Ensure they are documented in the document:\n\n"
-            f"{nodes_list}\n"
+            f"{_prepare_added_nodes(added_nodes)}\n"
         )
 
     deleted_nodes_block = ""
     if deleted_nodes:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')})" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes[:50])
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')}) purpose: {n.get("summary_purpose", "")}" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes)
         deleted_nodes_block = (
             "\n\n---\n\n## Deleted Nodes\n\n"
             "The following components were deleted and should be removed from the document if mentioned:\n\n"
@@ -1439,8 +1468,8 @@ def build_update_readme_prompt(
         "'Additional Documentation' section, ensure it's included with proper links.\n\n"
         "## OUTPUT FORMAT\n"
         "You MUST return a JSON patch object with these fields:\n"
-        "- `modified_sections`: Array of {section_header, new_content} for sections that changed\n"
         "- `added_sections`: Array of {insert_after_header, content} for new sections\n"
+        "- `modified_sections`: Array of {section_header, new_content} for sections that changed\n"
         "- `deleted_sections`: Array of section header strings to remove\n\n"
         "**IMPORTANT**: If a section hasn't changed, DO NOT include it in modified_sections. "
         "Only return changes that are actually necessary based on the changed files and new context.\n\n"
@@ -1449,8 +1478,8 @@ def build_update_readme_prompt(
         f"{markdown_refs_block}"
         f"{context_data_block}"
         f"{changed_files_block}"
-        f"{modified_nodes_block}"
         f"{added_nodes_block}"
+        f"{modified_nodes_block}"
         f"{deleted_nodes_block}"
         f"{memory_block}"
         f"{user_prompt_block}"

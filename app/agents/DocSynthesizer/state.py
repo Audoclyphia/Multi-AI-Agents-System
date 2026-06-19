@@ -43,6 +43,7 @@ def _append_unique(a: List, b: List) -> List:
 
 class ContextChunk(TypedDict, total=False):
     """A single piece of retrieved context from the knowledge graph."""
+    name: str
     source: str                       # "relational" | "semantic"
     query: str                        # the Cypher or search text used
     data: Any                         # raw result rows / text snippets
@@ -155,7 +156,7 @@ KG_CONCEPTUAL_SCHEMA: Dict[str, Any] = {
         {"type": "INHERITS", "description": "Class extends another class"},
         {"type": "USES", "description": "Code element calls or references another"},
         {"type": "IMPLEMENTS", "description": "Class implements an interface"},
-        {"type": "DEPENDS", "description": "Module-level dependency"},
+        {"type": "DEPENDS", "description": "Relation between the repository nodes and the repo's dependency files (pom.xml, requirements.txt, etc)"},
         {"type": "BELONGS_TO", "description": "Node belongs to a cluster or file"},
         {"type": "EXTERNAL_REPO_CALL", "description": "Cross-repository integration point"},
     ],
@@ -254,7 +255,9 @@ class AgentLaneState(TypedDict, total=False):
     agent_configs: Dict[str, Any]
     existing_docs: Dict[str, str]
     added_nodes: List[Dict[str, Any]]
+    added_nodes_data: List[Dict[str, Any]]
     modified_nodes: List[Dict[str, Any]]
+    after_modification_nodes: List[Dict[str, Any]]
     deleted_nodes: List[Dict[str, Any]]
     files: List[Dict[str, Any]]
     diagram_specs: List[DiagramSpec]
@@ -292,7 +295,9 @@ class DocSynthesizerState(TypedDict, total=False):
     cross_repo_topology: Dict[str, Any]
     retrieved_context: List[ContextChunk]
     added_nodes: List[Dict[str, Any]]
+    added_nodes_data: List[Dict[str, Any]]
     modified_nodes: List[Dict[str, Any]]
+    after_modification_nodes: List[Dict[str, Any]]
     deleted_nodes: List[Dict[str, Any]]
     files: List[Dict[str, Any]]
     retrieval_tasks: Dict[str, Any]

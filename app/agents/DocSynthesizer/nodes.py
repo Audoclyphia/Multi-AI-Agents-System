@@ -657,6 +657,7 @@ async def shared_retrieval_node(
 
                 context_chunks.append(
                     {
+                        "name": "repository overview",
                         "source": "get_repository_overview",
                         "query": "get_repository_overview(repo_id)",
                         "data": json.dumps(overview, default=str),
@@ -682,6 +683,7 @@ async def shared_retrieval_node(
                     repository_context["key_features"] = features[:25]
                 context_chunks.append(
                     {
+                        "name": "repository clusters summaries",
                         "source": "get_cluster_summaries",
                         "query": "get_cluster_summaries(repo_id)",
                         "data": json.dumps(cluster_rows, default=str),
@@ -695,6 +697,7 @@ async def shared_retrieval_node(
             if module_rows:
                 context_chunks.append(
                     {
+                        "name": "module_hierarchy",
                         "source": "relational",
                         "query": "batch:module_hierarchy",
                         "data": json.dumps(module_rows, default=str),
@@ -702,6 +705,9 @@ async def shared_retrieval_node(
                     }
                 )
 
+        added_nodes_data: List[Dict[str, Any]] = []
+        after_modification_nodes: List[Dict[str, Any]] = []
+        
         # 6. Process changed nodes
         if need_changed_nodes:
             changed_rows = batch_results.get("changed_nodes")
@@ -717,21 +723,27 @@ async def shared_retrieval_node(
                 if added_rows:
                     context_chunks.append(
                         {
+                            "name": "added nodes",
                             "source": "relational",
                             "query": "batch:added_nodes",
                             "data": json.dumps(added_rows, default=str),
                             "relevant_sections": ["changed_code", "implementation"],
                         }
                     )
+                    
+                    added_nodes_data = added_rows
                 if modified_rows:
                     context_chunks.append(
                         {
+                            "name": "modified nodes",
                             "source": "relational",
                             "query": "batch:modified_nodes",
                             "data": json.dumps(modified_rows, default=str),
                             "relevant_sections": ["changed_code", "implementation"],
                         }
                     )
+                    
+                    after_modification_nodes = modified_rows
     except Exception as exc:
         logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
 
@@ -747,7 +759,9 @@ async def shared_retrieval_node(
         "repository_context": repository_context,
         "cross_repo_topology": topology,
         "retrieved_context": context_chunks,
-        "retrieval_tasks": batch_results
+        "retrieval_tasks": batch_results,
+        "added_nodes_data": added_nodes_data,
+        "after_modification_nodes": after_modification_nodes,
     }
 
 
@@ -1404,7 +1418,9 @@ def fan_out_agents(
                 agent_configs=state.get("agent_configs") or {},
                 existing_docs=state.get("existing_docs") or {},
                 added_nodes=state.get("added_nodes") or [],
+                added_nodes_data=state.get("added_nodes_data") or [],
                 modified_nodes=state.get("modified_nodes") or [],
+                after_modification_nodes=state.get("after_modification_nodes") or [],
                 deleted_nodes=state.get("deleted_nodes") or [],
                 files=state.get("files") or [],
                 diagram_specs=state.get("diagram_specs") or [],

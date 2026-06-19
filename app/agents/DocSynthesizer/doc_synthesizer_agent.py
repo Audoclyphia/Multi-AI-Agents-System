@@ -164,7 +164,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "repository_context": kwargs.get("repository_context") or {},
             "retrieved_context": kwargs.get("retrieved_context") or [],
             "added_nodes": added_nodes,
+            "added_nodes_data": [],
             "modified_nodes": modified_nodes,
+            "after_modification_nodes": [],
             "deleted_nodes": deleted_nodes,
             "files": files,
             # Populated by _plan_node
@@ -469,11 +471,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         task_type = state.get("task_type", "initialize")
         preloaded_context = list(state.get("retrieved_context") or [])
         preloaded_repo_ctx = dict(state.get("repository_context") or {})
-        added_nodes = state.get("added_nodes")
+        added_nodes = state.get("added_nodes_data")
         modified_nodes = state.get("modified_nodes")
+        after_modification_nodes = state.get("after_modification_nodes")
         deleted_nodes = state.get("deleted_nodes")
         files = list(state.get("files") or [])
         qa_feedback = state.get("agent_feedback", {}).get("readme")
+        
 
         cls = agent.__class__
         is_native_readme_agent = (
@@ -493,6 +497,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 "added_nodes": added_nodes,
                 "modified_nodes": modified_nodes,
                 "deleted_nodes": deleted_nodes,
+                "after_modification_nodes": after_modification_nodes,
                 "files": files,
             }
             if user_id is not None:

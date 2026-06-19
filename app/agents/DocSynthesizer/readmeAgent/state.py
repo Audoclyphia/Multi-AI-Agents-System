@@ -187,6 +187,7 @@ class ReadmeAgentState(TypedDict, total=False):
     existing_markdowns: Optional[Dict[str, Any]]       # previous README content for updates
     added_nodes: Optional[List[Dict[str, Any]]]
     modified_nodes: Optional[List[Dict[str, Any]]]
+    after_modification_nodes: Optional[List[Dict[str, Any]]]
     deleted_nodes: Optional[List[Dict[str, Any]]]
     files: Optional[List[Dict[str, Any]]]
 

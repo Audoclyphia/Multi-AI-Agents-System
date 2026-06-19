@@ -121,6 +121,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         changed_files = kwargs.get("changed_files") or None
         added_nodes = kwargs.get("added_nodes") or None
         modified_nodes = kwargs.get("modified_nodes") or None
+        after_modification_nodes = kwargs.get("after_modification_nodes") or None
         deleted_nodes = kwargs.get("deleted_nodes") or None
         files = kwargs.get("files") or None
 
@@ -156,6 +157,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "existing_markdowns": existing_markdowns,
             "added_nodes": added_nodes,
             "modified_nodes": modified_nodes,
+            "after_modification_nodes": after_modification_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
             "markdown_outputs": self._normalize_markdown_outputs(config),
