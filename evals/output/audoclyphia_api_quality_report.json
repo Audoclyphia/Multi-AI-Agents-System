@@ -1,0 +1,340 @@
+{
+  "lane": "api_quality_ragas",
+  "overall_composite": 0.4574,
+  "repo_count": 6,
+  "per_repo": {
+    "audoclyphia-evals_black": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.75
+          },
+          "composite": 0.25,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.25
+    },
+    "audoclyphia-evals_petclinic-api-gateway": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.75
+          },
+          "composite": 0.25,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        },
+        {
+          "endpoint": "API_REFERENCE",
+          "scores": {
+            "faithfulness": 0.5789473684210527,
+            "accuracy": 1.0,
+            "completeness": 0.0
+          },
+          "composite": 0.5263,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.3881
+    },
+    "audoclyphia-evals_petclinic-customers-service": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.042735042735042736,
+            "accuracy": 1.0,
+            "completeness": 0.75
+          },
+          "composite": 0.5976,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.5976
+    },
+    "audoclyphia-evals_petclinic-vets-service": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.07692307692307693,
+            "accuracy": 1.0,
+            "completeness": 0.5
+          },
+          "composite": 0.5256,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.5256
+    },
+    "audoclyphia-evals_petclinic-visits-service": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.0,
+            "accuracy": 1.0,
+            "completeness": 1.0
+          },
+          "composite": 0.6667,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.6667
+    },
+    "audoclyphia-evals_spdlog": {
+      "endpoints": [
+        {
+          "endpoint": "api_documentation",
+          "scores": {
+            "faithfulness": 0.2,
+            "accuracy": 0.0,
+            "completeness": 0.75
+          },
+          "composite": 0.3167,
+          "variance": {
+            "faithfulness": 0.0,
+            "accuracy": 0.0,
+            "completeness": 0.0
+          }
+        }
+      ],
+      "composite": 0.3167
+    }
+  },
+  "logged_metrics": [
+    {
+      "metric": "faithfulness",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:15:12.456665"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:15:14.656253"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.75,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:15:22.187133"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:16:06.375266"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:16:20.093229"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.75,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:16:21.427293"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.5789473684210527,
+      "details": {
+        "endpoint": "API_REFERENCE"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:18:42.622829"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {
+        "endpoint": "API_REFERENCE"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:18:51.586612"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.0,
+      "details": {
+        "endpoint": "API_REFERENCE"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:18:53.345737"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.042735042735042736,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:20:34.876228"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:20:36.128080"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.75,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:20:42.524924"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.07692307692307693,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:21:20.197142"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:21:30.533037"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:21:39.419659"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:21:58.115773"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:22:01.783077"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:22:05.166929"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.2,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:24:13.789584"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.0,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:24:20.012537"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.75,
+      "details": {
+        "endpoint": "api_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-17T20:24:21.976781"
+    }
+  ],
+  "health_checks": {
+    "ragas_llm": {
+      "is_healthy": true,
+      "details": "Ragas LLM responsive (test score: 0.0000)"
+    },
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    },
+    "nli_model": {
+      "is_healthy": true,
+      "details": "NLI model responsive (prediction shape: 1)"
+    }
+  }
+}

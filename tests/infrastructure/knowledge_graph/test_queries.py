@@ -31,3 +31,15 @@ def test_repository_overview_uses_call_with_scope():
             # Ensure it has the scope clause
             assert '()' in line or '{' in line
 
+
+def test_service_components_query_is_valid_cypher():
+    """The service_components query must be non-empty and reference required placeholders."""
+    from app.infrastructure.knowledge_graph.queries import service_components
+    q = service_components()
+    assert "$repo_id" in q
+    assert "CLASS" in q
+    assert "INTERFACE" in q
+    assert "SERVICE" in q
+    assert "CONTROLLER" in q
+    assert "LIMIT" in q
+

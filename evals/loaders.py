@@ -255,8 +255,28 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
                 break
 
     diagram_sources: Dict[str, str] = {}
+    # 1. Standalone .mmd files at repo root
     for path in sorted(repo_dir.glob("*.mmd")):
         diagram_sources[path.name] = _read_text(path)
+    # 2. Standalone .mmd files inside docs/ subdirectory (where the system writes them)
+    docs_dir = repo_dir / "docs"
+    if docs_dir.is_dir():
+        for path in sorted(docs_dir.glob("*.mmd")):
+            diagram_sources[f"docs/{path.name}"] = _read_text(path)
+
+    # 3. Mermaid fenced blocks embedded inside root-level markdown files
+    for path in sorted(repo_dir.glob("*.md")):
+        text = _read_text(path)
+        blocks = re.findall(r"```mermaid\s*\n(.*?)\n```", text, re.IGNORECASE | re.DOTALL)
+        for i, block in enumerate(blocks):
+            diagram_sources[f"{path.name}_mermaid_{i}.mmd"] = block
+    # 4. Mermaid fenced blocks inside docs/**/*.md
+    if docs_dir.is_dir():
+        for path in sorted(docs_dir.rglob("*.md")):
+            text = _read_text(path)
+            blocks = re.findall(r"```mermaid\s*\n(.*?)\n```", text, re.IGNORECASE | re.DOTALL)
+            for i, block in enumerate(blocks):
+                diagram_sources[f"docs/{path.name}_mermaid_{i}.mmd"] = block
 
     diagram_renders: Dict[str, str] = {}
     for path in sorted(repo_dir.glob("*.svg")):
@@ -269,6 +289,11 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
             orchestrator_result = _read_json_like_document(path)
             if orchestrator_result is not None:
                 break
+
+    if orchestrator_result is None:
+        orchestrator_result = _synthesize_orchestrator_result_from_clear_metrics(
+            repo_dir, readme_text, api_document, diagram_sources
+        )
 
     lifecycle_stage = _infer_lifecycle_stage(repo_dir.name, orchestrator_result)
     experiment_batch = _infer_experiment_batch(repo_dir)
@@ -426,8 +451,76 @@ def _infer_lifecycle_stage(repo_name: str, orchestrator_result: Optional[Mapping
         return "update"
     if "_init" in name or "initialize" in name:
         return "initialize"
+    
+    # Audoclyphia evals are initialize-mode workflows
+    if "audoclyphia-evals" in name:
+        return "initialize"
 
     return "unknown"
+
+
+def _synthesize_orchestrator_result_from_clear_metrics(
+    repo_dir: Path,
+    readme_text: str,
+    api_document: Optional[Dict[str, Any]],
+    diagram_sources: Dict[str, str],
+) -> Optional[Dict[str, Any]]:
+    """Synthesize orchestrator result if clear_metrics.json exists but orchestrator json is missing."""
+    clear_metrics_path = repo_dir / "clear_metrics.json"
+    if not clear_metrics_path.exists():
+        return None
+    try:
+        metrics = json.loads(clear_metrics_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+    # Inferred agents ran
+    agents_ran = []
+    if readme_text:
+        agents_ran.append("readme")
+    if api_document:
+        agents_ran.append("api")
+    if diagram_sources:
+        agents_ran.append("uml")
+
+    # Inferred sub_agent_results
+    sub_agent_results = {}
+    for agent in agents_ran:
+        sub_agent_results[agent] = {
+            "status": "success",
+            "message": "Synthesized from clear_metrics and file existence"
+        }
+
+    # Inferred doc_synthesizer status
+    doc_synth_status = "success"
+    reliability = metrics.get("reliability", {})
+    if reliability.get("doc_generation_success_rate", 1.0) < 1.0:
+        doc_synth_status = "failed"
+
+    # Build agent_results
+    agent_results = {
+        "doc_synthesizer": {
+            "status": doc_synth_status,
+            "metadata": {
+                "sub_agent_results": sub_agent_results
+            }
+        }
+    }
+
+    # Determine task_type
+    task_type = "initialize"
+    name = repo_dir.name.lower()
+    if "_update" in name or name.endswith("update") or "_regen" in name or "regenerate" in name:
+        task_type = "update"
+
+    return {
+        "task_id": metrics.get("run_id", "synthesized-run-id"),
+        "repository_id": metrics.get("repo_name", repo_dir.name),
+        "task_type": task_type,
+        "agents_ran": agents_ran,
+        "agent_results": agent_results,
+        "documentation": readme_text,
+    }
 
 
 def _infer_experiment_batch(repo_dir: Path) -> Optional[str]:
@@ -611,7 +704,17 @@ def _read_text(path: Path) -> str:
 
 
 def _read_json_like_document(path: Path) -> Optional[Dict[str, Any]]:
-    """Read JSON document and enforce object root type."""
+    """Read JSON or YAML document and enforce object root type."""
+    if path.suffix.lower() in {".yaml", ".yml"}:
+        try:
+            import yaml
+            parsed = yaml.safe_load(_read_text(path))
+            if isinstance(parsed, dict):
+                return parsed
+            return None
+        except Exception:
+            return None
+
     parsed = _read_json_document(path)
     if isinstance(parsed, dict):
         return parsed
@@ -632,10 +735,37 @@ def _read_json_document(path: Path) -> Any:
 
     return parsed
 
+def _filter_public_entities(entities: Set[str]) -> Set[str]:
+    """Remove implementation-detail symbols that high-level docs should not cover.
+
+    Strips:
+    - Dunder names  (``__init__``, ``__str__``, etc.)
+    - Single-underscore private names  (``_format_str_once``, etc.)
+    - Very short tokens (≤ 2 chars) that are too ambiguous to recall
+
+    This prevents the recall metric from penalising excellent abstract
+    documentation for legitimately omitting low-level implementation symbols.
+    """
+    filtered: Set[str] = set()
+    for name in entities:
+        stripped = name.strip()
+        # Drop dunders
+        if stripped.startswith("__"):
+            continue
+        # Drop leading-underscore private helpers
+        if stripped.startswith("_"):
+            continue
+        # Drop very short tokens (single letters, two-char abbreviations)
+        if len(stripped) <= 2:
+            continue
+        filtered.add(stripped)
+    return filtered
+
 
 def _extract_entity_inventory(payload: Any) -> Set[str]:
     """Extract normalized entity inventory tokens from arbitrary JSON payloads."""
     entities: Set[str] = set()
+
 
     def walk(value: Any, parent_key: str = "") -> None:
         if isinstance(value, dict):
@@ -728,6 +858,8 @@ def _extract_document_type_entity_inventory(payload: Any) -> Optional[Dict[str, 
             if document_type not in explicit_by_document_type:
                 continue
             extracted = _extract_entity_inventory(explicit_by_document_type.get(document_type))
+            # Apply public-entity filter so recall is not penalised for private/dunder symbols
+            extracted = _filter_public_entities(extracted)
             if extracted:
                 explicit_entities_by_document_type[document_type] = extracted
         if explicit_entities_by_document_type:

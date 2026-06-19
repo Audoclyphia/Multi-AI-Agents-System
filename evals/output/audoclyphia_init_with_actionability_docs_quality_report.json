@@ -1,0 +1,2255 @@
+{
+  "lane": "docs_quality_ragas",
+  "overall_composite": 0.7594,
+  "repo_count": 6,
+  "per_repo": {
+    "audoclyphia-evals_black": {
+      "docs": [
+        {
+          "endpoint_coverage": 0.0,
+          "parameter_accuracy": 0.0,
+          "response_documentation": 0.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 0.0,
+          "composite": 0.1,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\API.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.2,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform usage tasks": 0.2,
+              "Perform configuration tasks": 0.2,
+              "Perform troubleshooting tasks": 0.1,
+              "Perform api_reference tasks": 0.1,
+              "Perform architecture tasks": 0.3
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform usage tasks (e.g., ith the server across different origins.\n\n---\n\n## Usage\n\n### Starting the Server\n\nBlackd can be laun)",
+                "task_type": "usage",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., bodies and returns formatted output. It supports configuration through HTTP headers that mirror Blac)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., tting requests and receiving results.\n\n- **`HeaderError`** (`src/blackd/__init__.py`) \u2014 Represents e)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., # Blackd HTTP API Conceptual Guide\n\n> The HTTP formatting server fo)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., header is provided in a formatting request.\n\n### Architecture\n\nThe server follows a straightforward )",
+                "task_type": "architecture",
+                "confidence": 1.0
+              }
+            ],
+            "issues": [
+              "Incomplete usage section - lacks startup command, port, and default settings",
+              "No detailed list of configurable HTTP headers with values and formats",
+              "No example request/response bodies",
+              "No error codes or troubleshooting guidance",
+              "Missing endpoint specification (URL, methods, content types)",
+              "Document is conceptual overview, not actionable reference"
+            ],
+            "suggestions": [
+              "Add a complete 'Usage' section with example command to start the server",
+              "Provide a table of all supported HTTP headers with descriptions and examples",
+              "Include at least one full curl or Python example showing request and response",
+              "List possible error responses and how to resolve them",
+              "Add a dedicated 'API Reference' section with endpoint details and schemas",
+              "Clarify port, host, and any configuration file options"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.5,
+          "source_faithfulness": 0.5,
+          "composite": 0.5,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.35,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform configuration tasks (e.g., ides deterministic, consistent formatting with no configuration required. It operates as both a comm)": 0.2,
+              "Perform troubleshooting tasks (e.g., provides the `lib2to3_parse` function and handles error reporting via `InvalidInput`, `SourceASTPars)": 0.3,
+              "Perform api_reference tasks (e.g., a command-line tool and an HTTP service ([blackd](API.md)), processing Python source code through a )": 0.4,
+              "Perform architecture tasks (e.g., # System Architecture Documentation ...)": 0.6,
+              "Perform usage tasks (e.g., RS middleware for aiohttp, enabling browser-based usage.)": 0.3
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., ides deterministic, consistent formatting with no configuration required. It operates as both a comm)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., provides the `lib2to3_parse` function and handles error reporting via `InvalidInput`, `SourceASTPars)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., a command-line tool and an HTTP service ([blackd](API.md)), processing Python source code through a )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # System Architecture Documentation\n\nThe uncompromising Python code for)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform usage tasks (e.g., RS middleware for aiohttp, enabling browser-based usage.\n- **`__main__.py`** \u2014 CLI entry point for l)",
+                "task_type": "usage",
+                "confidence": 0.9
+              }
+            ],
+            "issues": [
+              "The document is truncated, missing critical details for most tasks.",
+              "Configuration tasks are not actionable because the document states 'no configuration required' but does not explain how to set up or customize anything.",
+              "Troubleshooting tasks lack concrete steps or error resolution procedures.",
+              "API reference tasks are incomplete; the document only mentions an API.md link without providing actual API details.",
+              "Usage tasks are vague and lack step-by-step instructions for running the tool or using the HTTP service.",
+              "Architecture tasks are partially covered but the document is cut off, leaving key subsystem descriptions incomplete."
+            ],
+            "suggestions": [
+              "Provide the full document content without truncation.",
+              "Add a dedicated configuration section explaining any available options or the lack thereof.",
+              "Include a troubleshooting guide with common errors and solutions.",
+              "Expand the API reference section with endpoint details, request/response formats, and examples.",
+              "Add a usage section with clear command-line examples and browser-based usage instructions.",
+              "Complete the architecture description for all subsystems and include a diagram legend."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "component_accuracy": 0.0,
+          "relationship_accuracy": 0.0,
+          "completeness": 0.0,
+          "source_faithfulness": 0.0,
+          "composite": 0.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 2,
+            "overall_actionability_score": 0.4,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform configuration tasks": 0.3,
+              "Perform architecture tasks": 0.5
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., files in place. It is opinionated and requires no configuration to use, making Python code more cons)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., ier to read across teams and projects.\n\n## System Architecture\n\nBlack is a standalone tool designed )",
+                "task_type": "architecture",
+                "confidence": 1.0
+              }
+            ],
+            "issues": [
+              "Configuration tasks are described only in a high-level, non-actionable way; no concrete steps or examples are provided.",
+              "Architecture tasks are vague and lack specific implementation details or actionable guidance.",
+              "The document is a high-level overview, not a step-by-step guide for a developer to follow.",
+              "No concrete commands, code snippets, or configuration file examples are given."
+            ],
+            "suggestions": [
+              "Provide explicit configuration steps with examples (e.g., how to set up pyproject.toml for Black).",
+              "Include a step-by-step guide for common tasks like installing Black, running it, and integrating with pre-commit.",
+              "For architecture tasks, add detailed component interfaces, data flow diagrams with concrete data formats, and API specifications if applicable.",
+              "Clarify the intended audience and purpose of the document (overview vs. implementation guide)."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.8,
+            "actionability_level": "actionable",
+            "task_actionability": {
+              "Perform installation tasks": 0.95,
+              "Perform usage tasks": 0.9,
+              "Perform configuration tasks": 0.85,
+              "Perform api_reference tasks": 0.4,
+              "Perform architecture tasks": 0.3
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform installation tasks (e.g., he repository and development workflows)\n\n---\n\n## Installation\n\nInstall Black from PyPI using pip:\n\n)",
+                "task_type": "installation",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform usage tasks (e.g., t(formatted)\n# x = 1\n# y = 2\n# z = 3\n```\n\n---\n\n## Usage\n\n### Command-Line Interface\n\nThe `black` com)",
+                "task_type": "usage",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., code that is deterministic and reproducible \u2014 no configuration needed.\n\n---\n\n## Features\n\n- **Zero-c)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., requests. For more details, see the [Blackd HTTP API Conceptual Guide](API.md).\n\n---\n\n## Project Ove)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., tion, see the following documentation:\n\n- [System Architecture Documentation](ARCHITECTURE.md) \u2014 Pro)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              }
+            ],
+            "issues": [
+              "API reference and architecture tasks are not directly actionable from this document; they only contain links to external files.",
+              "The inferred tasks contain truncated text, indicating possible incomplete extraction.",
+              "No explicit example of blackd usage or API endpoints provided."
+            ],
+            "suggestions": [
+              "Include a brief example of using blackd HTTP server with curl or Python requests.",
+              "Add a short overview of the architecture or link to a dedicated architecture document with a summary.",
+              "Consider expanding the 'Configuration tasks' section with a note that no configuration is needed, but options like --line-length exist."
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 0.4,
+      "doc_count": 4,
+      "by_type": {
+        "api_reference": [
+          0.1
+        ],
+        "architecture": [
+          0.5,
+          0.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-api-gateway": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.35,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform configuration tasks": 0.3,
+              "Perform api_reference tasks": 0.2,
+              "Perform architecture tasks": 0.6,
+              "Perform installation tasks": 0.4,
+              "Perform troubleshooting tasks": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., k Controller]\n        \n        %% Circuit breaker configuration\n        %% Source: Resilience4j conf)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., .shields.io/badge/tests-passing-brightgreen.svg)\n\nAPI gateway aggregating data from the PetClinic mi)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # System Architecture\n\n![Tests](https://img.shields.io/badge/tests-pass)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., e4j-micrometer` | Resilience4J metrics |\n\n---\n\n## Installation\n\n### Build from Source\n\n```bash\n# Clo)",
+                "task_type": "installation",
+                "confidence": 0.6
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., VisitsCtrl-->>User: Show success\n    else Error path\n        ApiGW->>VisitClient: addVisit(visitD)",
+                "task_type": "troubleshooting",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Inferred tasks are poorly extracted and often nonsensical (e.g., truncated code snippets, irrelevant confidence values)",
+              "Configuration tasks lack specific steps, parameters, or example configurations",
+              "API reference tasks are not actionable because no API endpoints, request/response formats, or authentication details are provided",
+              "Architecture tasks are vague and do not provide concrete implementation guidance",
+              "Installation instructions are incomplete (only a partial clone command shown, no prerequisites, environment setup, or build/run steps)",
+              "Troubleshooting tasks are based on incomplete sequence diagram fragments with no error descriptions or resolution steps",
+              "Document content is truncated and contains malformed markdown, making it unreliable",
+              "No clear mapping between inferred tasks and actual document sections"
+            ],
+            "suggestions": [
+              "Provide complete, well-structured installation steps including prerequisites, environment variables, and run commands",
+              "Include a full API reference with endpoints, methods, request/response schemas, and authentication",
+              "Add detailed configuration examples for Resilience4J circuit breaker, load balancer, and service clients",
+              "Expand the architecture section with concrete implementation patterns and code snippets",
+              "Include a troubleshooting guide with common errors, causes, and solutions",
+              "Ensure the document is complete and properly formatted before evaluation"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.5,
+          "source_faithfulness": 0.0,
+          "composite": 0.375,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 2,
+            "overall_actionability_score": 0.3,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform api_reference tasks (e.g., lient[Client Applications] -->|HTTP/REST| Gateway[API Gateway / Load Balancer] Gateway --> )": 0.2,
+              "Perform architecture tasks (e.g., w ## Project Description This is a microservices architecture for managing a veterinary pet clinic.)": 0.4
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform api_reference tasks (e.g., lient[Client Applications] -->|HTTP/REST| Gateway[API Gateway / Load Balancer]\n    \n    Gateway --> )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., w\n\n## Project Description\nThis is a microservices architecture for managing a veterinary pet clinic.)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              }
+            ],
+            "issues": [
+              "The inferred tasks are garbled and incomplete, making them impossible to execute as stated.",
+              "No concrete API endpoints, request/response formats, or authentication details are provided.",
+              "No deployment instructions, environment setup, or configuration steps are included.",
+              "The architecture diagram is high-level and lacks implementation details (e.g., service discovery, circuit breakers, error handling).",
+              "No information on how to run, test, or build the services locally.",
+              "The 'Inferred Tasks' section contains malformed text and does not represent actionable steps."
+            ],
+            "suggestions": [
+              "Provide clear, step-by-step tasks with specific commands or code snippets.",
+              "Include API documentation with endpoints, methods, parameters, and example payloads.",
+              "Add a 'Getting Started' section with prerequisites, installation, and run instructions.",
+              "Clarify the communication patterns with concrete examples (e.g., REST endpoints, message broker configuration).",
+              "Fix the inferred tasks to be coherent and directly derived from the document content.",
+              "Add details on service discovery, load balancing, and inter-service communication protocols."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.25,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform installation tasks (e.g., 5.3.3, Angular UI Router 1.0.30 (via WebJars)": 0.1,
+              "Perform configuration tasks (e.g., `RestTemplate` and `WebClient.Builder` beans are configured with `@LoadBalanced` for transparent ser)": 0.2,
+              "Perform api_reference tasks (e.g., # petclinic-api-gateway\n\nAPI Gateway for the Spring PetClinic Mic)": 0.3,
+              "Perform architecture tasks (e.g., ntral entry point for the PetClinic microservices architecture. It aggregates data from downstream s)": 0.4,
+              "Perform usage tasks (e.g., the [API Documentation](#api-documentation).\n\n## Usage\n\n### Retrieving Owner Details with Visits\n\nTh)": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform installation tasks (e.g., 5.3.3, Angular UI Router 1.0.30 (via WebJars)\n\n## Installation\n\nTo get started, clone the repository)",
+                "task_type": "installation",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., `RestTemplate` and `WebClient.Builder` beans are configured with `@LoadBalanced` for transparent ser)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., # petclinic-api-gateway\n\nAPI Gateway for the Spring PetClinic Mic)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., ntral entry point for the PetClinic microservices architecture. It aggregates data from downstream s)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform usage tasks (e.g., the [API Documentation](#api-documentation).\n\n## Usage\n\n### Retrieving Owner Details with Visits\n\nTh)",
+                "task_type": "usage",
+                "confidence": 0.9
+              }
+            ],
+            "issues": [
+              "Installation section is missing entirely; only a truncated reference to cloning the repository is present.",
+              "Configuration details are mentioned but no concrete steps or code examples are provided.",
+              "API documentation link is broken or missing; no actual endpoint descriptions or request/response examples are given.",
+              "Usage section is incomplete and does not provide executable steps.",
+              "Architecture overview is high-level but lacks actionable details for implementation or setup.",
+              "The document is truncated at 3000 characters, cutting off critical sections like installation, configuration, and usage."
+            ],
+            "suggestions": [
+              "Add a complete Installation section with prerequisites, build commands, and environment setup.",
+              "Provide explicit configuration examples for @LoadBalanced beans and service discovery.",
+              "Include a full API reference with endpoints, parameters, and sample responses.",
+              "Expand the Usage section with step-by-step instructions for common tasks.",
+              "Add a link to the full documentation or ensure the document is not truncated.",
+              "Include a troubleshooting section for common issues."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "endpoint_coverage": 0.5,
+          "parameter_accuracy": 0.0,
+          "response_documentation": 0.0,
+          "structural_coherence": 0.5,
+          "source_faithfulness": 1.0,
+          "composite": 0.375,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\docs\\API_REFERENCE.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.35,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform configuration tasks": 0.3,
+              "Perform api_reference tasks": 0.5,
+              "Perform architecture tasks": 0.6,
+              "Perform installation tasks": 0.4,
+              "Perform troubleshooting tasks": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., k Controller]\n        \n        %% Circuit breaker configuration\n        %% Source: Resilience4j conf)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., # API Gateway Reference\n\nMicroservices API gateway for)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., ntral entry point for the PetClinic microservices architecture. It aggregates data from the customer)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., metrics |\n| `caffeine` | In-memory caching |\n\n## Installation\n\n### Clone and Build\n\n```bash\n# Clone )",
+                "task_type": "installation",
+                "confidence": 0.6
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., VisitsCtrl-->>User: Show success\n    else Error path\n        ApiGW->>VisitClient: addVisit(visitD)",
+                "task_type": "troubleshooting",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Document is truncated and incomplete, missing critical sections like actual configuration steps, API endpoints, and usage examples",
+              "Inferred tasks are based on incomplete or garbled text fragments, not actual actionable content",
+              "No concrete API reference details such as request/response formats, parameters, or authentication are provided",
+              "Installation section is cut off and lacks complete build and run instructions",
+              "Troubleshooting tasks are inferred from a code snippet that is not explained or contextualized",
+              "The document appears to be a high-level overview or diagram, not a detailed actionable reference"
+            ],
+            "suggestions": [
+              "Provide complete API endpoint documentation with paths, methods, parameters, and example requests/responses",
+              "Include detailed configuration steps for circuit breaker, load balancer, and service discovery",
+              "Add a complete installation guide with prerequisites, environment setup, and run commands",
+              "Include troubleshooting guidance with common error scenarios and resolutions",
+              "Ensure the document is not truncated and covers all necessary sections for a developer to implement or use the gateway"
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 0.6875,
+      "doc_count": 4,
+      "by_type": {
+        "architecture": [
+          1.0,
+          0.375
+        ],
+        "readme": [
+          1.0
+        ],
+        "api_reference": [
+          0.375
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-customers-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.35,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform installation tasks (e.g., )": 0.3,
+              "Perform configuration tasks (e.g., lix Eureka discovery server and uses Spring Cloud Config for externalized configuration. ### Main C)": 0.2,
+              "Perform api_reference tasks (e.g., ithin the PetClinic ecosystem. It exposes RESTful APIs for creating, retrieving, and updating owner )": 0.3,
+              "Perform architecture tasks (e.g., # Customers Service Architecture Guide\n\n![Tests](https://img.shields.io/badge/test)": 0.6,
+              "Perform troubleshooting tasks (e.g., Boot starter for request tracing\n- **Standardized error handling** \u2014 Custom `ResourceNotFoundExcepti)": 0.1
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform installation tasks (e.g., )\n- Zipkin (for distributed trace collection)\n\n## Installation\n\nClone the repository and build with )",
+                "task_type": "installation",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., lix Eureka discovery server and uses Spring Cloud Config for externalized configuration.\n\n### Main C)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., ithin the PetClinic ecosystem. It exposes RESTful APIs for creating, retrieving, and updating owner )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # Customers Service Architecture Guide\n\n![Tests](https://img.shields.io/badge/test)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., Boot starter for request tracing\n- **Standardized error handling** \u2014 Custom `ResourceNotFoundExcepti)",
+                "task_type": "troubleshooting",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Installation section is incomplete and lacks step-by-step instructions for database setup, Eureka, and Config server.",
+              "Configuration details are missing; no example properties or environment variables provided.",
+              "API reference is limited to endpoint paths without request/response schemas, parameters, or examples.",
+              "Architecture overview is high-level and lacks diagrams or detailed component interactions.",
+              "No troubleshooting section exists; only a brief mention of error handling.",
+              "Document is truncated (first 3000 chars), so critical information may be missing."
+            ],
+            "suggestions": [
+              "Provide a complete installation guide with commands for setting up MySQL/HSQLDB, Eureka, and Config server.",
+              "Include sample configuration files (application.yml) with all necessary properties.",
+              "Add detailed API documentation with request/response examples, status codes, and parameter descriptions.",
+              "Include an architecture diagram showing service interactions, data flow, and dependencies.",
+              "Add a troubleshooting section covering common issues and solutions.",
+              "Ensure the document is complete and not truncated for full actionability."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 0.0,
+          "usage_examples": 0.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 0.6,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.25,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform installation tasks": 0.2,
+              "Perform configuration tasks": 0.2,
+              "Perform api_reference tasks": 0.1,
+              "Perform architecture tasks": 0.8,
+              "Perform troubleshooting tasks": 0.1
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform installation tasks (e.g., Config server (for centralized configuration)\n\n## Installation\n\n### Prerequisites\n\nVerify Java and M)",
+                "task_type": "installation",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., lix Eureka for service discovery and Spring Cloud Config for centralized configuration.\n\n## Project )",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., sing-brightgreen.svg)\n\nThis service provides REST API endpoints for managing owners and their pets, )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., e is one component of the PetClinic microservices architecture, responsible for the customer domain )",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., request DTOs and entity objects\n- **Standardized Error Handling** \u2014 `ResourceNotFoundException` ensu)",
+                "task_type": "troubleshooting",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Installation section is truncated and incomplete; only mentions prerequisites without steps.",
+              "Configuration details for Eureka and Spring Cloud Config are not provided.",
+              "No API endpoint documentation (paths, methods, parameters, responses).",
+              "No troubleshooting guide or error resolution steps.",
+              "The readme is primarily a high-level overview, lacking actionable instructions."
+            ],
+            "suggestions": [
+              "Complete the Installation section with step-by-step build and run instructions, including setting up Config Server and Eureka.",
+              "Provide sample configuration files (e.g., application.yml) with required properties for Eureka and Config.",
+              "Add a full API reference section listing all endpoints with request/response examples.",
+              "Include a troubleshooting subsection covering common errors and solutions.",
+              "Consider adding a 'Quick Start' guide for developers to get the service running quickly."
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 0.8,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          1.0
+        ],
+        "readme": [
+          0.6
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-vets-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.45,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform configuration tasks (e.g., Application entry point with discovery client and configuration properties enabled | `VetResource`)": 0.3,
+              "Perform troubleshooting tasks (e.g., e configuration properties bound to the `vets` prefix | ## Features - **REST API** \u2014 Exposes a `GE)": 0.0,
+              "Perform api_reference tasks (e.g., ervice providing veterinarian data through a REST API for the Pet Clinic system. ![Tests](https://i)": 0.4,
+              "Perform architecture tasks (e.g., # Vets Service Architecture A microservice providing veterinarian data throu)": 0.7,
+              "Perform installation tasks (e.g., y server (required for production deployment) ## Installation ### Clone the repository bash gi)": 0.5
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., Application entry point with discovery client and configuration properties enabled |\n| `VetResource`)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., e configuration properties bound to the `vets` prefix |\n\n## Features\n\n- **REST API** \u2014 Exposes a `GE)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., ervice providing veterinarian data through a REST API for the Pet Clinic system.\n\n![Tests](https://i)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # Vets Service Architecture\n\nA microservice providing veterinarian data throu)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., y server (required for production deployment)\n\n## Installation\n\n### Clone the repository\n\n```bash\ngi)",
+                "task_type": "installation",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Document is truncated, missing significant content (e.g., curl command completion, full API details).",
+              "API reference lacks request/response formats, error codes, and examples.",
+              "Configuration details for cache TTL, heap size, and service discovery are not provided.",
+              "No troubleshooting or common issues section.",
+              "Installation instructions incomplete (curl command truncated) and assume pre-configured database and discovery server without guidance."
+            ],
+            "suggestions": [
+              "Complete the document with full content, especially the quick start curl command.",
+              "Add a dedicated API Reference section with sample request and response in JSON format.",
+              "Provide configuration property defaults and explanations (e.g., vets.cache-ttl, vets.heap-size).",
+              "Include troubleshooting steps, such as how to handle missing database or discovery server.",
+              "Expand installation steps to cover database setup and discovery server prerequisites."
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.65,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform configuration tasks": 0.5,
+              "Perform troubleshooting tasks": 0.3,
+              "Perform api_reference tasks": 0.7,
+              "Perform architecture tasks": 0.8,
+              "Perform installation tasks": 0.9
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform configuration tasks (e.g., `production` profile is active. Cache behavior is configurable via properties.\n- **Typesafe Configur)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., '500':\n          description: Internal server error\ntags:\n- name: Vet\n```)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., a for the Pet Clinic application, exposing a REST API to retrieve vet records with their associated )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., microservice within the Pet Clinic microservices architecture. It manages veterinarian data and expo)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., discovery server (for production deployment)\n\n## Installation\n\nClone the repository and build the pr)",
+                "task_type": "installation",
+                "confidence": 0.9
+              }
+            ],
+            "issues": [
+              "Configuration tasks lack concrete steps for enabling the production profile and configuring cache properties.",
+              "Troubleshooting tasks are not supported; the document contains no error handling or debugging guidance.",
+              "API reference is incomplete: only the GET /vets endpoint is described, with no details on request/response formats, status codes, or error responses.",
+              "The document does not specify how to set up the required database or service discovery server for production deployment."
+            ],
+            "suggestions": [
+              "Add a configuration section with examples for setting the active profile and cache properties (e.g., application.yml snippets).",
+              "Include a troubleshooting section covering common errors (e.g., database connection issues, service discovery failures) and how to resolve them.",
+              "Expand the API reference to include full OpenAPI/Swagger documentation or at least list all endpoints, parameters, and example responses.",
+              "Provide instructions for setting up a compatible database (e.g., H2 for development, PostgreSQL for production) and configuring the service discovery client."
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 1.0,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          1.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_petclinic-visits-service": {
+      "docs": [
+        {
+          "component_accuracy": 1.0,
+          "relationship_accuracy": 1.0,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.3,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform installation tasks (e.g., onal database compatible with Spring Data JPA)": 0.1,
+              "Perform configuration tasks (e.g., he service also includes Micrometer-based metrics configuration for application observability)": 0.2,
+              "Perform api_reference tasks (e.g., is a Spring Boot microservice that provides REST API endpoints for creating and retrieving veterinar)": 0.3,
+              "Perform architecture tasks (e.g., # Visits Service Architecture)": 0.6,
+              "Perform usage tasks (e.g., p://localhost:8080/owners/1/pets/1/visits)": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform installation tasks (e.g., onal database compatible with Spring Data JPA\n\n## Installation\n\n### Prerequisites\n\nVerify that Java )",
+                "task_type": "installation",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., he service also includes Micrometer-based metrics configuration for application observability.\n\n## O)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., is a Spring Boot microservice that provides REST API endpoints for creating and retrieving veterinar)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # Visits Service Architecture\n\nMicroservices component for managing veterinary)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform usage tasks (e.g., p://localhost:8080/owners/1/pets/1/visits\n```\n\n## Usage\n\n### Create a Visit\n\nThe `POST /owners/*/pet)",
+                "task_type": "usage",
+                "confidence": 0.3
+              }
+            ],
+            "issues": [
+              "Installation prerequisites are incomplete and cut off",
+              "No step-by-step installation or setup instructions",
+              "Configuration details for Micrometer and others are missing",
+              "API reference is incomplete; only one example endpoint with partial URL",
+              "Usage example lacks request/response details and error handling",
+              "Document is truncated (first 3000 chars), many sections missing"
+            ],
+            "suggestions": [
+              "Provide complete installation guide including database setup and Java version",
+              "Add detailed configuration properties and metrics setup instructions",
+              "Include full API specification with all endpoints, methods, parameters, and responses",
+              "Expand usage examples with complete URLs, request bodies, and sample responses",
+              "Add error handling and status codes documentation"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.55,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform api_reference tasks": 0.3,
+              "Perform architecture tasks": 0.7,
+              "Perform installation tasks": 0.8,
+              "Perform usage tasks": 0.6,
+              "Perform configuration tasks": 0.4
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform api_reference tasks (e.g., eving veterinary visit records. It exposes a REST API, persists visit data via JPA, and registers wi)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., rvice discovery (`@EnableDiscoveryClient`) and is designed to be called through the API gateway.\n\n##)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., g., Eureka) if running in a distributed setup\n\n## Installation\n\n```bash\n# Clone the repository\ngit c)",
+                "task_type": "installation",
+                "confidence": 0.9
+              },
+              {
+                "task_description": "Perform usage tasks (e.g., ` objects with controlled instantiation (see the [Usage](#usage) section).\n- **JPA persistence** \u2014 S)",
+                "task_type": "usage",
+                "confidence": 0.9
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., .xml`)\n- Maven 3.x\n- A running database instance (configured via Spring properties)\n- A service disc)",
+                "task_type": "configuration",
+                "confidence": 0.6
+              }
+            ],
+            "issues": [
+              "Inferred tasks are poorly formed and do not match the actual document content",
+              "API documentation section is referenced but not provided in the document",
+              "No details on how to configure the database or service discovery server",
+              "Missing information on required environment variables or application properties",
+              "The 'Usage' section is incomplete and does not show full API examples"
+            ],
+            "suggestions": [
+              "Provide a complete API reference with all endpoints, request/response examples",
+              "Add a configuration section detailing database setup, service discovery, and application properties",
+              "Include example responses for the curl commands shown",
+              "Clarify the 'Usage' section with more concrete examples and expected outputs",
+              "Add a troubleshooting section for common issues like database connectivity"
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 1.0,
+      "doc_count": 2,
+      "by_type": {
+        "architecture": [
+          1.0
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    },
+    "audoclyphia-evals_spdlog": {
+      "docs": [
+        {
+          "endpoint_coverage": 1.0,
+          "parameter_accuracy": 0.0,
+          "response_documentation": 1.0,
+          "structural_coherence": 0.0,
+          "source_faithfulness": 0.0,
+          "composite": 0.45,
+          "doc_type": "api_reference",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\API.md",
+          "variance": {
+            "endpoint_coverage": 0.0,
+            "parameter_accuracy": 0.0,
+            "response_documentation": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.55,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform usage tasks": 0.85,
+              "Perform configuration tasks": 0.6,
+              "Perform troubleshooting tasks": 0.1,
+              "Perform architecture tasks": 0.3,
+              "Perform installation tasks": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform usage tasks (e.g., st, structured logging with minimal overhead.\n\n## Usage\n\n### Basic Logging\n\nThe simplest way to star)",
+                "task_type": "usage",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., ease of use. It provides thread-safe logging with configurable output destinations (sinks), customiz)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., g::warn(\"This is a warning message\");\n    spdlog::error(\"An error occurred: {}\", 42);\n\n    // Format)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., svg)\n\nspdlog is a header-only C++ logging library designed for high performance and ease of use. It )",
+                "task_type": "architecture",
+                "confidence": 0.9
+              },
+              {
+                "task_description": "Perform installation tasks (e.g., iguration through environment variables for quick setup.\n\n| Variable | Description | Default | Requi)",
+                "task_type": "installation",
+                "confidence": 0.3
+              }
+            ],
+            "issues": [
+              "No installation instructions provided",
+              "No troubleshooting guidance or error handling examples",
+              "Configuration section covers only one environment variable, lacking details on code-level configuration (e.g., all sink types, pattern syntax)",
+              "Architecture description is minimal, missing details on async logging, custom sinks, and thread safety guarantees",
+              "Document is an overview, not a complete API reference \u2013 many functions, classes, and options are omitted"
+            ],
+            "suggestions": [
+              "Add a 'Getting Started' section with installation methods (e.g., vcpkg, CMake FetchContent, manual header copy)",
+              "Include a troubleshooting section addressing common issues like linker errors, missing symbols, or sink configuration problems",
+              "Expand configuration to include all environment variables and a reference for log level and pattern syntax",
+              "Provide more architecture details: classes (logger, sink, formatter), async mode, and thread safety model",
+              "Add more usage examples: async logging, rotating file sinks, custom formatters, and error handling"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 0.725,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\ARCHITECTURE.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.4,
+            "actionability_level": "somewhat_actionable",
+            "task_actionability": {
+              "Perform usage tasks": 0.4,
+              "Perform configuration tasks": 0.3,
+              "Perform api_reference tasks": 0.5,
+              "Perform architecture tasks": 0.6,
+              "Perform troubleshooting tasks": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform usage tasks (e.g., -only builds)\n\u251c\u2500\u2500 example/              # Example usage code\n\u251c\u2500\u2500 tests/                # Test suite )",
+                "task_type": "usage",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., in `include/spdlog/pattern_formatter.h`) supports configurable patterns with flags for time, level, )",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., process log messages:\n\n- **Loggers** \u2013 The public API through which applications send log messages. )",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., # spdlog Architecture\n\n![Tests](https://img.shields.io/badge/tests-pass)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., }\n        class circular_q {\n            %% Fixed\u2011size circular queue (ring buffer) using vector)",
+                "task_type": "troubleshooting",
+                "confidence": 0.3
+              }
+            ],
+            "issues": [
+              "The document is an architecture overview, not a step-by-step actionable guide",
+              "Inferred tasks are not clearly defined or directly supported by the document",
+              "Missing concrete steps, code examples, or setup instructions for actual use",
+              "No installation or build instructions provided",
+              "Configuration details are referenced but not fully explained in the document",
+              "Troubleshooting tasks have no basis in the provided content"
+            ],
+            "suggestions": [
+              "Add a 'Getting Started' section with installation and basic usage steps",
+              "Provide concrete code examples for common tasks like creating a logger, adding sinks, and formatting",
+              "Include a step-by-step guide for configuring pattern formatters with specific flags",
+              "Add troubleshooting guidance for common issues like missing sinks or thread pool setup",
+              "Clarify the relationship between the architecture diagram and actual usage tasks"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "component_accuracy": 0.5,
+          "relationship_accuracy": 0.5,
+          "completeness": 0.5,
+          "source_faithfulness": 0.5,
+          "composite": 0.5,
+          "doc_type": "architecture",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\PROJECT_README.md",
+          "variance": {
+            "component_accuracy": 0.0,
+            "relationship_accuracy": 0.0,
+            "completeness": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 4,
+            "overall_actionability_score": 0.35,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform architecture tasks": 0.7,
+              "Perform troubleshooting tasks": 0.1,
+              "Perform api_reference tasks": 0.2,
+              "Perform configuration tasks": 0.1
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform architecture tasks (e.g., # spdlog\n\nFast C++ logging library.\n\n## System Architecture\n\nspdlog is a standalone library with no )",
+                "task_type": "architecture",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., g API functions (e.g., `spdlog::info()`, `spdlog::error()`) to emit log messages.\n- **Sink Output**:)",
+                "task_type": "troubleshooting",
+                "confidence": 0.6
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., interactions occur within the same process:\n\n- **API Calls**: User code directly calls spdlog API fu)",
+                "task_type": "api_reference",
+                "confidence": 0.6
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., s.\n- **Sink Output**: Log messages are written to configured sinks (console, files, etc.) via direct)",
+                "task_type": "configuration",
+                "confidence": 0.3
+              }
+            ],
+            "issues": [
+              "Document is only a high-level architecture overview; lacks detailed steps for architecture tasks",
+              "No troubleshooting information provided (e.g., common errors, debugging tips)",
+              "No API reference details (function signatures, parameters, return types)",
+              "No configuration instructions (e.g., how to set up sinks, log levels, patterns)",
+              "Missing prerequisites, build instructions, or usage examples"
+            ],
+            "suggestions": [
+              "Add a 'Getting Started' section with installation and basic usage",
+              "Include a full API reference with function prototypes and descriptions",
+              "Provide configuration examples for common sinks (console, file, rotating)",
+              "Add troubleshooting guide with common issues and solutions",
+              "Extend architecture section with data flow diagrams and component interactions"
+            ],
+            "llm_evaluation_used": true
+          }
+        },
+        {
+          "purpose_clarity": 1.0,
+          "setup_completeness": 1.0,
+          "usage_examples": 1.0,
+          "structural_coherence": 1.0,
+          "source_faithfulness": 1.0,
+          "composite": 1.0,
+          "doc_type": "readme",
+          "source": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\README.md",
+          "variance": {
+            "purpose_clarity": 0.0,
+            "setup_completeness": 0.0,
+            "usage_examples": 0.0,
+            "structural_coherence": 0.0,
+            "source_faithfulness": 0.0
+          },
+          "actionability": {
+            "task_count": 5,
+            "overall_actionability_score": 0.25,
+            "actionability_level": "not_actionable",
+            "task_actionability": {
+              "Perform usage tasks (e.g., compile and link, header-only usage)": 0.3,
+              "Perform configuration tasks (e.g., layout and content of log messages through pattern strings)": 0.2,
+              "Perform troubleshooting tasks (e.g., warning/error messages)": 0.1,
+              "Perform api_reference tasks": 0.2,
+              "Perform architecture tasks": 0.2
+            },
+            "inferred_tasks": [
+              {
+                "task_description": "Perform usage tasks (e.g., e compiled and linked when used.\n\n### Header-only usage (default)\n\nAdd the `include/` directory to y)",
+                "task_type": "usage",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform configuration tasks (e.g., ol the layout and content of log messages through configurable pattern strings.\n\nThe library support)",
+                "task_type": "configuration",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform troubleshooting tasks (e.g., g::warn(\"This is a warning message\");\n    spdlog::error(\"An error occurred: code {}\", 42);\n\n    // C)",
+                "task_type": "troubleshooting",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform api_reference tasks (e.g., uration parameters, and usage examples.\n- [spdlog API Overview](API.md) \u2014 Provides a high-level conc)",
+                "task_type": "api_reference",
+                "confidence": 1.0
+              },
+              {
+                "task_description": "Perform architecture tasks (e.g., tion, see the following documentation:\n\n- [spdlog Architecture](ARCHITECTURE.md) \u2014 Provides a high-l)",
+                "task_type": "architecture",
+                "confidence": 1.0
+              }
+            ],
+            "issues": [
+              "Document is truncated after 3000 characters, missing complete installation and usage examples",
+              "No concrete code examples for common tasks",
+              "Configuration patterns only mentioned, not demonstrated",
+              "Troubleshooting section absent",
+              "API and architecture details are only referenced externally, not provided"
+            ],
+            "suggestions": [
+              "Include complete installation instructions",
+              "Add code snippets for basic usage, configuration, and troubleshooting",
+              "Provide inline examples of pattern formatting",
+              "Add a troubleshooting section with common errors and solutions",
+              "Consider incorporating key API and architecture details directly into the README or ensure linked documents are easily accessible"
+            ],
+            "llm_evaluation_used": true
+          }
+        }
+      ],
+      "composite": 0.6687,
+      "doc_count": 4,
+      "by_type": {
+        "api_reference": [
+          0.45
+        ],
+        "architecture": [
+          0.725,
+          0.5
+        ],
+        "readme": [
+          1.0
+        ]
+      }
+    }
+  },
+  "logged_metrics": [
+    {
+      "metric": "endpoint_coverage",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "composite",
+      "value": 0.1,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\API.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:52:55.315184"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:32.356278"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:32.356278"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:32.356278"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:32.356278"
+    },
+    {
+      "metric": "composite",
+      "value": 0.5,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:32.356278"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:43.774685"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:43.774685"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:43.774685"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:43.774685"
+    },
+    {
+      "metric": "composite",
+      "value": 0.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:43.774685"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_black\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:53:49.418869"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:09.462313"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:09.462313"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:09.462313"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:09.462313"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:09.462313"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:38.787018"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:38.787018"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:38.787018"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:38.787018"
+    },
+    {
+      "metric": "composite",
+      "value": 0.375,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:54:38.787018"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:01.025956"
+    },
+    {
+      "metric": "endpoint_coverage",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "composite",
+      "value": 0.375,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-api-gateway\\docs\\API_REFERENCE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:07.476854"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:14.706161"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:14.706161"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:14.706161"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:14.706161"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:14.706161"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.830606"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.830606"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.831111"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.831111"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.831111"
+    },
+    {
+      "metric": "composite",
+      "value": 0.6000000000000001,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-customers-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:25.831111"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:37.273837"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:37.273837"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:37.273837"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:37.273837"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:37.273837"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-vets-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:53.548647"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:56.691497"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:56.691497"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:56.691497"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:56.691497"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:55:56.691497"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_petclinic-visits-service\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:17.858748"
+    },
+    {
+      "metric": "endpoint_coverage",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "endpoint_coverage"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "parameter_accuracy",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "parameter_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "response_documentation",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "response_documentation"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "composite",
+      "value": 0.45,
+      "details": {
+        "doc_type": "api_reference",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\API.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:56:38.796944"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:20.831433"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:20.831433"
+    },
+    {
+      "metric": "completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:20.831433"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:20.831433"
+    },
+    {
+      "metric": "composite",
+      "value": 0.7250000000000001,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\ARCHITECTURE.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:20.831433"
+    },
+    {
+      "metric": "component_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "component_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:41.724638"
+    },
+    {
+      "metric": "relationship_accuracy",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "relationship_accuracy"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:41.724638"
+    },
+    {
+      "metric": "completeness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:41.724638"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 0.5,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:41.724638"
+    },
+    {
+      "metric": "composite",
+      "value": 0.5,
+      "details": {
+        "doc_type": "architecture",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\PROJECT_README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:57:41.724638"
+    },
+    {
+      "metric": "purpose_clarity",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "purpose_clarity"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    },
+    {
+      "metric": "setup_completeness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "setup_completeness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    },
+    {
+      "metric": "usage_examples",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "usage_examples"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    },
+    {
+      "metric": "structural_coherence",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "structural_coherence"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    },
+    {
+      "metric": "source_faithfulness",
+      "value": 1.0,
+      "details": {
+        "rubric_dimension": "source_faithfulness"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    },
+    {
+      "metric": "composite",
+      "value": 1.0,
+      "details": {
+        "doc_type": "readme",
+        "path": "tests\\artifacts\\orchestrator\\audoclyphia-evals_spdlog\\README.md"
+      },
+      "context": {},
+      "timestamp": "2026-06-18T10:58:14.523855"
+    }
+  ],
+  "health_checks": {
+    "ragas_llm": {
+      "is_healthy": false,
+      "details": "Ragas LLM is None"
+    },
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    },
+    "nli_model": {
+      "is_healthy": true,
+      "details": "NLI model responsive (prediction shape: 1)"
+    }
+  }
+}

@@ -152,13 +152,28 @@ def compute_clear_composite_score(metrics: Dict[str, Any]) -> Dict[str, float]:
     cost_score = 0.0
     if metrics.get("cost") and metrics["cost"].get("total_usd") is not None:
         # Lower cost is better - normalize inversely
-        # For now, use placeholder normalization
-        cost_score = 0.5  # Placeholder - needs historical data for min-max scaling
+        # Use reasonable bounds: $0.001 to $0.10 per doc generation
+        total_usd = float(metrics["cost"]["total_usd"])
+        if total_usd <= 0.001:
+            cost_score = 1.0
+        elif total_usd >= 0.10:
+            cost_score = 0.0
+        else:
+            # Linear interpolation between bounds
+            cost_score = 1.0 - ((total_usd - 0.001) / (0.10 - 0.001))
     
     latency_score = 0.0
     if metrics.get("latency") and metrics["latency"].get("total_seconds") is not None:
         # Lower latency is better - normalize inversely
-        latency_score = 0.5  # Placeholder - needs historical data for min-max scaling
+        # Use reasonable bounds: 10s to 300s per doc generation
+        total_seconds = float(metrics["latency"]["total_seconds"])
+        if total_seconds <= 10:
+            latency_score = 1.0
+        elif total_seconds >= 300:
+            latency_score = 0.0
+        else:
+            # Linear interpolation between bounds
+            latency_score = 1.0 - ((total_seconds - 10) / (300 - 10))
     
     efficacy_score = 0.0
     qa_rate = 0.0

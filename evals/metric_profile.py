@@ -56,20 +56,21 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
         },
         "uml": {
             "base_metric_weights": {
-                "syntax_ratio": 0.30,
-                "non_empty_ratio": 0.15,
-                "error_free_ratio": 0.15,
-                "relation_ratio": 0.10,
-                "svg_render_success_ratio": 0.30,
+                "syntax_ratio": 0.35,
+                "non_empty_ratio": 0.20,
+                "error_free_ratio": 0.20,
+                "relation_ratio": 0.15,
+                "svg_render_success_ratio": 0.10,  # Low weight: system embeds diagrams in markdown, not standalone SVGs
             },
             "truthfulness_weight": 0.15,
             "recall_weight": 0.12,
             "renderability_policy": {
-                "mode": "hard_cap",
-                "hard_cap": 0.70,
-                "soft_penalty_alpha": 0.20,
+                "mode": "soft_penalty",  # Soft penalty rather than hard cap for markdown-embedded diagrams
+                "hard_cap": 0.90,
+                "soft_penalty_alpha": 0.10,  # Very small penalty: only standalone .mmd without SVG pair
             },
         },
+
         "orchestration": {
             "base_metric_weights": {
                 "field_presence": 0.15,

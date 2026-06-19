@@ -159,11 +159,15 @@ def main() -> int:
                 entity_records=entity_records,
                 relations=uml_relations,
             ),
-            "comments": evaluate_comments_quality(
-                repo_artifacts.comments_result,
-                repo_artifacts.knowledge_graph_entities,
-                entity_records,
-                metric_profile,
+            "comments": (
+                evaluate_comments_quality(
+                    repo_artifacts.comments_result,
+                    repo_artifacts.knowledge_graph_entities,
+                    entity_records,
+                    metric_profile,
+                )
+                if repo_artifacts.lifecycle_stage == "update"
+                else _unavailable("Comments not generated during initialization.")
             ),
             "changelog": (
                 evaluate_changelog_quality(

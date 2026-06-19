@@ -18,6 +18,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
@@ -27,36 +31,64 @@ _DEFAULT_OUTPUT_DIR = _PROJECT_ROOT / "tests" / "artifacts" / "context"
 _KGNODE_QUERIES = {
     "classes": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'CLASS'}) "
-        "RETURN n.name AS name, n.kind AS kind LIMIT 100"
+        "RETURN n.name AS name, n.kind AS kind, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain, "
+        "coalesce(n.code_snippet, '') AS code_snippet, "
+        "n.file_path AS file_path "
+        "LIMIT 100"
     ),
     "interfaces": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'INTERFACE'}) "
-        "RETURN n.name AS name, n.kind AS kind LIMIT 50"
+        "RETURN n.name AS name, n.kind AS kind, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain, "
+        "coalesce(n.code_snippet, '') AS code_snippet, "
+        "n.file_path AS file_path "
+        "LIMIT 50"
     ),
     "functions": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'FUNCTION'}) "
-        "RETURN n.name AS name, n.kind AS kind LIMIT 150"
+        "RETURN n.name AS name, n.kind AS kind, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain, "
+        "coalesce(n.code_snippet, '') AS code_snippet, "
+        "n.file_path AS file_path "
+        "LIMIT 150"
     ),
     "endpoints": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'ENDPOINT'}) "
         "RETURN n.name AS name, n.kind AS kind, "
-        "coalesce(n.metadata.method, '') + ' ' + coalesce(n.metadata.path, n.name) AS endpoint LIMIT 80"
+        "coalesce(n.metadata.method, '') + ' ' + coalesce(n.metadata.path, n.name) AS endpoint, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain, "
+        "coalesce(n.code_snippet, '') AS code_snippet, "
+        "n.file_path AS file_path "
+        "LIMIT 80"
     ),
     "modules": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'MODULE'}) "
-        "RETURN n.name AS name, n.kind AS kind LIMIT 50"
+        "RETURN n.name AS name, n.kind AS kind, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain, "
+        "n.file_path AS file_path "
+        "LIMIT 50"
     ),
     "clusters": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'CLUSTER'}) "
-        "RETURN n.name AS name, n.kind AS kind LIMIT 30"
+        "RETURN n.name AS name, n.kind AS kind, "
+        "coalesce(n.summary.purpose, '') AS purpose, "
+        "coalesce(n.summary.feature_domain, '') AS feature_domain "
+        "LIMIT 30"
     ),
     "repository": (
         "MATCH (n:KGNode {repo_id: $repo_id, kind: 'REPOSITORY'}) "
         "RETURN n.name AS name, coalesce(n.summary.purpose, n.name) AS description LIMIT 1"
     ),
     "relations": (
-        "MATCH (a:KGNode {repo_id: $repo_id})-[r]->(b:KGNode {repo_id: $repo_id}) "
-        "WHERE type(r) IN ['USES', 'INHERITS', 'IMPLEMENTS', 'CONTAINS', 'DEPENDS', 'BELONGS_TO'] "
+        "MATCH (a:KGNode)-[r]->(b:KGNode) "
+        "WHERE (a.repo_id = $repo_id AND b.repo_id = $repo_id AND type(r) IN ['USES', 'INHERITS', 'IMPLEMENTS', 'CONTAINS', 'DEPENDS', 'BELONGS_TO']) "
+        "   OR (type(r) = 'EXTERNAL_REPO_CALL' AND (a.repo_id = $repo_id OR b.repo_id = $repo_id)) "
         "RETURN a.name AS src, b.name AS dst, type(r) AS type LIMIT 300"
     ),
 }
@@ -108,9 +140,20 @@ def _query_neo4j(repo_id: str) -> Dict[str, Any]:
                 node_key = f"{row.get('kind', key)}:{name}"
                 if node_key not in seen_nodes:
                     seen_nodes.add(node_key)
-                    data["nodes"].append(
-                        {"name": str(name), "kind": str(row.get("kind") or key).upper()}
-                    )
+                    node_data = {
+                        "name": str(name),
+                        "kind": str(row.get("kind") or key).upper(),
+                    }
+                    # Add rich semantic fields if available
+                    if row.get("purpose"):
+                        node_data["purpose"] = str(row.get("purpose"))
+                    if row.get("feature_domain"):
+                        node_data["feature_domain"] = str(row.get("feature_domain"))
+                    if row.get("code_snippet"):
+                        node_data["code_snippet"] = str(row.get("code_snippet"))
+                    if row.get("file_path"):
+                        node_data["file_path"] = str(row.get("file_path"))
+                    data["nodes"].append(node_data)
             if key == "classes":
                 data["classes"] = names
             elif key == "functions":
@@ -137,7 +180,7 @@ def _build_kg_entities_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
     uml_relations = [
-        rel for rel in relations if str(rel.get("type", "")).upper() in {"USES", "INHERITS", "IMPLEMENTS", "CONTAINS", "DEPENDS", "BELONGS_TO"}
+        rel for rel in relations if str(rel.get("type", "")).upper() in {"USES", "INHERITS", "IMPLEMENTS", "CONTAINS", "DEPENDS", "BELONGS_TO", "EXTERNAL_REPO_CALL"}
     ]
 
     return {
@@ -156,9 +199,10 @@ def export_context(
 ) -> Path:
     """Export eval context sidecar and optional kg_entities.json."""
     data = _query_neo4j(repo_name)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    sidecar_path = output_dir / f"{repo_name}.json"
+    # Extract base name from repo_id (e.g., "audoclyphia-evals/black" -> "black")
+    base_name = repo_name.split("/")[-1].split("\\")[-1]
+    sidecar_path = output_dir / f"{base_name}.json"
+    sidecar_path.parent.mkdir(parents=True, exist_ok=True)
     sidecar_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     if artifact_dir:

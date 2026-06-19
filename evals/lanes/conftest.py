@@ -18,6 +18,30 @@ from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--repo-filter",
+        action="store",
+        default="",
+        help="Filter repositories for evaluation",
+    )
+    parser.addoption(
+        "--output-prefix",
+        action="store",
+        default="",
+        help="Prefix for output report files",
+    )
+
+
+def pytest_configure(config):
+    repo_filter = config.getoption("--repo-filter")
+    output_prefix = config.getoption("--output-prefix")
+    if repo_filter:
+        os.environ["CROSS_REPO_EVAL_FILTER"] = repo_filter
+    if output_prefix:
+        os.environ["EVAL_OUTPUT_PREFIX"] = output_prefix
+
+
 @pytest.fixture(scope="session")
 def openrouter_config():
     """OpenRouter configuration — session-scoped to avoid repeated setup."""

@@ -67,7 +67,11 @@ def _infer_clear_metrics_from_artifacts(repo_dir: Path) -> Dict[str, Any]:
         (repo_dir / name).exists()
         for name in ("api_documentation.json", "api_documentation.yaml", "openapi.json")
     )
-    has_uml = any((repo_dir / name).exists() for name in repo_dir.glob("*.mmd"))
+    docs_dir = repo_dir / "docs"
+    has_uml = bool(
+        list(repo_dir.glob("*.mmd"))
+        + (list(docs_dir.glob("*.mmd")) if docs_dir.is_dir() else [])
+    )
     
     doc_generation_success_rate = 1.0 if (has_readme or has_api or has_uml) else 0.0
     
@@ -235,6 +239,13 @@ def test_clear_metrics_benchmark():
     
     if not artifacts:
         pytest.skip(f"No repository artifacts found at {ARTIFACTS_DIR}")
+    
+    # Filter by repo name if CROSS_REPO_EVAL_FILTER is set
+    repo_filter = os.environ.get("CROSS_REPO_EVAL_FILTER", "").strip().lower()
+    if repo_filter:
+        artifacts = [a for a in artifacts if repo_filter in a.repo_name.lower()]
+        if not artifacts:
+            pytest.skip(f"No repositories match filter '{repo_filter}'")
     
     per_repo: Dict[str, Dict[str, Any]] = {}
     

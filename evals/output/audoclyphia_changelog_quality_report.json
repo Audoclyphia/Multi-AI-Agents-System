@@ -1,0 +1,67 @@
+{
+  "lane": "changelog_quality_ragas",
+  "overall_composite": 0.0,
+  "repo_count": 2,
+  "per_repo": {
+    "AbanobEssam19__Test_DanEvent_update": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "faithfulness": 0.0
+          },
+          "composite": 0.0,
+          "variance": {
+            "faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.0
+    },
+    "test_comments_changelog": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "faithfulness": 0.0
+          },
+          "composite": 0.0,
+          "variance": {
+            "faithfulness": 0.0
+          }
+        }
+      ],
+      "composite": 0.0
+    }
+  },
+  "logged_metrics": [
+    {
+      "metric": "faithfulness",
+      "value": 0.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-17T20:25:21.668562"
+    },
+    {
+      "metric": "faithfulness",
+      "value": 0.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-17T20:25:50.630337"
+    }
+  ],
+  "health_checks": {
+    "ragas_llm": {
+      "is_healthy": false,
+      "details": "Ragas LLM is None"
+    },
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    },
+    "nli_model": {
+      "is_healthy": true,
+      "details": "NLI model responsive (prediction shape: 1)"
+    }
+  }
+}
