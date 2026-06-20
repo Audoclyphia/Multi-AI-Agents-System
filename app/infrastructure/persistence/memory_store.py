@@ -33,9 +33,21 @@ async def get_store() -> object:
     """
     global _store
     if _store is not None:
+        logger.info(
+            "get_store: returning cached store, type=%s",
+            type(_store).__name__,
+        )
         return _store
 
     cfg = get_settings().memory_store
+
+    logger.info(
+        "get_store: initializing NEW store\n"
+        "  backend      = %s\n"
+        "  postgres_uri = %s",
+        cfg.backend,
+        cfg.postgres_uri[:50] + "..." if cfg.postgres_uri and len(cfg.postgres_uri) > 50 else cfg.postgres_uri,
+    )
 
     if cfg.backend == "postgres":
         _store = await _build_supabase_store(cfg.postgres_uri)
@@ -43,6 +55,8 @@ async def get_store() -> object:
         _store = InMemoryStore()
         logger.info("Using in-memory store (dev mode)")
 
+    logger.info("get_store: store created, type=%s", type(_store).__name__)
+    
     return _store
 
 

@@ -123,11 +123,28 @@ async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str
     * Plain dict (tests): appends value to store[namespace] list (embedding ignored).
     * LangGraph BaseStore (SupabaseMemoryStore, InMemoryStore, …): calls store.put() with embedding.
     """
+    # DIAGNOSTIC LOGGING
+    logger.info(
+        "_put CALLED:\n"
+        "  store_type     = %s\n"
+        "  namespace      = %s\n"
+        "  key            = %s\n"
+        "  is_dict_store  = %s\n"
+        "  has_embedding  = %s",
+        type(store).__name__ if store else "None",
+        namespace,
+        key,
+        _is_dict_store(store) if store else "N/A",
+        embedding is not None,
+    )
+    
     if store is None:
+        logger.error("_put: store is None, returning False")
         return False
 
     # ── Plain dict store (test / in-process path) ──────────────────────
     if _is_dict_store(store):
+        logger.info("_put: using dict store path")
         try:
             if namespace not in store:
                 store[namespace] = []
@@ -139,26 +156,43 @@ async def _put(store: Any, namespace: Tuple[str, ...], key: str, value: Dict[str
                 store[namespace].append(entry_with_embedding)
             else:
                 store[namespace] = value
+            logger.info("_put: dict store write SUCCESS")
             return True
         except Exception as exc:
             logger.warning("langmem_manager._put(dict/%s): failed — %s", namespace, exc)
+            logger.exception("Full traceback:")
             return False
 
     # ── LangGraph BaseStore path ────────────────────────────────────────
+    logger.info("_put: using LangGraph BaseStore path")
     try:
         # Check if store.put accepts embedding parameter
         import inspect
         sig = inspect.signature(store.put)
-        if "embedding" in sig.parameters:
+        has_embedding_param = "embedding" in sig.parameters
+        
+        logger.info("_put: store.put has embedding parameter = %s", has_embedding_param)
+        logger.info("_put: calling store.put...")
+        
+        if has_embedding_param:
             res = store.put(namespace, key, value, embedding=embedding)
         else:
             # Fallback for stores that don't support embedding
             res = store.put(namespace, key, value)
-        if inspect.isawaitable(res):
+        
+        is_awaitable = inspect.isawaitable(res)
+        logger.info("_put: store.put returned, is_awaitable = %s", is_awaitable)
+        
+        if is_awaitable:
+            logger.info("_put: awaiting store.put result...")
             await res
+            logger.info("_put: await completed successfully")
+        
+        logger.info("_put: BaseStore write SUCCESS")
         return True
     except Exception as exc:
-        logger.warning("langmem_manager._put(%s): failed — %s", namespace, exc)
+        logger.error("langmem_manager._put(%s): FAILED — %s", namespace, exc)
+        logger.exception("Full traceback:")
         return False
 
 
@@ -224,6 +258,20 @@ async def record_episodic_memory(
         metadata: Additional metadata (kind, language, purpose, etc.)
         function_name: Optional function name for targeted retrieval
     """
+    # DIAGNOSTIC LOGGING
+    logger.info(
+        "=" * 80 + "\nrecord_episodic_memory CALLED:\n"
+        "  store_type = %s\n"
+        "  project_id = %s\n"
+        "  repo_id    = %s\n"
+        "  content    = %s\n" +
+        "=" * 80,
+        type(store).__name__ if store else "None",
+        project_id,
+        repo_id,
+        content[:100] if isinstance(content, str) else str(content)[:100],
+    )
+    
     if store is None:
         logger.warning(
             "langmem_manager.record_episodic_memory: store is None — "
@@ -246,7 +294,19 @@ async def record_episodic_memory(
         "metadata": enhanced_metadata,
     }
 
+    logger.info(
+        "record_episodic_memory: calling _put with namespace=%s, key=%s",
+        namespace,
+        key,
+    )
+    
     ok = await _put(store, namespace, key, entry)
+    
+    logger.info(
+        "record_episodic_memory: _put returned ok=%s\n" + "=" * 80,
+        ok,
+    )
+    
     if not ok:
         logger.warning(
             "langmem_manager.record_episodic_memory: _put failed for repo %s",

@@ -200,6 +200,22 @@ class SupabaseMemoryStore:
             agent_name: Optional agent name override
             embedding: Optional embedding vector to store in the embedding column
         """
+        # DIAGNOSTIC LOGGING
+        logger.info(
+            "=" * 80 + "\nSupabaseMemoryStore.put CALLED:\n"
+            "  namespace      = %s\n"
+            "  key            = %s\n"
+            "  value keys     = %s\n"
+            "  agent_name     = %s\n"
+            "  has_embedding  = %s\n" +
+            "=" * 80,
+            list(namespace),
+            key,
+            list(value.keys()) if value else "None",
+            agent_name,
+            embedding is not None,
+        )
+        
         self._require_pool()
         value_json = json.dumps(value, default=str)
         m_type, agent_ns, repo = parse_namespace(namespace)
@@ -216,36 +232,66 @@ class SupabaseMemoryStore:
             or agent_ns
         )
 
+        logger.info(
+            "SupabaseMemoryStore.put: parsed namespace:\n"
+            "  memory_type    = %s\n"
+            "  agent_name     = %s (resolved from: %s)\n"
+            "  repository_id  = %s",
+            m_type,
+            resolved_agent,
+            "kwarg" if agent_name else "metadata/value/ns",
+            repo,
+        )
+
         async with self._pool.acquire() as conn:
+            logger.info("SupabaseMemoryStore.put: acquired connection from pool")
+            
             # Convert embedding list to pgvector array literal string
             embedding_literal = None
             if embedding is not None:
                 # pgvector expects array literal format: '[0.1, -0.2, 0.3]'
                 embedding_literal = f"[{','.join(str(x) for x in embedding)}]"
+                logger.info("SupabaseMemoryStore.put: converted embedding to pgvector literal")
             
-            await conn.execute(
-                """
-                INSERT INTO public.memory_store
-                    (namespace, key, value, embedding, memory_type, agent_name, repository_id, created_at, updated_at)
-                VALUES
-                    ($1, $2, $3::jsonb, $4::public.vector, $5, $6, $7, NOW(), NOW())
-                ON CONFLICT (namespace, key)
-                DO UPDATE SET
-                    value         = $3::jsonb,
-                    embedding     = $4::public.vector,
-                    memory_type   = $5,
-                    agent_name    = $6,
-                    repository_id = $7,
-                    updated_at    = NOW()
-                """,
-                list(namespace),
-                key,
-                value_json,
-                embedding_literal,
-                m_type,
-                resolved_agent,
-                repo,
-            )
+            logger.info("SupabaseMemoryStore.put: executing SQL INSERT/UPDATE...")
+            
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO public.memory_store
+                        (namespace, key, value, embedding, memory_type, agent_name, repository_id, created_at, updated_at)
+                    VALUES
+                        ($1, $2, $3::jsonb, $4::public.vector, $5, $6, $7, NOW(), NOW())
+                    ON CONFLICT (namespace, key)
+                    DO UPDATE SET
+                        value         = $3::jsonb,
+                        embedding     = $4::public.vector,
+                        memory_type   = $5,
+                        agent_name    = $6,
+                        repository_id = $7,
+                        updated_at    = NOW()
+                    """,
+                    list(namespace),
+                    key,
+                    value_json,
+                    embedding_literal,
+                    m_type,
+                    resolved_agent,
+                    repo,
+                )
+                
+                logger.info(
+                    "SupabaseMemoryStore.put: SQL executed SUCCESSFULLY!\n" + "=" * 80
+                )
+            except Exception as sql_exc:
+                logger.error(
+                    "SupabaseMemoryStore.put: SQL execution FAILED!\n"
+                    "  Exception: %s\n" +
+                    "=" * 80,
+                    sql_exc,
+                )
+                logger.exception("Full SQL exception traceback:")
+                raise
 
     async def get(
         self,
@@ -399,7 +445,12 @@ class SupabaseMemoryStore:
 
     def _require_pool(self) -> None:
         if self._pool is None:
+            logger.error(
+                "SupabaseMemoryStore._require_pool: pool is None!\n"
+                "setup() was NOT called. This will cause a RuntimeError."
+            )
             raise RuntimeError(
                 "SupabaseMemoryStore.setup() has not been called. "
                 "Await store.setup() before using the store."
             )
+        logger.debug("SupabaseMemoryStore._require_pool: pool check passed")
