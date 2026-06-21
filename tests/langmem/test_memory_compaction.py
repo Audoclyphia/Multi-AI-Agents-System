@@ -107,7 +107,8 @@ def test_compact_pool():
     assert class_entry["comment"] == "Class comment."
 
 
-def test_write_memories_with_compaction():
+@pytest.mark.asyncio
+async def test_write_memories_with_compaction():
     store = {}
     repo = "test/repo"
     
@@ -122,7 +123,7 @@ def test_write_memories_with_compaction():
         }
     ]
     
-    memory_manager.write_memories(store, "comment", repo, entries)
+    await memory_manager.write_memories(store, "comment", repo, entries)
     
     # Write a new overlapping entry
     new_entries = [
@@ -135,15 +136,16 @@ def test_write_memories_with_compaction():
         }
     ]
     
-    memory_manager.write_memories(store, "comment", repo, new_entries)
+    await memory_manager.write_memories(store, "comment", repo, new_entries)
     
-    stored = memory_manager.read_memories(store, "comment", repo)
+    stored = await memory_manager.read_memories(store, "comment", repo)
     assert len(stored) == 1
     assert "Comment A" in stored[0]["comment"]
     assert "Comment B" in stored[0]["comment"]
 
 
-def test_write_global_memories():
+@pytest.mark.asyncio
+async def test_write_global_memories():
     store = {}
     
     # Candidate entries must pass the allowlist and quality gate
@@ -158,15 +160,16 @@ def test_write_global_memories():
         }
     ]
     
-    written = memory_manager.write_global_memories(store, "comment", entries)
+    written = await memory_manager.write_global_memories(store, "comment", entries)
     assert written == 1
     
-    stored = memory_manager.read_global_memories(store, "comment")
+    stored = await memory_manager.read_global_memories(store, "comment")
     assert len(stored) == 1
     assert "quality gate" in stored[0]["comment"]
 
 
-def test_write_user_preferences():
+@pytest.mark.asyncio
+async def test_write_user_preferences():
     store = {}
     user_id = "user123"
     
@@ -175,19 +178,19 @@ def test_write_user_preferences():
         {"type": "preference", "category": "audience", "value": "developers"},
     ]
     
-    written = memory_manager.write_user_preferences(store, user_id, prefs)
+    written = await memory_manager.write_user_preferences(store, user_id, prefs)
     assert written == 2
     
-    stored = memory_manager.read_user_preferences(store, user_id)
+    stored = await memory_manager.read_user_preferences(store, user_id)
     assert len(stored) == 2
     
     # Overwrite category "tone"
     new_prefs = [
         {"type": "preference", "category": "tone", "value": "elaborate"},
     ]
-    memory_manager.write_user_preferences(store, user_id, new_prefs)
+    await memory_manager.write_user_preferences(store, user_id, new_prefs)
     
-    updated = memory_manager.read_user_preferences(store, user_id)
+    updated = await memory_manager.read_user_preferences(store, user_id)
     assert len(updated) == 2
     tone_pref = next(p for p in updated if p["category"] == "tone")
     assert tone_pref["value"] == "elaborate"

@@ -17,7 +17,8 @@ def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
 
     runtime = WorkflowRuntime()
     # Pass an empty dict as the store parameter
-    orchestrator = runtime._build_orchestrator("owner/repo", store={})
+    test_store = {}
+    orchestrator = runtime._build_orchestrator("owner/repo", store=test_store)
     
     # 1. Check Orchestrator Verifier
     assert orchestrator._qa_verifier is not None, "QA Verifier should be registered in Orchestrator"
@@ -33,7 +34,7 @@ def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
         "DocSynthesizer QA Verifier should have DOC_SYNTHESIZER as requesting agent"
 
     # 3. Shared memory store must reach nested sub-agents (CommentAgent, ReadmeAgent, …)
-    assert doc_synth.store is store
-    assert doc_synth.sub_agents["comments"].store is store
-    assert doc_synth.sub_agents["readme"].store is store
-    assert orchestrator._changelog_agent.store is store
+    assert doc_synth.store is test_store
+    assert doc_synth.sub_agents["comments"].store is test_store
+    assert doc_synth.sub_agents["readme"].store is test_store
+    assert orchestrator._changelog_agent.store is test_store

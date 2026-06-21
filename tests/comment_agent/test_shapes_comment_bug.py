@@ -120,7 +120,11 @@ async def test_shapes_comment_agent_bug_mock():
     llm = get_chat_model()
     
     print("Building CommentAgent …")
-    kg = Neo4jKG(REPOSITORY_ID)
+    try:
+        kg = Neo4jKG(REPOSITORY_ID)
+    except ValueError as e:
+        return _skip_or_return(f"Neo4j repo not found: {e}")
+    
     kg_tool = CommentKGTool(kg)
 
     file_path = None

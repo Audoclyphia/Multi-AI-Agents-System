@@ -21,9 +21,9 @@ def test_generate_embedding():
 
 
 def test_generate_embedding_empty_text():
-    """Test embedding generation with empty text."""
-    embedding = langmem_manager.generate_embedding("")
-    assert embedding is None
+    """Test embedding generation with empty text raises ValueError."""
+    with pytest.raises(ValueError, match="Text cannot be empty"):
+        langmem_manager.generate_embedding("")
 
 
 @pytest.mark.asyncio

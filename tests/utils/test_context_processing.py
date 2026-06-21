@@ -451,10 +451,11 @@ class TestBuildContextDigest:
         assert "keys: a" in result
 
     def test_error_chunk_shows_error(self):
+        """Error chunks are now filtered out by is_empty_or_error_chunk_data."""
         chunks = [_chunk(data=json.dumps({"error": "Connection refused"}))]
         result = build_context_digest(chunks)
-        assert "ERROR:" in result
-        assert "Connection refused" in result
+        # Error chunks are filtered, so we get the empty state message
+        assert result == "(No context collected yet.)"
 
     def test_string_chunk_shows_preview(self):
         chunks = [_chunk(data="some raw text output")]
@@ -475,7 +476,7 @@ class TestBuildContextDigest:
         ]
         result = build_context_digest(chunks, max_chars=300)
         assert "... (" in result
-        assert "more chunks)" in result
+        assert "more chunks omitted)" in result  # Updated to match implementation
 
     def test_json_string_data_parsed(self):
         chunks = [_chunk(data=json.dumps({"key1": "val1", "key2": "val2"}))]

@@ -1,5 +1,6 @@
 """Integration tests for CommentAgent memory and preference workflow nodes."""
 
+import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -110,13 +111,22 @@ async def test_update_memories_node_consolidates_episodic_into_procedural(monkey
             )
         ]
     })
-    monkeypatch.setattr(
-        "app.agents.DocSynthesizer.langmem_manager.create_memory_manager",
-        MagicMock(return_value=mock_mgr),
-    )
+    
+    # Mock the LLM to return a JSON response with procedural rules
+    mock_llm = AsyncMock()
+    mock_llm.ainvoke = AsyncMock()
+    mock_llm.ainvoke.return_value = AsyncMock()
+    mock_llm.ainvoke.return_value.content = json.dumps([
+        {
+            "rule": "Stay relevant",
+            "context": "python FUNCTION comments",
+            "instruction": "Match comment semantics to code purpose."
+        }
+    ])
+    
     monkeypatch.setattr(
         "app.agents.DocSynthesizer.langmem_manager._get_consolidation_llm",
-        MagicMock(),
+        MagicMock(return_value=mock_llm),
     )
 
     state = {

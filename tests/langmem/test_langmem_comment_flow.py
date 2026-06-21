@@ -1,5 +1,6 @@
 """End-to-end LangMem tests for comment-agent learning loop."""
 
+import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -107,23 +108,21 @@ async def test_consolidation_produces_procedural_rules_readable_on_next_run(monk
 
     from app.agents.DocSynthesizer.langmem_manager import ProceduralRule
 
-    mock_mgr = AsyncMock()
-    mock_mgr.ainvoke = AsyncMock(return_value={
-        "memories": [
-            ProceduralRule(
-                rule="Avoid generic comments",
-                context="cart functions",
-                instruction="Mention cart state changes explicitly.",
-            )
-        ]
-    })
-    monkeypatch.setattr(
-        "app.agents.DocSynthesizer.langmem_manager.create_memory_manager",
-        MagicMock(return_value=mock_mgr),
-    )
+    # Mock the LLM to return a JSON response with procedural rules
+    mock_llm = AsyncMock()
+    mock_llm.ainvoke = AsyncMock()
+    mock_llm.ainvoke.return_value = AsyncMock()
+    mock_llm.ainvoke.return_value.content = json.dumps([
+        {
+            "rule": "Avoid generic comments",
+            "context": "cart functions",
+            "instruction": "Mention cart state changes explicitly."
+        }
+    ])
+    
     monkeypatch.setattr(
         "app.agents.DocSynthesizer.langmem_manager._get_consolidation_llm",
-        MagicMock(),
+        MagicMock(return_value=mock_llm),
     )
 
     consolidated = await langmem_manager.trigger_memory_consolidation(

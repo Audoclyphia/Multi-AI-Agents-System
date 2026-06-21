@@ -45,12 +45,13 @@ async def test_supabase_memory_store_operations():
     args = mock_conn.execute.call_args[0][1:]
     
     assert "INSERT INTO public.memory_store" in sql_arg
-    assert args[0] == ["audoclyphia", "proj123", "repo-xyz", "episodic"]
-    assert args[1] == "key-abc"
-    assert "bar" in args[2]  # value JSON
-    assert args[3] == "episodic"  # parsed memory_type
-    assert args[4] is None        # parsed agent_name
-    assert args[5] == "repo-xyz"  # parsed repository_id
+    assert args[0] == ["audoclyphia", "proj123", "repo-xyz", "episodic"]  # namespace
+    assert args[1] == "key-abc"                   # key
+    assert "bar" in args[2]                       # value JSON
+    # args[3] is embedding_literal (None or vector string)
+    assert args[4] == "episodic"                  # parsed memory_type
+    assert args[5] is None                        # parsed agent_name
+    assert args[6] == "repo-xyz"                  # parsed repository_id
 
     # Reset mock and test get
     mock_conn.execute.reset_mock()

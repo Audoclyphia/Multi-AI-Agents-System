@@ -38,6 +38,13 @@ def test_task_wrapper_multi_agent_task_to_task_maps_fields() -> None:
     pb_task.repository.html_url = "https://example.com/owner/repo"
     pb_task.repository.default_branch = "main"
 
+    # Add a code file to pb_task.files (not just pb_task.added)
+    code_file = pb_task.files.add()
+    code_file.path = "README.md"
+    code_file.content = "# README content"
+    code_file.language = "markdown"
+    code_file.state = pb.ChangeStatus.ADDED
+    
     pb_task.added.append("README.md")
     pb_task.commit_message.append("docs: update readme")
     pb_task.commit_sha.append("abc123")

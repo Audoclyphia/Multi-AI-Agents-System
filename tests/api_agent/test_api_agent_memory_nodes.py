@@ -69,7 +69,7 @@ async def test_llm_processing_node_reads_global_and_repo_memories():
     user_id = "user_api_1"
 
     # Seed global memories
-    memory_manager.write_global_memories(store, "api", [
+    await memory_manager.write_global_memories(store, "api", [
         {
             "type": "good_endpoint",
             "endpoint_pattern": "/users/{id}",
@@ -79,7 +79,7 @@ async def test_llm_processing_node_reads_global_and_repo_memories():
     ])
 
     # Seed repo-level memories
-    memory_manager.write_memories(store, "api", repo_id, [
+    await memory_manager.write_memories(store, "api", repo_id, [
         {
             "type": "reflection_fix",
             "endpoint_pattern": "/auth/login",
@@ -90,7 +90,7 @@ async def test_llm_processing_node_reads_global_and_repo_memories():
     ])
 
     # Seed user preferences
-    memory_manager.write_user_preferences(store, user_id, [
+    await memory_manager.write_user_preferences(store, user_id, [
         {"type": "preference", "category": "tone", "value": "technical"},
     ])
 

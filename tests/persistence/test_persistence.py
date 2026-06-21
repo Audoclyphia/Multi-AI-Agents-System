@@ -60,16 +60,18 @@ class TestPersistence(unittest.TestCase):
     def test_document_store_lookup(self, mock_table):
         # Setup mocks for project document lookup
         mock_repos_execute = MagicMock()
-        mock_repos_execute.data = [{"id": "repo-1"}, {"id": "repo-2"}]
+        mock_repos_execute.data = [{"id": "repo-1"}]
         
         mock_docs_execute = MagicMock()
         mock_docs_execute.data = [{"id": "doc-1"}]
         
+        # Mock the repositories query chain: .select().eq(project_id).eq(is_main=True).execute()
         mock_chain = MagicMock()
-        mock_chain.select.return_value.eq.return_value.execute.return_value = mock_repos_execute
+        mock_chain.select.return_value.eq.return_value.eq.return_value.execute.return_value = mock_repos_execute
         
+        # Mock the generated_documents query chain: .select().eq(repo_id).eq(doc_type).eq(file_path).order().limit().execute()
         mock_docs_chain = MagicMock()
-        mock_docs_chain.select.return_value.in_.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_docs_execute
+        mock_docs_chain.select.return_value.eq.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_docs_execute
         
         def table_side_effect(name):
             if name == "repositories":
