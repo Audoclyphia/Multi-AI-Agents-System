@@ -15,7 +15,8 @@ Organised into sections:
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from app.domain.enums.KG_Schema.node import NodeKind
 
 from .state import (
     Audience,
@@ -46,11 +47,11 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         ),
         Audience.DEVELOPERS: (
             "Your target audience is DEVELOPERS who will integrate with or extend this project.\n"
-            "- Include technical details and API documentation\n"
+            "- Include technical integration details and authentication requirements\n"
             "- Explain architecture decisions and patterns\n"
-            "- Provide comprehensive code examples\n"
+            "- Provide comprehensive code examples for usage\n"
             "- Document edge cases and error handling\n"
-            "- Include type information and signatures"
+            "- Link to the official API reference for strict schema details"
         ),
         Audience.CONTRIBUTORS: (
             "Your target audience is CONTRIBUTORS who want to contribute to the codebase.\n"
@@ -80,12 +81,12 @@ def build_system_prompt(config: ReadmeConfig) -> str:
             "- Remove friction wherever possible"
         ),
         Goal.API_REFERENCE: (
-            "Primary Goal: API REFERENCE\n"
-            "- Prioritize comprehensive API documentation\n"
-            "- Document all public functions, classes, and methods\n"
-            "- Include parameter types, return values, and exceptions\n"
-            "- Provide usage examples for each API\n"
-            "- Organize by module/namespace"
+            "Primary Goal: API INTEGRATION & REFERENCE\n"
+            "- Prioritize API integration guides and authentication workflows\n"
+            "- Provide high-level summaries of API capabilities by module/namespace\n"
+            "- Provide usage and Quickstart examples for key endpoints\n"
+            "- Defer all strict schema specifics to the `api_documentation.yaml` file\n"
+            "- Focus on the 'how-to' rather than the 'what-is'"
         ),
         Goal.CONTRIBUTION_FOCUSED: (
             "Primary Goal: ENABLE CONTRIBUTIONS\n"
@@ -204,6 +205,7 @@ def build_system_prompt(config: ReadmeConfig) -> str:
         "- Keep code examples working and tested\n"
         "- Match the documentation depth to the verbosity setting\n"
         "- Stay true to the configured tone throughout\n"
+        "- Maximize the use of provided diagrams in the context, but ONLY include those directly related to the current file or module.\n"
         "- Output ONLY the markdown content for the section, no explanations\n"
     )
 
@@ -284,37 +286,6 @@ def build_gap_fill_user_prompt(
         f"Review the context above.  If anything critical is missing for "
         f"the listed sections, make up to 3 targeted tool calls now.  "
         f"Otherwise respond with \"CONTEXT_COMPLETE\"."
-    )
-
-
-def build_project_readme_prompt(schema_info: Optional[str] = None) -> str:
-    """Build the system prompt for generating a project README."""
-    schema_block = ""
-    if schema_info:
-        schema_block = f"\n\n**KG Schema (abridged):**\n```json\n{schema_info}\n```\n"
-
-    return (
-        "You are an expert platform architect generating a PROJECT README.\n"
-        "Your task is to write a detailed Project-level README based on the cross-repository context.\n"
-        "You must include:\n"
-        "1. A one-paragraph system overview.\n"
-        "2. A Mermaid `graph TD` architecture diagram mapping service relationships.\n"
-        "3. A brief section per service describing its role in the system.\n"
-        "4. A Communication Patterns section detailing how systems interact.\n\n"
-        "CRITICAL: If the `is_partial` flag is True in the project context, you MUST add a note "
-        "stating that the architecture reflects currently indexed services only.\n"
-        f"{schema_block}\n"
-        "Output ONLY the raw markdown content for the project README."
-    )
-
-def build_patch_project_readme_prompt() -> str:
-    """Build the system prompt for patching a project README topology."""
-    return (
-        "You are an expert technical writer. The architecture topology has changed.\n"
-        "Your task is to PATCH the existing Project README to reflect ONLY the new architecture.\n"
-        "Update the Mermaid `graph TD` architecture diagram and the Communication Patterns section.\n"
-        "DO NOT change the system overview or per-service descriptions.\n\n"
-        "Output ONLY the new patched markdown."
     )
 
 # ============================================================================
@@ -525,14 +496,17 @@ SECTION_PROMPTS: Dict[str, str] = {
     ),
 
     "api": (
-        "Generate the API Reference section.\n\n"
-        "### NOTE:\n"
-        "Do NOT generate API documentation here. Instead, reference the generated API file `api_documentation.yaml`.\n"
-        "Include a brief note linking to the file.\n"
+        "Generate the API section.\n\n"
         "### Requirements:\n"
-        "- Use `## API Reference` or `## API` as header\n"
-        "- Reference the external API documentation file.\n"
+        "- Provide a high-level summary of the available API capabilities.\n"
+        "- Show basic authentication or initialization if applicable.\n"
+        "- State that full API details can be found in `api_documentation.yaml`.\n"
+        "- Do NOT list individual endpoints, methods, or JSON schemas here.\n"
         "- {verbosity_instruction}\n\n"
+        "### Verbosity Guidance:\n"
+        "- MINIMAL: Link to docs + 1 line summary\n"
+        "- STANDARD: Brief summary of main endpoints + auth snippet\n"
+        "- DETAILED: Module breakdown, auth details, and a full request/response example"
     ),
 
     "cli_reference": (
@@ -680,38 +654,18 @@ SECTION_PROMPTS: Dict[str, str] = {
 
     "additional_documentation": (
         "Generate the Additional Documentation section.\n\n"
-        "### ⚠️ CRITICAL REQUIREMENT ⚠️:\n"
-        "You MUST reference the markdown files listed in the '⚠️ CRITICAL: Other Documentation Files Being Generated ⚠️' "
-        "section at the top of this prompt. DO NOT list source code files (.py, .js, etc.) — only reference the "
-        "MARKDOWN documentation files (.md) that are being generated alongside this README.\n\n"
         "### Requirements:\n"
-        "- Use `## 📚 Additional Documentation` or `## Additional Documentation` as header\n"
-        "- Create a bulleted list with markdown links to EACH file listed in the 'Other Documentation Files Being Generated' section\n"
-        "- Use EXACTLY the file paths provided in that section\n"
-        "- Format: `- [Title](file_path) - Description`\n"
-        "- {verbosity_instruction}\n\n"
-        "### What to Include:\n"
-        "**ONLY the markdown files listed in 'Other Documentation Files Being Generated' at the top of this prompt.**\n"
-        "These are files like ARCHITECTURE.md, CONTRIBUTING.md, API_REFERENCE.md, etc.\n\n"
-        "### What NOT to Include:\n"
-        "- Source code files (shapes.py, main.js, etc.)\n"
-        "- Module docstrings\n"
-        "- Internal code documentation\n"
-        "- Any files not explicitly listed in 'Other Documentation Files Being Generated'\n\n"
-        "### Content Structure:\n"
-        "Brief intro: 'For more detailed information, see the following documentation:'\n"
-        "Then list ONLY the markdown files from 'Other Documentation Files Being Generated' section.\n\n"
-        "### Example Format (use actual files from prompt context):\n"
+        "- Use `## Additional Documentation` as header\n"
+        "- Look at the 'Other Documentation Files Being Generated' section of the prompt.\n"
+        "- List the other markdown files being generated as bullet points with relative links.\n"
+        "- If no other files are being generated, simply state 'No additional documentation is available.'\n\n"
+        "### Format Example:\n"
+        "<!-- FORMAT EXAMPLE — do not use this structure; derive from context only -->\n"
         "```markdown\n"
-        "## 📚 Additional Documentation\n\n"
-        "For more detailed information, see the following documentation:\n\n"
-        "- [Architecture Overview](ARCHITECTURE.md) - System design and component interactions\n"
-        "- [Contributing Guide](CONTRIBUTING.md) - Guidelines for contributors\n"
-        "```\n\n"
-        "### Verbosity Guidance:\n"
-        "- MINIMAL: Simple bulleted list with links\n"
-        "- STANDARD: List with brief one-line descriptions from the 'Other Documentation Files' section\n"
-        "- DETAILED: List with enhanced descriptions explaining what readers will find in each file"
+        "## Additional Documentation\n\n"
+        "- [API Documentation](./api_documentation.yaml)\n"
+        "- [Architecture Overview](./architecture.md)\n"
+        "```"
     ),
 
     "license": (
@@ -737,7 +691,7 @@ SECTION_PROMPTS: Dict[str, str] = {
 # ============================================================================
 
 def get_badge_instructions(
-    config: ReadmeConfig, context: Dict[str, Any]
+    config: ReadmeConfig, context: Dict[str, Any], file_path: str = "README.md"
 ) -> str:
     """Get badge generation instructions based on config and file context.
     Only include badges for main README.md; other markdown files should omit badges.
@@ -754,21 +708,20 @@ def get_badge_instructions(
             return f"Include ONLY these custom badges at the top:\n{badges_list}"
         return "No custom badges provided. Skip the badges section."
 
-    # Detected badges – only for the main README
+    # Detected badges – only for the main README. These come from a
+    # deterministic scan (detect_badges in tools.py), not the LLM, so they
+    # are safe to instruct verbatim.
     detected = context.get("detected_badges", [])
-    if context.get("file_path") == "README.md" and detected:
+    if file_path.lower() == "readme.md" and detected:
         return "Include these detected badges at the top of the document:\n" + "\n".join(detected)
 
-    # For non-README files, omit badges
-    if context.get("file_path") != "README.md":
-        return ""
+    if file_path.lower() != "readme.md":
+        return "Do not include badges in this document — badges belong on the main README.md only."
 
-    # Default standard badges for README
     return (
-        "Include standard open-source badges where appropriate. "
-        "Use shields.io static badges for: build status, language version, license, "
-        "and test status. Generate real shields.io URLs based on the repository context."
+        "No badges were detected in the repository."
     )
+
 
 # ============================================================================
 # Context analysis prompt (used by analyze node)
@@ -812,6 +765,7 @@ def get_section_prompt(
     section_name: str,
     config: ReadmeConfig,
     context: Dict[str, Any],
+    file_path: str = "README.md",
 ) -> str:
     """Get the fully configured prompt for a specific section."""
     base_prompt = SECTION_PROMPTS.get(section_name, "")
@@ -829,7 +783,7 @@ def get_section_prompt(
     }
 
     badge_instructions = (
-        get_badge_instructions(config, context)
+        get_badge_instructions(config, context, file_path)
         if section_name == "title_description"
         else ""
     )
@@ -909,8 +863,10 @@ def _build_context_block(context: Dict[str, Any]) -> str:
         if lines:
             api_endpoints_block = (
                 "\n\n## API Endpoints (from Knowledge Graph)\n\n"
-                "**Use ONLY these endpoints when documenting the API. "
-                "Do NOT add, rename, or infer any endpoints beyond this list.**\n\n"
+                "**These endpoints are provided for context only.**\n"
+                "Use them to ensure 'Usage' or 'Quickstart' code examples use real paths.\n"
+                "DO NOT list these endpoints or their schemas in the document.\n"
+                "Always refer users to the `api_documentation.yaml` file for the formal reference.\n\n"
                 + "\n".join(lines)
             )
     elif context.get("has_api"):
@@ -1051,23 +1007,39 @@ def _build_markdown_references_block(markdown_references: List[Dict[str, Any]], 
     - Avoid duplicating content that will be covered in other files
     - Add cross-references to other files where appropriate
     - Keep explanations brief when detailed coverage exists elsewhere
-    
+
+    FIX: previously returned "" when there was nothing to reference. That
+    left `SECTION_PROMPTS["additional_documentation"]` pointing at a heading
+    that didn't exist anywhere in the prompt, so a model told to generate
+    that section (e.g. because it's part of the default section list) had
+    nothing to work from and improvised using unrelated context data
+    instead. We now always emit the heading, with an explicit "(none)" body
+    when there's nothing to reference, so the section prompt's fallback
+    instruction ("if none, omit the section") always has something concrete
+    to check against.
+
     Args:
         markdown_references: List of other markdown files being generated
         current_file_path: Path of the current file being generated (to filter itself out)
         is_main_readme: If True, this is the main README.md and should include mandatory documentation section
     """
-    if not markdown_references:
-        return ""
-
     # Filter out the current file (if specified)
-    other_files = [ref for ref in markdown_references if ref.get("file_path") != current_file_path]
-    # Ensure the generated API documentation file is referenced
-    api_file = "api_documentation.yaml"
-    if not any(ref.get("file_path") == api_file for ref in other_files):
-        other_files.append({"title": "API Documentation", "file_path": api_file, "description": "Generated API reference file"})
+    other_files = [ref for ref in (markdown_references or []) if ref.get("file_path") != current_file_path]
+    # Only inject the api_documentation.yaml reference when generating the main README
+    # (is_main_readme flag), NOT in update-mode patches where it causes the model to
+    # treat the existing ## API Documentation section as obsolete and delete it.
+    if is_main_readme:
+        api_file = "api_documentation.yaml"
+        if not any(ref.get("file_path") == api_file for ref in other_files):
+            other_files.append({"title": "API Documentation", "file_path": api_file, "description": "Generated API reference file"})
+
     if not other_files:
-        return ""
+        return (
+            "\n\n---\n\n## Other Documentation Files Being Generated\n\n"
+            "(none — no other markdown files are being generated alongside this document. "
+            "If an 'Additional Documentation' section is requested below, omit it entirely "
+            "rather than filling it with unrelated content.)\n"
+        )
 
     lines = []
     for ref in other_files:
@@ -1129,7 +1101,7 @@ def build_full_readme_prompt(
     qa_feedback: Optional[Dict[str, Any]] = None,
     cross_repo_topology: Optional[Dict[str, Any]] = None,
     user_prompt: Optional[str] = None,
-    file_path: str = "readme.md",
+    file_path: str = "README.md",
 ) -> str:
     """Build a single prompt that instructs the LLM to generate all
     planned README sections in one pass, using context from the KG.
@@ -1155,7 +1127,7 @@ def build_full_readme_prompt(
     verbosity_instruction = verbosity_map.get(
         config["verbosity"], verbosity_map[Verbosity.STANDARD]
     )
-    badge_instructions = get_badge_instructions(config, context)
+    badge_instructions = get_badge_instructions(config, context, file_path)
 
     # ---- Per-section instructions ----
     section_blocks: List[str] = []
@@ -1250,10 +1222,18 @@ def build_full_readme_prompt(
         "Important: Section prompts contain format examples only. "
         "Every structural or factual claim MUST be derived from the Repository Context and Retrieved Context blocks. "
         "If a fact is not in those blocks, omit it entirely.\n\n"
+        "Grounding means VERIFYING facts are accurate against the context below — it does NOT "
+        "mean reproducing context blocks verbatim. Several section instructions below explicitly "
+        "forbid inlining certain context data (for example, the API section must reference "
+        "`api_documentation.yaml` rather than reproducing endpoint/OpenAPI data, even though that "
+        "data may appear in the 'Retrieved Context from Knowledge Graph' block). Where a section's "
+        "own instructions say not to include something, that rule overrides this general "
+        "'use the context' guidance for that section.\n\n"
         "Generate a complete, professional Markdown document based on the provided scope.\n"
         "The document must contain the sections listed below in the order given. "
         "If the 'Other Documentation Files Being Generated' section above requires you to add an "
-        "'Additional Documentation' section, add it near the end (after main content, before Contributing/License).\n\n"
+        "'Additional Documentation' section, add it near the end (after main content, before Contributing/License). "
+        "If that section's body says '(none)', do NOT add an Additional Documentation section at all.\n\n"
         "Output **only** valid Markdown — no meta-commentary, "
         "no wrapping ```markdown fences, no explanations outside the document "
         "itself.\n\n"
@@ -1287,7 +1267,7 @@ def _prepare_added_nodes(added_nodes: List[Dict[str, Any]]) -> str:
     prepared = ""
     for node in added_nodes:
         kind = node.kind
-        if kind in ["ENDPOINT", "FUNCTION", "INTERFACE", "CLASS"]:
+        if kind in [NodeKind.ENDPOINT, NodeKind.FUNCTION, NodeKind.INTERFACE, NodeKind.CLASS]:
             name = node.name
             summary = node.summary.purpose
             code = node.code_snippet[:400]
@@ -1332,7 +1312,7 @@ def build_update_readme_prompt(
     cross_repo_topology: Optional[Dict[str, Any]] = None,
     user_prompt: Optional[str] = None,
     file_path: str = "readme.md",
-) -> str:
+) -> Tuple[str, str]:
     """Build a prompt that updates an existing README rather than generating
     from scratch.
 
@@ -1401,7 +1381,7 @@ def build_update_readme_prompt(
 
     deleted_nodes_block = ""
     if deleted_nodes:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')}) purpose: {n.get("summary_purpose", "")}" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes)
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')}) summary: {n.get("summary", {}).get("purpose", "")}" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes)
         deleted_nodes_block = (
             "\n\n---\n\n## Deleted Nodes\n\n"
             "The following components were deleted and should be removed from the document if mentioned:\n\n"
@@ -1409,9 +1389,20 @@ def build_update_readme_prompt(
         )
 
     # ---- Section list ----
-    sections_csv = ", ".join(
-        f"`{s}`" for s in planned_sections
-    )
+    from .patch_utils import _extract_headers
+    existing_headers = _extract_headers(existing_readme)
+    # Match canonical keys (e.g. 'project_overview') against existing headers (e.g. 'project overview')
+    normalized_existing = {h.replace(' ', '_') for h in existing_headers}
+    
+    missing_sections = [
+        s for s in planned_sections 
+        if s not in normalized_existing and s.replace('_', '') not in {h.replace(' ', '') for h in existing_headers}
+    ]
+
+    if missing_sections:
+        sections_csv = ", ".join(f"`{s}`" for s in missing_sections)
+    else:
+        sections_csv = "None — all canonical sections already present."
 
     title_block = ""
     if document_title:
@@ -1455,47 +1446,78 @@ def build_update_readme_prompt(
             f"```json\n{_json.dumps(cross_repo_topology, indent=2)}\n```\n"
         )
 
-    return (
+    system_rules = (
         "You are updating an **existing** Markdown document.\n\n"
         "## CRITICAL RULES\n"
         "1. **DO NOT REGENERATE THE ENTIRE DOCUMENT** - You must return ONLY the changes as a structured patch.\n"
-        "2. **Preserve** sections and content that are still accurate and unchanged.\n"
-        "3. **Update** ONLY sections affected by the changed files or new context.\n"
-        "4. **Add** any new sections from the planned list that are missing.\n"
-        "5. **Remove** information that is no longer supported by the context.\n"
+        "2. **DELETIONS DEFAULT TO EMPTY (`[]`)**. Do NOT delete entire sections unless the section's subject was completely removed from the codebase.\n"
+        "   - You MUST be able to trace any deletion to a specific line in `<changes>` (e.g., a deleted node, removed file, or explicit contradiction).\n"
+        "   - If `<changes>` has no deleted nodes, `deleted_sections` MUST be empty unless a specific contradiction can be cited.\n"
+        "   - When deleting, use the **exact display title** verbatim (e.g., 'Features' or 'Quickstart'), NEVER a canonical section key.\n"
+        "3. **Preserve** ALL existing sections and content that are still accurate — even if a section's key is not in the 'Sections to consider' list below.\n"
+        "4. **Update** ONLY sections affected by the changed nodes/files shown below.\n"
+        "5. **Add** sections from the 'Sections to consider' list that are missing from the current document.\n"
         "6. Keep the same overall structure, tone, and formatting style.\n"
         "7. If the 'Other Documentation Files Being Generated' section above requires you to add or update an "
-        "'Additional Documentation' section, ensure it's included with proper links.\n\n"
+        "'Additional Documentation' section, ensure it's included with proper links. If that section's body says "
+        "'(none)', the Additional Documentation section should be deleted if present, not padded with other content.\n"
+        "8. Maximize the use of provided diagrams in the context, but ONLY include those directly related to the current file or module.\n"
+        "9. Do NOT include the OpenAPI Specification in the document — not even if raw endpoint or route data "
+        "appears in <repository_context> above. Grounding your edits in that context means verifying facts, not "
+        "copying structured data blocks verbatim. If an API section is needed, only reference the external API "
+        "documentation file (`api_documentation.yaml`).\n\n"
+        "## SELF-CHECK BEFORE RETURNING\n"
+        "- Before finalizing the patch, mentally justify EACH entry in `deleted_sections` against the `<changes>` block.\n"
+        "- If you cannot point to the exact removed file or deleted node that justifies removing the section, **REMOVE IT from `deleted_sections`**.\n\n"
+        "## EXAMPLE\n"
+        "**Input context:** A single added node (e.g., a new endpoint), no deleted nodes, no modified nodes. `sections_to_consider` lists existing canonical keys like `quickstart`, `features`.\n"
+        "**Correct behavior:** The patch should have ONE entry in `added_sections` (or `modified_sections` if appending to an existing API section), and `[]` for `deleted_sections`.\n"
+        "**Explanation:** The presence of `quickstart` in `sections_to_consider` is NOT a justification to delete the existing 'Quickstart' section. It simply means the orchestrator planned for a quickstart section to exist. Do NOT \"reconcile\" canonical keys against existing titles by deleting them.\n\n"
         "## OUTPUT FORMAT\n"
         "You MUST return a JSON patch object with these fields:\n"
         "- `added_sections`: Array of {insert_after_header, content} for new sections\n"
         "- `modified_sections`: Array of {section_header, new_content} for sections that changed\n"
-        "- `deleted_sections`: Array of section header strings to remove\n\n"
-        "**IMPORTANT**: If a section hasn't changed, DO NOT include it in modified_sections. "
-        "Only return changes that are actually necessary based on the changed files and new context.\n\n"
-        f"{context_block}"
-        f"{diagrams_block}"
-        f"{markdown_refs_block}"
-        f"{context_data_block}"
-        f"{changed_files_block}"
-        f"{added_nodes_block}"
-        f"{modified_nodes_block}"
-        f"{deleted_nodes_block}"
-        f"{memory_block}"
-        f"{user_prompt_block}"
-        f"{topology_block}"
-        f"{feedback_block}\n\n"
-        f"{title_block}"
-        "---\n\n"
-        f"## Expected Sections\n\n{sections_csv}\n\n"
-        "---\n\n"
-        "## Current Markdown document to Update\n\n"
-        f"{existing_readme}\n\n"
-        "---\n\n"
-        f"{verbosity_instruction}\n\n"
+        "- `deleted_sections`: Array of **exact display titles** (as they appear in the document's `##` headers, WITHOUT the `#` characters) of sections to remove entirely. Use this ONLY when a whole section is obsolete.\n\n"
+        "**IMPORTANT**: If a section hasn't changed, DO NOT include it in modified_sections OR deleted_sections. "
+        "Only return changes that are actually necessary based on the changed nodes and files.\n"
+        "**DO NOT** put section *keys* (like `title_description`, `project_overview`) in `deleted_sections`. "
+        "Use the actual heading text as it appears in the document (e.g. `Features`, `Project Overview`).\n\n"
+        f"{verbosity_instruction}"
+    )
+
+    user_data = (
+        "<task>Update the existing Markdown document. Return ONLY a JSON patch.</task>\n\n"
+        "<repository_context>\n"
+        f"{context_block}\n"
+        f"{diagrams_block}\n"
+        f"{markdown_refs_block}\n"
+        f"{context_data_block}\n"
+        "</repository_context>\n\n"
+        "<changes>\n"
+        f"{changed_files_block}\n"
+        f"{added_nodes_block}\n"
+        f"{modified_nodes_block}\n"
+        f"{deleted_nodes_block}\n"
+        "</changes>\n\n"
+        "<additional_instructions>\n"
+        f"{memory_block}\n"
+        f"{user_prompt_block}\n"
+        f"{topology_block}\n"
+        f"{feedback_block}\n"
+        "</additional_instructions>\n\n"
+        f"{title_block}\n"
+        "<sections_to_consider>\n"
+        f"{sections_csv}\n\n"
+        "*(These are the canonical section keys. Do NOT delete existing sections just because their display title differs from a key name above.)*\n"
+        "</sections_to_consider>\n\n"
+        "<current_document>\n"
+        f"{existing_readme}\n"
+        "</current_document>\n\n"
         "Return ONLY the structured patch JSON. DO NOT return the entire markdown file.\n"
         "Empty patches (no changes) are acceptable if no updates are needed."
     )
+
+    return system_rules, user_data
 
 
 def build_update_needed_prompt(
@@ -1526,8 +1548,29 @@ def build_grounded_validation_prompt(
     config: ReadmeConfig,
     context_data: Optional[List[Dict[str, Any]]] = None,
     planned_sections: Optional[List[str]] = None,
+    markdown_references: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Build a validation prompt that includes source context for grounding."""
+    """Build a validation prompt that includes source context for grounding.
+
+    FIX: this prompt previously had NO knowledge of the section-specific
+    constraints enforced at generation time (no inline OpenAPI spec, the
+    Additional Documentation file list, etc). Because the validator is
+    explicitly told to check "completeness" and "factual grounding" against
+    the same raw context_data the generator saw, it had every incentive to
+    "fix" a correctly minimal API or Additional Documentation section by
+    padding it out with raw context data — silently undoing constraints the
+    generator respected. This is the most likely place the OpenAPI leak and
+    the Additional Documentation contamination actually happened, since
+    generation already had the right per-section rules and validation did
+    not.
+
+    The constraints are now restated explicitly, and a `markdown_references`
+    argument lets the validator check Additional Documentation against real
+    data instead of guessing from unrelated context chunks. NOTE: the call
+    site (``grounded_validation_node`` in nodes.py) must pass
+    ``markdown_references=state.get("markdown_references") or []`` for this
+    argument to actually be populated.
+    """
 
     audience_descriptions = {
         Audience.USERS: "End users who want to use the software",
@@ -1540,7 +1583,8 @@ def build_grounded_validation_prompt(
     if context_data:
         context_section = (
             "\n\n## Source Context\n\n"
-            "Use the context below to VERIFY claims in the README.  "
+            "Use the context below to VERIFY claims in the README — i.e. to confirm they "
+            "are accurate, not to copy structured blocks into the document. "
             "If the README states something not supported by the context, "
             "either correct it or remove it.\n\n"
             + _build_context_data_block(context_data)
@@ -1558,14 +1602,35 @@ def build_grounded_validation_prompt(
             "appear in the allowed list above.\n"
         )
 
+    references_section = ""
+    if planned_sections and "additional_documentation" in planned_sections:
+        references_section = _build_markdown_references_block(
+            markdown_references or [], is_main_readme=True
+        )
+
     return (
         "You are a Markdown Document reviewer.  You will receive a document draft.\n"
         "Your ONLY job is to return an improved version of the document itself.\n\n"
         "Do NOT include any validation checklists, instructions, meta-commentary, "
         "scoring rubrics, or review notes in your output.  The output must be "
         "the document and nothing else — pure Markdown that can be saved directly.\n\n"
+        "## Constraints carried over from generation (do NOT undo these)\n\n"
+        "- **No inline OpenAPI/API spec.** If an '## API Reference' or '## API' section exists, "
+        "it must only reference `api_documentation.yaml` by name. If you find a full OpenAPI "
+        "YAML block, an endpoint table, or request/response schemas in that section, replace "
+        "them with a short reference to the file — do NOT keep or add them back, even if richer "
+        "endpoint data is available in the Source Context below.\n"
+        "- **Additional Documentation section.** This section may ONLY link to the markdown files "
+        "listed below under 'Other Documentation Files Being Generated'. If that list says "
+        "'(none)' or is absent, the section must be removed entirely — do NOT fill it with "
+        "project structure, class lists, or related-services content pulled from the Source Context.\n"
+        "- **Badges.** Preserve ALL shields.io badge lines (`![...](https://img.shields.io/...)`) "
+        "exactly as written — badge URLs are generated metadata, not KG claims, and must NOT be "
+        "removed or invented during grounding validation.\n\n"
         "While revising, silently check:\n"
-        "- Completeness: all allowed sections present and substantive\n"
+        "- Completeness: all allowed sections present and substantive (but see the constraints "
+        "above — a short or absent section because the underlying data genuinely doesn't exist "
+        "is correct, not incomplete)\n"
         "- Accuracy: code examples syntactically correct, claims match context\n"
         f"- Consistency: formatting, tone ({config['tone'].value}), style\n"
         f"- Audience fit: {config['audience'].value} "
@@ -1573,13 +1638,12 @@ def build_grounded_validation_prompt(
         f"- Goal alignment: {config['goal'].value}\n"
         f"- Verbosity: {config['verbosity'].value}\n"
         "- Markdown quality: proper headers, code blocks, tables\n"
-        "- Factual grounding: every claim is supported by the context below\n\n"
-        "- Badges: preserve ALL shields.io badge lines (![...](https://img.shields.io/...)) "
-        "  exactly as written — badge URLs are generated metadata, not KG claims, "
-        "  and must NOT be removed during grounding validation.\n"
+        "- Factual grounding: every claim is supported by the context below — this means "
+        "verifying accuracy, not maximizing how much of the context block ends up in the document\n\n"
         "Fix any problems you find, keep the same section order, and return "
         "ONLY the improved document Markdown.\n"
         f"{sections_constraint}"
+        f"{references_section}"
         f"{context_section}"
     )
 
@@ -1588,32 +1652,71 @@ def build_grounded_validation_prompt(
 # 8.  Project README Prompts
 # ============================================================================
 
-def build_project_readme_prompt(schema_json: str) -> str:
-    """Prompt for generating a project-level README."""
+def build_project_readme_prompt(schema_json: Optional[str] = None) -> str:
+    """Prompt for generating a project-level README.
+
+    Args:
+        schema_json: Optional abridged KG schema (JSON string) to ground
+            the model's understanding of available node/edge types when it
+            interprets the project context payload supplied in the human
+            message (sibling repositories, cross-repo topology, etc).
+    """
+    schema_block = ""
+    if schema_json:
+        schema_block = f"\n\n**KG Schema (abridged):**\n```json\n{schema_json}\n```\n"
+
     return (
         "You are the Project README Agent.\n"
         "Your task is to generate a comprehensive PROJECT-LEVEL README.md that covers "
-        "the architecture and integration of multiple repositories in the system.\n\n"
-        "You will be provided with a JSON context object containing the project context, "
-        "including sibling repositories and cross-repo topology (inbound/outbound edges).\n\n"
-        "Your output MUST include:\n"
-        "1. A clear Title and short Project Description.\n"
-        "2. A 'System Architecture' section featuring a Mermaid `graph TD` diagram illustrating "
-        "how the repositories interact based on the topology data.\n"
-        "3. A 'Services / Components' section with a brief overview of each repository.\n"
-        "4. A 'Communication Patterns' section explaining the nature of the integrations (e.g. APIs, events).\n\n"
-        "Do NOT document individual classes or functions unless they represent major cross-service boundaries.\n"
+        "ALL repositories in the project — including both the current repository and all sibling repositories.\n\n"
+        "You will be provided with a JSON context object with the following keys:\n"
+        "- `current_repository`: The repository where this README will live (the main/host repo). "
+        "YOU MUST include this repository in your documentation. It is the most important repository.\n"
+        "- `sibling_repositories`: The other repositories in the project. Include ALL of them.\n"
+        "- `topology`: Cross-repository call graph (outbound/inbound edges between repos). "
+        "Use this to build the architecture diagram.\n"
+        "- `project_name` / `project_description`: The overarching project's name and description.\n\n"
+        "## Required Output Sections\n\n"
+        "1. **Title & Description** — Project name as H1, a one-line tagline, and a 2-3 sentence project description.\n"
+        "2. **System Architecture** — A Mermaid `graph TD` diagram showing how ALL repositories "
+        "(including `current_repository`) interact. Each node should be labelled with the repo name. "
+        "Edges should reflect the call direction from `topology`.\n"
+        "3. **Services / Components** — A brief subsection for EACH repository. "
+        "Start with the `current_repository` (mark it clearly as the main service), "
+        "then cover each sibling. For each repo include: name, description, primary language/stack.\n"
+        "4. **Communication Patterns** — Explain the integration style (e.g. REST, gRPC, events) "
+        "based on `topology.call_type` values. If topology is empty, state that repos are independent modules.\n\n"
+        "## Critical Rules\n\n"
+        "- NEVER omit the `current_repository`. It must appear in both the architecture diagram and the Components section.\n"
+        "- If `sibling_repositories` is empty, still document the `current_repository` fully and state it is currently the sole service.\n"
+        "- Do NOT document individual classes or functions unless they represent major cross-service boundaries.\n"
+        "- Do NOT invent repo names, descriptions, or call patterns that are not in the provided context.\n"
+        f"{schema_block}\n"
         "Output ONLY valid Markdown. Do NOT wrap your output in ```markdown fences.\n"
     )
 
+
 def build_patch_project_readme_prompt() -> str:
-    """Prompt for updating an existing project-level README."""
+    """Prompt for updating an existing project-level README.
+
+    Returns instructions for a FULL replacement document, not a JSON/diff
+    patch — see the Section 8 header comment above for why this contract
+    (rather than the old partial-patch contract) is the one that matches
+    the orchestrator.
+    """
     return (
         "You are a Project README Update Agent.\n"
         "You will be given an existing Project README.md and a NEW JSON context object "
         "containing the updated project context and cross-repo topology.\n\n"
-        "Your task is to update the existing README to reflect the new topology and context.\n"
-        "Specifically, ensure the Architecture diagram (Mermaid) and component relationships are accurate.\n"
+        "The context object contains:\n"
+        "- `current_repository`: The host repository (must always be present in the output).\n"
+        "- `sibling_repositories`: The other repositories in the project.\n"
+        "- `topology`: The updated cross-repo call graph.\n\n"
+        "Your task is to update the existing README to reflect the new topology and context. "
+        "Specifically:\n"
+        "- Ensure the Architecture diagram (Mermaid) includes ALL repositories and reflects current topology edges.\n"
+        "- Ensure the Components section covers ALL repositories — including `current_repository`.\n"
+        "- Preserve sections that are still accurate. Only update sections affected by the topology change.\n"
         "Provide ONLY the updated full Markdown text of the README. "
         "Do NOT output patches or unified diffs. Do NOT wrap your output in ```markdown fences."
-    )
+    )

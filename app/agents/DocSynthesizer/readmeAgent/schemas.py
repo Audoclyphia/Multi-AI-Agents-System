@@ -13,5 +13,15 @@ class ReadmePatch(BaseModel):
     """Structured output for incremental updates to a README."""
     modified_sections: List[ModifiedSection] = Field(default_factory=list, description="Sections to replace.")
     added_sections: List[AddedSection] = Field(default_factory=list, description="New sections to add.")
-    deleted_sections: List[str] = Field(default_factory=list, description="Exact titles of sections to remove completely (without '#' hashes).")
-
+    deleted_sections: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Exact display titles of sections to remove completely "
+            "(as they appear in the document's ## headers, WITHOUT '#' characters). "
+            "IMPORTANT: Deletions are VERY RARE. Do NOT use this to reconcile canonical keys. "
+            "Only include a section here if its entire subject has been explicitly removed from the codebase, "
+            "and you can justify it with a specific line in the <changes> block. "
+            "Use the human-readable heading text (e.g. 'Features', 'Project Overview'), "
+            "NOT internal section keys."
+        )
+    )

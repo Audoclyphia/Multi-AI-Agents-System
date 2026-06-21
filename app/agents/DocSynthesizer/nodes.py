@@ -526,6 +526,9 @@ async def shared_retrieval_node(
     need_modules = not _has_usable_context_chunk(
         source="relational", query="batch:module_hierarchy"
     )
+    need_dependencies = not _has_usable_context_chunk(
+        source="repository_dependencies", query="repository_dependencies(repo_id)"
+    )
 
     added_nodes = state.get("added_nodes") or []
     modified_nodes = state.get("modified_nodes") or []
@@ -551,9 +554,10 @@ async def shared_retrieval_node(
             modified_uris.add(n)
 
     uris_to_fetch = list(added_uris | modified_uris)
-    need_changed_nodes = bool(uris_to_fetch)
+    is_update = state.get("task_type") == "update"
+    need_changed_nodes = bool(uris_to_fetch) and is_update
 
-    if not any([need_overview, need_clusters, need_modules, need_changed_nodes]):
+    if not any([need_overview, need_clusters, need_modules, need_dependencies, need_changed_nodes]):
         return {}
 
     try:
@@ -577,6 +581,9 @@ async def shared_retrieval_node(
 
         if need_modules:
             retrieval_tasks["modules"] = kg.execute_query(kg_queries.module_hierarchy(), {"repo_id": repo_id})
+
+        if need_dependencies:
+            retrieval_tasks["dependencies"] = kg.execute_query(kg_queries.repository_dependencies(), {"repo_id": repo_id})
 
         if need_changed_nodes:
             retrieval_tasks["changed_nodes"] = kg.get_nodes_details(uris_to_fetch)
@@ -702,6 +709,19 @@ async def shared_retrieval_node(
                         "query": "batch:module_hierarchy",
                         "data": json.dumps(module_rows, default=str),
                         "relevant_sections": ["architecture", "project_structure"],
+                    }
+                )
+
+        if need_dependencies:
+            dep_rows = batch_results.get("dependencies")
+            if dep_rows:
+                context_chunks.append(
+                    {
+                        "name": "repository dependencies files",
+                        "source": "repository_dependencies",
+                        "query": "repository_dependencies(repo_id)",
+                        "data": json.dumps(dep_rows, default=str),
+                        "relevant_sections": ["dependencies", "setup", "installation", "project_structure"],
                     }
                 )
 
@@ -1998,6 +2018,15 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
             
         existing_docs = dict(state.get("existing_docs") or {})
         
+        def _build_readme_docs(readme_output):
+            docs = {}
+            docs["README.md"] = readme_output.get("content", "")
+            for aux in readme_output.get("readme_outputs", []):
+                file_path = aux.get("file_path")
+                if file_path:
+                    docs[file_path] = aux.get("content", "")
+            return docs
+        
         if name == "diagrams":
             # For UML, it expects a JSON string mapping diagram_key -> mermaid_code
             diagrams_content = state.get("sub_agent_results", {}).get("diagrams", {}).get("content", "{}")
@@ -2005,6 +2034,8 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
         elif name == "api":
             # The API Agent looks for API docs under the "api" key (or any key containing "api")
             existing_docs["api"] = draft_content
+        elif name == "readme":
+            existing_docs["readme"] = _build_readme_docs(state.get("sub_agent_results", {}).get("readme", {}))
         else:
             existing_docs[name] = draft_content
             

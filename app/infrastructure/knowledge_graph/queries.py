@@ -821,6 +821,17 @@ def repository_overview() -> str:
     """
 
 
+def repository_dependencies() -> str:
+    return """
+    MATCH (r:KGNode {kind: 'REPOSITORY', repo_id: $repo_id})-[:DEPENDS]->(dep:KGNode)
+    RETURN dep.uri AS uri,
+           dep.name AS name,
+           dep.kind AS kind,
+           dep.file_path AS file_path,
+           dep.code_snippet AS code_snippet
+    """
+
+
 def repository_node_counts() -> str:
     """
     Return counts of all KGNode kinds in a repository.
@@ -893,7 +904,7 @@ def service_components() -> str:
     return """
     MATCH (n:KGNode)
     WHERE n.repo_id = $repo_id
-      AND n.kind IN ('CLASS', 'INTERFACE', 'SERVICE', 'CONTROLLER')
+      AND n.kind IN ['CLASS', 'INTERFACE']
     RETURN n.uri AS uri,
            n.name AS name,
            n.kind AS kind,

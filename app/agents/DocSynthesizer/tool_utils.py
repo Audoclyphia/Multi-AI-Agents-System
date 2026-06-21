@@ -13,6 +13,88 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Internal retrieval identifiers that must NEVER appear in any LLM-facing
+# prompt.  Leaking these causes the LLM to model the retrieval pipeline
+# itself (e.g. treating get_repository_overview as an application service).
+# ---------------------------------------------------------------------------
+_INTERNAL_SOURCES: frozenset = frozenset({
+    "get_repository_overview",
+    "get_cluster_summaries",
+    "repository_dependencies",
+    "relational",
+    "semantic",
+    "cypher_query",
+    "get_node_code_snippets",
+    "get_file_details",
+    "semantic_search",
+    "get_architecture_components",
+    "service_components",
+})
+
+_INTERNAL_SOURCE_LABELS: dict = {
+    "get_repository_overview": "Repository Structure",
+    "get_cluster_summaries": "Feature Clusters",
+    "repository_dependencies": "Dependencies",
+    "relational": "Code Graph Data",
+    "semantic": "Semantic Search Results",
+    "cypher_query": "Code Graph Data",
+    "get_node_code_snippets": "Code Snippets",
+    "get_file_details": "File Details",
+    "semantic_search": "Semantic Search Results",
+    "get_architecture_components": "Architecture Components",
+    "service_components": "Service Components",
+}
+
+# Batch query prefixes that look like tool calls and must be masked
+_INTERNAL_BATCH_PREFIXES: tuple = (
+    "get_repository_overview(",
+    "get_cluster_summaries(",
+    "repository_dependencies(",
+    "batch:",
+    "cypher_query(",
+    "get_node_code_snippets(",
+    "get_file_details(",
+    "semantic_search(",
+    "get_architecture_components(",
+    "service_components(",
+)
+
+
+def _sanitize_source_label(source: str, name: str = "") -> str:
+    """Return a safe display label for a context chunk's source field.
+
+    Replaces internal tool identifiers with neutral content-type strings so
+    they are never surfaced to the LLM as application entity names.
+    """
+    if not source or source == "?":
+        return name.strip() or "Context"
+    friendly = _INTERNAL_SOURCE_LABELS.get(source)
+    if friendly:
+        return friendly
+    if source.lower() in _INTERNAL_SOURCES:
+        return name.strip() or "Code Graph Data"
+    return source
+
+
+def _sanitize_query_label(query: str, source: str = "") -> str:
+    """Return a safe display label for a context chunk's query field.
+
+    Masks raw tool-call strings (e.g. ``get_repository_overview(repo_id)``) so
+    the LLM never confuses retrieval method names with user application code.
+    """
+    q = (query or "").strip()
+    if not q or q == "?":
+        return ""
+    for prefix in _INTERNAL_BATCH_PREFIXES:
+        if q.lower().startswith(prefix.lower()):
+            # Return the friendly source label instead
+            return _INTERNAL_SOURCE_LABELS.get(source, "Code Graph Data")
+    # Also mask any query that matches an internal source name exactly
+    if q.lower() in _INTERNAL_SOURCES:
+        return _INTERNAL_SOURCE_LABELS.get(q.lower(), "Code Graph Data")
+    return q
+
 _MAX_RESULT_ROWS = 60
 # Default character limit applied to every plain-string value.
 # Fields listed in _VERBATIM_KEYS are exempt so code snippets and purpose summaries
@@ -257,8 +339,9 @@ def build_context_digest(
     used = 0
     displayed = 0
     for e in context_chunks:
-        source = e.get("source", "?")
-        query = e.get("query", "?")[:120]
+        source_raw = e.get("source", "?")
+        query_raw = (e.get("query") or "").strip()[:120]
+        name_raw = (e.get("name") or "").strip()
         data_str = str(e.get("data", ""))
 
         try:
@@ -283,7 +366,12 @@ def build_context_digest(
         else:
             preview = str(data)[:150]
 
-        line = f"  {displayed}. [{source}] {query} → {preview}"
+        # Sanitize source and query so internal tool names never reach the LLM
+        source_display = _sanitize_source_label(source_raw, name_raw)
+        query_display = _sanitize_query_label(query_raw, source_raw)
+        label = f"{source_display}" + (f" — {query_display}" if query_display and query_display != source_display else "")
+
+        line = f"  {displayed}. [{label}] → {preview}"
         if used + len(line) > max_chars:
             lines.append(f"  ... (more chunks omitted)")
             break

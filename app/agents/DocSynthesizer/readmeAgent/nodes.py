@@ -75,7 +75,7 @@ from .state import (
     KG_CONCEPTUAL_SCHEMA,
     ReadmeAgentState,
 )
-from .patch_utils import apply_readme_patch
+from .patch_utils import apply_readme_patch, sanitize_patch
 from .tools import detect_badges
 from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
@@ -733,9 +733,9 @@ async def generate_sections_node(
             ]
             return "\n\n".join(parts)
 
-        system_prompt = build_system_prompt(local_config)
+        base_system_prompt = build_system_prompt(local_config)
         if is_update:
-            user_prompt = build_update_readme_prompt(
+            update_rules, user_prompt = build_update_readme_prompt(
                 planned_sections=sections,
                 config=local_config,
                 context=context,
@@ -755,6 +755,7 @@ async def generate_sections_node(
                 user_prompt=scoped_user_prompt,
                 file_path=file_path,
             )
+            system_prompt = f"{base_system_prompt}\n\n{update_rules}"
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
                 "changed_files=%d)",
@@ -762,6 +763,7 @@ async def generate_sections_node(
                 len(changed_files) if changed_files else 0,
             )
         else:
+            system_prompt = base_system_prompt
             user_prompt = build_full_readme_prompt(
                 sections,
                 local_config,
@@ -791,18 +793,65 @@ async def generate_sections_node(
                     SystemMessage(content=system_prompt),
                     HumanMessage(content=user_prompt),
                 ])
-                
+
+                if patch is None:
+                    logger.warning(
+                        "generate_sections: LLM returned None for ReadmePatch (likely a parsing error or text-only response). "
+                        "Falling back to an empty patch to prevent crashes."
+                    )
+                    patch = ReadmePatch()
+
+                # ── Sanitise the patch ─────────────────────────────────────────
+                # The model sometimes puts internal section *keys* (e.g.
+                # "title_description", "project_overview") into deleted_sections
+                # instead of the actual Markdown heading text.  Those keys will
+                # never match a real heading in patch_utils._normalize_header, so
+                # they are harmless in isolation — BUT they indicate the model
+                # misunderstood the instruction and the rest of the patch is also
+                # likely wrong (e.g. it may have placed real headings there too).
+                # We strip keys and warn.
+                _key_pattern = set(ALL_AVAILABLE_SECTIONS)  # e.g. "title_description"
+                _bad_deletions = [d for d in patch.deleted_sections if d.strip().lower().replace(" ", "_") in _key_pattern or "_" in d.strip()]
+                if _bad_deletions:
+                    logger.warning(
+                        "generate_sections: Stripped %d section key(s) from deleted_sections "
+                        "(model used internal keys instead of display titles): %s",
+                        len(_bad_deletions), _bad_deletions,
+                    )
+                    patch.deleted_sections = [d for d in patch.deleted_sections if d not in _bad_deletions]
+
+                # Deduplicate deletions (model sometimes lists same title twice)
+                patch.deleted_sections = list(dict.fromkeys(patch.deleted_sections))
+
+                # Phase 1: Deterministic post-generation guardrail
+                patch = sanitize_patch(
+                    patch=patch,
+                    existing_readme=existing_override,
+                    deleted_nodes=state.get("deleted_nodes") or []
+                )
+
                 logger.info(
                     "generate_sections: Received structured patch. Modifications=%d, Additions=%d, Deletions=%d",
                     len(patch.modified_sections), len(patch.added_sections), len(patch.deleted_sections)
                 )
-                
+
                 # CRITICAL CHECK: Detect if LLM is regenerating instead of updating
                 total_patch_ops = len(patch.modified_sections) + len(patch.added_sections) + len(patch.deleted_sections)
                 if total_patch_ops == 0:
                     logger.warning(
                         "generate_sections: LLM returned EMPTY patch in update mode! "
                         "This means no changes were detected. Keeping existing content."
+                    )
+                    readme_content = existing_override
+                elif len(patch.deleted_sections) > len(sections) * 0.5:
+                    # If more than half of all planned sections are being deleted, the
+                    # model almost certainly misunderstood the task (mass-deletion bug).
+                    # Fall back to keeping the existing README to avoid data loss.
+                    logger.error(
+                        "generate_sections: MASS-DELETION GUARD triggered — LLM wants to delete "
+                        "%d sections out of %d planned (%s). This indicates a model error. "
+                        "Keeping existing README unchanged.",
+                        len(patch.deleted_sections), len(sections), patch.deleted_sections,
                     )
                     readme_content = existing_override
                 elif len(patch.modified_sections) > len(sections) * 0.8:
@@ -842,7 +891,7 @@ async def generate_sections_node(
                     len(readme_content),
                 )
                 if is_update:
-                    user_prompt = build_update_readme_prompt(
+                    update_rules, user_prompt = build_update_readme_prompt(
                         planned_sections=sections,
                         config=local_config,
                         context=context,
@@ -861,7 +910,9 @@ async def generate_sections_node(
                         user_prompt=scoped_user_prompt,
                         file_path=file_path,
                     )
+                    system_prompt = f"{base_system_prompt}\n\n{update_rules}"
                 else:
+                    system_prompt = base_system_prompt
                     user_prompt = build_full_readme_prompt(
                         sections,
                         local_config,
@@ -1081,11 +1132,18 @@ async def grounded_validation_node(
     # 2. Validate custom outputs
     readme_outputs = list(state.get("readme_outputs") or [])
     val_outputs = []
+    
+    markdown_outputs = state.get("markdown_outputs", [])
     for out in readme_outputs:
         file_path = out.get("file_path", "")
         draft = out.get("content", "")
         existing_content = existing_markdowns.get(file_path, "")
-        val_content, _ = await _validate_document(draft, existing_content, file_path, []) ## to fix
+        def _get_secitons(file_path):
+            for cfg in markdown_outputs:
+                if cfg.get("file_path") == file_path:
+                    return cfg.get("sections", state.get("planned_sections", []))
+            return state.get("planned_sections", [])
+        val_content, _ = await _validate_document(draft, existing_content, file_path, _get_secitons(file_path))
         
         new_out = dict(out)
         new_out["content"] = val_content

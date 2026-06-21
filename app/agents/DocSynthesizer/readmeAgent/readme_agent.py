@@ -117,7 +117,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         config = self._normalize_config(config, sections_user_specified=sections_user_specified)
 
         # Infer mode from inputs when not explicitly set
-        existing_markdowns = kwargs.get("existing_markdowns") or None
+        existing_markdowns = kwargs.get("existing_markdowns") or {}
         changed_files = kwargs.get("changed_files") or None
         added_nodes = kwargs.get("added_nodes") or None
         modified_nodes = kwargs.get("modified_nodes") or None

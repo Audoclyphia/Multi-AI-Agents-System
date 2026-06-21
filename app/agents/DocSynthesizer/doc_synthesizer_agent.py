@@ -289,9 +289,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("agent_lane", "bind_diagrams")
 
         def route_after_bind(state: DocSynthesizerState) -> str:
-            if state.get("qa_attempts", 0) > 0:
-                return "assemble"
-            return "qa_verify"
+            # if state.get("qa_attempts", 0) > 0 or state.get("task_type", "initialize") == "update":
+            return "assemble"
+            # return "qa_verify"
         
         wf.add_conditional_edges("bind_diagrams", route_after_bind, {
             "qa_verify": "qa_verify",
@@ -486,7 +486,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         )
 
         if is_native_readme_agent:
-            existing = (state.get("existing_docs") or {}).get("readme", "")
+            existing = (state.get("existing_docs") or {}).get("readme", {})
 
             init_kwargs: Dict[str, Any] = {
                 "repository_id": repo_id,
@@ -523,11 +523,23 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 init_kwargs["config"] = {**(init_kwargs["config"] or {}), "mode": "update"}
             
             if should_generate_project_readme and project_id:
+                # Build a lightweight summary of the current (host) repo so the
+                # project README prompt can mention it alongside its siblings.
+                current_repository = {
+                    "id": preloaded_repo_ctx.get("id", repo_id),
+                    "full_name": repo_id,
+                    "name": preloaded_repo_ctx.get("name") or repo_id.split("/")[-1],
+                    "description": preloaded_repo_ctx.get("description") or "",
+                    "is_main": True,
+                    "main_languages": preloaded_repo_ctx.get("main_languages") or [],
+                    "tech_stack": preloaded_repo_ctx.get("tech_stack") or [],
+                }
                 project_context = {
                     "project_id": project_id,
                     "project_name": preloaded_repo_ctx.get("project_name") or "",
                     "project_description": preloaded_repo_ctx.get("project_description") or "",
                     "topology": state.get("cross_repo_topology", {}),
+                    "current_repository": current_repository,
                     "sibling_repositories": preloaded_repo_ctx.get("sibling_repositories", [])
                 }
                 

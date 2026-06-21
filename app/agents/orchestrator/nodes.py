@@ -1143,7 +1143,7 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
             project_row = RepositoryStore.get_project(project_id) or {}
             repository_context["project_name"] = project_row.get("name") or ""
             repository_context["project_description"] = project_row.get("description") or ""
-            repository_context["project_readme"] = latest_project_doc.get("content", "")
+            repository_context["project_readme"] = latest_project_doc.get("content", "") if latest_project_doc else ""
 
             # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
             if latest_project_doc:

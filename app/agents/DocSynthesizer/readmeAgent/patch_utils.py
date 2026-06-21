@@ -1,6 +1,9 @@
 import re
 
 from .schemas import ReadmePatch
+import logging
+
+logger = logging.getLogger(__name__)
 
 def apply_readme_patch(existing_readme: str, patch: ReadmePatch) -> str:
     """Applies a structured ReadmePatch to raw markdown content.
@@ -110,3 +113,53 @@ def _normalize_title_string(title: str) -> str:
     title = re.sub(r'\[(.*?)\]\(.*?\)', r'\1', title)
     title = title.replace('*', '').replace('_', '').replace('`', '').strip().lower()
     return title
+
+def _extract_headers(markdown: str) -> set[str]:
+    """Parses all headers from the existing README into a normalized set."""
+    if not markdown:
+        return set()
+    headers = set()
+    for line in markdown.split('\n'):
+        if line.startswith('#'):
+            headers.add(_normalize_header(line))
+    return headers
+
+def sanitize_patch(patch: ReadmePatch, existing_readme: str, deleted_nodes: list) -> ReadmePatch:
+    """
+    Sanitizes the generated patch deterministically to prevent spurious deletions.
+    - Drops deleted_sections not in existing_readme.
+    - If deleted_nodes is empty, zeroes out deleted_sections entirely.
+    """
+    if not patch.deleted_sections:
+        return patch
+
+    # 1. Require upstream evidence for any deletion.
+    # Currently using deleted_nodes as the primary deletion-justifying signal.
+    if not deleted_nodes:
+        logger.warning(
+            "sanitize_patch: Dropping all deletions %s because deleted_nodes is empty "
+            "(no upstream deletion evidence).", patch.deleted_sections
+        )
+        patch.deleted_sections = []
+        return patch
+
+    # 2. Require exact match to a real header
+    existing_headers = _extract_headers(existing_readme)
+    valid_deletions = []
+    dropped_deletions = []
+    
+    for d in patch.deleted_sections:
+        norm_d = _normalize_title_string(d)
+        if norm_d in existing_headers:
+            valid_deletions.append(d)
+        else:
+            dropped_deletions.append(d)
+
+    if dropped_deletions:
+        logger.warning(
+            "sanitize_patch: Dropped %d deletions not matching any existing header: %s",
+            len(dropped_deletions), dropped_deletions
+        )
+        
+    patch.deleted_sections = valid_deletions
+    return patch
