@@ -236,18 +236,16 @@ class WorkflowRuntime:
             return result
 
         # Map logical artifact -> possible doc_type values stored in DB
-        readme_candidates = ["README", "readme", "README.md"]
+        readme_candidates = ["README", "readme", "README.md", "OTHER"]
         changelog_candidates = ["CHANGELOG", "changelog", "CHANGELOG.md"]
         api_candidates = ["API_REFERENCE", "API_DOCUMENTATION", "API", "api"]
         diagram_candidates = ["DIAGRAM", "DIAGRAMS", "diagram", "diagrams", "uml"]
 
-        # Run Supebase fetches concurrently to prevent event loop blocking
-        current_readme_contents, current_diagram_contents, current_api_doc_files, current_changelog_content = await asyncio.gather(
-            asyncio.to_thread(_latest_contents_list, repo_config_id, readme_candidates),
-            asyncio.to_thread(_latest_contents_list, repo_config_id, diagram_candidates),
-            asyncio.to_thread(_latest_contents_list, repo_config_id, api_candidates),
-            asyncio.to_thread(_latest_content_for_types, repo_config_id, changelog_candidates),
-        )
+
+        current_readme_contents = _latest_contents_list(repo_config_id, readme_candidates)
+        current_diagram_contents = _latest_contents_list(repo_config_id, diagram_candidates)
+        current_api_doc_files = _latest_contents_list(repo_config_id, api_candidates)
+        current_changelog_content = _latest_content_for_types(repo_config_id, changelog_candidates)
         if current_changelog_content is None:
             current_changelog_content = {}
 

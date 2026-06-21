@@ -22,6 +22,78 @@ from ..state import DiagramSpec, DiagramType, DiagramsConfig
 from .mermaid import MERMAID_SYNTAX
 from ...tool_utils import is_empty_or_error_chunk_data as _is_empty_or_error_data
 
+# ---------------------------------------------------------------------------
+# Internal retrieval identifiers that must NEVER appear as chunk labels in
+# any LLM-facing prompt.  The LLM treats labelled context headings as
+# application entities, so leaking these causes it to diagram the retrieval
+# pipeline itself instead of the user's repository.
+# ---------------------------------------------------------------------------
+_INTERNAL_SOURCE_LABELS: frozenset = frozenset({
+    # Shared-retrieval tool names (DocSynthesizer shared_retrieval_node)
+    "get_repository_overview",
+    "get_cluster_summaries",
+    "repository_dependencies",
+    "relational",
+    "semantic",
+    # Gap-fill / type-retrieval tool names
+    "cypher_query",
+    "get_node_code_snippets",
+    "get_file_details",
+    "semantic_search",
+    "get_architecture_components",
+    "service_components",
+    # Batch query labels that look like tool calls
+    "batch:module_hierarchy",
+    "batch:added_nodes",
+    "batch:modified_nodes",
+    "batch:changed_files_detail",
+})
+
+# Friendly labels to use when a chunk's name/source is an internal identifier
+_CONTENT_TYPE_LABELS: dict = {
+    "get_repository_overview": "Repository Structure",
+    "get_cluster_summaries": "Feature Clusters",
+    "repository_dependencies": "Dependencies",
+    "relational": "Code Graph Data",
+    "semantic": "Semantic Search Results",
+    "cypher_query": "Code Graph Data",
+    "get_node_code_snippets": "Code Snippets",
+    "get_file_details": "File Details",
+    "semantic_search": "Semantic Search Results",
+    "get_architecture_components": "Architecture Components",
+    "service_components": "Service Components",
+    "batch:module_hierarchy": "Module Hierarchy",
+    "batch:added_nodes": "Added Nodes",
+    "batch:modified_nodes": "Modified Nodes",
+    "batch:changed_files_detail": "Changed Files",
+}
+
+
+def _safe_chunk_label(chunk: dict, index: int) -> str:
+    """Return a safe, human-readable label for a context chunk.
+
+    Uses the chunk's ``name`` field when it is set and is not an internal
+    tool identifier.  Falls back to looking up the ``source`` field in the
+    friendly-label table.  As a last resort emits a generic numbered label
+    so the LLM never sees raw tool/query identifiers in the prompt.
+    """
+    name = (chunk.get("name") or "").strip()
+    source = (chunk.get("source") or "").strip()
+
+    # Prefer the human-readable name when it is genuinely descriptive
+    if name and name.lower() not in _INTERNAL_SOURCE_LABELS:
+        return name
+
+    # Fall back to a friendly label for the source identifier
+    if source in _CONTENT_TYPE_LABELS:
+        return _CONTENT_TYPE_LABELS[source]
+    if source and source.lower() not in _INTERNAL_SOURCE_LABELS:
+        # Source is a non-internal custom label — safe to surface
+        return source.replace("_", " ").title()
+
+    # Last resort: generic numbered label
+    return f"Code Context #{index}"
+
 
 # ============================================================================
 # 1.  System Prompt Builder
@@ -58,11 +130,6 @@ def build_system_prompt(
         "diagram based on the repository context you are given.  You do NOT "
         "have internet access — every claim in the diagram must be grounded "
         "in the provided context.\n\n"
-        "## CRITICAL: Diagram the USER'S repository code, NOT the documentation system\n"
-        "The context you receive is about the user's repository (classes, functions, "
-        "services, etc.). Do NOT diagram the documentation system's internal workflow "
-        "(e.g., get_repository_overview, batch:added_nodes, cypher_query). These are "
-        "internal tool names, NOT user code components.\n\n"
         "<scratchpad>\n"
         "Before drawing, silently work through:\n"
         "1. IDENTIFY primary entities: List classes/services/functions from context with evidence\n"
@@ -274,62 +341,6 @@ def _build_type_constraints(diagram_type: str) -> str:
         )
     return "- Keep diagram concise and evidence-grounded."
 
-
-_KNOWN_SOURCE_HEADINGS: Dict[str, str] = {
-    "get_repository_overview": "Repository Overview",
-    "get_cluster_summaries": "Cluster Summaries",
-}
-
-# Internal system queries and tool names that should be filtered out from diagram context
-# to prevent LLM from diagramming the documentation system itself
-_INTERNAL_SYSTEM_QUERIES = {
-    "get_repository_overview",
-    "get_cluster_summaries",
-    "batch:added_nodes",
-    "batch:modified_nodes",
-    "batch:deleted_nodes",
-    "batch:module_hierarchy",
-    "type_specific:architecture_components",
-}
-
-# Internal tool names that should be hidden from LLM
-_INTERNAL_TOOL_SOURCES = {
-    "get_repository_overview",
-    "get_cluster_summaries",
-    "get_architecture_components",
-    "get_class_relationships",
-    "get_call_chain",
-    "get_node_code_snippets",
-    "get_function_logic",
-    "cypher_query",
-    "semantic_search",
-    "validate_mermaid",
-}
-
-
-def _humanize_chunk_label(source: str, query: str) -> str:
-    """Derive a human-readable section heading from a context chunk's source and query.
-
-    Replaces raw internal tool-call labels (e.g. ``type_specific:architecture_components``,
-    ``get_repository_overview(repo_id)``) with friendly section titles so the LLM never
-    sees internal identifiers as if they were repository entity names.
-    """
-    if source in _KNOWN_SOURCE_HEADINGS:
-        return _KNOWN_SOURCE_HEADINGS[source]
-
-    if query.startswith("type_specific:"):
-        return query[len("type_specific:"):].replace("_", " ").title()
-    if query.startswith("batch:"):
-        return "Batch: " + query[len("batch:"):].replace("_", " ").title()
-    if query.startswith("delta:"):
-        return "Delta: " + query[len("delta:"):].replace("_", " ").title()
-
-    # Fallback: title-case the source, strip underscores and any "(args)" suffix
-    return source.split("(")[0].replace("_", " ").title()
-
-
-
-
 def _build_context_data_block(
     context_data: List[Dict[str, Any]],
     max_chars: Optional[int] = None,
@@ -358,14 +369,8 @@ def _build_context_data_block(
     rendered_index = 0  # tracks the 1-based display number for non-skipped chunks
 
     for chunk in context_data:
-        source = chunk.get("source", "unknown")
-        query = chunk.get("query", "")
         data = chunk.get("data", "")
-
-        # Filter out internal system queries to prevent LLM from diagramming
-        # the documentation system's internal workflow instead of the user's repo
-        if any(query.startswith(q) for q in _INTERNAL_SYSTEM_QUERIES):
-            continue
+        name = chunk.get("name", "")
 
         # Parse data so we can inspect its contents
         if isinstance(data, str):
@@ -390,26 +395,11 @@ def _build_context_data_block(
         if len(data_str) > 15_000:
             data_str = data_str[:15_000] + "\n... (truncated)"
 
-        # Use a human-readable heading instead of the raw query label
-        heading = _humanize_chunk_label(source, query)
-
-        # CRITICAL FIX: Do NOT show internal tool source names to the LLM
-        # They are implementation details, not user code entities
-        # Only show the humanized heading describing what the data represents
-        if source in _INTERNAL_TOOL_SOURCES:
-            # Hide internal tool names - only show the semantic heading
-            block = (
-                f"### Context #{rendered_index}\n"
-                f"**{heading}**\n"
-                f"```json\n{data_str}\n```"
-            )
-        else:
-            # For user-facing sources, show both source and heading
-            block = (
-                f"### Context #{rendered_index} [{source}]\n"
-                f"**{heading}**\n"
-                f"```json\n{data_str}\n```"
-            )
+        label = _safe_chunk_label(chunk, rendered_index)
+        block = (
+            f"### Context #{rendered_index} [{label}]\n"
+            f"```json\n{data_str}\n```"
+        )
 
         if total + len(block) > max_chars:
             parts.append(

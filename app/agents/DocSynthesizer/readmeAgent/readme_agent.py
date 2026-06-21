@@ -117,10 +117,11 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         config = self._normalize_config(config, sections_user_specified=sections_user_specified)
 
         # Infer mode from inputs when not explicitly set
-        existing_readme = kwargs.get("existing_readme") or None
+        existing_markdowns = kwargs.get("existing_markdowns") or {}
         changed_files = kwargs.get("changed_files") or None
         added_nodes = kwargs.get("added_nodes") or None
         modified_nodes = kwargs.get("modified_nodes") or None
+        after_modification_nodes = kwargs.get("after_modification_nodes") or None
         deleted_nodes = kwargs.get("deleted_nodes") or None
         files = kwargs.get("files") or None
 
@@ -130,7 +131,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             modified_nodes = [{"file_path": p} for p in changed_files if p]
         if not files and changed_files:
             files = [{"path": p} for p in changed_files if p]
-        if config.get("mode", "generate") == "generate" and existing_readme:
+        if config.get("mode", "generate") == "generate" and existing_markdowns:
             config["mode"] = "update"
 
         if not files and config.get("mode", "generate") != "generate":
@@ -153,9 +154,10 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             "readme_content": "",
             "readme_outputs": [],
             # Update mode
-            "existing_readme": existing_readme,
+            "existing_markdowns": existing_markdowns,
             "added_nodes": added_nodes,
             "modified_nodes": modified_nodes,
+            "after_modification_nodes": after_modification_nodes,
             "deleted_nodes": deleted_nodes,
             "files": files,
             "markdown_outputs": self._normalize_markdown_outputs(config),
@@ -351,7 +353,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
         self,
         repository_id: str,
         task_id: str,
-        existing_readme: str,
+        existing_markdowns: Optional[Dict[str, Any]],
         modified_nodes: Optional[List[Dict[str, Any]]] = None,
         deleted_nodes: Optional[List[Dict[str, Any]]] = None,
         files: Optional[List[Dict[str, Any]]] = None,
@@ -372,8 +374,8 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             ID of the repository in the knowledge graph.
         task_id:
             Task tracking ID.
-        existing_readme:
-            Current README content to be updated.
+        existing_markdowns:
+            Current markdown files' content to be updated.
         modified_nodes:
             Optional list of modified node payloads.
         deleted_nodes:
@@ -396,7 +398,7 @@ class ReadmeAgent(BaseAgent[ReadmeAgentState]):
             task_id=task_id,
             user_id=user_id,
             config=merged_config,
-            existing_readme=existing_readme,
+            existing_markdowns=existing_markdowns,
             modified_nodes=modified_nodes,
             deleted_nodes=deleted_nodes,
             files=files,

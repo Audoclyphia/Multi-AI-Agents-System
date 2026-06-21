@@ -184,9 +184,10 @@ class ReadmeAgentState(TypedDict, total=False):
     markdown_references: Optional[List[MarkdownReference]]  # other markdown files being generated
 
     # ---- Update mode (optional) -----------------------------------------
-    existing_readme: Optional[str]       # previous README content for updates
+    existing_markdowns: Optional[Dict[str, Any]]       # previous README content for updates
     added_nodes: Optional[List[Dict[str, Any]]]
     modified_nodes: Optional[List[Dict[str, Any]]]
+    after_modification_nodes: Optional[List[Dict[str, Any]]]
     deleted_nodes: Optional[List[Dict[str, Any]]]
     files: Optional[List[Dict[str, Any]]]
 

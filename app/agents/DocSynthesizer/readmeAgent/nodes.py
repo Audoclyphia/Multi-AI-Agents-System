@@ -75,7 +75,7 @@ from .state import (
     KG_CONCEPTUAL_SCHEMA,
     ReadmeAgentState,
 )
-from .patch_utils import apply_readme_patch
+from .patch_utils import apply_readme_patch, sanitize_patch
 from .tools import detect_badges
 from app.agents.DocSynthesizer import memory_manager
 from app.agents.DocSynthesizer import langmem_manager
@@ -334,47 +334,9 @@ async def agentic_retrieval_node(
     # Phase 1: deterministic bulk retrieval (no LLM)                      #
     # ------------------------------------------------------------------ #
 
-    # 1a. Repository overview
-    if not has_overview and "get_repository_overview" in tool_map:
-        raw = await invoke_tool(tool_map, "get_repository_overview", {"repo_id": repo_id})
-        context_chunks.append(ContextChunk(
-            source="get_repository_overview",
-            query="get_repository_overview(repo_id)",
-            data=raw,
-            relevant_sections=["title_description", "project_structure",
-                               "installation", "requirements"],
-        ))
-
-    # 1b. Cluster summaries
-    if not has_clusters and "get_cluster_summaries" in tool_map:
-        raw = await invoke_tool(tool_map, "get_cluster_summaries", {"repo_id": repo_id})
-        context_chunks.append(ContextChunk(
-            source="get_cluster_summaries",
-            query="get_cluster_summaries(repo_id)",
-            data=raw,
-            relevant_sections=["title_description", "features", "architecture"],
-        ))
-
-    # 1c. Batch Cypher queries
     if "cypher_query" in tool_map:
         for label, cypher, *_ in _BULK_QUERIES:
             chunk_query = f"batch:{label}"
-            existing_chunk = _find_context_chunk(
-                context_chunks, source="relational", query=chunk_query
-            )
-            if existing_chunk:
-                existing_data = existing_chunk.get("data")
-                has_non_empty_data = existing_data not in (None, "", [], {}, (), set())
-                is_error_payload = (
-                    isinstance(existing_data, dict)
-                    and (
-                        bool(existing_data.get("error"))
-                        or bool(existing_data.get("errors"))
-                        or existing_data.get("status") == "error"
-                    )
-                )
-                if has_non_empty_data and not is_error_payload:
-                    continue
 
             if label == "entry_points_and_snippets" and _overview_has_entry_point_details(context_chunks):
                 continue
@@ -390,6 +352,7 @@ async def agentic_retrieval_node(
                     continue
 
             context_chunks.append(ContextChunk(
+                name=label,
                 source="relational",
                 query=chunk_query,
                 data=raw,
@@ -492,6 +455,7 @@ async def agentic_retrieval_node(
                         )
                     )
                     context_chunks.append(ContextChunk(
+                        name=tc["name"],
                         source=(
                             "relational" if tc["name"] == "cypher_query"
                             else "semantic"
@@ -701,7 +665,7 @@ async def generate_sections_node(
     context = state.get("repository_context", {})
     planned_sections = state.get("planned_sections", [])
     context_chunks = state.get("retrieved_context", [])
-    existing_readme = state.get("existing_readme")
+    existing_markdowns = state.get("existing_markdowns", {})
     changed_files = _changed_file_paths_from_state(state)
     markdown_outputs = state.get("markdown_outputs") or []
     diagram_placeholders = readme_config.get("diagram_placeholders") or []
@@ -769,9 +733,9 @@ async def generate_sections_node(
             ]
             return "\n\n".join(parts)
 
-        system_prompt = build_system_prompt(local_config)
+        base_system_prompt = build_system_prompt(local_config)
         if is_update:
-            user_prompt = build_update_readme_prompt(
+            update_rules, user_prompt = build_update_readme_prompt(
                 planned_sections=sections,
                 config=local_config,
                 context=context,
@@ -783,6 +747,7 @@ async def generate_sections_node(
                 markdown_references=markdown_references,
                 memory_context=readme_memory_ctx,
                 modified_nodes_old=state.get("modified_nodes") or [],
+                after_modification_nodes=state.get("after_modification_nodes", []),
                 deleted_nodes=state.get("deleted_nodes") or [],
                 added_nodes=state.get("added_nodes") or [],
                 qa_feedback=qa_feedback,
@@ -790,6 +755,7 @@ async def generate_sections_node(
                 user_prompt=scoped_user_prompt,
                 file_path=file_path,
             )
+            system_prompt = f"{base_system_prompt}\n\n{update_rules}"
             logger.info(
                 "generate_sections: UPDATE mode (existing=%d chars, "
                 "changed_files=%d)",
@@ -797,6 +763,7 @@ async def generate_sections_node(
                 len(changed_files) if changed_files else 0,
             )
         else:
+            system_prompt = base_system_prompt
             user_prompt = build_full_readme_prompt(
                 sections,
                 local_config,
@@ -826,18 +793,65 @@ async def generate_sections_node(
                     SystemMessage(content=system_prompt),
                     HumanMessage(content=user_prompt),
                 ])
-                
+
+                if patch is None:
+                    logger.warning(
+                        "generate_sections: LLM returned None for ReadmePatch (likely a parsing error or text-only response). "
+                        "Falling back to an empty patch to prevent crashes."
+                    )
+                    patch = ReadmePatch()
+
+                # ── Sanitise the patch ─────────────────────────────────────────
+                # The model sometimes puts internal section *keys* (e.g.
+                # "title_description", "project_overview") into deleted_sections
+                # instead of the actual Markdown heading text.  Those keys will
+                # never match a real heading in patch_utils._normalize_header, so
+                # they are harmless in isolation — BUT they indicate the model
+                # misunderstood the instruction and the rest of the patch is also
+                # likely wrong (e.g. it may have placed real headings there too).
+                # We strip keys and warn.
+                _key_pattern = set(ALL_AVAILABLE_SECTIONS)  # e.g. "title_description"
+                _bad_deletions = [d for d in patch.deleted_sections if d.strip().lower().replace(" ", "_") in _key_pattern or "_" in d.strip()]
+                if _bad_deletions:
+                    logger.warning(
+                        "generate_sections: Stripped %d section key(s) from deleted_sections "
+                        "(model used internal keys instead of display titles): %s",
+                        len(_bad_deletions), _bad_deletions,
+                    )
+                    patch.deleted_sections = [d for d in patch.deleted_sections if d not in _bad_deletions]
+
+                # Deduplicate deletions (model sometimes lists same title twice)
+                patch.deleted_sections = list(dict.fromkeys(patch.deleted_sections))
+
+                # Phase 1: Deterministic post-generation guardrail
+                patch = sanitize_patch(
+                    patch=patch,
+                    existing_readme=existing_override,
+                    deleted_nodes=state.get("deleted_nodes") or []
+                )
+
                 logger.info(
                     "generate_sections: Received structured patch. Modifications=%d, Additions=%d, Deletions=%d",
                     len(patch.modified_sections), len(patch.added_sections), len(patch.deleted_sections)
                 )
-                
+
                 # CRITICAL CHECK: Detect if LLM is regenerating instead of updating
                 total_patch_ops = len(patch.modified_sections) + len(patch.added_sections) + len(patch.deleted_sections)
                 if total_patch_ops == 0:
                     logger.warning(
                         "generate_sections: LLM returned EMPTY patch in update mode! "
                         "This means no changes were detected. Keeping existing content."
+                    )
+                    readme_content = existing_override
+                elif len(patch.deleted_sections) > len(sections) * 0.5:
+                    # If more than half of all planned sections are being deleted, the
+                    # model almost certainly misunderstood the task (mass-deletion bug).
+                    # Fall back to keeping the existing README to avoid data loss.
+                    logger.error(
+                        "generate_sections: MASS-DELETION GUARD triggered — LLM wants to delete "
+                        "%d sections out of %d planned (%s). This indicates a model error. "
+                        "Keeping existing README unchanged.",
+                        len(patch.deleted_sections), len(sections), patch.deleted_sections,
                     )
                     readme_content = existing_override
                 elif len(patch.modified_sections) > len(sections) * 0.8:
@@ -877,7 +891,7 @@ async def generate_sections_node(
                     len(readme_content),
                 )
                 if is_update:
-                    user_prompt = build_update_readme_prompt(
+                    update_rules, user_prompt = build_update_readme_prompt(
                         planned_sections=sections,
                         config=local_config,
                         context=context,
@@ -888,6 +902,7 @@ async def generate_sections_node(
                         diagram_placeholders=diagram_placeholders,
                         memory_context=readme_memory_ctx,
                         modified_nodes_old=state.get("modified_nodes") or [],
+                        after_modification_nodes=state.get("after_modification_nodes", []),
                         deleted_nodes=state.get("deleted_nodes") or [],
                         added_nodes=state.get("added_nodes") or [],
                         qa_feedback=qa_feedback,
@@ -895,7 +910,9 @@ async def generate_sections_node(
                         user_prompt=scoped_user_prompt,
                         file_path=file_path,
                     )
+                    system_prompt = f"{base_system_prompt}\n\n{update_rules}"
                 else:
+                    system_prompt = base_system_prompt
                     user_prompt = build_full_readme_prompt(
                         sections,
                         local_config,
@@ -967,7 +984,7 @@ async def generate_sections_node(
     main_content = await _generate_content(
         readme_config,
         list(planned_sections),
-        existing_readme,
+        existing_markdowns.get("README.md", ""),
         None,
         markdown_references=markdown_references,
         file_path="readme.md",
@@ -989,18 +1006,15 @@ async def generate_sections_node(
             if include_folder_structure is False and "project_structure" in sections:
                 sections = [s for s in sections if s != "project_structure"]
 
-            use_existing = None
             file_path = str(output_cfg.get("file_path", ""))
-            if existing_readme and file_path.lower().endswith("readme.md"):
-                use_existing = existing_readme
-
+            existing_file = existing_markdowns.get(file_path, "")
             # Filter references to exclude the current file
             relevant_refs = [ref for ref in markdown_references if ref.get("file_path") != file_path]
 
             content = await _generate_content(
                 local_config,
                 sections,
-                use_existing,
+                existing_file,
                 output_cfg.get("title"),
                 markdown_references=relevant_refs,
                 file_path=file_path,
@@ -1027,147 +1041,156 @@ async def grounded_validation_node(
     state: ReadmeAgentState,
     config: RunnableConfig,
 ) -> Dict[str, Any]:
-    """Validate and improve the README with context grounding.
-
-    Unlike the old validation that only saw the draft, this node receives
-    both the README *and* the retrieved context so it can verify claims.
-    """
+    """Validate and improve all generated markdown files with context grounding."""
     llm = config.get("configurable", {}).get("llm")
-    readme = state.get("readme_content", "")
     readme_config = state["config"]
     context_chunks = state.get("retrieved_context", [])
-    readme_outputs = list(state.get("readme_outputs") or [])
-    existing_readme = state.get("existing_readme")
-    is_update = bool(existing_readme and readme_config.get("mode") == "update")
+    existing_markdowns = state.get("existing_markdowns") or {}
+    is_update = bool(existing_markdowns and readme_config.get("mode") == "update")
 
-    logger.info(
-        "grounded_validation: input readme %d chars", len(readme),
-    )
-
-    if llm is None or not readme:
-        logger.info(
-            "grounded_validation: skipping (llm=%s, readme_len=%d)",
-            "None" if llm is None else "present", len(readme),
-        )
+    if llm is None:
         return {
-            "readme_content": readme,
-            "readme_outputs": readme_outputs,
+            "readme_content": state.get("readme_content", ""),
+            "readme_outputs": state.get("readme_outputs", []),
             "current_step": "complete",
         }
 
-    # from ..tool_utils import build_context_digest
-    # digest = build_context_digest(context_chunks)
-    validation_prompt = build_grounded_validation_prompt(
-        readme_config,
-        context_chunks,
-        planned_sections=state.get("planned_sections") or [],
-    )
-
-    metadata: Dict[str, Any] = {}
-
-    try:
-        response = await llm.ainvoke([
-            SystemMessage(content=validation_prompt),
-            HumanMessage(content=f"Review and improve this README:\n\n{readme}"),
-        ])
-        validated = (response.content or "").strip()
-        logger.info(
-            "grounded_validation: LLM returned %d chars, "
-            "preview=%.200s",
-            len(validated), validated[:200],
+    async def _validate_document(
+        draft: str,
+        existing_content: str,
+        file_path: str,
+        sections: List[str]
+    ) -> tuple[str, Dict[str, Any]]:
+        if not draft:
+            return draft, {}
+            
+        validation_prompt = build_grounded_validation_prompt(
+            readme_config,
+            context_chunks,
+            planned_sections=sections,
         )
-
-        # Guard: if the validation LLM returned near-empty content,
-        # keep the original README instead of replacing it with nothing.
-        if len(validated) < 50:
-            logger.warning(
-                "grounded_validation: LLM returned near-empty response "
-                "(%d chars) — keeping original README (%d chars).",
-                len(validated), len(readme),
-            )
-            validated = readme
-    except Exception:
-        logger.exception("Validation failed — keeping original")
-        validated = readme
-
-    if is_update and existing_readme:
+        
+        metadata: Dict[str, Any] = {}
         try:
-            import difflib
-            diff_lines = list(difflib.unified_diff(
-                existing_readme.splitlines(keepends=True),
-                validated.splitlines(keepends=True),
-                fromfile="existing_readme",
-                tofile="proposed_readme",
-                n=3
-            ))
-            readme_diff = "".join(diff_lines)
-            if not readme_diff:
-                # No changes detected by diff
-                metadata["update_skipped"] = True
-                metadata["update_skip_reason"] = "No changes detected in diff."
-                validated = existing_readme
+            response = await llm.ainvoke([
+                SystemMessage(content=validation_prompt),
+                HumanMessage(content=f"Review and improve this markdown document ({file_path}):\n\n{draft}"),
+            ])
+            validated = (response.content or "").strip()
+            
+            if len(validated) < 50:
+                logger.warning(
+                    "grounded_validation: LLM returned near-empty response for %s "
+                    "(%d chars) — keeping original draft.",
+                    file_path, len(validated),
+                )
+                validated = draft
             else:
-                decision_prompt = build_update_needed_prompt(readme_diff)
-                decision_resp = await llm.ainvoke([
-                    HumanMessage(content=decision_prompt),
-                ])
-                decision = _parse_json_payload(decision_resp.content)
-                if decision.get("should_update") is False:
-                    metadata["update_skipped"] = True
-                    metadata["update_skip_reason"] = decision.get("reason")
-                    validated = existing_readme
+                logger.info(
+                    "grounded_validation: LLM validated %s, returned %d chars.",
+                    file_path, len(validated),
+                )
         except Exception:
-            logger.exception("Update-needed check failed — proceeding with update")
+            logger.exception("Validation failed for %s — keeping original draft", file_path)
+            validated = draft
 
-    logger.info(
-        "grounded_validation: final output %d chars", len(validated),
-    )
+        if is_update and existing_content:
+            try:
+                import difflib
+                diff_lines = list(difflib.unified_diff(
+                    existing_content.splitlines(keepends=True),
+                    validated.splitlines(keepends=True),
+                    fromfile=f"existing_{file_path}",
+                    tofile=f"proposed_{file_path}",
+                    n=3
+                ))
+                readme_diff = "".join(diff_lines)
+                if not readme_diff:
+                    metadata["update_skipped"] = True
+                    metadata["update_skip_reason"] = "No changes detected in diff."
+                    validated = existing_content
+                else:
+                    decision_prompt = build_update_needed_prompt(readme_diff)
+                    decision_resp = await llm.ainvoke([
+                        HumanMessage(content=decision_prompt),
+                    ])
+                    decision = _parse_json_payload(decision_resp.content)
+                    if decision.get("should_update") is False:
+                        metadata["update_skipped"] = True
+                        metadata["update_skip_reason"] = decision.get("reason")
+                        validated = existing_content
+            except Exception:
+                logger.exception("Update-needed check failed for %s — proceeding with update", file_path)
+                
+        return validated, metadata
 
-    # ── Memory: record episodic memory via LangMem ───────────────────────
+    # 1. Validate main README
+    main_draft = state.get("readme_content", "")
+    main_existing = existing_markdowns.get("README.md", "")
+    val_main, main_metadata = await _validate_document(main_draft, main_existing, "README.md", state.get("planned_sections") or [])
+
+    # 2. Validate custom outputs
+    readme_outputs = list(state.get("readme_outputs") or [])
+    val_outputs = []
+    
+    markdown_outputs = state.get("markdown_outputs", [])
+    for out in readme_outputs:
+        file_path = out.get("file_path", "")
+        draft = out.get("content", "")
+        existing_content = existing_markdowns.get(file_path, "")
+        def _get_secitons(file_path):
+            for cfg in markdown_outputs:
+                if cfg.get("file_path") == file_path:
+                    return cfg.get("sections", state.get("planned_sections", []))
+            return state.get("planned_sections", [])
+        val_content, _ = await _validate_document(draft, existing_content, file_path, _get_secitons(file_path))
+        
+        new_out = dict(out)
+        new_out["content"] = val_content
+        val_outputs.append(new_out)
+
+    # Memory recording for main readme
     store = config.get("configurable", {}).get("store")
     repo_id_mem = state.get("repository_id", "")
     project_id = state.get("project_id") or repo_id_mem
-    readme_cfg = state.get("config", {})
     
-    if validated and len(validated) >= 50:
-        # Success case
+    if val_main and len(val_main) >= 50:
         await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repo_id_mem,
-            content=f"[README success] Generated complete README ({len(validated)} chars). "
-                   f"Tone: {readme_cfg.get('tone', 'N/A')}, "
-                   f"Audience: {readme_cfg.get('audience', 'N/A')}, "
-                   f"Verbosity: {readme_cfg.get('verbosity', 'N/A')}. "
-                   f"Preview: {validated[:200]}...",
+            content=f"[README success] Generated complete README ({len(val_main)} chars). "
+                   f"Tone: {readme_config.get('tone', 'N/A')}, "
+                   f"Audience: {readme_config.get('audience', 'N/A')}, "
+                   f"Verbosity: {readme_config.get('verbosity', 'N/A')}. "
+                   f"Preview: {val_main[:200]}...",
             metadata={
                 "agent": "readme",
                 "event": "success",
-                "tone": str(readme_cfg.get("tone", "")),
-                "audience": str(readme_cfg.get("audience", "")),
-                "verbosity": str(readme_cfg.get("verbosity", "")),
-                "length": len(validated),
+                "tone": str(readme_config.get("tone", "")),
+                "audience": str(readme_config.get("audience", "")),
+                "verbosity": str(readme_config.get("verbosity", "")),
+                "length": len(val_main),
             },
         )
-    elif len(validated) < 50:
-        # Failure case
+    elif len(val_main) < 50:
         await langmem_manager.record_episodic_memory(
             store=store,
             project_id=project_id,
             repo_id=repo_id_mem,
-            content=f"[README failure] LLM returned near-empty README ({len(validated)} chars). "
-                   f"Output: {validated[:100]}",
+            content=f"[README failure] LLM returned near-empty README ({len(val_main)} chars). "
+                   f"Output: {val_main[:100]}",
             metadata={
                 "agent": "readme",
                 "event": "failure",
                 "failure_reason": "near_empty_output",
-                "length": len(validated),
+                "length": len(val_main),
             },
         )
 
     return {
-        "readme_content": validated,
-        "readme_outputs": readme_outputs,
-        "metadata": metadata,
+        "readme_content": val_main,
+        "readme_outputs": val_outputs,
+        "metadata": main_metadata,
         "current_step": "complete",
     }
