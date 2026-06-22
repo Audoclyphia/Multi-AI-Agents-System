@@ -1719,4 +1719,4 @@ def build_patch_project_readme_prompt() -> str:
         "- Preserve sections that are still accurate. Only update sections affected by the topology change.\n"
         "Provide ONLY the updated full Markdown text of the README. "
         "Do NOT output patches or unified diffs. Do NOT wrap your output in ```markdown fences."
-    )
+    )

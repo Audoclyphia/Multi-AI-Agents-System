@@ -4,6 +4,7 @@ Protobuf <-> Domain Entity Mapper
 Handles conversion between protobuf messages and Python domain entities.
 """
 
+import logging
 from typing import Dict, Any, List, Optional
 import json
 from datetime import datetime, timezone
@@ -18,6 +19,8 @@ from ....domain.entities.task import (
 )
 from ....domain.entities.repository import Repository
 from ....domain.entities.documentation import DocumentationFile
+
+logger = logging.getLogger(__name__)
 from ....domain.enums.task_type import TaskType, TaskStatus
 from ....domain.enums.KG_Schema.node import Node, NodeKind, SemanticSummary
 
@@ -350,6 +353,67 @@ class ProtobufMapper:
                 "content": str(pb_readme.content),
             })
 
+        # Extract PR review feedback from metadata.labels for REGENERATE tasks
+        # This is set by Github-Integration-Service when PR is rejected or changes_requested
+        agent_feedback = None
+        pr_review_comments = None
+        pr_number = None
+        original_commit_sha = None
+        is_rejection = False
+        
+        if pb_task.HasField('metadata'):
+            labels = dict(pb_task.metadata.labels)
+            feedback_text = labels.get("feedback")
+            
+            logger.debug(
+                "ProtobufMapper: Checking for feedback in metadata.labels. "
+                "Task ID: %s, Labels keys: %s, Feedback present: %s",
+                metadata.task_id if metadata else "unknown",
+                list(labels.keys()),
+                feedback_text is not None
+            )
+            
+            if feedback_text:
+                # Extract PR-related metadata
+                pr_number = labels.get("prNumber")
+                original_commit_sha = labels.get("originalCommitSha")
+                is_rejection = labels.get("isRejection") == "True"
+                
+                logger.info(
+                    "ProtobufMapper: Extracted PR review feedback from metadata.labels. "
+                    "Task ID: %s, PR Number: %s, Original Commit SHA: %s, Is Rejection: %s, "
+                    "Feedback length: %d chars",
+                    metadata.task_id if metadata else "unknown",
+                    pr_number,
+                    original_commit_sha,
+                    is_rejection,
+                    len(feedback_text)
+                )
+                
+                # Build agent_feedback structure for orchestrator
+                agent_feedback = {"feedback": feedback_text}
+                
+                # Build pr_review_comments structure
+                pr_review_comments = [{
+                    "body": feedback_text,
+                    "pr_number": pr_number,
+                    "original_commit_sha": original_commit_sha,
+                    "is_rejection": is_rejection,
+                }]
+            else:
+                logger.debug(
+                    "ProtobufMapper: No feedback found in metadata.labels. "
+                    "Task ID: %s, Available labels: %s",
+                    metadata.task_id if metadata else "unknown",
+                    list(labels.keys())
+                )
+        else:
+            logger.debug(
+                "ProtobufMapper: UpdateTask has no metadata field. "
+                "Task ID: %s",
+                metadata.task_id if metadata else "unknown"
+            )
+
         task = DocumentationTask(
             metadata=metadata,
             repository=repository,
@@ -368,6 +432,11 @@ class ProtobufMapper:
                 "changed_files": changed_files,
                 "file_contents": file_contents,
                 "current_readme_files": readme_files,
+                "agent_feedback": agent_feedback,
+                "pr_review_comments": pr_review_comments,
+                "pr_number": pr_number,
+                "original_commit_sha": original_commit_sha,
+                "is_rejection": is_rejection,
             },
         )
         return task
