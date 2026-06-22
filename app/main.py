@@ -626,10 +626,91 @@ class WorkflowRuntime:
 
         agent_feedback = task.config.get("agent_feedback")
         pr_review_comments = task.config.get("pr_review_comments")
-        # if agent_feedback:
-        #     task_data["agent_feedback"] = agent_feedback
-        # if pr_review_comments:
-        #     task_data["pr_review_comments"] = pr_review_comments
+        
+        logger.debug(
+            "Main: Checking task.config for feedback. "
+            "Task ID: %s, Task Type: %s, Repository: %s, "
+            "agent_feedback present: %s, pr_review_comments present: %s",
+            task.task_id,
+            task_type,
+            repository_full_name,
+            agent_feedback is not None,
+            pr_review_comments is not None
+        )
+        
+        # Validate feedback transmission for REGENERATE tasks
+        if task.metadata.task_type == TaskType.REGENERATE:
+            is_rejection = task.config.get("is_rejection", False)
+            pr_number = task.config.get("pr_number")
+            original_commit_sha = task.config.get("original_commit_sha")
+            
+            logger.info(
+                "Main: Processing REGENERATE task. "
+                "Task ID: %s, Repository: %s, Is Rejection: %s, PR Number: %s, "
+                "Original Commit SHA: %s, Feedback present: %s",
+                task.task_id,
+                repository_full_name,
+                is_rejection,
+                pr_number,
+                original_commit_sha,
+                agent_feedback is not None or pr_review_comments is not None
+            )
+            
+            if not agent_feedback and not pr_review_comments:
+                logger.warning(
+                    "Main: REGENERATE task received without feedback data. "
+                    "This may indicate a data transmission issue from Github-Integration-Service. "
+                    "Task ID: %s, Repository: %s, Is Rejection: %s, PR Number: %s, "
+                    "Original Commit SHA: %s, Config keys: %s",
+                    task.task_id,
+                    repository_full_name,
+                    is_rejection,
+                    pr_number,
+                    original_commit_sha,
+                    list(task.config.keys())
+                )
+            else:
+                feedback_summary = ""
+                if agent_feedback:
+                    feedback_text = agent_feedback.get("feedback", "")
+                    feedback_summary = f"agent_feedback length: {len(feedback_text)} chars"
+                if pr_review_comments:
+                    feedback_summary += f", pr_review_comments count: {len(pr_review_comments)}"
+                
+                logger.info(
+                    "Main: REGENERATE task with feedback received. "
+                    "Task ID: %s, Repository: %s, PR Number: %s, Is Rejection: %s, %s",
+                    task.task_id,
+                    repository_full_name,
+                    pr_number,
+                    is_rejection,
+                    feedback_summary
+                )
+        else:
+            logger.debug(
+                "Main: Non-REGENERATE task, skipping feedback validation. "
+                "Task ID: %s, Task Type: %s",
+                task.task_id,
+                task_type
+            )
+        
+        # Add feedback to task_data for agents that need it
+        if agent_feedback:
+            task_data["agent_feedback"] = agent_feedback
+            logger.debug(
+                "Main: Added agent_feedback to task_data. "
+                "Task ID: %s, Feedback length: %d chars",
+                task.task_id,
+                len(agent_feedback.get("feedback", ""))
+            )
+        if pr_review_comments:
+            task_data["pr_review_comments"] = pr_review_comments
+            logger.debug(
+                "Main: Added pr_review_comments to task_data. "
+                "Task ID: %s, Comments count: %d",
+                task.task_id,
+                len(pr_review_comments)
+            )
 
         orchestrator = await self._get_orchestrator(repository_full_name)
         try:
