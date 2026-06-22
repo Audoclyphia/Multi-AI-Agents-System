@@ -51,7 +51,8 @@ def build_system_prompt(config: ReadmeConfig) -> str:
             "- Explain architecture decisions and patterns\n"
             "- Provide comprehensive code examples for usage\n"
             "- Document edge cases and error handling\n"
-            "- Link to the official API reference for strict schema details"
+            "- Link to the official API reference for strict schema details\n"
+            "- DO NOT generate or include OpenAPI specifications in the text"
         ),
         Audience.CONTRIBUTORS: (
             "Your target audience is CONTRIBUTORS who want to contribute to the codebase.\n"
@@ -86,7 +87,8 @@ def build_system_prompt(config: ReadmeConfig) -> str:
             "- Provide high-level summaries of API capabilities by module/namespace\n"
             "- Provide usage and Quickstart examples for key endpoints\n"
             "- Defer all strict schema specifics to the `api_documentation.yaml` file\n"
-            "- Focus on the 'how-to' rather than the 'what-is'"
+            "- Focus on the 'how-to' rather than the 'what-is'\n"
+            "- DO NOT generate or include OpenAPI specifications in the text"
         ),
         Goal.CONTRIBUTION_FOCUSED: (
             "Primary Goal: ENABLE CONTRIBUTIONS\n"
@@ -502,6 +504,7 @@ SECTION_PROMPTS: Dict[str, str] = {
         "- Show basic authentication or initialization if applicable.\n"
         "- State that full API details can be found in `api_documentation.yaml`.\n"
         "- Do NOT list individual endpoints, methods, or JSON schemas here.\n"
+        "- DO NOT generate or include OpenAPI specifications.\n"
         "- {verbosity_instruction}\n\n"
         "### Verbosity Guidance:\n"
         "- MINIMAL: Link to docs + 1 line summary\n"
@@ -1727,16 +1730,28 @@ def build_project_readme_prompt(schema_json: Optional[str] = None) -> str:
         "Start with the `current_repository` (mark it clearly as the main service), "
         "then cover each sibling. For each repo include: name, description, primary language/stack.\n"
         "4. **Communication Patterns** — Explain the integration style (e.g. REST, gRPC, events) "
-        "based on `topology.call_type` values. If topology is empty, state that repos are independent modules.\n\n"
+        "using the `call_type` field in each `topology.outbound` and `topology.inbound` entry.\n"
+        "The `call_type` field uses these coded values — translate them to plain English:\n"
+        "  explicit_http_call               → REST / HTTP\n"
+        "  explicit_rpc_call                → gRPC / RPC\n"
+        "  explicit_queue_producer_consumer → Message queue / event stream\n"
+        "  explicit_sdk_client_call         → SDK / library call\n"
+        "If both lists are empty, write exactly: "
+        "'Inter-service communication patterns have not yet been characterised. "
+        "Refer to each service's own README for integration details.' "
+        "Do not speculate about call patterns from repo names or descriptions.\n\n"
         "## Critical Rules\n\n"
         "- NEVER omit the `current_repository`. It must appear in both the architecture diagram and the Components section.\n"
         "- If `sibling_repositories` is empty, still document the `current_repository` fully and state it is currently the sole service.\n"
         "- Do NOT document individual classes or functions unless they represent major cross-service boundaries.\n"
         "- Do NOT invent repo names, descriptions, or call patterns that are not in the provided context.\n"
+        "- NEVER mention internal field names (`inbound`, `outbound`, `topology`, `call_type`, "
+        "`evidence_type`, `sample_endpoints`) in the output. These are implementation details.\n"
+        "- NEVER speculate about architecture or communication patterns that are not explicitly "
+        "present in the provided context. If data is absent, use the prescribed fallback text and stop.\n"
         f"{schema_block}\n"
         "Output ONLY valid Markdown. Do NOT wrap your output in ```markdown fences.\n"
     )
-
 
 def build_patch_project_readme_prompt() -> str:
     """Prompt for updating an existing project-level README.

@@ -290,9 +290,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("agent_lane", "bind_diagrams")
 
         def route_after_bind(state: DocSynthesizerState) -> str:
-            # if state.get("qa_attempts", 0) > 0 or state.get("task_type", "initialize") == "update":
-            return "assemble"
-            # return "qa_verify"
+            if state.get("qa_attempts", 0) > 0:
+                return "assemble"
+            return "qa_verify"
         
         wf.add_conditional_edges("bind_diagrams", route_after_bind, {
             "qa_verify": "qa_verify",
