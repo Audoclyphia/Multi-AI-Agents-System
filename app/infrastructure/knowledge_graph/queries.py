@@ -1192,7 +1192,7 @@ MATCH (local:KGNode {repo_id: $repo_id})-[r:EXTERNAL_REPO_CALL]->(remote:KGNode)
 WHERE local.repo_id <> remote.repo_id
 WITH remote.repo_id            AS remote_repo_id,
      r.call_type               AS call_type,
-     collect(DISTINCT coalesce(r.endpoint, r.topic, ''))[0..3]  AS sample_endpoints,
+     [e IN collect(DISTINCT coalesce(r.endpoint, r.topic, remote.name)) WHERE e <> ''][0..3] AS sample_endpoints,
      collect(DISTINCT remote.summary_purpose)[0..2]             AS remote_summaries
 RETURN 'outbound'     AS direction,
        remote_repo_id,
@@ -1206,7 +1206,7 @@ MATCH (remote:KGNode)-[r:EXTERNAL_REPO_CALL]->(local:KGNode {repo_id: $repo_id})
 WHERE remote.repo_id <> local.repo_id
 WITH remote.repo_id            AS remote_repo_id,
      r.call_type               AS call_type,
-     collect(DISTINCT coalesce(r.endpoint, r.topic, ''))[0..3]  AS sample_endpoints,
+     [e IN collect(DISTINCT coalesce(r.endpoint, r.topic, local.name)) WHERE e <> ''][0..3] AS sample_endpoints,
      collect(DISTINCT remote.summary_purpose)[0..2]             AS remote_summaries
 RETURN 'inbound'      AS direction,
        remote_repo_id,

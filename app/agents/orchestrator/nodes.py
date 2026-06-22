@@ -83,7 +83,16 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
 
     # Fetch configuration
     repo_id = state.get("repository_id")
-    documentation_config = _get_documentation_config_with_fallback(state, repo_id)
+    try:
+        def _get_cfg():
+            return _get_documentation_config_with_fallback(state, repo_id)
+        documentation_config = await asyncio.wait_for(
+            asyncio.to_thread(_get_cfg),
+            timeout=15.0
+        )
+    except Exception as exc:
+        logger.warning("Orchestrator: Failed to fetch documentation config in feedback prep: %s", exc)
+        documentation_config = _default_documentation_config()
 
     artifact_plan = documentation_config.get("artifact_plan") or []
 
@@ -194,7 +203,7 @@ def _extract_repository_context(task_data: Dict[str, Any]) -> Dict[str, Any]:
     return task_data.get("repository_context") or {}
 
 
-def _extract_project_id(state: OrchestratorState, repository_id: Optional[str]) -> Optional[str]:
+async def _extract_project_id(state: OrchestratorState, repository_id: Optional[str]) -> Optional[str]:
     """Extract project_id via DB lookup (authoritative source).
 
     The proto ``repository`` dict is built from the webhook payload and does
@@ -203,15 +212,27 @@ def _extract_project_id(state: OrchestratorState, repository_id: Optional[str]) 
     """
     if not repository_id:
         return None
-    db_row = RepositoryStore.get_repository(repository_id) or {}
-    return db_row.get("project_id") or None
+    
+    def _get_repo():
+        return RepositoryStore.get_repository(repository_id) or {}
+    
+    try:
+        db_row = await asyncio.wait_for(asyncio.to_thread(_get_repo), timeout=15.0)
+        return db_row.get("project_id") or None
+    except Exception as exc:
+        logger.warning("Failed to fetch project_id for repository %s: %s", repository_id, exc)
+        return None
 
 
 def _get_documentation_config_with_fallback(state: OrchestratorState, repository_id: str) -> Dict[str, Any]:
     """Get documentation config from state with fallback to DB."""
     documentation_config = deepcopy(state.get("documentation_config") or {})
     if not documentation_config:
-        documentation_config = _safe_get_documentation_config(repository_id)
+        try:
+            documentation_config = _safe_get_documentation_config(repository_id)
+        except Exception as exc:
+            logger.warning("Failed to fetch repository config for %s: %s", repository_id, exc)
+            documentation_config = _default_documentation_config()
     return documentation_config
 
 
@@ -875,7 +896,10 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
         from app.infrastructure.knowledge_graph import queries as kg_queries
 
-        kg = Neo4jKG(repo_id.removeprefix("repo://") if repo_id.startswith("repo://") else repo_id)
+        def _init_kg():
+            return Neo4jKG(repo_id.removeprefix("repo://") if repo_id.startswith("repo://") else repo_id)
+            
+        kg = await asyncio.wait_for(asyncio.to_thread(_init_kg), timeout=15.0)
         node_counts_rows = await kg.execute_query(kg_queries.repository_node_counts(), {"repo_id": repo_id})
         
         # Parse node counts
@@ -898,18 +922,27 @@ async def planner_node(state: OrchestratorState, config: RunnableConfig) -> Dict
         logger.warning("Orchestrator: Failed to fetch node counts for %s: %s. Falling back to default behavior without heuristics.", repo_id, exc)
         # Don't set total_nodes/code_nodes on failure - _infer_artifact_plan will skip heuristics if not present
 
-    # 1.2 Load persisted documentation configuration in the active planner path
-    documentation_config = _get_documentation_config_with_fallback(state, repo_id)
-    
-    # 2. Determine Task Type
+    # 1.2 & 2. Load config and prep artifact plan safely in a thread
     task_type = state.get("task_type", "initialize")
-
-    documentation_config, artifact_plan = _prepare_lifecycle_artifact_plan(
-        repository_id=repo_id,
-        task_type=task_type,
-        documentation_config=documentation_config,
-        repo_context=repo_context,
-    )
+    
+    def _do_planner_sync_work():
+        doc_config = _get_documentation_config_with_fallback(state, repo_id)
+        return _prepare_lifecycle_artifact_plan(
+            repository_id=repo_id,
+            task_type=task_type,
+            documentation_config=doc_config,
+            repo_context=repo_context,
+        )
+        
+    try:
+        documentation_config, artifact_plan = await asyncio.wait_for(
+            asyncio.to_thread(_do_planner_sync_work),
+            timeout=25.0
+        )
+    except Exception as exc:
+        logger.warning("Orchestrator: Failed to prep artifact plan: %s", exc)
+        documentation_config = _default_documentation_config()
+        artifact_plan = []
 
     # Extract existing docs if update
     existing_docs = _extract_existing_docs(task_data) if task_type == "update" else {}
@@ -1096,7 +1129,14 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 
     skip_project_readme = False
     if project_id:
-        latest_project_doc = DocumentStore.get_latest_project_document(project_id, "README")
+        def _get_latest_project_doc():
+            return DocumentStore.get_latest_project_document(project_id, "README")
+        
+        try:
+            latest_project_doc = await asyncio.wait_for(asyncio.to_thread(_get_latest_project_doc), timeout=15.0)
+        except Exception as exc:
+            logger.warning("Failed to fetch latest project document: %s", exc)
+            latest_project_doc = None
         
         try:
             debounce_minutes = int(os.environ.get("PROJECT_README_DEBOUNCE_MINUTES", "10"))
@@ -1121,7 +1161,14 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 logger.error("Error parsing generated_at in project DB: %s", e)
 
         if not skip_project_readme:
-            project_repos = RepositoryStore.get_project_repositories(project_id)
+            def _get_project_repos():
+                return RepositoryStore.get_project_repositories(project_id)
+            
+            try:
+                project_repos = await asyncio.wait_for(asyncio.to_thread(_get_project_repos), timeout=15.0)
+            except Exception as exc:
+                logger.warning("Failed to fetch project repositories: %s", exc)
+                project_repos = []
 
             # Determine whether the current repo is the main one by checking
             # the DB row (is_main flag).  repo_id is the full_name string
@@ -1140,7 +1187,15 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
 
             # Fetch project name and description from the projects table so that
             # DocSynthesizer can include them in the cross-project README context.
-            project_row = RepositoryStore.get_project(project_id) or {}
+            def _get_project():
+                return RepositoryStore.get_project(project_id) or {}
+            
+            try:
+                project_row = await asyncio.wait_for(asyncio.to_thread(_get_project), timeout=15.0)
+            except Exception as exc:
+                logger.warning("Failed to fetch project details: %s", exc)
+                project_row = {}
+            
             repository_context["project_name"] = project_row.get("name") or ""
             repository_context["project_description"] = project_row.get("description") or ""
             repository_context["project_readme"] = latest_project_doc.get("content", "") if latest_project_doc else ""

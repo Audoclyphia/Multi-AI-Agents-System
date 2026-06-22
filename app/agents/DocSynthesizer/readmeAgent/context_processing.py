@@ -7,6 +7,7 @@ prompts.  Extracted from ``nodes.py`` for SRP / maintainability.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Dict, List
@@ -350,7 +351,15 @@ async def enrich_with_project_scope(
     try:
         from ....infrastructure.persistence.relational_db.repository_store import RepositoryStore
 
-        repo = RepositoryStore.get_repository(repository_id)
+        def _get_repo():
+            return RepositoryStore.get_repository(repository_id)
+        
+        try:
+            repo = await asyncio.wait_for(asyncio.to_thread(_get_repo), timeout=15.0)
+        except Exception as exc:
+            logger.warning("Failed to fetch repository for %s: %s", repository_id, exc)
+            repo = None
+        
         if not repo or not repo.get("project_id"):
             logger.warning(
                 "project_scope=True but no project found for repo %s", repository_id
@@ -358,7 +367,16 @@ async def enrich_with_project_scope(
             return context
 
         project_id = repo["project_id"]
-        siblings = RepositoryStore.get_project_repositories(project_id)
+        
+        def _get_siblings():
+            return RepositoryStore.get_project_repositories(project_id)
+        
+        try:
+            siblings = await asyncio.wait_for(asyncio.to_thread(_get_siblings), timeout=15.0)
+        except Exception as exc:
+            logger.warning("Failed to fetch project repositories: %s", exc)
+            siblings = []
+        
         # exclude self
         siblings = [s for s in siblings if s.get("id") != repo.get("id")]
 

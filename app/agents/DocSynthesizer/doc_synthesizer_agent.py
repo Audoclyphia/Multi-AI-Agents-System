@@ -34,6 +34,7 @@ Key design decisions
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
@@ -891,13 +892,21 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     try:
                         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
                         repo_id = state.get("repository_id", "")
-                        kg = Neo4jKG(repo_id)
+                        
+                        def _init_kg():
+                            return Neo4jKG(repo_id)
+                        
+                        kg = await asyncio.wait_for(asyncio.to_thread(_init_kg), timeout=15.0)
+                        
                         query = """
                         MATCH (n:KGNode)
                         WHERE n.file_path IN $changed_files
                         RETURN n.uri AS uri
                         """
-                        rows = await kg.execute_query(query, {"changed_files": changed_files})
+                        rows = await asyncio.wait_for(
+                            kg.execute_query(query, {"changed_files": changed_files}),
+                            timeout=15.0
+                        )
                         if rows:
                             node_uris = [row.get("uri") for row in rows if row.get("uri")]
                     except Exception as exc:
