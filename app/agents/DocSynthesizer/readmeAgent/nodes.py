@@ -1059,7 +1059,8 @@ async def grounded_validation_node(
         draft: str,
         existing_content: str,
         file_path: str,
-        sections: List[str]
+        sections: List[str],
+        markdown_references: List[Dict[str, Any]],
     ) -> tuple[str, Dict[str, Any]]:
         if not draft:
             return draft, {}
@@ -1068,6 +1069,7 @@ async def grounded_validation_node(
             readme_config,
             context_chunks,
             planned_sections=sections,
+            markdown_references=markdown_references,
         )
         
         metadata: Dict[str, Any] = {}
@@ -1127,7 +1129,8 @@ async def grounded_validation_node(
     # 1. Validate main README
     main_draft = state.get("readme_content", "")
     main_existing = existing_markdowns.get("README.md", "")
-    val_main, main_metadata = await _validate_document(main_draft, main_existing, "README.md", state.get("planned_sections") or [])
+    markdown_references=state.get("markdown_references", [])
+    val_main, main_metadata = await _validate_document(main_draft, main_existing, "README.md", state.get("planned_sections") or [], markdown_references)
 
     # 2. Validate custom outputs
     readme_outputs = list(state.get("readme_outputs") or [])
@@ -1143,7 +1146,7 @@ async def grounded_validation_node(
                 if cfg.get("file_path") == file_path:
                     return cfg.get("sections", state.get("planned_sections", []))
             return state.get("planned_sections", [])
-        val_content, _ = await _validate_document(draft, existing_content, file_path, _get_secitons(file_path))
+        val_content, _ = await _validate_document(draft, existing_content, file_path, _get_secitons(file_path), markdown_references)
         
         new_out = dict(out)
         new_out["content"] = val_content

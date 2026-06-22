@@ -34,6 +34,7 @@ Key design decisions
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
@@ -289,9 +290,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         wf.add_edge("agent_lane", "bind_diagrams")
 
         def route_after_bind(state: DocSynthesizerState) -> str:
-            # if state.get("qa_attempts", 0) > 0 or state.get("task_type", "initialize") == "update":
-            return "assemble"
-            # return "qa_verify"
+            if state.get("qa_attempts", 0) > 0:
+                return "assemble"
+            return "qa_verify"
         
         wf.add_conditional_edges("bind_diagrams", route_after_bind, {
             "qa_verify": "qa_verify",
@@ -891,13 +892,21 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     try:
                         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
                         repo_id = state.get("repository_id", "")
-                        kg = Neo4jKG(repo_id)
+                        
+                        def _init_kg():
+                            return Neo4jKG(repo_id)
+                        
+                        kg = await asyncio.wait_for(asyncio.to_thread(_init_kg), timeout=15.0)
+                        
                         query = """
                         MATCH (n:KGNode)
                         WHERE n.file_path IN $changed_files
                         RETURN n.uri AS uri
                         """
-                        rows = await kg.execute_query(query, {"changed_files": changed_files})
+                        rows = await asyncio.wait_for(
+                            kg.execute_query(query, {"changed_files": changed_files}),
+                            timeout=15.0
+                        )
                         if rows:
                             node_uris = [row.get("uri") for row in rows if row.get("uri")]
                     except Exception as exc:

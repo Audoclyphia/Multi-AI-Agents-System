@@ -82,10 +82,14 @@ class WorkflowRuntime:
                 )
         return self._store
 
-    def _build_orchestrator(self, repository_full_name: str, store: Any) -> OrchestratorAgent:
+    async def _build_orchestrator(self, repository_full_name: str, store: Any) -> OrchestratorAgent:
         kg: Optional[Neo4jKG] = None
+        
+        def _init_kg():
+            return Neo4jKG(repo_id=repository_full_name)
+        
         try:
-            kg = Neo4jKG(repo_id=repository_full_name)
+            kg = await asyncio.wait_for(asyncio.to_thread(_init_kg), timeout=15.0)
             logger.info("Knowledge graph ready for %s", repository_full_name)
         except Exception as exc:
             logger.warning("Knowledge graph unavailable for %s: %s", repository_full_name, exc)
@@ -177,7 +181,7 @@ class WorkflowRuntime:
                 await self._close_orchestrator(oldest_key)
                 del self._orchestrator_cache[oldest_key]
 
-            orchestrator = self._build_orchestrator(repository_full_name, store=await self._get_store())
+            orchestrator = await self._build_orchestrator(repository_full_name, store=await self._get_store())
             self._orchestrator_cache[repository_full_name] = CachedOrchestrator(orchestrator)
             return orchestrator
 
@@ -254,7 +258,7 @@ class WorkflowRuntime:
         has_tests = task.config.get("has_tests", False)
 
         if repo_config_id:
-            try:
+            def _init_kg_and_query():
                 from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
                 kg_client = Neo4jKG(repo_id=repo_config_id)
                 cypher = """
@@ -267,11 +271,15 @@ class WorkflowRuntime:
                   max(CASE WHEN p CONTAINS '/tests/' OR p STARTS WITH 'tests/' OR p CONTAINS '/test/' OR p STARTS WITH 'test/' OR p CONTAINS 'test_' OR p ENDS WITH '_test.py' THEN 1 ELSE 0 END) = 1 AS kg_has_tests
                 """
                 rows = kg_client.query(cypher, {"repo_id": repo_config_id})
+                kg_client.close()
+                return rows
+            
+            try:
+                rows = await asyncio.wait_for(asyncio.to_thread(_init_kg_and_query), timeout=15.0)
                 if rows:
                     if rows[0].get("kg_has_api"): has_api = True
                     if rows[0].get("kg_has_cli"): has_cli = True
                     if rows[0].get("kg_has_tests"): has_tests = True
-                kg_client.close()
             except Exception as e:
                 logger.warning("Failed to query KG for task_data traits: %s", e)
 

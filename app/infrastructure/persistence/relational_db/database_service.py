@@ -41,7 +41,9 @@ class DatabaseService:
                     "Missing required Supabase configuration: set either "
                     "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY."
                 )
-            cls._instance = create_client(url, key)
+            from supabase.client import ClientOptions
+            options = ClientOptions(postgrest_client_timeout=15.0, storage_client_timeout=15.0)
+            cls._instance = create_client(url, key, options=options)
         return cls._instance
 
     @classmethod

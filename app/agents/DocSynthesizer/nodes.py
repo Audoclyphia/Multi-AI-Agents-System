@@ -564,7 +564,15 @@ async def shared_retrieval_node(
         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
         from app.infrastructure.knowledge_graph import queries as kg_queries
 
-        kg = Neo4jKG(repo_id)
+        # Wrap Neo4jKG initialization in asyncio.to_thread with timeout
+        def _init_kg():
+            return Neo4jKG(repo_id)
+        
+        try:
+            kg = await asyncio.wait_for(asyncio.to_thread(_init_kg), timeout=15.0)
+        except Exception as exc:
+            logger.warning("DocSynthesizer: Failed to initialize Neo4j KG for %s: %s", repo_id, exc)
+            return {}
 
         # 1. Define independent retrieval tasks
         retrieval_tasks = {}
@@ -768,7 +776,13 @@ async def shared_retrieval_node(
         logger.warning("DocSynthesizer: shared retrieval failed: %s", exc)
 
     try:
-        tools = config.get("configurable", {}).get("tools", [])
+        from app.agents.DocSynthesizer.graph_tools import create_common_kg_tools
+        kg_client = locals().get("kg")
+        if kg_client:
+            tools = create_common_kg_tools(kg_client=kg_client)
+        else:
+            tools = config.get("configurable", {}).get("tools", [])
+            
         tool_map = {getattr(t, "name", ""): t for t in tools}
         topology = await fetch_cross_repo_topology(tool_map, repo_id)
     except Exception as exc:
@@ -1275,9 +1289,12 @@ async def analyse_node(state: DocSynthesizerState, config: RunnableConfig) -> Di
 
     # Persist updated configuration back to the DB
     if specs or markdown_files:
-        try:
+        def _upsert_config():
             from app.infrastructure.persistence.relational_db.repository_store import RepositoryStore
-            RepositoryStore.upsert_repository_config(repo_id, db_config)
+            return RepositoryStore.upsert_repository_config(repo_id, db_config)
+        
+        try:
+            await asyncio.wait_for(asyncio.to_thread(_upsert_config), timeout=15.0)
             logger.info("DocSynthesizer: Successfully persisted updated configuration to DB")
         except Exception as exc:
             logger.warning("DocSynthesizer: Failed to persist updated configuration to DB: %s", exc)
