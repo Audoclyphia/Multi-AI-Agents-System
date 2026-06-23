@@ -300,64 +300,48 @@ class TestCollectResultNodeELKFrontmatter:
 
     @pytest.mark.asyncio
     async def test_class_diagram_gets_elk_frontmatter(self):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import collect_result_node
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import sanitize_node
 
         state = self._make_state(DiagramType.CLASS, "classDiagram\n  class Foo")
-        with patch(
-            "app.agents.DocSynthesizer.langmem_manager.record_episodic_memory",
-            new=AsyncMock(return_value=None),
-        ):
-            result = await collect_result_node(state, {"configurable": {"store": None}})
+        result = await sanitize_node(state, {"configurable": {}})
 
-        content = result["result_content"]
+        content = result["diagram_content"]
         assert content.startswith("---\nconfig:\n  layout: elk\n---\n"), (
             f"classDiagram should have ELK frontmatter. Got: {repr(content[:80])}"
         )
 
     @pytest.mark.asyncio
     async def test_sequence_diagram_no_elk_frontmatter(self):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import collect_result_node
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import sanitize_node
 
         state = self._make_state(DiagramType.SEQUENCE, "sequenceDiagram\nAlice->>Bob: Hi")
-        with patch(
-            "app.agents.DocSynthesizer.langmem_manager.record_episodic_memory",
-            new=AsyncMock(return_value=None),
-        ):
-            result = await collect_result_node(state, {"configurable": {"store": None}})
+        result = await sanitize_node(state, {"configurable": {}})
 
-        content = result["result_content"]
+        content = result["diagram_content"]
         assert not content.startswith("---"), (
             f"sequenceDiagram must NOT have ELK frontmatter. Got: {repr(content[:80])}"
         )
 
     @pytest.mark.asyncio
     async def test_architecture_diagram_no_elk_frontmatter(self):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import collect_result_node
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import sanitize_node
 
         state = self._make_state(DiagramType.ARCHITECTURE, "flowchart TB\n  A-->B")
-        with patch(
-            "app.agents.DocSynthesizer.langmem_manager.record_episodic_memory",
-            new=AsyncMock(return_value=None),
-        ):
-            result = await collect_result_node(state, {"configurable": {"store": None}})
+        result = await sanitize_node(state, {"configurable": {}})
 
-        content = result["result_content"]
+        content = result["diagram_content"]
         assert not content.startswith("---"), (
             f"architecture diagram must NOT have ELK frontmatter. Got: {repr(content[:80])}"
         )
 
     @pytest.mark.asyncio
     async def test_class_diagram_already_has_frontmatter_not_duplicated(self):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import collect_result_node
+        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import sanitize_node
 
         existing_fm = "---\nconfig:\n  layout: elk\n---\nclassDiagram\n  class X"
         state = self._make_state(DiagramType.CLASS, existing_fm)
-        with patch(
-            "app.agents.DocSynthesizer.langmem_manager.record_episodic_memory",
-            new=AsyncMock(return_value=None),
-        ):
-            result = await collect_result_node(state, {"configurable": {"store": None}})
+        result = await sanitize_node(state, {"configurable": {}})
 
-        content = result["result_content"]
+        content = result["diagram_content"]
         # Should not double-prepend
         assert content.count("---\nconfig:\n  layout: elk\n---\n") == 1

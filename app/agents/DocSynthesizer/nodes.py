@@ -1319,30 +1319,85 @@ async def plan_node(state: DocSynthesizerState, config: RunnableConfig) -> Dict[
 
     Agents are filtered based on repo context (e.g. no API agent for
     frontend repos).  Extend ``_should_run_agent`` to add new rules.
+    
+    If targeted_sub_agents is provided (from PR review feedback), only those
+    specific sub-agents will run instead of all agents.
     """
     cfg = config.get("configurable", {})
     sub_agents: Dict[str, Any] = cfg.get("sub_agents", {})
     canonical_order: List[str] = cfg.get("canonical_order", [])
     repo_ctx = state.get("repository_context", {})
-
-    # Pick agents in canonical order, skip unregistered or filtered-out ones
-    planned: List[str] = []
-    for name in canonical_order:
-        if name not in sub_agents:
-            continue
-        if not _should_run_agent(name, repo_ctx, state):
-            continue
-        planned.append(name)
-
-    # Append any extra registered agents not in the canonical list
-    for name in sub_agents:
-        if name not in planned and _should_run_agent(name, repo_ctx, state):
+    
+    # Check if we have precise sub-agent targeting from feedback
+    targeted_sub_agents = state.get("targeted_sub_agents", [])
+    affected_files = state.get("affected_files", [])
+    
+    logger.info(
+        "DocSynthesizer: plan_node - targeted_sub_agents=%s, affected_files=%s",
+        targeted_sub_agents,
+        affected_files
+    )
+    
+    if targeted_sub_agents:
+        logger.info(
+            "DocSynthesizer: Using feedback targeting - only running sub-agents: %s (affected files: %s)",
+            targeted_sub_agents,
+            affected_files
+        )
+        # Filter to only the targeted sub-agents that are registered and should run
+        planned: List[str] = []
+        for name in targeted_sub_agents:
+            if name not in sub_agents:
+                logger.warning("DocSynthesizer: Targeted sub-agent '%s' not registered, skipping", name)
+                continue
+            if not _should_run_agent(name, repo_ctx, state):
+                logger.warning("DocSynthesizer: Targeted sub-agent '%s' filtered out by _should_run_agent, skipping", name)
+                continue
             planned.append(name)
+        logger.info("DocSynthesizer: Feedback targeting filtered planned agents: %s", planned)
+    else:
+        logger.info("DocSynthesizer: Using normal planning (no feedback targeting)")
+        # Normal planning: pick agents in canonical order, skip unregistered or filtered-out ones
+        planned: List[str] = []
+        for name in canonical_order:
+            if name not in sub_agents:
+                continue
+            if not _should_run_agent(name, repo_ctx, state):
+                continue
+            planned.append(name)
+
+        # Append any extra registered agents not in the canonical list
+        for name in sub_agents:
+            if name not in planned and _should_run_agent(name, repo_ctx, state):
+                planned.append(name)
 
     # Build diagram placeholders and inject into readme config
     specs = state.get("diagram_specs") or []
     placeholders: List[DiagramPlaceholder] = []
     agent_configs = dict(state.get("agent_configs") or {})
+
+    # Filter custom_markdowns based on affected_files when targeting specific files
+    if targeted_sub_agents and affected_files and "readme" in planned:
+        readme_cfg = dict(agent_configs.get("readme") or {})
+        custom_markdowns = readme_cfg.get("custom_markdowns", [])
+        if custom_markdowns:
+            # Only keep custom_markdowns whose path matches an affected file
+            filtered_markdowns = [
+                cm for cm in custom_markdowns
+                if any(
+                    affected_file.lower() in cm.get("path", "").lower()
+                    for affected_file in affected_files
+                )
+            ]
+            if len(filtered_markdowns) != len(custom_markdowns):
+                logger.info(
+                    "DocSynthesizer: Filtered custom_markdowns from %d to %d based on affected_files: %s",
+                    len(custom_markdowns),
+                    len(filtered_markdowns),
+                    affected_files
+                )
+                readme_cfg["custom_markdowns"] = filtered_markdowns
+                agent_configs["readme"] = readme_cfg
 
     if specs and "readme" in planned and "diagrams" in planned:
         placeholders = build_placeholders(specs)
@@ -2026,7 +2081,8 @@ async def retry_dispatch_node(state: DocSynthesizerState, config: RunnableConfig
             
         # --- PREPARE UPDATE STATE FOR RETRY ---
         # Clone the state and preserve original task_type for retries
-        retry_state = dict(state)
+        import copy
+        retry_state = copy.deepcopy(state)
         
         # Extract the draft content they just generated
         draft_content = state.get("documentation_sections", {}).get(name)

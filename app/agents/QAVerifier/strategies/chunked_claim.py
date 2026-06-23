@@ -356,10 +356,10 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
                 ),
                 timeout=LLM_TIMEOUT_SECONDS,
             )
-            
+
             # Debug: log response type and content
             logger.debug("ChunkedClaimStrategy: response type=%s, content type=%s", type(response), type(response.content))
-            
+
             raw = (response.content or "").strip()
 
             # Strip markdown fences the LLM might add despite instructions.
@@ -371,23 +371,27 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
                 raw = raw[:-3]
             raw = raw.strip()
 
+            if not raw:
+                logger.warning("ChunkedClaimStrategy: empty LLM response after stripping")
+                return []
+
             parsed = json.loads(raw)
 
             # Handle various LLM response formats
             if isinstance(parsed, list):
                 return [c for c in parsed if isinstance(c, str) and c.strip()]
-            
+
             if isinstance(parsed, dict):
                 # Try common keys in order of preference
                 for key in ["claims", "data", "items", "results"]:
-                    if key in parsed:
+                    if key in parsed and parsed[key] is not None:
                         value = parsed[key]
                         # Handle nested {"data": {"claims": [...]}}
-                        if isinstance(value, dict) and "claims" in value:
+                        if isinstance(value, dict) and "claims" in value and value["claims"] is not None:
                             value = value["claims"]
                         if isinstance(value, list):
                             return [c for c in value if isinstance(c, str) and c.strip()]
-                
+
                 # Fallback: extract any string values that look like claims (>20 chars)
                 potential_claims = [v for v in parsed.values() if isinstance(v, str) and len(v) > 20]
                 if potential_claims:
@@ -402,12 +406,12 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
         except json.JSONDecodeError as exc:
             logger.warning(
-                "ChunkedClaimStrategy: JSON parse error in claim extraction: %s. Raw: %s", exc, raw[:200]
+                "ChunkedClaimStrategy: JSON parse error in claim extraction: %s. Raw: %s", exc, raw[:200] if 'raw' in locals() else 'N/A'
             )
             return []
         except Exception as exc:
             logger.error(
-                "ChunkedClaimStrategy: unexpected error in claim extraction: %s. Raw: %s", exc, raw[:200],
+                "ChunkedClaimStrategy: unexpected error in claim extraction: %s. Raw: %s", exc, raw[:200] if 'raw' in locals() else 'N/A',
                 exc_info=True
             )
             return []

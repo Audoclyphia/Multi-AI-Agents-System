@@ -314,6 +314,10 @@ class DocSynthesizerState(TypedDict, total=False):
     patch_attempted: bool
     pr_feedback: Optional[List[Any]]       # PR review feedback
     user_feedback: Optional[List[Any]]     # Explicit user feedback
+    
+    # Feedback targeting for precise sub-agent selection
+    targeted_sub_agents: List[str]          # specific sub-agents to run (from PR review feedback)
+    affected_files: List[str]              # files mentioned in feedback
 
     # Diagram configuration  (user-supplied or LLM-determined)
     diagram_specs: List[DiagramSpec]       # requested diagrams

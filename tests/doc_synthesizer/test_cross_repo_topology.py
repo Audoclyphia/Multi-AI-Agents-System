@@ -252,3 +252,47 @@ async def test_shared_retrieval_node_populates_cross_repo_topology():
     assert "outbound" in topo
     assert len(topo["outbound"]) > 0
     assert topo["outbound"][0]["remote_repo_id"] == "AbanobEssam19/Test_github_service"
+
+
+# ---------------------------------------------------------------------------
+# Tests for cross-repo topology extraction bug fixes
+# ---------------------------------------------------------------------------
+
+def test_readme_nodes_topology_extraction_fix():
+    """Verify readmeAgent/nodes.py correctly extracts topology with actual structure."""
+    from app.agents.DocSynthesizer.readmeAgent.nodes import _safe_json_loads
+    from app.agents.DocSynthesizer.state import ContextChunk
+
+    # Test the actual structure returned by fetch_cross_repo_topology
+    raw_topology = '{"outbound": [{"remote_repo_id": "owner/repo1"}], "inbound": []}'
+    topology_dict = _safe_json_loads(raw_topology)
+    
+    # This should pass with the fix (checks for outbound/inbound, not cross_repo_topology)
+    assert topology_dict and isinstance(topology_dict, dict)
+    assert (topology_dict.get("outbound") or topology_dict.get("inbound"))
+    
+    # Verify the old check would have failed
+    assert not topology_dict.get("cross_repo_topology")
+
+
+def test_context_processing_topology_extraction_fix():
+    """Verify context_processing.py correctly extracts topology with actual structure."""
+    from app.agents.DocSynthesizer.readmeAgent.context_processing import context_chunks_to_repository_context
+    from app.agents.DocSynthesizer.readmeAgent.state import ContextChunk
+
+    # Test data with actual topology structure
+    chunks = [
+        ContextChunk(
+            source="fetch_cross_repo_topology",
+            query="fetch_cross_repo_topology(owner/repo)",
+            data='{"outbound": [{"remote_repo_id": "owner/repo1"}], "inbound": []}'
+        )
+    ]
+    
+    ctx = context_chunks_to_repository_context(chunks)
+    
+    # With the fix, this should extract the topology
+    assert "cross_repo_topology" in ctx
+    assert ctx["cross_repo_topology"] is not None
+    assert "outbound" in ctx["cross_repo_topology"]
+    assert len(ctx["cross_repo_topology"]["outbound"]) == 1

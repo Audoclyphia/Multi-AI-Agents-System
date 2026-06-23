@@ -62,6 +62,15 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
     logger.info("Orchestrator: running feedback_prep_node")
     targeted = state.get("targeted_agents", [])
     
+    logger.info(
+        "Orchestrator: feedback_prep_node received targeted_agents: %s. "
+        "Task type: %s, Has commits: %s, Has changes: %s",
+        targeted,
+        state.get("task_type"),
+        bool(state.get("task_data", {}).get("commits")),
+        bool(state.get("task_data", {}).get("modified") or state.get("task_data", {}).get("deleted"))
+    )
+    
     # If we have targeted agents, schedule them. 
     # If empty but we are in FEEDBACK mode, we fallback to all agents that previously ran 
     # (for simplicity, we run doc_synthesizer and changelog if applicable).
@@ -77,9 +86,11 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
             agents = ["doc_synthesizer", "changelog"]
         else:
             agents = ["doc_synthesizer"]
+        logger.info("Orchestrator: No targeted agents, using fallback: %s", agents)
     else:
         # map generic names if needed, or assume targeted list is exact
         agents = targeted
+        logger.info("Orchestrator: Using targeted agents: %s", agents)
 
     # Fetch configuration
     repo_id = state.get("repository_id")
@@ -1127,8 +1138,15 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     # Setup project documentation debounce and cross-repo context
     project_id = task_data.get("project_id")
 
-    skip_project_readme = False
-    if project_id:
+    # Validate project_id before attempting DB operations
+    # Skip project-level features for feedback tasks (docs don't exist in DB yet)
+    skip_project_readme = True  # Default to skip unless conditions are met
+    project_repos = []
+    is_main = False
+
+    if project_id and project_id != "undefined" and task_type != "regenerate":
+        logger.info("Orchestrator: project_id is valid (%s), enabling project-level features", project_id)
+        
         def _get_latest_project_doc():
             return DocumentStore.get_latest_project_document(project_id, "README")
         
@@ -1192,23 +1210,27 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
             
             try:
                 project_row = await asyncio.wait_for(asyncio.to_thread(_get_project), timeout=15.0)
+                repository_context["project_name"] = project_row.get("name")
+                repository_context["project_description"] = project_row.get("description")
             except Exception as exc:
                 logger.warning("Failed to fetch project details: %s", exc)
-                project_row = {}
-            
-            repository_context["project_name"] = project_row.get("name") or ""
-            repository_context["project_description"] = project_row.get("description") or ""
-            repository_context["project_readme"] = latest_project_doc.get("content", "") if latest_project_doc else ""
+    else:
+        reason = "invalid or undefined" if not project_id or project_id == "undefined" else "feedback task (regenerate)"
+        logger.info("Orchestrator: Skipping project-level features (project_id: %s, reason: %s)", project_id, reason)
+        # Skip all project DB operations
+        repository_context["sibling_repositories"] = []
+        repository_context["project_id"] = None
+        repository_context["is_main"] = False
 
-            # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
-            if latest_project_doc:
-                meta = latest_project_doc.get("metadata") or {}
-                if isinstance(meta, str):
-                    try:
-                        meta = json.loads(meta)
-                    except json.JSONDecodeError:
-                        meta = {}
-                repository_context["topology_edge_snapshot"] = meta.get("topology_edge_snapshot", [])
+    # Forward the old project readme and snapshot into the repository_context so DocSynthesizer can use them
+    if project_id and project_id != "undefined" and task_type != "regenerate" and latest_project_doc:
+        meta = latest_project_doc.get("metadata") or {}
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta)
+            except json.JSONDecodeError:
+                meta = {}
+        repository_context["topology_edge_snapshot"] = meta.get("topology_edge_snapshot", [])
 
     # Extract db configs passed down via planner/route path.
     config = deepcopy(state.get("documentation_config", {}) or {})
@@ -1262,6 +1284,18 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
     diagram_specs = diagram_specs_data
 
     agent_feedback = state.get("agent_feedback")
+    
+    # Extract targeted sub-agents from intent_metadata for precise feedback targeting
+    intent_metadata = state.get("intent_metadata", {})
+    targeted_sub_agents = intent_metadata.get("targeted_sub_agents", [])
+    affected_files = intent_metadata.get("affected_files", [])
+    
+    if targeted_sub_agents:
+        logger.info(
+            "Orchestrator: Feedback targeting sub-agents: %s (affected files: %s)",
+            targeted_sub_agents,
+            affected_files
+        )
 
     try:
         added_nodes = state.get("added_nodes") or task_data.get("added") or []
@@ -1289,7 +1323,9 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 agent_configs=agent_configs,
                 diagram_specs=diagram_specs,
                 agent_feedback=agent_feedback,
-                project_id=task_data.get("project_id")
+                project_id=task_data.get("project_id"),
+                targeted_sub_agents=targeted_sub_agents,
+                affected_files=affected_files
             )
         else:
             logger.info("Orchestrator: Invoking DocSynthesizer (initialize mode) with final configs: %s", agent_configs)
@@ -1306,7 +1342,9 @@ async def _run_doc_synthesizer(agent: DocSynthesizerAgent, state: OrchestratorSt
                 deleted_nodes=deleted_nodes,
                 files=files,
                 agent_feedback=agent_feedback,
-                project_id=task_data.get("project_id")
+                project_id=task_data.get("project_id"),
+                targeted_sub_agents=targeted_sub_agents,
+                affected_files=affected_files
             )
 
         content = agent_result.content

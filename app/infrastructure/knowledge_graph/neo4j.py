@@ -502,9 +502,9 @@ class Neo4jKG(KnowledgeGraphProvider):
 
         // 3-hop: DTOs and models related to FUNCTION/ENDPOINT
         MATCH (src:KGNode {uri: $uri})-[r1]->(mid:KGNode)-[r2]->(mid2:KGNode)-[r3]->(dst:KGNode)
-        WHERE mid.kind IN ('FUNCTION', 'CLASS')
-          AND mid2.kind IN ('CLASS', 'INTERFACE')
-          AND dst.kind IN ('CLASS', 'INTERFACE')
+        WHERE mid.kind = 'FUNCTION' OR mid.kind = 'CLASS'
+          AND (mid2.kind = 'CLASS' OR mid2.kind = 'INTERFACE')
+          AND (dst.kind = 'CLASS' OR dst.kind = 'INTERFACE')
         RETURN DISTINCT properties(dst) AS dst_props, type(r3) AS rel_type, 3 AS hop
         """
         rows = self.query(cypher, {"uri": node_uri}) or []

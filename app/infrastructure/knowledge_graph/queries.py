@@ -1191,12 +1191,8 @@ def cross_repo_calls() -> str:
 MATCH (local:KGNode {repo_id: $repo_id})-[r:EXTERNAL_REPO_CALL]->(remote:KGNode)
 WHERE local.repo_id <> remote.repo_id
 WITH remote.repo_id AS remote_repo_id,
-     r.evidence_type AS call_type,          
-     [e IN collect(DISTINCT coalesce(
-         remote.endpoint_path,              
-         remote.url,
-         remote.name
-     )) WHERE e <> ''][0..3]  AS sample_endpoints,
+     r.evidence_type AS call_type,
+     [e IN collect(DISTINCT remote.name) WHERE e IS NOT NULL AND e <> ''][0..3] AS sample_endpoints,
      collect(DISTINCT remote.summary_purpose)[0..2] AS remote_summaries
 RETURN 'outbound' AS direction, remote_repo_id, call_type,
        sample_endpoints, remote_summaries
@@ -1206,12 +1202,8 @@ UNION
 MATCH (remote:KGNode)-[r:EXTERNAL_REPO_CALL]->(local:KGNode {repo_id: $repo_id})
 WHERE remote.repo_id <> local.repo_id
 WITH remote.repo_id AS remote_repo_id,
-     r.evidence_type AS call_type,          
-     [e IN collect(DISTINCT coalesce(
-         local.endpoint_path,               
-         local.url,
-         local.name
-     )) WHERE e <> ''][0..3]  AS sample_endpoints,
+     r.evidence_type AS call_type,
+     [e IN collect(DISTINCT local.name) WHERE e IS NOT NULL AND e <> ''][0..3] AS sample_endpoints,
      collect(DISTINCT remote.summary_purpose)[0..2] AS remote_summaries
 RETURN 'inbound' AS direction, remote_repo_id, call_type,
        sample_endpoints, remote_summaries

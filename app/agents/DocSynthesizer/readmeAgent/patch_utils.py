@@ -133,12 +133,12 @@ def sanitize_patch(patch: ReadmePatch, existing_readme: str, deleted_nodes: list
     if not patch.deleted_sections:
         return patch
 
-    # 1. Require upstream evidence for any deletion.
-    # Currently using deleted_nodes as the primary deletion-justifying signal.
-    if not deleted_nodes:
+    # 1. Require upstream evidence or explicit deletion rationale for any deletion.
+    deletion_rationale = getattr(patch, "deletion_rationale", None)
+    if not deletion_rationale or not str(deletion_rationale).strip():
         logger.warning(
-            "sanitize_patch: Dropping all deletions %s because deleted_nodes is empty "
-            "(no upstream deletion evidence).", patch.deleted_sections
+            "sanitize_patch: Dropping all deletions %s because deletion_rationale is empty/None.",
+            patch.deleted_sections
         )
         patch.deleted_sections = []
         return patch

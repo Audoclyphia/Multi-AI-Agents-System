@@ -156,3 +156,47 @@ def test_extract_generated_files_handles_kroki_failure(mock_urlopen: MagicMock) 
     assert puml_file.doc_type == DocumentationType.DIAGRAM
     assert puml_file.metadata["artifact_type"] == "diagram_source"
 
+
+def test_extract_generated_files_merges_existing_files() -> None:
+    orchestrator_result = {
+        "documentation": "# New README",
+        "changelog": "## New Changelog",
+    }
+    
+    # Files that already existed in the branch
+    existing_files = [
+        {"path": "README.md", "content": "# Old README"},
+        {"path": "docs/architecture.mmd", "content": "graph TD; A-->B;"},
+        {"path": "api_documentation.yaml", "content": "openapi: 3.0.0"},
+        {"path": "src/module.py", "content": "print('hello')"},
+    ]
+
+    generated = WorkflowRuntime._extract_generated_files(orchestrator_result, existing_files)
+
+    # We should have 5 files total (New README, New Changelog, plus the 3 non-overwritten existing files)
+    assert len(generated) == 5
+
+    # Check that new files took precedence
+    readme = next(f for f in generated if f.path == "README.md")
+    assert readme.content == "# New README"
+
+    changelog = next(f for f in generated if f.path == "CHANGELOG.md")
+    assert changelog.content == "## New Changelog"
+
+    # Check that existing files were merged with correct inferred types/formats
+    diagram = next(f for f in generated if f.path == "docs/architecture.mmd")
+    assert diagram.content == "graph TD; A-->B;"
+    assert diagram.doc_type == DocumentationType.DIAGRAM
+    assert diagram.format == OutputFormat.MERMAID
+
+    api = next(f for f in generated if f.path == "api_documentation.yaml")
+    assert api.content == "openapi: 3.0.0"
+    assert api.doc_type == DocumentationType.API_REFERENCE
+    assert api.format == OutputFormat.YAML
+
+    code = next(f for f in generated if f.path == "src/module.py")
+    assert code.content == "print('hello')"
+    assert code.doc_type == DocumentationType.CODE_FILE
+    assert code.format == OutputFormat.code
+
+

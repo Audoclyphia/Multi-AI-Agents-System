@@ -69,30 +69,97 @@ _CONTENT_TYPE_LABELS: dict = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Known source → friendly name mapping (used by both _humanize_chunk_label and
+# _safe_chunk_label).  Expanded to include well-known tool-call source names.
+# ---------------------------------------------------------------------------
+_SOURCE_TO_LABEL: dict = {
+    "get_repository_overview": "Repository Overview",
+    "get_cluster_summaries": "Cluster Summaries",
+    "repository_dependencies": "Dependencies",
+    "relational": "Code Graph Data",
+    "semantic": "Semantic Search Results",
+    "cypher_query": "Cypher Query",
+    "get_node_code_snippets": "Code Snippets",
+    "get_file_details": "File Details",
+    "semantic_search": "Semantic Search Results",
+    "get_architecture_components": "Architecture Components",
+    "service_components": "Service Components",
+    "explore_node_neighbourhood": "Explore Node Neighbourhood",
+    "batch:module_hierarchy": "Module Hierarchy",
+    "batch:added_nodes": "Added Nodes",
+    "batch:modified_nodes": "Modified Nodes",
+    "batch:changed_files_detail": "Changed Files",
+}
+
+# Query prefix patterns → display prefix used by _humanize_chunk_label
+_QUERY_PREFIX_MAP: tuple = (
+    ("type_specific:", ""),   # strip prefix, title-case the suffix
+    ("batch:", "Batch: "),
+    ("delta:", "Delta: "),
+)
+
+
+def _humanize_chunk_label(source: str, query: str) -> str:
+    """Convert an internal (source, query) pair to a human-readable heading.
+
+    Priority:
+    1. If *query* starts with a recognised prefix (``type_specific:``,
+       ``batch:``, ``delta:``), strip the prefix and title-case the suffix.
+    2. If *source* is a specific known tool name (not a generic relay like
+       ``"relational"``), use the mapped label directly.
+    3. Fall back to title-casing *source* with underscores replaced by spaces.
+
+    This function is used to ensure that raw internal tool/query identifiers
+    never appear verbatim in LLM-facing prompts.
+    """
+    # 1. Query prefix patterns take highest priority — they carry the actual topic
+    for prefix, display_prefix in _QUERY_PREFIX_MAP:
+        if query.startswith(prefix):
+            suffix = query[len(prefix):]
+            human = suffix.replace("_", " ").title()
+            return f"{display_prefix}{human}"
+
+    # 2. Direct source lookup for specific, non-ambiguous tool names
+    source_lower = source.lower()
+    if source_lower in _SOURCE_TO_LABEL:
+        return _SOURCE_TO_LABEL[source_lower]
+
+    # 3. Source generic fallback — strip trailing () args first
+    clean_source = source.split("(")[0].strip()
+    return clean_source.replace("_", " ").title()
+
+
+
+
+
+
 def _safe_chunk_label(chunk: dict, index: int) -> str:
     """Return a safe, human-readable label for a context chunk.
 
     Uses the chunk's ``name`` field when it is set and is not an internal
-    tool identifier.  Falls back to looking up the ``source`` field in the
-    friendly-label table.  As a last resort emits a generic numbered label
-    so the LLM never sees raw tool/query identifiers in the prompt.
+    tool identifier.  Falls back to humanizing the ``source`` and ``query``
+    fields. As a last resort emits a generic numbered label so the LLM
+    never sees raw tool/query identifiers in the prompt.
     """
     name = (chunk.get("name") or "").strip()
     source = (chunk.get("source") or "").strip()
+    query = (chunk.get("query") or "").strip()
 
     # Prefer the human-readable name when it is genuinely descriptive
     if name and name.lower() not in _INTERNAL_SOURCE_LABELS:
         return name
 
-    # Fall back to a friendly label for the source identifier
-    if source in _CONTENT_TYPE_LABELS:
-        return _CONTENT_TYPE_LABELS[source]
-    if source and source.lower() not in _INTERNAL_SOURCE_LABELS:
-        # Source is a non-internal custom label — safe to surface
-        return source.replace("_", " ").title()
+    # Fall back to humanizing the source and query
+    if source or query:
+        humanized = _humanize_chunk_label(source, query)
+        if humanized and humanized.lower() not in _INTERNAL_SOURCE_LABELS:
+            return humanized
 
     # Last resort: generic numbered label
     return f"Code Context #{index}"
+
+
 
 
 # ============================================================================

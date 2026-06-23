@@ -1421,7 +1421,7 @@ def build_update_readme_prompt(
 
     deleted_nodes_block = ""
     if deleted_nodes:
-        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')}) summary: {n.get("summary", {}).get("purpose", "")}" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes)
+        nodes_list = "\n".join(f"- `{n.get('name')}` (Kind: {n.get('kind', 'unknown')}) summary: {n.get('summary', {}).get('purpose', '')}" if isinstance(n, dict) else f"- `{n.name}`" for n in deleted_nodes)
         deleted_nodes_block = (
             "\n\n---\n\n## Deleted Nodes\n\n"
             "The following components were deleted and should be removed from the document if mentioned:\n\n"
@@ -1490,9 +1490,9 @@ def build_update_readme_prompt(
         "You are updating an **existing** Markdown document.\n\n"
         "## CRITICAL RULES\n"
         "1. **DO NOT REGENERATE THE ENTIRE DOCUMENT** - You must return ONLY the changes as a structured patch.\n"
-        "2. **DELETIONS DEFAULT TO EMPTY (`[]`)**. Do NOT delete entire sections unless the section's subject was completely removed from the codebase.\n"
-        "   - You MUST be able to trace any deletion to a specific line in `<changes>` (e.g., a deleted node, removed file, or explicit contradiction).\n"
-        "   - If `<changes>` has no deleted nodes, `deleted_sections` MUST be empty unless a specific contradiction can be cited.\n"
+        "2. **DELETIONS REQUIRE A RATIONALE**. Do NOT delete entire sections unless the section's subject was completely removed from the codebase.\n"
+        "   - You MUST provide a detailed `deletion_rationale` in the JSON patch explaining why each deleted section is obsolete.\n"
+        "   - If you cannot point to a deleted file, removed node, or explicit change justifying the deletion and document it in `deletion_rationale`, do NOT delete it.\n"
         "   - When deleting, use the **exact display title** verbatim (e.g., 'Features' or 'Quickstart'), NEVER a canonical section key.\n"
         "3. **Preserve** ALL existing sections and content that are still accurate — even if a section's key is not in the 'Sections to consider' list below.\n"
         "4. **Update** ONLY sections affected by the changed nodes/files shown below.\n"
@@ -1517,7 +1517,8 @@ def build_update_readme_prompt(
         "You MUST return a JSON patch object with these fields:\n"
         "- `added_sections`: Array of {insert_after_header, content} for new sections\n"
         "- `modified_sections`: Array of {section_header, new_content} for sections that changed\n"
-        "- `deleted_sections`: Array of **exact display titles** (as they appear in the document's `##` headers, WITHOUT the `#` characters) of sections to remove entirely. Use this ONLY when a whole section is obsolete.\n\n"
+        "- `deleted_sections`: Array of **exact display titles** (as they appear in the document's `##` headers, WITHOUT the `#` characters) of sections to remove entirely. Use this ONLY when a whole section is obsolete.\n"
+        "- `deletion_rationale`: Optional string. If `deleted_sections` is not empty, you MUST explain here why these sections are obsolete (referencing deleted files, nodes, or explicit modifications). Otherwise, set to null or omit.\n\n"
         "**IMPORTANT**: If a section hasn't changed, DO NOT include it in modified_sections OR deleted_sections. "
         "Only return changes that are actually necessary based on the changed nodes and files.\n"
         "**DO NOT** put section *keys* (like `title_description`, `project_overview`) in `deleted_sections`. "

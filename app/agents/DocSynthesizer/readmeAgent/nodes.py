@@ -32,6 +32,7 @@ Key design choices
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -205,7 +206,8 @@ def _parse_json_payload(text: str) -> Dict[str, Any]:
     try:
         parsed = json.loads(cleaned)
         return parsed if isinstance(parsed, dict) else {}
-    except Exception:
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        logger.debug("Failed to parse JSON in _safe_json_loads: %s", exc)
         return {}
 
 
@@ -374,7 +376,8 @@ async def agentic_retrieval_node(
         context_chunks = [c for c in context_chunks if c.get("source") != "fetch_cross_repo_topology"]
         
         topology_dict = _safe_json_loads(raw_topology) if isinstance(raw_topology, str) else raw_topology
-        if topology_dict and isinstance(topology_dict, dict) and topology_dict.get("cross_repo_topology"):
+        # fetch_cross_repo_topology returns {"outbound": [...], "inbound": [...]} directly
+        if topology_dict and isinstance(topology_dict, dict) and (topology_dict.get("outbound") or topology_dict.get("inbound")):
             context_chunks.append(ContextChunk(
                 source="fetch_cross_repo_topology",
                 query=f"fetch_cross_repo_topology({repo_id})",
@@ -1074,17 +1077,20 @@ async def grounded_validation_node(
         
         metadata: Dict[str, Any] = {}
         try:
-            response = await llm.ainvoke([
-                SystemMessage(content=validation_prompt),
-                HumanMessage(content=f"Review and improve this markdown document ({file_path}):\n\n{draft}"),
-            ])
+            response = await asyncio.wait_for(
+                llm.ainvoke([
+                    SystemMessage(content=validation_prompt),
+                    HumanMessage(content=f"Review and improve this markdown document ({file_path}):\n\n{draft}"),
+                ]),
+                timeout=60.0  # 60 second timeout for validation
+            )
             validated = (response.content or "").strip()
-            
+
             if len(validated) < 50:
                 logger.warning(
                     "grounded_validation: LLM returned near-empty response for %s "
-                    "(%d chars) — keeping original draft.",
-                    file_path, len(validated),
+                    "(%d chars) — keeping original draft. Draft length: %d chars",
+                    file_path, len(validated), len(draft),
                 )
                 validated = draft
             else:
@@ -1092,6 +1098,12 @@ async def grounded_validation_node(
                     "grounded_validation: LLM validated %s, returned %d chars.",
                     file_path, len(validated),
                 )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "grounded_validation: LLM timeout for %s after 60s — keeping original draft",
+                file_path
+            )
+            validated = draft
         except Exception:
             logger.exception("Validation failed for %s — keeping original draft", file_path)
             validated = draft

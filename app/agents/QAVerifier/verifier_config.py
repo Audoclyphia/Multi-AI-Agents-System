@@ -21,6 +21,6 @@ TIER3_PERIPHERAL_HOP = 2                       # how many hops to sample periphe
 TIER3_PERIPHERAL_LIMIT = 15                    # max peripheral nodes to send to judge
 TIER3_LLM_PASS_SCORE = 6                       # judge score (out of 10) to approve
 
-LLM_TIMEOUT_SECONDS = 30.0  # max time to wait for any LLM call
+LLM_TIMEOUT_SECONDS = 45.0  # max time to wait for any LLM call (increased from 30s for complex diagrams)
 
 OVERALL_WEIGHTS = {1: 0.20, 2: 0.45, 3: 0.35}  # tier contribution to overall_score

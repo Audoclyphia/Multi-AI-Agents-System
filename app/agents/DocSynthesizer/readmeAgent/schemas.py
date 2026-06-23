@@ -1,5 +1,6 @@
-from typing import List, Optional
-from pydantic import BaseModel, Field
+import json
+from typing import Any, List, Optional
+from pydantic import BaseModel, Field, model_validator
 
 class ModifiedSection(BaseModel):
     section_header: str = Field(description="The exact title of the section being modified (without '#' hashes).")
@@ -25,3 +26,26 @@ class ReadmePatch(BaseModel):
             "NOT internal section keys."
         )
     )
+    deletion_rationale: Optional[str] = Field(
+        default=None,
+        description=(
+            "If any section is being deleted, you MUST provide a detailed explanation of why "
+            "it is no longer needed (e.g. referencing deleted code files, modules, or features). "
+            "If no sections are being deleted, this should be empty or None."
+        )
+    )
+
+    @model_validator(mode='before')
+    @classmethod
+    def parse_stringified_lists(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for field in ('modified_sections', 'added_sections', 'deleted_sections'):
+                val = data.get(field)
+                if isinstance(val, str):
+                    try:
+                        parsed = json.loads(val)
+                        if isinstance(parsed, list):
+                            data[field] = parsed
+                    except Exception:
+                        pass
+        return data

@@ -45,10 +45,10 @@ class CommitFetcherTool:
         task_data: Dict[str, Any]
     ) -> tuple[Optional[CommitData], List[str], List[Node], List[Node]]:
         """
-        Extract the last/latest commit and file changes from task payload.
+        Extract commit data and aggregate file changes from all commits in the task payload.
         
         The task_data comes from a GitHub webhook processed through
-        the protobuf message structure. We only process the last commit.
+        the protobuf message structure. We process and combine all commits.
         
         Returns:
             Tuple of (commit, added_uris, modified_nodes, deleted_nodes)
@@ -56,21 +56,37 @@ class CommitFetcherTool:
         commit: Optional[CommitData] = None
         config_data = task_data.get("config", {}) if isinstance(task_data.get("config"), dict) else {}
         
-        # Get the last commit only
+        # Get all commits
         raw_commits = task_data.get("commits", [])
         if raw_commits:
-            # Take the last commit (most recent)
-            raw_commit = raw_commits[-1] if isinstance(raw_commits, list) else raw_commits
-            if isinstance(raw_commit, dict):
-                commit = CommitData(
-                    sha=str(raw_commit.get("sha") or ""),
-                    message=str(raw_commit.get("message") or ""),
-                )
+            messages = []
+            shas = []
+            for raw_commit in (raw_commits if isinstance(raw_commits, list) else [raw_commits]):
+                if isinstance(raw_commit, dict):
+                    msg = str(raw_commit.get("message") or "").strip()
+                    sha_val = str(raw_commit.get("sha") or "").strip()
+                    if msg:
+                        messages.append(msg)
+                    if sha_val:
+                        shas.append(sha_val)
+                else:
+                    msg = str(raw_commit).strip()
+                    if msg:
+                        messages.append(msg)
+            
+            if messages:
+                if len(messages) == 1:
+                    merged_message = messages[0]
+                else:
+                    merged_message = "\n".join(f"- {m}" for m in messages)
             else:
-                commit = CommitData(
-                    sha="",
-                    message=str(raw_commit),
-                )
+                merged_message = ""
+                
+            merged_sha = shas[-1] if shas else ""
+            commit = CommitData(
+                sha=merged_sha,
+                message=merged_message,
+            )
         else:
             # Fallback to commit_message and commit_sha lists
             messages = task_data.get("commit_message") or config_data.get("commit_message") or []
@@ -80,61 +96,92 @@ class CommitFetcherTool:
             if isinstance(shas, str):
                 shas = [shas]
             
-            message = str(messages[-1]) if messages else ""
+            cleaned_messages = [str(m).strip() for m in messages if str(m).strip()]
+            if cleaned_messages:
+                if len(cleaned_messages) == 1:
+                    merged_message = cleaned_messages[0]
+                else:
+                    merged_message = "\n".join(f"- {m}" for m in cleaned_messages)
+            else:
+                merged_message = ""
+            
             sha = str(shas[-1]) if shas else ""
-            if message or sha:
+            if merged_message or sha:
                 commit = CommitData(
                     sha=sha,
-                    message=message,
+                    message=merged_message,
                 )
 
-        # Prefer per-commit file lists; fall back to top-level task_data fields
-        raw_commit_dict = raw_commits[-1] if (raw_commits and isinstance(raw_commits, list)) else {}
-        if not isinstance(raw_commit_dict, dict):
-            raw_commit_dict = {}
+        # Aggregate and deduplicate lists across all commits
+        added_list = []
+        modified_list = []
+        deleted_list = []
 
-        added_raw = (
-            raw_commit_dict.get("added") or
-            task_data.get("added") or
-            task_data.get("added_nodes") or
-            config_data.get("added") or
-            config_data.get("added_nodes") or
-            []
-        )
+        for raw_commit in (raw_commits if isinstance(raw_commits, list) else []):
+            if isinstance(raw_commit, dict):
+                add = raw_commit.get("added") or raw_commit.get("added_nodes")
+                if add:
+                    added_list.extend(add if isinstance(add, list) else [add])
+                mod = raw_commit.get("modified") or raw_commit.get("modified_nodes")
+                if mod:
+                    modified_list.extend(mod if isinstance(mod, list) else [mod])
+                del_list = raw_commit.get("deleted") or raw_commit.get("deleted_nodes")
+                if del_list:
+                    deleted_list.extend(del_list if isinstance(del_list, list) else [del_list])
+
+        # Also add top-level/config-level fallback items
+        for key in ["added", "added_nodes"]:
+            val = task_data.get(key) or config_data.get(key)
+            if val:
+                added_list.extend(val if isinstance(val, list) else [val])
+        for key in ["modified", "modified_nodes"]:
+            val = task_data.get(key) or config_data.get(key)
+            if val:
+                modified_list.extend(val if isinstance(val, list) else [val])
+        for key in ["deleted", "deleted_nodes"]:
+            val = task_data.get(key) or config_data.get(key)
+            if val:
+                deleted_list.extend(val if isinstance(val, list) else [val])
+
+        # Coerce added items to list of strings (uris) and deduplicate
         added: List[str] = []
-        for item in (added_raw if isinstance(added_raw, (list, tuple)) else [added_raw]):
+        seen_added = set()
+        for item in added_list:
+            uri = None
             if isinstance(item, str):
-                added.append(item)
+                uri = item
             elif isinstance(item, dict):
                 uri = item.get("uri") or item.get("path")
-                if uri:
-                    added.append(str(uri))
             elif hasattr(item, "uri"):
-                added.append(str(item.uri))
+                uri = getattr(item, "uri")
             elif hasattr(item, "path"):
-                added.append(str(item.path))
+                uri = getattr(item, "path")
             elif item is not None:
-                added.append(str(item))
+                uri = str(item)
+                
+            if uri:
+                uri_str = str(uri)
+                if uri_str not in seen_added:
+                    seen_added.add(uri_str)
+                    added.append(uri_str)
 
-        raw_modified = (
-            raw_commit_dict.get("modified") or
-            task_data.get("modified") or
-            task_data.get("modified_nodes") or
-            config_data.get("modified") or
-            config_data.get("modified_nodes") or
-            []
-        )
-        modified_nodes = self._coerce_nodes(raw_modified)
+        # Coerce and deduplicate modified nodes
+        coerced_modified = self._coerce_nodes(modified_list)
+        modified_nodes = []
+        seen_modified = set()
+        for node in coerced_modified:
+            if node.uri not in seen_modified:
+                seen_modified.add(node.uri)
+                modified_nodes.append(node)
 
-        raw_deleted = (
-            raw_commit_dict.get("deleted") or
-            task_data.get("deleted") or
-            task_data.get("deleted_nodes") or
-            config_data.get("deleted") or
-            config_data.get("deleted_nodes") or
-            []
-        )
-        deleted_nodes = self._coerce_nodes(raw_deleted)
+        # Coerce and deduplicate deleted nodes
+        coerced_deleted = self._coerce_nodes(deleted_list)
+        deleted_nodes = []
+        seen_deleted = set()
+        for node in coerced_deleted:
+            if node.uri not in seen_deleted:
+                seen_deleted.add(node.uri)
+                deleted_nodes.append(node)
 
         return commit, added, modified_nodes, deleted_nodes
 

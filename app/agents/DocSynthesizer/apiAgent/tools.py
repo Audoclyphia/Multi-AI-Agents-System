@@ -46,8 +46,10 @@ class YAMLFileTool:
         try:
             parsed = yaml.safe_load(yaml_document)
             if not isinstance(parsed, dict):
+                logger.warning("YAMLFileTool: Parsed YAML is not a dict, using default spec")
                 return copy.deepcopy(self.default_spec())
-        except Exception:
+        except Exception as exc:
+            logger.warning("YAMLFileTool: Failed to parse YAML document: %s", exc)
             return copy.deepcopy(self.default_spec())
 
         parsed.setdefault("openapi", "3.0.3")
@@ -125,7 +127,9 @@ class KnowledgeGraphTool:
         
     def get_endpoints_data(
         self, 
-        limit: int = 25
+        limit: int = 25,
+        changed_node_uris: Optional[List[str]] = None,
+        repository_id: Optional[str] = None
     ) -> List[EndpointData]:
         """
         Query KG for endpoint info.
@@ -140,9 +144,11 @@ class KnowledgeGraphTool:
         # Nodes have: uri, name, kind, file_path, code_snippet, summary_purpose, etc.
         
         try:
-            results: List[Node] = self.kg_client.get_all_nodes(NodeKind.ENDPOINT.value,limit=limit)
+            results: List[Node] = self.kg_client.get_all_nodes(NodeKind.ENDPOINT.value, limit=limit)
             endpoint_data = []
+            seen_uris = set()
             for result in results:
+                seen_uris.add(result.uri)
                 endpoint_data.append(EndpointData(
                     uri=result.uri,
                     endpoint=result.metadata.get('url', result.name),
@@ -150,10 +156,26 @@ class KnowledgeGraphTool:
                     codeSnippets=result.code_snippet or "",
                     method=result.metadata.get('http_method', '')  
                 ))
+            
+            if changed_node_uris and repository_id:
+                details = self.kg_client.get_nodes_details(changed_node_uris, repository_id)
+                for uri, node in details.items():
+                    if uri not in seen_uris:
+                        kind_str = node.kind.value if hasattr(node.kind, 'value') else str(node.kind)
+                        if kind_str == NodeKind.ENDPOINT.value:
+                            seen_uris.add(uri)
+                            endpoint_data.append(EndpointData(
+                                uri=node.uri,
+                                endpoint=node.metadata.get('url', node.name),
+                                summary=node.summary.purpose if node.summary else "",
+                                codeSnippets=node.code_snippet or "",
+                                method=node.metadata.get('http_method', '')
+                            ))
                 
             return endpoint_data
             
-        except Exception:
+        except Exception as e:
+            logger.error("get_endpoints_data error: %s", e)
             return []
 
     def get_kg(self) -> KnowledgeGraphProvider:

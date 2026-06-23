@@ -7,6 +7,7 @@ multi-agent orchestration workflow.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import ssl
@@ -63,6 +64,8 @@ class WorkflowRuntime:
         # Store is initialised once on first async use via _get_store().
         self._store: Any = None
         self._store_lock = asyncio.Lock()
+        # Cache LLM configuration hash for cache key generation
+        self._llm_config_hash = self._compute_llm_config_hash()
 
     async def _get_store(self) -> Any:
         """Return the application-wide memory store, initialising it once.
@@ -81,6 +84,27 @@ class WorkflowRuntime:
                     "Memory store initialised: %s", type(self._store).__name__
                 )
         return self._store
+
+    def _compute_llm_config_hash(self) -> str:
+        """Compute a hash of the LLM configuration for cache key differentiation."""
+        try:
+            config_str = str(self._llm) if self._llm else ""
+            # Include relevant environment variables that affect LLM behavior
+            env_vars = [
+                os.getenv("LLM_PROVIDER", ""),
+                os.getenv("LLM_MODEL", ""),
+                os.getenv("OPENROUTER_API_KEY", "")[:8],  # Only first 8 chars for security
+                os.getenv("ANTHROPIC_API_KEY", "")[:8],
+                os.getenv("OPENAI_API_KEY", "")[:8],
+            ]
+            config_str += ":".join(env_vars)
+            return hashlib.sha256(config_str.encode()).hexdigest()[:16]
+        except Exception:
+            return "default"
+
+    def _build_cache_key(self, repository_full_name: str) -> str:
+        """Build cache key including repository name and LLM configuration hash."""
+        return f"{repository_full_name}:{self._llm_config_hash}"
 
     async def _build_orchestrator(self, repository_full_name: str, store: Any) -> OrchestratorAgent:
         kg: Optional[Neo4jKG] = None
@@ -132,7 +156,8 @@ class WorkflowRuntime:
 
     async def _close_orchestrator(self, repository_full_name: str) -> None:
         """Close drivers and free memory of cached orchestrator."""
-        cached = self._orchestrator_cache.get(repository_full_name)
+        cache_key = self._build_cache_key(repository_full_name)
+        cached = self._orchestrator_cache.get(cache_key)
         if not cached:
             return
         
@@ -152,10 +177,11 @@ class WorkflowRuntime:
                 if hasattr(kg, "kg") and hasattr(kg.kg, "_driver"):
                     try:
                         kg.kg._driver.close()
-                    except Exception:
-                        pass
+                    except (OSError, RuntimeError, AttributeError) as exc:
+                        logger.debug("Failed to close KG driver: %s", exc)
 
     async def _get_orchestrator(self, repository_full_name: str) -> OrchestratorAgent:
+        cache_key = self._build_cache_key(repository_full_name)
         async with self._cache_lock:
             now = time.monotonic()
             # Evict stale entries
@@ -164,25 +190,25 @@ class WorkflowRuntime:
                 if now - v.last_used > self._ORCHESTRATOR_TTL_SECONDS
             ]
             for k in stale:
-                logger.info("Evicting stale orchestrator from cache for repo: %s", k)
+                logger.info("Evicting stale orchestrator from cache: %s", k)
                 await self._close_orchestrator(k)
                 del self._orchestrator_cache[k]
 
-            if repository_full_name in self._orchestrator_cache:
-                entry = self._orchestrator_cache[repository_full_name]
+            if cache_key in self._orchestrator_cache:
+                entry = self._orchestrator_cache[cache_key]
                 entry.last_used = now
-                self._orchestrator_cache.move_to_end(repository_full_name)
+                self._orchestrator_cache.move_to_end(cache_key)
                 return entry.orchestrator
 
             # LRU eviction when at capacity
             if len(self._orchestrator_cache) >= self._MAX_CACHED_ORCHESTRATORS:
                 oldest_key, _ = next(iter(self._orchestrator_cache.items()))
-                logger.info("Evicting LRU oldest orchestrator from cache for repo: %s", oldest_key)
+                logger.info("Evicting LRU oldest orchestrator from cache: %s", oldest_key)
                 await self._close_orchestrator(oldest_key)
                 del self._orchestrator_cache[oldest_key]
 
             orchestrator = await self._build_orchestrator(repository_full_name, store=await self._get_store())
-            self._orchestrator_cache[repository_full_name] = CachedOrchestrator(orchestrator)
+            self._orchestrator_cache[cache_key] = CachedOrchestrator(orchestrator)
             return orchestrator
 
     @staticmethod
@@ -518,7 +544,10 @@ class WorkflowRuntime:
         return generated
 
     @staticmethod
-    def _extract_generated_files(orchestrator_result: Dict[str, Any]) -> List[DocumentationFile]:
+    def _extract_generated_files(
+        orchestrator_result: Dict[str, Any],
+        existing_files: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[DocumentationFile]:
         generated: List[DocumentationFile] = []
         documentation = orchestrator_result.get("documentation")
         changelog = orchestrator_result.get("changelog")
@@ -601,6 +630,38 @@ class WorkflowRuntime:
 
         generated.extend(WorkflowRuntime._extract_comment_generated_files(orchestrator_result))
         generated.extend(WorkflowRuntime._extract_diagram_generated_files(orchestrator_result))
+
+        # Merge unchanged files from current PR branch to prevent deletion on PR update
+        if existing_files:
+            generated_paths = {f.path.lower() for f in generated}
+            for ext_file in existing_files:
+                path = ext_file.get("path")
+                content = ext_file.get("content")
+                if path and content and path.lower() not in generated_paths:
+                    # Determine doc type and format based on file path
+                    doc_type = DocumentationType.README
+                    fmt = OutputFormat.MARKDOWN
+                    
+                    lower_path = path.lower()
+                    if lower_path.endswith("changelog.md"):
+                        doc_type = DocumentationType.CHANGELOG
+                    elif lower_path.endswith(".mmd") or lower_path.endswith(".puml") or "diagram" in lower_path:
+                        doc_type = DocumentationType.DIAGRAM
+                        fmt = OutputFormat.MERMAID if lower_path.endswith(".mmd") else OutputFormat.PLANTUML
+                    elif lower_path.endswith(".py") or lower_path.endswith(".js") or lower_path.endswith(".ts"):
+                        doc_type = DocumentationType.CODE_FILE
+                        fmt = OutputFormat.code
+                    elif "api" in lower_path:
+                        doc_type = DocumentationType.API_REFERENCE
+                        fmt = OutputFormat.YAML if (lower_path.endswith(".yaml") or lower_path.endswith(".yml")) else OutputFormat.MARKDOWN
+                    
+                    generated.append(DocumentationFile(
+                        path=path,
+                        content=content,
+                        doc_type=doc_type,
+                        format=fmt,
+                        is_main_readme=(path.lower() == "readme.md")
+                    ))
 
         return generated
 
@@ -724,7 +785,7 @@ class WorkflowRuntime:
                 pr_review_comments=pr_review_comments,
             )
 
-            generated_files = self._extract_generated_files(result)
+            generated_files = self._extract_generated_files(result, task.config.get("current_readme_files"))
 
             # Emit CLEAR metrics for evaluation and monitoring
             try:

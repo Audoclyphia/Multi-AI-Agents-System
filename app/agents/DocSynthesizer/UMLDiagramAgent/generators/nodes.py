@@ -69,6 +69,7 @@ def _load_gap_fill_rounds() -> int:
 _MAX_GAP_FILL_ROUNDS = _load_gap_fill_rounds()
 _MAX_RENDER_ERROR_CHARS = 1200
 _MAX_VALIDATE_ROUNDS = 4  # LLM gets max 4 turns to produce a valid diagram
+_MAX_UPDATE_PRESERVATION_RETRIES = 2  # Max retries when update mode regenerates instead of updates
 
 
 def _truncate_render_error(message: Any, max_chars: int = _MAX_RENDER_ERROR_CHARS) -> str:
@@ -338,6 +339,58 @@ async def gap_fill_node(state: SpecificDiagramState, config: RunnableConfig) -> 
     return {"full_context": context_chunks}
 
 
+def _extract_entities_and_edges(content: str):
+    """Extract entities and edges from a Mermaid or PlantUML diagram."""
+    entities = set()
+    edges = set()
+    
+    if not content:
+        return entities, edges
+
+    # Clean comments and notes
+    lines = []
+    for line in content.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        # Skip notes or comments
+        if line.startswith('%%') or line.startswith("'") or line.lower().startswith('note '):
+            continue
+        lines.append(line)
+        
+    # Regex to find explicit entity declarations:
+    # 1. Keywords: class, interface, participant, actor, boundary, control, entity, database, collections, queue, state, usecase, node
+    decl_regex = re.compile(
+        r'\b(?:class|interface|participant|actor|boundary|control|entity|database|collections|queue|state|usecase|node)\s+([a-zA-Z0-9_-]+)',
+        re.IGNORECASE
+    )
+    # 2. Mermaid flowchart shapes: A[Label], A(Label), A{Label}, etc.
+    shape_regex = re.compile(r'\b([a-zA-Z0-9_-]+)\s*(?:\[[^\]]+\]|\([^)]+\)|\{[^}]+\}|>[^\]]+\])', re.IGNORECASE)
+    
+    # 3. Edges and relationship connections
+    edge_regex = re.compile(
+        r'\b([a-zA-Z0-9_-]+)\s*(?:-[a-zA-Z]*-+>|-[a-zA-Z]*-+|[-.=~]+(?:\|[^|]+\|)?[-.=~>]+)\s*([a-zA-Z0-9_-]+)\b',
+        re.IGNORECASE
+    )
+    
+    for line in lines:
+        # Match declarations
+        for match in decl_regex.finditer(line):
+            entities.add(match.group(1).lower())
+        # Match shapes
+        for match in shape_regex.finditer(line):
+            entities.add(match.group(1).lower())
+        # Match edges
+        for match in edge_regex.finditer(line):
+            src, dst = match.group(1).lower(), match.group(2).lower()
+            canonical_edge = tuple(sorted([src, dst]))
+            edges.add(canonical_edge)
+            entities.add(src)
+            entities.add(dst)
+            
+    return entities, edges
+
+
 async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> SpecificDiagramState:
     spec = state["spec"]
     diagram_key = state["diagram_key"]
@@ -530,61 +583,134 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             )
 
         diagram_content = ""
-        for _round in range(_MAX_VALIDATE_ROUNDS):
-            response = await llm_with_validate.ainvoke(messages)
-            messages.append(response)
+        # Retry loop for update mode preservation check
+        for preservation_retry in range(_MAX_UPDATE_PRESERVATION_RETRIES + 1):
+            for _round in range(_MAX_VALIDATE_ROUNDS):
+                response = await llm_with_validate.ainvoke(messages)
+                messages.append(response)
 
-            # If the LLM made tool calls, execute them and continue the loop
-            if hasattr(response, "tool_calls") and response.tool_calls:
-                for tc in response.tool_calls:
-                    if tc["name"] == "validate_mermaid":
-                        # Inject diagram_type so the checker applies type-specific rules
-                        args_with_type = dict(tc["args"])
-                        if "diagram_type" not in args_with_type or not args_with_type.get("diagram_type"):
-                            args_with_type["diagram_type"] = dtype_value
-                        result = await validate_tool.ainvoke(args_with_type)
-                        if tracer:
-                            tracer.tool_result(
-                                "generate_validate", "validate_mermaid", result,
-                                diagram_key=diagram_key,
-                            )
-                        messages.append(ToolMessage(
-                            content=result,
-                            tool_call_id=tc.get("id", ""),
-                        ))
-                continue  # let the LLM see the validation result
+                # If the LLM made tool calls, execute them and continue the loop
+                if hasattr(response, "tool_calls") and response.tool_calls:
+                    for tc in response.tool_calls:
+                        if tc["name"] == "validate_mermaid":
+                            # Inject diagram_type so the checker applies type-specific rules
+                            args_with_type = dict(tc["args"])
+                            if "diagram_type" not in args_with_type or not args_with_type.get("diagram_type"):
+                                args_with_type["diagram_type"] = dtype_value
+                            result = await validate_tool.ainvoke(args_with_type)
+                            if tracer:
+                                tracer.tool_result(
+                                    "generate_validate", "validate_mermaid", result,
+                                    diagram_key=diagram_key,
+                                )
+                            messages.append(ToolMessage(
+                                content=result,
+                                tool_call_id=tc.get("id", ""),
+                            ))
+                    continue  # let the LLM see the validation result
 
-            # No tool call — LLM is done, extract the diagram content
-            diagram_content = (response.content or "").strip()
-            
-            # CRITICAL CHECK: If in update mode, verify that content was actually updated, not regenerated
-            if update_mode and existing_content:
-                # Simple heuristic: check if the new diagram shares significant overlap with old one
-                # If less than 20% of lines are preserved, it's likely a regeneration
-                old_lines = set(existing_content.split('\n'))
-                new_lines = set(diagram_content.split('\n'))
-                preserved_lines = old_lines & new_lines
+                # No tool call — LLM is done, extract the diagram content
+                diagram_content = (response.content or "").strip()
                 
-                if old_lines:
-                    preservation_ratio = len(preserved_lines) / len(old_lines)
-                    if preservation_ratio < 0.2:
-                        logger.warning(
-                            "UMLDiagramAgent: Generated diagram for '%s' preserves only %.1f%% of original content! "
-                            "This suggests REGENERATION instead of incremental UPDATE. "
-                            "Old: %d lines, New: %d lines, Preserved: %d lines. "
-                            "Consider improving the update prompt or using a different model.",
-                            diagram_key, preservation_ratio * 100,
-                            len(old_lines), len(new_lines), len(preserved_lines)
-                        )
+                # CRITICAL CHECK: If in update mode, verify that content was actually updated, not regenerated
+                if update_mode and existing_content:
+                    old_entities, old_edges = _extract_entities_and_edges(existing_content)
+                    new_entities, new_edges = _extract_entities_and_edges(diagram_content)
+                    
+                    old_elements = old_entities.union({f"{e[0]}--{e[1]}" for e in old_edges})
+                    new_elements = new_entities.union({f"{e[0]}--{e[1]}" for e in new_edges})
+                    
+                    if old_elements:
+                        preserved_elements = old_elements & new_elements
+                        preservation_ratio = len(preserved_elements) / len(old_elements)
+                        is_element_based = True
                     else:
-                        logger.info(
-                            "UMLDiagramAgent: Updated diagram for '%s' preserves %.1f%% of original content. "
-                            "Old: %d lines, New: %d lines, Preserved: %d lines.",
-                            diagram_key, preservation_ratio * 100,
-                            len(old_lines), len(new_lines), len(preserved_lines)
-                        )
+                        old_lines = set(existing_content.split('\n'))
+                        new_lines = set(diagram_content.split('\n'))
+                        preserved_lines = old_lines & new_lines
+                        preservation_ratio = len(preserved_lines) / len(old_lines) if old_lines else 1.0
+                        is_element_based = False
+                        
+                    if preservation_ratio < 0.2:
+                        if is_element_based:
+                            logger.warning(
+                                "UMLDiagramAgent: Generated diagram for '%s' preserves only %.1f%% of original elements! "
+                                "This suggests REGENERATION instead of incremental UPDATE. "
+                                "Old elements: %d, New elements: %d, Preserved: %d. "
+                                "Retry %d/%d.",
+                                diagram_key, preservation_ratio * 100,
+                                len(old_elements), len(new_elements), len(preserved_elements),
+                                preservation_retry + 1, _MAX_UPDATE_PRESERVATION_RETRIES
+                            )
+                        else:
+                            logger.warning(
+                                "UMLDiagramAgent: Generated diagram for '%s' preserves only %.1f%% of original content lines (element fallback)! "
+                                "This suggests REGENERATION instead of incremental UPDATE. "
+                                "Old lines: %d, New: %d, Preserved: %d. "
+                                "Retry %d/%d.",
+                                diagram_key, preservation_ratio * 100,
+                                len(old_lines), len(new_lines), len(preserved_lines),
+                                preservation_retry + 1, _MAX_UPDATE_PRESERVATION_RETRIES
+                            )
+                        # If we haven't exceeded max retries, retry with stronger instructions
+                        if preservation_retry < _MAX_UPDATE_PRESERVATION_RETRIES:
+                            # Add stronger update instruction to messages
+                            stronger_instruction = (
+                                "\n\n⚠️ CRITICAL: Your previous attempt REGENERATED the diagram instead of UPDATING it. "
+                                "You MUST preserve the existing structure and only make incremental changes.\n\n"
+                                "STRICT RULES:\n"
+                                "1. START with the existing diagram above\n"
+                                "2. PRESERVE all elements that are still accurate\n"
+                                "3. ADD only new components/relationships from the updated context\n"
+                                "4. REMOVE only elements that definitively no longer exist\n"
+                                "5. DO NOT rebuild the entire diagram from scratch\n\n"
+                                "Now generate the UPDATED diagram following these rules."
+                            )
+                            messages[-1] = HumanMessage(content=messages[-1].content + stronger_instruction)
+                            break  # Break inner validate loop to retry outer preservation loop
+                        else:
+                            # Max retries exceeded, return error
+                            logger.error(
+                                "UMLDiagramAgent: Diagram '%s' failed update mode preservation check after %d retries. "
+                                "Returning error to prevent regeneration.",
+                                diagram_key, _MAX_UPDATE_PRESERVATION_RETRIES
+                            )
+                            return {
+                                "diagram_content": "",
+                                "result_error": (
+                                    f"Update mode failed: diagram was regenerated instead of incrementally updated "
+                                    f"after {_MAX_UPDATE_PRESERVATION_RETRIES} retry attempts. "
+                                    f"Preservation ratio: {preservation_ratio * 100:.1f}%. "
+                                    f"This suggests the LLM cannot perform incremental updates for this diagram."
+                                )
+                            }
+                    else:
+                        if is_element_based:
+                            logger.info(
+                                "UMLDiagramAgent: Updated diagram for '%s' preserves %.1f%% of original elements. "
+                                "Old elements: %d, New elements: %d, Preserved: %d.",
+                                diagram_key, preservation_ratio * 100,
+                                len(old_elements), len(new_elements), len(preserved_elements)
+                            )
+                        else:
+                            logger.info(
+                                "UMLDiagramAgent: Updated diagram for '%s' preserves %.1f%% of original lines (element fallback). "
+                                "Old lines: %d, New lines: %d, Preserved: %d.",
+                                diagram_key, preservation_ratio * 100,
+                                len(old_lines), len(new_lines), len(preserved_lines)
+                            )
+                
+                # Break inner validate loop and outer preservation loop when preservation is good or not in update mode
+                break
             
-            break
+            # If we broke out of the inner loop due to retry, continue outer loop
+            # Otherwise, break outer loop as well
+            if update_mode and existing_content and preservation_retry < _MAX_UPDATE_PRESERVATION_RETRIES:
+                # This means we hit a retry case, continue the outer loop
+                continue
+            else:
+                # Preservation is good or not in update mode, break outer loop
+                break
 
         if tracer:
             tracer.llm_response(

@@ -207,6 +207,9 @@ message UpdateTask {
 
   // Config reference
   optional string config_id = 8;
+
+  // Explicit PR review feedback body
+  optional string pr_review_body = 9;
 }
 
 message RepoDelete {

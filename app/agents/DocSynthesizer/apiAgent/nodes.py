@@ -8,6 +8,7 @@
 """
 
 from typing import Dict, Any, Optional
+import asyncio
 import json
 import logging
 import time
@@ -79,6 +80,7 @@ async def process_deletes_node(
     - DELETE: Remove endpoint from in-memory YAML spec
     - MODIFY: Remove old endpoint from in-memory YAML spec (new one added later)
     """
+    logger.info("ApiDocumentationAgent: process_deletes_node started")
     config = config or {}
     configurable = config.get("configurable", {})
     yaml_tool: YAMLFileTool = configurable.get("yaml_tool")
@@ -87,6 +89,8 @@ async def process_deletes_node(
     operations = state.get("endpoint_operations", [])
     operations_completed = state.get("operations_completed", [])
     errors = state.get("errors", [])
+    
+    logger.info("ApiDocumentationAgent: process_deletes_node processing %d operation(s)", len(operations))
     
     if yaml_tool is None:
         yaml_tool = YAMLFileTool()
@@ -121,6 +125,8 @@ async def process_deletes_node(
 
     updated_yaml_document = yaml_tool.dump_yaml_document(current_spec)
     
+    logger.info("ApiDocumentationAgent: process_deletes_node completed %d operations in %.2fs", len(operations_completed), time.time() - start_time)
+    
     return {
         "api_yaml_spec": current_spec,
         "existing_api_document": updated_yaml_document,
@@ -145,18 +151,24 @@ async def query_knowledge_graph_node(
     That's all the KG has - LLM will infer the rest.
     Also retrieves related nodes (siblings/neighbors) for additional context.
     """
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node started")
     config = config or {}
     configurable = config.get("configurable", {})
     kg_tool: KnowledgeGraphTool = configurable.get("kg_tool")
     
     repository_id = state.get("repository_id", "")
     
-    
     start_time = time.time()
     
-    endpoint_data = kg_tool.get_endpoints_data()
-    
     ops = state.get("endpoint_operations", [])
+    changed_node_uris = [op.get("uri") for op in ops if op.get("uri")]
+
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node fetching endpoints from KG")
+    endpoint_data = kg_tool.get_endpoints_data(
+        changed_node_uris=changed_node_uris,
+        repository_id=repository_id
+    )
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node fetched %d endpoints from KG", len(endpoint_data))
     
     # Filter out deleted endpoints (KG might be stale)
     endpoints_to_delete = set()
@@ -222,8 +234,10 @@ async def query_knowledge_graph_node(
                         "summary": node.summary.purpose if node.summary else "",
                         "code_snippet": node.code_snippet or "",
                     })
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("ApiDocumentationAgent: Failed to get API context for uri %s: %s", uri, exc)
+    
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node completed in %.2fs with %d endpoints and context for %d URIs", time.time() - start_time, len(endpoint_data), len(kg_context_nodes))
     
     return {
         "endpoint_data": endpoint_data,
@@ -254,6 +268,8 @@ async def llm_processing_node(
     For regeneration: Only regenerates endpoints in `endpoints_to_regenerate`,
     keeping previously generated docs that passed validation.
     """
+    logger.info("ApiDocumentationAgent: llm_processing_node started")
+    start_time = time.time()
     config = config or {}
     configurable = config.get("configurable", {})
     doc_generator: DocumentationGeneratorTool = configurable.get("doc_generator")
@@ -263,6 +279,8 @@ async def llm_processing_node(
     endpoints_to_regenerate = state.get("endpoints_to_regenerate", [])
     existing_generated_docs = state.get("generated_docs", [])
     regeneration_count = state.get("regeneration_count", 0)
+    
+    logger.info("ApiDocumentationAgent: llm_processing_node processing %d endpoints (regeneration_count=%d, endpoints_to_regenerate=%d)", len(endpoint_data_list), regeneration_count, len(endpoints_to_regenerate))
     
     if doc_generator is None:
         doc_generator = DocumentationGeneratorTool(llm=None)
@@ -328,7 +346,7 @@ async def llm_processing_node(
     except Exception as _lm_exc:
         logger.warning("ApiDocumentationAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
 
-    for endpoint_data in endpoints_to_process:
+    for idx, endpoint_data in enumerate(endpoints_to_process):
         uri = endpoint_data.get("uri", "")
         endpoint = endpoint_data.get("endpoint", "")
         summary = endpoint_data.get("summary", "")
@@ -336,6 +354,8 @@ async def llm_processing_node(
         method = endpoint_data.get("method", "")
         # Get context nodes specific to this endpoint
         endpoint_context = kg_context_nodes.get(uri, [])
+        
+        logger.info("ApiDocumentationAgent: llm_processing_node processing endpoint %d/%d: %s (method=%s, context_nodes=%d)", idx + 1, len(endpoints_to_process), endpoint, method, len(endpoint_context))
         
         # Check if context is sufficient for generation
         context_sufficient = (
@@ -353,6 +373,7 @@ async def llm_processing_node(
 
         try:
             if not context_sufficient:
+                logger.warning("ApiDocumentationAgent: llm_processing_node insufficient context for %s, generating minimal docs", endpoint)
                 # Generate minimal documentation with placeholders when context insufficient
                 generated_doc = {
                     "method": method or "GET",
@@ -366,22 +387,45 @@ async def llm_processing_node(
                     "examples": None,
                 }
             else:
-                generated_doc = await doc_generator.generate(
-                    endpoint,
-                    enhanced_summary,
-                    code_snippets,
-                    method,
-                    context_nodes=endpoint_context,
-                    memory_context=api_memory_ctx,
-                    qa_feedback=qa_feedback,
-                    cross_repo_topology=state.get("cross_repo_topology"),
-                )
+                logger.info("ApiDocumentationAgent: llm_processing_node calling LLM for %s", endpoint)
+                try:
+                    generated_doc = await asyncio.wait_for(
+                        doc_generator.generate(
+                            endpoint,
+                            enhanced_summary,
+                            code_snippets,
+                            method,
+                            context_nodes=endpoint_context,
+                            memory_context=api_memory_ctx,
+                            qa_feedback=qa_feedback,
+                            cross_repo_topology=state.get("cross_repo_topology"),
+                        ),
+                        timeout=120.0  # 2 minute timeout per endpoint
+                    )
+                    logger.info("ApiDocumentationAgent: llm_processing_node LLM completed for %s", endpoint)
+                except asyncio.TimeoutError:
+                    logger.error("ApiDocumentationAgent: llm_processing_node LLM timeout for %s after 120s", endpoint)
+                    # Generate minimal documentation on timeout
+                    generated_doc = {
+                        "method": method or "GET",
+                        "summary": summary or f"LLM timeout for {endpoint}",
+                        "description": "Documentation generation skipped due to LLM timeout (120s limit exceeded)",
+                        "operation_id": "",
+                        "tags": [],
+                        "parameters": [],
+                        "requestBody": None,
+                        "responses": {"200": {"description": "Success"}},
+                        "examples": None,
+                    }
             all_generated_docs.append({
                 "endpoint": endpoint,
                 "documentation": generated_doc
             })
         except Exception as e:
+            logger.error("ApiDocumentationAgent: llm_processing_node failed for %s: %s", endpoint, e, exc_info=True)
             errors.append(f"Documentation generation failed for {endpoint}: {str(e)}")
+    
+    logger.info("ApiDocumentationAgent: llm_processing_node completed %d docs in %.2fs (errors=%d)", len(all_generated_docs), time.time() - start_time, len(errors))
     
     return {
         "generated_docs": all_generated_docs,
@@ -411,9 +455,12 @@ async def reflector_node(
     - Hallucinated endpoints (generated endpoints not in KG data)
     - Summary/description relevance
     """
+    logger.info("ApiDocumentationAgent: reflector_node started")
     generated_docs_list = state.get("generated_docs", [])
     endpoint_data_list = state.get("endpoint_data", [])
     errors = state.get("errors", [])
+    
+    logger.info("ApiDocumentationAgent: reflector_node validating %d generated docs against %d KG endpoints", len(generated_docs_list), len(endpoint_data_list))
     
     # Build lookup for KG endpoint data
     kg_endpoints = {}
@@ -580,20 +627,35 @@ async def reflector_node(
         warning_count = sum(1 for i in issues if i.get("severity") == "warning")
         if error_count > 0:
             errors.append(f"Reflection found {error_count} error(s) and {warning_count} warning(s)")
-    
+            # Log specific issues for debugging regeneration loops
+            for issue in issues:
+                if issue.get("severity") == "error":
+                    logger.error(
+                        "ApiDocumentationAgent: validation error for %s: %s (field=%s, expected=%s, actual=%s)",
+                        issue.get("endpoint"),
+                        issue.get("message"),
+                        issue.get("field"),
+                        issue.get("expected"),
+                        issue.get("actual")
+                    )
+
     # Check if we should trigger regeneration
     regeneration_count = state.get("regeneration_count", 0)
-    max_regenerations = state.get("max_regenerations", 3)
-    
+    max_regenerations = state.get("max_regenerations", 2)  # Reduced from 3 to 2 to avoid excessive retries
+
     should_regenerate = (
-        len(needs_regeneration) > 0 and 
+        len(needs_regeneration) > 0 and
         regeneration_count < max_regenerations
     )
-    
+
     if should_regenerate:
+        logger.warning("ApiDocumentationAgent: reflector_node triggering regeneration %d/%d for endpoints: %s", regeneration_count + 1, max_regenerations, needs_regeneration)
         errors.append(f"Triggering regeneration for {len(needs_regeneration)} endpoint(s): {needs_regeneration}")
     elif len(needs_regeneration) > 0:
+        logger.error("ApiDocumentationAgent: reflector_node max regenerations (%d) reached, proceeding with %d failed endpoints", max_regenerations, len(needs_regeneration))
         errors.append(f"Max regenerations ({max_regenerations}) reached. Proceeding with {len(needs_regeneration)} failed endpoint(s).")
+    
+    logger.info("ApiDocumentationAgent: reflector_node completed (passed=%d, needs_regen=%d, should_regen=%s)", endpoints_passed, len(needs_regeneration), should_regenerate)
     
     return {
         "reflection_result": reflection_result,
@@ -619,6 +681,7 @@ async def output_node(
     - Serializes YAML and stores in state
     - Wraps in AgentOutput envelope with metadata
     """
+    logger.info("ApiDocumentationAgent: output_node started")
     config = config or {}
     configurable = config.get("configurable", {})
     yaml_tool: YAMLFileTool = configurable.get("yaml_tool")
@@ -628,6 +691,8 @@ async def output_node(
     errors = state.get("errors", [])
     operations_completed = state.get("operations_completed", [])
     start_time = state.get("start_time", time.time())
+    
+    logger.info("ApiDocumentationAgent: output_node building YAML for %d endpoints", len(generated_docs_list))
     
     if yaml_tool is None:
         yaml_tool = YAMLFileTool()
@@ -678,6 +743,8 @@ async def output_node(
         error_message=error_message,
         operations_completed=operations_completed if operations_completed else None,
     )
+    
+    logger.info("ApiDocumentationAgent: output_node completed in %.2fs (status=%s, errors=%d)", processing_time_ms / 1000, status, len(errors))
     
     return {
         "api_yaml_spec": current_spec,

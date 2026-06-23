@@ -115,9 +115,9 @@ def context_chunks_to_repository_context(
             except (json.JSONDecodeError, TypeError):
                 continue
 
-        # Check for cross_repo_topology (nested dict)
-        if isinstance(data, dict) and "cross_repo_topology" in data:
-            ctx["cross_repo_topology"] = data["cross_repo_topology"]
+        # Check for cross_repo_topology (structure: {"outbound": [...], "inbound": [...]})
+        if isinstance(data, dict) and ("outbound" in data or "inbound" in data):
+            ctx["cross_repo_topology"] = data
             continue
 
         # Handle list of records

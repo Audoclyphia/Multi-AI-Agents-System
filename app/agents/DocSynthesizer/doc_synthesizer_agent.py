@@ -182,6 +182,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
             "diagram_specs": kwargs.get("diagram_specs") or [],
             "diagram_placeholders": [],
             "generated_diagrams": {},
+            # Feedback targeting for precise sub-agent selection
+            "targeted_sub_agents": kwargs.get("targeted_sub_agents") or [],
+            "affected_files": kwargs.get("affected_files") or [],
             # Output
             "documentation_sections": {},
             "final_documentation": None,
@@ -424,7 +427,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         "endpoint": url,
                         "method": method,
                         "summary": node.summary.purpose if node.summary else "",
-                        "code_snippets": node.code_snippet or ""
+                        "code_snippets": node.code_snippet or "",
+                        "uri": uri
                     })
                 else:
                     for modified_node in state.get("modified_nodes", []):
@@ -440,7 +444,8 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                                 "new_endpoint": url,
                                 "method": method, # Use new method
                                 "summary": node.summary.purpose if node.summary else "",
-                                "code_snippets": node.code_snippet or ""
+                                "code_snippets": node.code_snippet or "",
+                                "uri": uri
                             })
         
         deleted_nodes = state.get("deleted_nodes") or []
@@ -450,11 +455,13 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 metadata = node.get("metadata", {}) if isinstance(node, dict) else getattr(node, "metadata", {})
                 url = metadata.get("url", "")
                 method = metadata.get("http_method", "")
+                node_uri = node.get("uri") if isinstance(node, dict) else getattr(node, "uri", None)
                 
                 endpoint_operations.append({
                     "operation": "delete",
                     "endpoint": url,
-                    "method": method
+                    "method": method,
+                    "uri": node_uri
                 })
         
         return {
@@ -862,9 +869,9 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
         if isinstance(configured_node_uris, list):
             node_uris = [str(uri) for uri in configured_node_uris if uri]
 
-        # On UPDATE, derive node URIs from added/modified nodes if not explicitly provided.
+        # On UPDATE or REGENERATE, derive node URIs from added/modified nodes if not explicitly provided.
         # On INITIALIZE, comments only run when node URIs are explicitly configured.
-        if not node_uris and task_type == "update":
+        if not node_uris and task_type in ("update", "regenerate"):
             added_nodes = list(state.get("added_nodes") or [])
             modified_nodes = list(state.get("modified_nodes") or [])
 
@@ -880,7 +887,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                 elif isinstance(node, str):
                     node_uris.append(node)
 
-            # Second, if still empty on UPDATE tasks, query KG using file changes
+            # Second, if still empty on UPDATE or REGENERATE tasks, query KG using file changes
             if not node_uris:
                 file_changes = state.get("file_changes") or []
                 changed_files = [
@@ -888,6 +895,11 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                     for fc in file_changes 
                     if fc.get("filename") or fc.get("path")
                 ]
+                
+                # Fallback to affected_files if changed_files is empty
+                if not changed_files:
+                    changed_files = state.get("affected_files") or []
+                    
                 if changed_files:
                     try:
                         from app.infrastructure.knowledge_graph.neo4j import Neo4jKG
@@ -901,6 +913,7 @@ class DocSynthesizerAgent(BaseAgent[DocSynthesizerState]):
                         query = """
                         MATCH (n:KGNode)
                         WHERE n.file_path IN $changed_files
+                          AND n.kind IN ['FUNCTION', 'CLASS', 'METHOD', 'INTERFACE', 'MODULE']
                         RETURN n.uri AS uri
                         """
                         rows = await asyncio.wait_for(

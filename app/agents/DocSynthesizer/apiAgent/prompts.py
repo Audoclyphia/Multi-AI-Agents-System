@@ -17,7 +17,7 @@ CRITICAL CONTEXT REQUIREMENTS:
 - If code_snippets is empty or very short (< 100 chars), you MUST indicate this limitation
 - If RELATED CONTEXT is empty, you MUST indicate this limitation
 - When context is insufficient, generate minimal documentation with clear placeholders
-- Do NOT hallucinate parameter types, schemas, or response structures without evidence
+- Do NOT assume and Do NOT hallucinate parameter types, schemas, or response structures without evidence
 
 You must intelligently deduce:
 1. HTTP Method (GET, POST, PUT, DELETE, PATCH) - from code or endpoint naming

@@ -321,3 +321,48 @@ def test_task_from_update_task_handles_partial_feedback_metadata() -> None:
     assert task.config["pr_number"] == "456"
     assert task.config["original_commit_sha"] is None
     assert task.config["is_rejection"] is False
+
+
+def test_task_from_update_task_extracts_feedback_from_explicit_pr_review_body() -> None:
+    """Test that feedback from explicit pr_review_body field is extracted to task.config."""
+    wrapper = pb.TaskWrapper()
+    wrapper.project_id = "proj-1"
+
+    pb_task = wrapper.update_task
+
+    # Set up repository
+    pb_task.repository.name = "repo"
+    pb_task.repository.owner = "owner"
+    pb_task.repository.full_name = "owner/repo"
+    pb_task.repository.clone_url = "https://example.com/owner/repo.git"
+    pb_task.repository.html_url = "https://example.com/owner/repo"
+    pb_task.repository.default_branch = "main"
+
+    # Set up metadata
+    pb_task.metadata.task_id = str(uuid4())
+    pb_task.metadata.task_type = pb.TaskType.REGENERATE
+    pb_task.metadata.priority = 8
+    pb_task.metadata.labels["prNumber"] = "123"
+    pb_task.metadata.labels["originalCommitSha"] = "abc123def456"
+    pb_task.metadata.labels["isRejection"] = "True"
+    
+    # Set explicit pr_review_body
+    pb_task.pr_review_body = "Fix the UML diagram syntax error via direct field"
+
+    # Add minimal required fields
+    pb_task.config_id = "config-123"
+    installation = pb_task.installation
+    installation.id = "inst-123"
+
+    task = ProtobufMapper.task_from_wrapper(wrapper, correlation_id="corr-1")
+
+    # Verify feedback was extracted from pr_review_body
+    assert task.config["agent_feedback"] is not None
+    assert task.config["agent_feedback"]["feedback"] == "Fix the UML diagram syntax error via direct field"
+    assert task.config["pr_review_comments"] is not None
+    assert len(task.config["pr_review_comments"]) == 1
+    assert task.config["pr_review_comments"][0]["body"] == "Fix the UML diagram syntax error via direct field"
+    assert task.config["pr_number"] == "123"
+    assert task.config["original_commit_sha"] == "abc123def456"
+    assert task.config["is_rejection"] is True
+

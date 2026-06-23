@@ -353,20 +353,24 @@ class ProtobufMapper:
                 "content": str(pb_readme.content),
             })
 
-        # Extract PR review feedback from metadata.labels for REGENERATE tasks
-        # This is set by Github-Integration-Service when PR is rejected or changes_requested
+        # Extract PR review feedback from metadata.labels or explicit pr_review_body
         agent_feedback = None
         pr_review_comments = None
         pr_number = None
         original_commit_sha = None
         is_rejection = False
         
+        feedback_text = None
+        if pb_task.HasField('pr_review_body') and pb_task.pr_review_body:
+            feedback_text = pb_task.pr_review_body
+        
         if pb_task.HasField('metadata'):
             labels = dict(pb_task.metadata.labels)
-            feedback_text = labels.get("feedback")
+            if not feedback_text:
+                feedback_text = labels.get("feedback")
             
             logger.debug(
-                "ProtobufMapper: Checking for feedback in metadata.labels. "
+                "ProtobufMapper: Checking for feedback in metadata.labels or pr_review_body. "
                 "Task ID: %s, Labels keys: %s, Feedback present: %s",
                 metadata.task_id if metadata else "unknown",
                 list(labels.keys()),
@@ -380,7 +384,7 @@ class ProtobufMapper:
                 is_rejection = labels.get("isRejection") == "True"
                 
                 logger.info(
-                    "ProtobufMapper: Extracted PR review feedback from metadata.labels. "
+                    "ProtobufMapper: Extracted PR review feedback. "
                     "Task ID: %s, PR Number: %s, Original Commit SHA: %s, Is Rejection: %s, "
                     "Feedback length: %d chars",
                     metadata.task_id if metadata else "unknown",
@@ -402,7 +406,7 @@ class ProtobufMapper:
                 }]
             else:
                 logger.debug(
-                    "ProtobufMapper: No feedback found in metadata.labels. "
+                    "ProtobufMapper: No feedback found. "
                     "Task ID: %s, Available labels: %s",
                     metadata.task_id if metadata else "unknown",
                     list(labels.keys())
