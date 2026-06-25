@@ -116,14 +116,15 @@ class YAMLFileTool:
 
 class KnowledgeGraphTool:
     """Query Knowledge Graph for endpoint data using Neo4jKG."""
-    
-    def __init__(self, kg_client: KnowledgeGraphProvider):
+
+    def __init__(self, kg_client: KnowledgeGraphProvider, repository_id: Optional[str] = None):
         """
         Args:
             kg_client: Neo4jKG instance with query() method
-            repository_id: ID of the user's repository
+            repository_id: ID of the user's repository (for validation)
         """
         self.kg_client = kg_client
+        self.repository_id = repository_id
         
     def get_endpoints_data(
         self, 
@@ -144,21 +145,58 @@ class KnowledgeGraphTool:
         # Nodes have: uri, name, kind, file_path, code_snippet, summary_purpose, etc.
         
         try:
+            logger.info("KnowledgeGraphTool: get_endpoints_data called with limit=%d, changed_node_uris=%s, repository_id=%s",
+                        limit, len(changed_node_uris) if changed_node_uris else 0, repository_id)
+
+            # Validate repository_id matches Neo4jKG's internal repo_id
+            if repository_id and hasattr(self.kg_client, 'repo_id'):
+                kg_repo_id = self.kg_client.repo_id
+                if kg_repo_id != repository_id:
+                    logger.warning(
+                        "KnowledgeGraphTool: repository_id mismatch! "
+                        "Passed repository_id='%s' but Neo4jKG is configured for repo_id='%s'. "
+                        "Query will return endpoints from the wrong repository.",
+                        repository_id, kg_repo_id
+                    )
+
             results: List[Node] = self.kg_client.get_all_nodes(NodeKind.ENDPOINT.value, limit=limit)
+            logger.info("KnowledgeGraphTool: get_all_nodes returned %d ENDPOINT nodes from KG", len(results))
             endpoint_data = []
             seen_uris = set()
             for result in results:
                 seen_uris.add(result.uri)
+                http_method = result.metadata.get('http_method', '')
+                endpoint_path = result.metadata.get('url', result.name)
+
+                # BUG-1 FIX: Warn when a read-like endpoint name is paired with a
+                # mutating HTTP verb — this indicates a KG ingestion error.
+                _read_prefixes = ('get_', 'list_', 'fetch_', 'read_', 'show_',
+                                  'retrieve_', 'search_', 'find_', 'query_')
+                _mutating_methods = {'PATCH', 'POST', 'PUT', 'DELETE'}
+                endpoint_lower = endpoint_path.lower()
+                method_upper = http_method.upper() if http_method else ''
+                if (method_upper in _mutating_methods
+                        and any(endpoint_lower.startswith(p) or ('/' + p) in endpoint_lower
+                                for p in _read_prefixes)):
+                    logger.warning(
+                        "KnowledgeGraphTool: possible wrong HTTP method for endpoint '%s': "
+                        "method=%s looks incorrect for a read-like endpoint. "
+                        "Check KG ingestion for this endpoint.",
+                        endpoint_path, method_upper,
+                    )
+
                 endpoint_data.append(EndpointData(
                     uri=result.uri,
-                    endpoint=result.metadata.get('url', result.name),
+                    endpoint=endpoint_path,
                     summary=result.summary.purpose if result.summary else "",
                     codeSnippets=result.code_snippet or "",
-                    method=result.metadata.get('http_method', '')  
+                    method=http_method
                 ))
             
             if changed_node_uris and repository_id:
+                logger.info("KnowledgeGraphTool: fetching details for %d changed_node_uris", len(changed_node_uris))
                 details = self.kg_client.get_nodes_details(changed_node_uris, repository_id)
+                logger.info("KnowledgeGraphTool: get_nodes_details returned %d nodes", len(details))
                 for uri, node in details.items():
                     if uri not in seen_uris:
                         kind_str = node.kind.value if hasattr(node.kind, 'value') else str(node.kind)
@@ -171,7 +209,9 @@ class KnowledgeGraphTool:
                                 codeSnippets=node.code_snippet or "",
                                 method=node.metadata.get('http_method', '')
                             ))
-                
+
+            logger.info("KnowledgeGraphTool: returning %d total endpoints (from KG: %d, from changed_nodes: %d)",
+                        len(endpoint_data), len(results), len(endpoint_data) - len(results))
             return endpoint_data
             
         except Exception as e:
@@ -485,10 +525,11 @@ def create_api_agent_tools(
     kg_client: Optional[Any] = None,
     llm: Optional[Any] = None,
     yaml_file_path: str = "api_documentation.yaml",
+    repository_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Create tool instances for the API agent."""
     return {
-        "kg_tool": KnowledgeGraphTool(kg_client),
+        "kg_tool": KnowledgeGraphTool(kg_client, repository_id=repository_id),
         "doc_generator": DocumentationGeneratorTool(llm),
         "formatter": OutputFormatterTool(),
         "yaml_tool": YAMLFileTool(yaml_file_path),

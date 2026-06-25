@@ -50,10 +50,27 @@ async def get_store() -> object:
     )
 
     if cfg.backend == "postgres":
-        _store = await _build_supabase_store(cfg.postgres_uri)
+        try:
+            _store = await _build_supabase_store(cfg.postgres_uri)
+        except Exception as e:
+            logger.warning(
+                "Failed to connect to PostgreSQL memory store (%s). Falling back to InMemoryStore. "
+                "Error: %s",
+                type(e).__name__, str(e)[:200]
+            )
+            # InMemoryStore: non-persistent, in-process only.
+            # All episodic memory is lost when the process exits.
+            # No semantic search (has_embedding=False) - memories can only be retrieved by exact key.
+            # This is suitable for dev/testing but not production.
+            _store = InMemoryStore()
+            logger.info("Using in-memory store (fallback due to PostgreSQL connection failure)")
     else:
+        # InMemoryStore: non-persistent, in-process only.
+        # All episodic memory is lost when the process exits.
+        # No semantic search (has_embedding=False) - memories can only be retrieved by exact key.
+        # This is suitable for dev/testing but not production.
         _store = InMemoryStore()
-        logger.info("Using in-memory store (dev mode)")
+        logger.info("Using in-memory store (dev mode, non-persistent, no semantic search)")
 
     logger.info("get_store: store created, type=%s", type(_store).__name__)
     
@@ -67,8 +84,21 @@ async def _build_supabase_store(uri: Optional[str]) -> object:
             "when MEMORYSTORE_BACKEND=postgres"
         )
 
+    logger.info("_build_supabase_store: attempting to connect with URI (host masked): %s",
+                uri.replace(uri.split('@')[1].split(':')[0], '***HOST***') if '@' in uri else uri)
+
+    # Extract hostname for better error reporting
+    try:
+        if '@' in uri:
+            host_part = uri.split('@')[1].split('/')[0]
+            hostname = host_part.split(':')[0]
+            logger.info("_build_supabase_store: target hostname: %s", hostname)
+    except Exception:
+        logger.warning("_build_supabase_store: could not extract hostname from URI")
+
     from .supabase_memory_store import SupabaseMemoryStore
 
     store = SupabaseMemoryStore(uri)
     await store.setup()
+    logger.info("_build_supabase_store: successfully connected to PostgreSQL")
     return store

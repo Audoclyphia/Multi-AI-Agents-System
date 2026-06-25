@@ -790,6 +790,8 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                     "Discarding and keeping original. Error: %s",
                     diagram_key, new_err,
                 )
+                if not orig_ok:
+                    return {"diagram_content": diagram_content, "result_error": f"Structural validation failed: {orig_err}"}
             elif not orig_ok and not new_ok:
                 # Both versions have errors — only keep if validated has fewer lines of errors
                 orig_error_count = len(orig_err.splitlines()) if orig_err else 0
@@ -800,12 +802,15 @@ async def validate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                         diagram_key, orig_error_count, new_error_count,
                     )
                     diagram_content = validated
+                    # Still has errors, so track them
+                    return {"diagram_content": diagram_content, "result_error": f"Structural validation failed (improved but still broken): {new_err}"}
                 else:
                     logger.warning(
                         "Validation did not improve structural errors for %s "
                         "(orig=%d, new=%d errors). Keeping original.",
                         diagram_key, orig_error_count, new_error_count,
                     )
+                    return {"diagram_content": diagram_content, "result_error": f"Structural validation failed: {orig_err}"}
             else:
                 # orig_ok=True and new_ok=True, or orig_ok=False and new_ok=True → accept
                 diagram_content = validated
@@ -1083,6 +1088,12 @@ async def render_fix_node(state: SpecificDiagramState, config: RunnableConfig) -
             render_error_history.append(
                 f"Attempt {attempt + 1}: render-fix returned no effective change"
             )
+            logger.warning("Render-fix loop for '%s' made no effective change; aborting repair.", diagram_key)
+            return {
+                "render_fix_attempts": UML_MAX_RENDER_FIX_RETRIES, # Force abort in render_check
+                "render_error_history": render_error_history,
+                "diagram_content": diagram_content,
+            }
         diagram_content = sanitized
     except Exception:
         logger.warning(

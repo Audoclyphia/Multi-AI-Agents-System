@@ -68,8 +68,8 @@ GENERATION_GUIDANCE: str = (
     "Drop all parent package segments.\n"
     "- If the scope targets a single module, show all classes in that module.\n"
     "- If the scope is the whole repository, show only the most important "
-    "classes (≤ 20) and group by module.\n"
-    "- Max 5 namespaces of max 5 classes each.  Merge trivial helpers into "
+    "classes (≤ 50) and group by module.\n"
+    "- Max 5 namespaces of max 10 classes each.  Merge trivial helpers into "
     "their primary-user namespace.\n\n"
     "### CRITICAL syntax rules for namespace blocks\n\n"
     "- **Annotations** (`<<Interface>>`, `<<Abstract>>`) MUST be placed INSIDE "
@@ -129,9 +129,9 @@ SYNTAX_RULES: str = (
 def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
     """Return targeted tool calls for class diagram context.
 
-    Always fetches the full classes-and-interfaces listing.  When the
-    *scope* targets a specific class (not the whole repo), also fetches
-    that class's inheritance / usage edges.
+    Always fetches the full classes-and-interfaces listing and relationships.
+    When the *scope* targets a specific class, also fetches that class's
+    inheritance / usage edges with higher depth.
     """
     scope = spec.get("scope", "")
     calls: List[tuple] = [
@@ -151,13 +151,23 @@ def get_retrieval_calls(repo_id: str, spec: DiagramSpec) -> List[tuple]:
             "params": json.dumps({"repo_id": repo_id}),
         }),
     ]
+    # Always fetch class relationships for whole repo to prevent floating classes
     if scope and scope.lower() not in ("whole repository", "whole repo", "all", ""):
+        # Specific class scope - fetch with higher depth
         calls.append(
             ("class_relationships", "get_class_relationships", {
                 "repo_id": repo_id,
                 "class_name": scope,
                 "depth": 2,
                 "limit": 50,
+            }),
+        )
+    else:
+        # Whole repository scope - fetch all relationships to ensure proper connections
+        calls.append(
+            ("class_relationships", "cypher_query", {
+                "query": kg_queries.class_relationships(depth=2),
+                "params": json.dumps({"repo_id": repo_id}),
             }),
         )
     return calls

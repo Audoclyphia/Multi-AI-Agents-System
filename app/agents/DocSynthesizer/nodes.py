@@ -1552,20 +1552,33 @@ async def agent_lane_node(
 
     try:
         raw = await run_single_agent(name, agent, state)
+        # Standardize error handling to fix BUG-10
+        if raw.get("error_message") and not raw.get("error"):
+            raw["error"] = raw["error_message"]
+        elif raw.get("error") and not raw.get("error_message"):
+            raw["error_message"] = raw["error"]
+
         updates: Dict[str, Any] = {
             "completed_agents": [name],
-            "sub_agent_results": {name: {"status": "success", **raw}},
+            "sub_agent_results": {name: {"status": raw.get("status", "success"), **raw}},
         }
         if raw.get("content"):
-            updates["documentation_sections"] = {name: raw["content"]}
-        if raw.get("diagrams"):
+            if name == "diagrams":
+                import json
+                try:
+                    updates["generated_diagrams"] = json.loads(raw["content"])
+                except json.JSONDecodeError:
+                    logger.warning("DocSynthesizer: failed to parse diagrams JSON content")
+            else:
+                updates["documentation_sections"] = {name: raw["content"]}
+        if raw.get("diagrams"):  # In case any other agent directly returns diagrams
             updates["generated_diagrams"] = raw["diagrams"]
         return updates
     except Exception as exc:
         logger.error("DocSynthesizer: agent_lane '%s' raised: %s", name, exc, exc_info=exc)
         return {
             "completed_agents": [name],
-            "sub_agent_results": {name: {"status": "failed", "error": str(exc)}},
+            "sub_agent_results": {name: {"status": "failed", "error": str(exc), "error_message": str(exc)}},
         }
 
 
@@ -1637,7 +1650,7 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
         placeholders = filtered_placeholders
 
     def _replace_diagrams_in_text(text: str, markdown_file_path: Optional[str] = None) -> str:
-        """Replace diagram placeholders in markdown text.
+        """Replace diagram placeholders in markdown text and update existing mermaid blocks.
         
         Args:
             text: The markdown content to process
@@ -1650,11 +1663,31 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
         2. Not realize it needs a relative path for the file location
         
         This function handles both cases by trying multiple path variants.
+        
+        Additionally, in update mode, this function replaces existing mermaid blocks
+        with new code when diagrams are regenerated. It matches by diagram key in comments.
         """
         if not text:
             return text
         result_text = text
         
+        # First, replace existing mermaid blocks with updated code (for diagram updates)
+        for key, mermaid_src in diagram_mermaid_map.items():
+            if mermaid_src.strip():
+                # Pattern to match mermaid blocks with diagram key comment
+                # Format: <!-- diagram_key: architecture_spdlog_system_architecture -->
+                mermaid_block_pattern = re.compile(
+                    r'<!--\s*diagram_key:\s*' + re.escape(key) + r'\s*-->\s*```mermaid\n.*?\n```',
+                    re.DOTALL
+                )
+                if mermaid_block_pattern.search(result_text):
+                    # Replace with new mermaid code
+                    mermaid_src = re.sub(r"^---\n.*?\n---\n", "", mermaid_src, flags=re.DOTALL).strip()
+                    new_block = f"<!-- diagram_key: {key} -->\n```mermaid\n{mermaid_src}\n```"
+                    result_text = mermaid_block_pattern.sub(new_block, result_text)
+                    logger.info("bind_diagrams: updated existing mermaid block for diagram key: %s", key)
+        
+        # Then, replace placeholder image references with mermaid code (for new diagrams and initial generation)
         for ph in placeholders:
             key = ph["key"]
             placeholder_path = ph["path"]  # e.g., "docs/class_shape.mmd"
@@ -1684,10 +1717,11 @@ async def bind_diagrams_node(state: DocSynthesizerState, config: RunnableConfig)
                 if img_pattern.search(result_text):
                     mermaid_src = diagram_mermaid_map.get(key, "").strip()
                     if mermaid_src:
-                        # Replace with inline Mermaid
+                        # Replace with inline Mermaid (for new diagrams)
                         mermaid_src = re.sub(r"^---\n.*?\n---\n", "", mermaid_src, flags=re.DOTALL).strip()
-                        inline_block = f"```mermaid\n{mermaid_src}\n```"
+                        inline_block = f"<!-- diagram_key: {key} -->\n```mermaid\n{mermaid_src}\n```"
                         result_text = img_pattern.sub(inline_block, result_text)
+                        logger.info("bind_diagrams: added new mermaid block for diagram key: %s (replaced placeholder)", key)
                     elif generated:
                         # Update the path to the generated diagram location
                         actual_path = generated.get(key)

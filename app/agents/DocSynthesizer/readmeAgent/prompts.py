@@ -15,6 +15,8 @@ Organised into sections:
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 from app.domain.enums.KG_Schema.node import NodeKind
 
@@ -27,6 +29,8 @@ from .state import (
     Tone,
     Verbosity,
 )
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================================
@@ -972,6 +976,7 @@ def _build_diagrams_block(
     diagram_placeholders: List[Dict[str, Any]],
     is_main_readme: bool = False,
     file_path: str = "",
+    existing_readme: str = "",
 ) -> str:
     """Render a prompt block listing diagrams the LLM must embed.
 
@@ -984,9 +989,43 @@ def _build_diagrams_block(
             mandatory Diagrams index section at the end.
         file_path: The target file path; used to apply stronger mandatory
             language for architecture/design-focused documents.
+        existing_readme: Existing README content to check for mermaid blocks.
+                       If mermaid blocks already exist, filter to only show NEW diagrams.
     """
     if not diagram_placeholders:
         return ""
+    
+    # In update mode, filter to only show NEW diagrams that don't exist in the document
+    if existing_readme and "```mermaid" in existing_readme:
+        # Extract existing diagram keys from mermaid block comments
+        # Format: <!-- diagram_key: architecture_spdlog_system_architecture -->
+        # Allow common characters in diagram keys: letters, numbers, underscores, hyphens
+        existing_keys = set()
+        has_diagram_key_comments = False
+        try:
+            for match in re.finditer(r'<!--\s*diagram_key:\s*([\w-]+)\s*-->', existing_readme):
+                existing_keys.add(match.group(1))
+                has_diagram_key_comments = True
+        except (re.error, AttributeError) as e:
+            logger.warning("_build_diagrams_block: failed to extract diagram keys: %s", e)
+        
+        # If mermaid blocks exist but don't have diagram_key comments, this is likely
+        # from the old buggy version. Treat all diagrams as needing regeneration.
+        if not has_diagram_key_comments:
+            logger.warning("_build_diagrams_block: mermaid blocks found but no diagram_key comments - likely old buggy version, showing all placeholders")
+            # Don't filter - show all placeholders so diagrams get regenerated
+        else:
+            # Filter placeholders to only include new diagrams
+            new_placeholders = [ph for ph in diagram_placeholders if ph.get("key") not in existing_keys]
+            
+            if not new_placeholders:
+                # All diagrams already exist, no new instructions needed
+                return ""
+            
+            diagram_placeholders = new_placeholders
+            logger.info("_build_diagrams_block: filtered to %d new diagrams (existing: %d)", 
+                       len(new_placeholders), len(existing_keys))
+    
     lines = [ph["markdown"] for ph in diagram_placeholders if ph.get("markdown")]
     if not lines:
         return ""
@@ -1194,7 +1233,7 @@ def build_full_readme_prompt(
     context_block = _build_context_block(context)
     # document_title is only set for custom markdowns, not for main README
     is_main_readme = document_title is None or document_title == ""
-    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme, file_path=file_path)
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme, file_path=file_path, existing_readme="")
     markdown_refs_block = _build_markdown_references_block(
         markdown_references or [],
         current_file_path=document_title or "",
@@ -1375,7 +1414,7 @@ def build_update_readme_prompt(
     context_block = _build_context_block(context)
     # document_title is only set for custom markdowns, not for main README
     is_main_readme = document_title is None or document_title == ""
-    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme, file_path=file_path)
+    diagrams_block = _build_diagrams_block(diagram_placeholders or [], is_main_readme=is_main_readme, file_path=file_path, existing_readme=existing_readme)
     markdown_refs_block = _build_markdown_references_block(
         markdown_references or [],
         current_file_path=document_title or "",

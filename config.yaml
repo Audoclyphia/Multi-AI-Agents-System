@@ -29,6 +29,8 @@ LANGCHAIN_TRACING_V2: true
 LANGCHAIN_PROJECT: "UML-Diagram-Agent"
 
 # Subabase Project
+MEMORYSTORE_BACKEND: "postgres"
+# MEMORYSTORE_POSTGRES_URI should be set in .env or DATABASE_URL will be used
 
 
 # App & Evaluation Flags

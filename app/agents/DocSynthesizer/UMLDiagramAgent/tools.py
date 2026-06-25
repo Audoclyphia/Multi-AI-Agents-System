@@ -13,11 +13,14 @@ Public API
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Dict, List, Optional
 
 from langchain_core.tools import tool
 
 from app.agents.DocSynthesizer.graph_tools import KGContext, build_common_kg_tools
+
+logger = logging.getLogger(__name__)
 from app.agents.DocSynthesizer.tool_utils import pivot_rows, truncate_rows
 from app.infrastructure.knowledge_graph import queries as kg_queries
 from .checker import check_mermaid_syntax
@@ -260,6 +263,10 @@ def create_diagram_tools(
         Only stop iterating when you receive 'VALID'.
         """
         ok, err = check_mermaid_syntax(code, diagram_type)
+        if ok:
+            logger.info("validate_mermaid: diagram_type=%s, result=VALID", diagram_type)
+        else:
+            logger.warning("validate_mermaid: diagram_type=%s, result=ERROR: %s", diagram_type, err[:200] if err else "unknown error")
         return "VALID" if ok else err
 
     return tools + [

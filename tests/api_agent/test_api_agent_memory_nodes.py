@@ -116,9 +116,11 @@ async def test_llm_processing_node_reads_global_and_repo_memories():
 
     result = await llm_processing_node(state, config)
 
-    assert result.get("llm_success") is True
+    # With insufficient context, the doc is marked as skipped
+    assert result.get("llm_success") is False  # No docs actually generated
     assert len(result["generated_docs"]) == 1
     assert result["generated_docs"][0]["endpoint"] == "/auth/login"
+    assert result["generated_docs"][0]["documentation"].get("_generation_skipped") is True
 
 
 @pytest.mark.asyncio
@@ -141,8 +143,10 @@ async def test_llm_processing_node_tolerates_empty_store():
 
     result = await llm_processing_node(state, config)
 
-    assert result.get("llm_success") is True
+    # With insufficient context, the doc is marked as skipped
+    assert result.get("llm_success") is False  # No docs actually generated
     assert result["generated_docs"][0]["endpoint"] == "/health"
+    assert result["generated_docs"][0]["documentation"].get("_generation_skipped") is True
 
 
 # ---------------------------------------------------------------------------

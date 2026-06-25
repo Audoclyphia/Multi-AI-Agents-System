@@ -122,11 +122,11 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
                 logger.warning("ChunkedClaimStrategy: claim extraction error: %s", result, exc_info=True)
 
         if not all_claims:
-            logger.warning("ChunkedClaimStrategy: no claims extracted, vacuous pass.")
+            logger.warning("ChunkedClaimStrategy: no claims extracted, marking as failure.")
             return {
                 "tier2_result": TierResult(
-                    tier=2, passed=True, score=0.75,
-                    issues=["No verifiable claims could be extracted from document."],
+                    tier=2, passed=False, score=0.0,
+                    issues=["No verifiable claims could be extracted from document. LLM failed to produce valid claims."],
                     used_node_uris=[], claim_verdicts=[],
                 )
             }
@@ -379,7 +379,18 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
 
             # Handle various LLM response formats
             if isinstance(parsed, list):
-                return [c for c in parsed if isinstance(c, str) and c.strip()]
+                claims = []
+                for c in parsed:
+                    if isinstance(c, str) and c.strip():
+                        claims.append(c)
+                    elif isinstance(c, dict):
+                        # Handle {"id": 1, "claim": "..."} or {"text": "..."}
+                        for key in ["claim", "text", "content", "statement", "description"]:
+                            val = c.get(key)
+                            if isinstance(val, str) and val.strip():
+                                claims.append(val)
+                                break
+                return claims
 
             if isinstance(parsed, dict):
                 # Try common keys in order of preference
@@ -390,7 +401,17 @@ class ChunkedClaimStrategy(DocVerificationStrategy):
                         if isinstance(value, dict) and "claims" in value and value["claims"] is not None:
                             value = value["claims"]
                         if isinstance(value, list):
-                            return [c for c in value if isinstance(c, str) and c.strip()]
+                            claims = []
+                            for c in value:
+                                if isinstance(c, str) and c.strip():
+                                    claims.append(c)
+                                elif isinstance(c, dict):
+                                    for subkey in ["claim", "text", "content", "statement"]:
+                                        val = c.get(subkey)
+                                        if isinstance(val, str) and val.strip():
+                                            claims.append(val)
+                                            break
+                            return claims
 
                 # Fallback: extract any string values that look like claims (>20 chars)
                 potential_claims = [v for v in parsed.values() if isinstance(v, str) and len(v) > 20]

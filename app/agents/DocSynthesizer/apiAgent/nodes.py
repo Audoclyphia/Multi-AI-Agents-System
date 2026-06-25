@@ -163,10 +163,11 @@ async def query_knowledge_graph_node(
     ops = state.get("endpoint_operations", [])
     changed_node_uris = [op.get("uri") for op in ops if op.get("uri")]
 
-    logger.info("ApiDocumentationAgent: query_knowledge_graph_node fetching endpoints from KG")
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node fetching endpoints from KG (changed_node_uris=%d)", len(changed_node_uris))
     endpoint_data = kg_tool.get_endpoints_data(
         changed_node_uris=changed_node_uris,
-        repository_id=repository_id
+        repository_id=repository_id,
+        limit=500  # Increase limit to capture all endpoints in large repos
     )
     logger.info("ApiDocumentationAgent: query_knowledge_graph_node fetched %d endpoints from KG", len(endpoint_data))
     
@@ -184,7 +185,8 @@ async def query_knowledge_graph_node(
                 endpoints_to_delete.add(old_ep)
                 
     endpoint_data = [ep for ep in endpoint_data if ep.get("endpoint") not in endpoints_to_delete]
-    
+    logger.info("ApiDocumentationAgent: query_knowledge_graph_node after delete filtering: %d endpoints", len(endpoint_data))
+
     # Always include endpoint_operations (especially newly ADDed ones not in KG yet or for testing mocks)
     kg_endpoints = {ep.get("endpoint"): i for i, ep in enumerate(endpoint_data)}
     
@@ -291,29 +293,51 @@ async def llm_processing_node(
     if endpoints_to_regenerate:
         # Keep docs that are NOT being regenerated
         all_generated_docs = [
-            doc for doc in existing_generated_docs 
+            doc for doc in existing_generated_docs
             if doc.get("endpoint") not in endpoints_to_regenerate
         ]
         # Only process endpoints that need regeneration
         endpoints_to_process = [
-            ep for ep in endpoint_data_list 
+            ep for ep in endpoint_data_list
             if ep.get("endpoint") in endpoints_to_regenerate
         ]
         errors.append(f"Regeneration attempt {regeneration_count + 1}: Regenerating {len(endpoints_to_process)} endpoint(s)")
     else:
         all_generated_docs = []
         endpoints_to_process = endpoint_data_list
-    
+
+    # ── BUG-2a FIX: Deduplicate endpoints by (endpoint, method) before processing ──
+    # The KG may return duplicate records; processing the same endpoint twice
+    # wastes LLM budget and produces duplicate YAML entries.
+    seen_ep_keys: set = set()
+    deduplicated_to_process = []
+    for ep in endpoints_to_process:
+        ep_key = (ep.get("endpoint", ""), (ep.get("method") or "").upper())
+        if ep_key in seen_ep_keys:
+            logger.warning(
+                "ApiDocumentationAgent: llm_processing_node duplicate endpoint detected and skipped: %s %s",
+                ep_key[1], ep_key[0],
+            )
+            continue
+        seen_ep_keys.add(ep_key)
+        deduplicated_to_process.append(ep)
+    if len(deduplicated_to_process) < len(endpoints_to_process):
+        logger.info(
+            "ApiDocumentationAgent: llm_processing_node deduplication removed %d duplicate endpoint(s)",
+            len(endpoints_to_process) - len(deduplicated_to_process),
+        )
+    endpoints_to_process = deduplicated_to_process
+
     # ── Memory: load past good endpoint docs and reflector failures ──────
     store = configurable.get("store")
     repo_id = state.get("repository_id", "")
     user_id = state.get("user_id")
-    
+
     # ── Memory: Read user preferences only (LangMem handles learning) ────
     user_prefs = []
     if user_id and store:
         user_prefs = await memory_manager.read_user_preferences(store, user_id)
-    
+
     user_pref_ctx = memory_manager.build_user_preference_context(user_prefs)
     api_memory_ctx = user_pref_ctx if user_pref_ctx else ""
 
@@ -345,6 +369,9 @@ async def llm_processing_node(
             logger.info("ApiDocumentationAgent: injected %d LangMem procedural rules", len(procedural_rules))
     except Exception as _lm_exc:
         logger.warning("ApiDocumentationAgent: failed to retrieve LangMem procedural rules: %s", _lm_exc)
+
+    # ── BUG-2b FIX: Track timeout failures separately so errors counter is accurate ──
+    timeout_count = 0
 
     for idx, endpoint_data in enumerate(endpoints_to_process):
         uri = endpoint_data.get("uri", "")
@@ -385,6 +412,8 @@ async def llm_processing_node(
                     "requestBody": None,
                     "responses": {"200": {"description": "Success"}},
                     "examples": None,
+                    "_generation_skipped": True,
+                    "_skip_reason": "insufficient_context",
                 }
             else:
                 logger.info("ApiDocumentationAgent: llm_processing_node calling LLM for %s", endpoint)
@@ -404,8 +433,11 @@ async def llm_processing_node(
                     )
                     logger.info("ApiDocumentationAgent: llm_processing_node LLM completed for %s", endpoint)
                 except asyncio.TimeoutError:
-                    logger.error("ApiDocumentationAgent: llm_processing_node LLM timeout for %s after 120s", endpoint)
-                    # Generate minimal documentation on timeout
+                    # BUG-2b FIX: count timeout as an error, not a silent success
+                    timeout_count += 1
+                    error_msg = f"LLM timeout for {endpoint} after 120s"
+                    logger.error("ApiDocumentationAgent: llm_processing_node %s", error_msg)
+                    errors.append(error_msg)
                     generated_doc = {
                         "method": method or "GET",
                         "summary": summary or f"LLM timeout for {endpoint}",
@@ -416,6 +448,8 @@ async def llm_processing_node(
                         "requestBody": None,
                         "responses": {"200": {"description": "Success"}},
                         "examples": None,
+                        "_generation_skipped": True,
+                        "_skip_reason": "llm_timeout",
                     }
             all_generated_docs.append({
                 "endpoint": endpoint,
@@ -425,11 +459,24 @@ async def llm_processing_node(
             logger.error("ApiDocumentationAgent: llm_processing_node failed for %s: %s", endpoint, e, exc_info=True)
             errors.append(f"Documentation generation failed for {endpoint}: {str(e)}")
     
-    logger.info("ApiDocumentationAgent: llm_processing_node completed %d docs in %.2fs (errors=%d)", len(all_generated_docs), time.time() - start_time, len(errors))
+    # Count only genuinely generated docs (not timeout/context stubs) for the success metric
+    successfully_generated = sum(
+        1 for d in all_generated_docs
+        if not d.get("documentation", {}).get("_generation_skipped")
+    )
+    logger.info(
+        "ApiDocumentationAgent: llm_processing_node completed %d doc(s) in %.2fs "
+        "(generated=%d, timeouts=%d, errors=%d)",
+        len(all_generated_docs),
+        time.time() - start_time,
+        successfully_generated,
+        timeout_count,
+        len(errors),
+    )
     
     return {
         "generated_docs": all_generated_docs,
-        "llm_success": len(all_generated_docs) > 0,
+        "llm_success": successfully_generated > 0,
         "errors": errors,
         "endpoints_to_regenerate": [],  # Clear after processing
         "regeneration_count": regeneration_count + 1 if endpoints_to_regenerate else regeneration_count,
@@ -476,6 +523,23 @@ async def reflector_node(
         endpoint = doc_item.get("endpoint", "")
         docs = doc_item.get("documentation", {})
         has_critical_issue = False
+
+        # BUG-2c FIX: reject stub docs produced by timeout or insufficient context —
+        # a doc that was never generated cannot be considered valid.
+        skip_reason = docs.get("_generation_skipped")
+        if skip_reason:
+            issues.append({
+                "endpoint": endpoint,
+                "issue_type": "generation_failed",
+                "severity": "error",
+                "field": "documentation",
+                "expected": "Fully generated documentation",
+                "actual": f"Stub doc (reason: {docs.get('_skip_reason', 'unknown')})",
+                "message": f"Endpoint '{endpoint}' documentation was not generated: {docs.get('_skip_reason', 'unknown')}",
+            })
+            has_critical_issue = True
+            needs_regeneration.append(endpoint)
+            continue
         
         # Check 1: Is this endpoint in our KG data?
         if endpoint not in kg_endpoints:
@@ -730,8 +794,15 @@ async def output_node(
     
     documentation = updated_yaml_document
     
-    # Build final output
-    status = "error" if errors and not generated_docs_list else "success"
+    # BUG-2d FIX: status reflects actual generation success, not just doc list presence.
+    # A doc list full of timeout stubs should still be reported as an error.
+    fully_generated_count = sum(
+        1 for d in generated_docs_list
+        if not d.get("documentation", {}).get("_generation_skipped")
+    )
+    status = "error" if (errors and fully_generated_count == 0) else (
+        "partial" if errors else "success"
+    )
     error_message = "; ".join(errors) if errors else None
     
     agent_output = AgentOutput(

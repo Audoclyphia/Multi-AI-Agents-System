@@ -153,7 +153,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
         - NEVER use expressions like `(n:KGNode {kind:'FILE'})` inside a WHERE clause context that expects boolean expressions (e.g. `WHERE (f:KGNode {kind: 'FILE'}) AND ...`). Instead, specify labels and properties inside the `MATCH` pattern or check properties like `WHERE f.kind = 'FILE'`.
         - Always scope queries to the target repository using:
           MATCH (r:KGNode {kind:'REPOSITORY'})
-          WHERE r.id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id
+          WHERE r.repo_id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id
         - Keep LIMIT reasonable (<=60) to avoid overloading context.
         - Do NOT return text_embedding or centroid properties — they are
           large float arrays.
@@ -224,7 +224,7 @@ def build_common_kg_tools(ctx: KGContext) -> List:
             )
             keyword_cypher = (
                 "MATCH (r:KGNode {kind:'REPOSITORY'}) "
-                "WHERE r.id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id "
+                "WHERE r.repo_id=$repo_id OR r.name=$repo_id OR r.uri=$repo_id "
                 "MATCH (n:KGNode)-[:CONTAINS*1..3]-(r) "
                 f"WHERE ({word_filter}) {kind_conditions} "
                 "RETURN n.name AS name, n.kind AS kind, "

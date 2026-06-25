@@ -205,40 +205,54 @@ class BaseAgent(ABC, Generic[S]):
                     status="success",
                     intermediate_steps=result.get("intermediate_steps", []),
                 )
+            except asyncio.TimeoutError as e:
+                err_msg = "Agent execution timed out."
+                logger.warning("[%s] Attempt %d/%d failed: %s", self.agent_type.value, attempt + 1, self.max_retries, err_msg)
+                e = Exception(err_msg)
+                retry_count += 1
+            except asyncio.CancelledError as e:
+                err_msg = "Agent execution was cancelled."
+                logger.warning("[%s] Attempt %d/%d failed: %s", self.agent_type.value, attempt + 1, self.max_retries, err_msg)
+                e = Exception(err_msg)
+                retry_count += 1
+                raise  # CancelledError should generally be re-raised to allow task cancellation
             except Exception as e:
+                err_msg = str(e) or repr(e)
                 logger.warning(
                     "[%s] Attempt %d/%d failed: %s",
                     self.agent_type.value,
                     attempt + 1,
                     self.max_retries,
-                    e,
+                    err_msg,
                 )
                 retry_count += 1  # Increment retry count on failure
-                if attempt == self.max_retries - 1:
-                    execution_time = time.time() - start_time
-                    total_tokens = total_input_tokens + total_output_tokens
-                    # Calculate cost using separate input/output pricing
-                    input_cost_usd = (total_input_tokens / 1_000_000) * _COST_PER_1M_INPUT_TOKENS
-                    output_cost_usd = (total_output_tokens / 1_000_000) * _COST_PER_1M_OUTPUT_TOKENS
-                    estimated_cost_usd = input_cost_usd + output_cost_usd
-                    return AgentResult(
-                        content="",
-                        metadata={
-                            "error": str(e),
-                            "attempts": attempt + 1,
-                            "execution_time_seconds": execution_time,
-                            "retry_count": retry_count,
-                            "input_tokens": total_input_tokens,
-                            "output_tokens": total_output_tokens,
-                            "total_tokens": total_tokens,
-                            "input_cost_usd": input_cost_usd,
-                            "output_cost_usd": output_cost_usd,
-                            "estimated_cost_usd": estimated_cost_usd,
-                        },
-                        status="failed",
-                        error_message=str(e),
-                    )
-                await asyncio.sleep(1.0 * (attempt + 1))
+            
+            # This block handles max retries reached (now outside the except block but for the current attempt)
+            if attempt == self.max_retries - 1:
+                execution_time = time.time() - start_time
+                total_tokens = total_input_tokens + total_output_tokens
+                # Calculate cost using separate input/output pricing
+                input_cost_usd = (total_input_tokens / 1_000_000) * _COST_PER_1M_INPUT_TOKENS
+                output_cost_usd = (total_output_tokens / 1_000_000) * _COST_PER_1M_OUTPUT_TOKENS
+                estimated_cost_usd = input_cost_usd + output_cost_usd
+                return AgentResult(
+                    content="",
+                    metadata={
+                        "error": err_msg,
+                        "attempts": attempt + 1,
+                        "execution_time_seconds": execution_time,
+                        "retry_count": retry_count,
+                        "input_tokens": total_input_tokens,
+                        "output_tokens": total_output_tokens,
+                        "total_tokens": total_tokens,
+                        "input_cost_usd": input_cost_usd,
+                        "output_cost_usd": output_cost_usd,
+                        "estimated_cost_usd": estimated_cost_usd,
+                    },
+                    status="failed",
+                    error_message=err_msg,
+                )
+            await asyncio.sleep(1.0 * (attempt + 1))
 
     # ------------------------------------------------------------------
     # Pre / post hooks (overridable)

@@ -69,10 +69,13 @@ class ApiDocumentationAgent(BaseAgent[ApiAgentState]):
     # ------------------------------------------------------------------
 
     def _initialize_tools(self) -> List[Any]:
+        # Extract repository_id from knowledge_graph if available for validation
+        kg_repo_id = getattr(self.knowledge_graph, 'repo_id', None) if self.knowledge_graph else None
         self._tool_registry = create_api_agent_tools(
             self.knowledge_graph,
             self.llm,
             self.yaml_file_path,
+            repository_id=kg_repo_id,
         )
         return list(self._tool_registry.values())
 

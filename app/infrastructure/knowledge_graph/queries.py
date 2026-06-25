@@ -47,7 +47,7 @@ def classes_and_interfaces() -> str:
            n.summary_purpose        AS purpose,
            n.summary_feature_domain AS feature_domain,
            collect(DISTINCT {rel_kind: type(r2), target: parent.name}) AS hierarchy
-    LIMIT 50
+    LIMIT 500
     """
 
 
@@ -386,8 +386,8 @@ def class_members() -> str:
 
     // Use only class code if file isn't found
     WITH cls, methods,
-         CASE WHEN file_code <> '' 
-              THEN left(file_code, 400) + '\\n... [class snippet] ...\\n' + coalesce(cls.code_snippet, '')
+         CASE WHEN file_code <> ''
+              THEN left(file_code, 800) + '\\n... [class snippet] ...\\n' + coalesce(cls.code_snippet, '')
               ELSE coalesce(cls.code_snippet, '') END AS code_fragment
 
     RETURN cls.uri           AS uri,

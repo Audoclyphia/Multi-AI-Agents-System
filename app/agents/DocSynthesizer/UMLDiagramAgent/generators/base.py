@@ -7,7 +7,7 @@ from ..state import DiagramSpec
 # ── Clutter check thresholds ──────────────────────────────────────────
 # Environment-backed constants to allow dynamic adjustment of diagram complexity.
 UML_MAX_CLASS_NAMESPACES = int(os.environ.get("UML_MAX_CLASS_NAMESPACES", 5))
-UML_MAX_CLASS_ENTITIES = int(os.environ.get("UML_MAX_CLASS_ENTITIES", 20))
+UML_MAX_CLASS_ENTITIES = int(os.environ.get("UML_MAX_CLASS_ENTITIES", 50))
 UML_MAX_RENDER_FIX_RETRIES = int(os.environ.get("UML_RENDER_FIX_RETRIES", 5))
 
 class DiagramPromptBuilder(ABC):

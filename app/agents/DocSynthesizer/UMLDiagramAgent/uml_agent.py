@@ -202,6 +202,8 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         LangSmith and appear directly in the trace UI.
         ``configurable`` carries runtime objects to node functions.
         """
+        from app.config.settings import get_settings
+
         if state is None:
             state = {}
         repo_id = state.get("repository_id") if hasattr(state, "get") else getattr(state, "repository_id", "")
@@ -212,6 +214,7 @@ class UMLDiagramAgent(BaseAgent[UMLDiagramAgentState]):
         cfg: Dict[str, Any] = {
             # ── LangSmith trace metadata ───────────────────────────
             "run_name": "UMLDiagramAgent",
+            "recursion_limit": get_settings().graph_recursion_limit,
             "tags": ["uml-agent", "langgraph", "doc-synthesizer"],
             "metadata": {
                 "agent": "UMLDiagramAgent",
