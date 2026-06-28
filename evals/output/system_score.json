@@ -1,0 +1,165 @@
+{
+  "generated_at": "2026-06-26T00:11:50.221776+00:00",
+  "system_scores": {
+    "init": 0.7938,
+    "update": 0.7101,
+    "overall": 0.7552,
+    "init_repo_count": 7,
+    "update_repo_count": 6
+  },
+  "cohorts": {
+    "initialize": {
+      "repo_count": 7,
+      "overall_average": 0.7938,
+      "category_averages": {
+        "api": 0.808,
+        "readme": 0.697,
+        "uml": 0.7727,
+        "orchestration": 0.9881
+      },
+      "kg_coverage": {
+        "entity_recall_portfolio_average": 0.3258
+      }
+    },
+    "update": {
+      "repo_count": 6,
+      "overall_average": 0.7101,
+      "category_averages": {
+        "api": 0.7969,
+        "readme": 0.6955,
+        "uml": 0.7732,
+        "comments": 0.3844,
+        "changelog": 0.6965,
+        "orchestration": 0.8833
+      },
+      "kg_coverage": {
+        "entity_recall_portfolio_average": 0.3626
+      }
+    }
+  },
+  "agents": {
+    "readme": {
+      "deterministic_mean": 0.6963,
+      "deterministic_repos": 13,
+      "available_ratio": 1.0,
+      "min": 0.6348,
+      "max": 0.7584,
+      "ragas_lane": {
+        "lane": "docs_ragas",
+        "score": 0.7573,
+        "repo_count": 14,
+        "axes": null
+      },
+      "headline_score": 0.6963,
+      "label": "acceptable"
+    },
+    "api": {
+      "deterministic_mean": 0.8024,
+      "deterministic_repos": 12,
+      "available_ratio": 0.9231,
+      "min": 0.7475,
+      "max": 0.8232,
+      "ragas_lane": {
+        "lane": "api_ragas",
+        "score": 0.5171,
+        "repo_count": 13,
+        "axes": null
+      },
+      "headline_score": 0.8024,
+      "label": "good"
+    },
+    "uml": {
+      "deterministic_mean": 0.7729,
+      "deterministic_repos": 12,
+      "available_ratio": 0.9231,
+      "min": 0.7041,
+      "max": 0.8276,
+      "ragas_lane": {
+        "lane": "uml_ragas",
+        "score": 0.7204,
+        "repo_count": 6,
+        "axes": null
+      },
+      "headline_score": 0.7729,
+      "label": "good"
+    },
+    "orchestration": {
+      "deterministic_mean": 0.9397,
+      "deterministic_repos": 13,
+      "available_ratio": 1.0,
+      "min": 0.8,
+      "max": 1.0,
+      "headline_score": 0.9397,
+      "label": "excellent"
+    },
+    "retrieval": {
+      "deterministic_mean": 0.0,
+      "deterministic_repos": 0,
+      "available_ratio": 0.0,
+      "min": null,
+      "max": null,
+      "headline_score": 0.0,
+      "label": "critical"
+    },
+    "comments": {
+      "deterministic_mean": 0.3844,
+      "deterministic_repos": 5,
+      "available_ratio": 0.8333,
+      "min": 0.3069,
+      "max": 0.551,
+      "ragas_lane": {
+        "lane": "comments_ragas",
+        "score": 0.6926,
+        "repo_count": 6,
+        "axes": [
+          "accuracy",
+          "usefulness",
+          "concordance"
+        ]
+      },
+      "headline_score": 0.3844,
+      "label": "very_poor"
+    },
+    "changelog": {
+      "deterministic_mean": 0.6965,
+      "deterministic_repos": 6,
+      "available_ratio": 1.0,
+      "min": 0.6169,
+      "max": 0.7592,
+      "ragas_lane": {
+        "lane": "changelog_ragas",
+        "score": 0.8167,
+        "repo_count": 6,
+        "axes": [
+          "structure",
+          "plausibility",
+          "specificity",
+          "coverage"
+        ]
+      },
+      "headline_score": 0.6965,
+      "label": "acceptable"
+    }
+  },
+  "clear_summary": {
+    "repo_count": 13,
+    "measured_count": 13,
+    "inferred_count": 0,
+    "composite_average": 0.658,
+    "dimension_averages": {
+      "cost": 0.9968,
+      "latency": 0.2399,
+      "efficacy": 0.3738,
+      "assurance": 1.0,
+      "reliability": 0.6795
+    }
+  },
+  "deterministic_report": "update_report.json",
+  "sources": [
+    "audoclyphia_api_quality_report.json",
+    "audoclyphia_changelog_quality_report.json",
+    "audoclyphia_comments_quality_report.json",
+    "audoclyphia_docs_quality_report.json",
+    "audoclyphia_uml_quality_report.json"
+  ]
+}

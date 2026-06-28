@@ -6,7 +6,7 @@ HUGGINGFACE_TASK: "text-generation"
 EMBEDDING_MODEL_NAME: "sentence-transformers/all-mpnet-base-v2"
 CODE_EMBEDDING_MODEL_NAME: "sentence-transformers/all-mpnet-base-v2"
 OPENROUTER_MODEL: "meta-llama/llama-3.3-70b-instruct:free"
-OPENROUTER_EVAL_MODEL: "deepseek/deepseek-v3.2"
+OPENROUTER_EVAL_MODEL: "deepseek/deepseek-v4-flash"
 LOCAL_HF_MODEL: "Qwen/Qwen2.5-3B-Instruct"
 GEMINI_MODEL: "gemini-2.5-flash"
 BENCHMARK_MODELS: "google/gemini-2.5-flash-lite,google/gemini-2.5-flash,qwen/qwen-2.5-72b-instruct,openai/gpt-4o-mini"
@@ -44,3 +44,30 @@ UML_CACHE_DIR: "tests/artifacts/uml"
 SMOKE_MAX_REPOS: 6
 UML_RENDER_FIX_RETRIES: 3
 MERMAID_CHECKER: "mmdc"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Evaluation framework configuration
+#
+# These document the env vars consumed by evals/ (lanes, deterministic runner,
+# and aggregator). The defaults shown are applied in code when the env var is
+# unset; set them in your shell / .env to override.
+# ─────────────────────────────────────────────────────────────────────────────
+EVAL_MAX_REPOS: 10            # cap repos per RAGAS lane for LLM-cost control
+EVAL_JUDGE_RUNS: 1            # pass@k judge runs (1=dev, 3=paper benchmarks)
+EVAL_OUTPUT_PREFIX: "audoclyphia"  # filename prefix for lane reports
+CROSS_REPO_EVAL_DIR: ""       # override orchestrator artifacts root
+CROSS_REPO_EVAL_FILTER: ""    # case-insensitive repo-name substring filter
+
+# Strict quality-floor assertions in lanes (0.0 = never fail on quality; set a
+# fraction like 0.5 for CI gates).
+EVAL_STRICT_ASSERT_COMMENTS: 0.0
+EVAL_STRICT_ASSERT_CHANGEOLOG: 0.0
+
+# Touched-file source for comments eval. EVAL_SKIP_GIT=1 disables upstream
+# cloning and falls back to FALLBACK_FILE_PATTERNS (offline / no network).
+EVAL_SKIP_GIT: ""
+
+# Only audoclyphia-evals_* repos (plus genuine update-run folders) are
+# evaluated. Enforced in evals/loaders.py (_is_eval_repo_dir).
+EVAL_ORG_PREFIX: "audoclyphia-evals_"
+

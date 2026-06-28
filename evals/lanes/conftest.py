@@ -60,11 +60,6 @@ def evaluation_llm(openrouter_config):
 
 @pytest.fixture(scope="session")
 def ragas_llm(openrouter_config):
-    """
-    RAGAS-wrapped LLM for metrics that require BaseRagasLLM
-    (Faithfulness, AnswerRelevancy, ContextPrecision, etc.).
-    """
-    from ragas.llms import LangchainLLMWrapper
-    raw_llm = openrouter_config.get_eval_llm()
-    langchain_llm = getattr(raw_llm, "langchain_llm", raw_llm)
-    return LangchainLLMWrapper(langchain_llm)
+    """RAGAS-wrapped LLM — returned directly from get_eval_llm() which already
+    produces a correctly-configured LangchainLLMWrapper(ChatOpenAI(...))."""
+    return openrouter_config.get_eval_llm()

@@ -43,6 +43,35 @@ UML_RELATION_TYPES: Set[str] = {
 
 MAX_UNDOCUMENTED_LIST = 50
 
+# Patterns for entities that are KG noise, not real documentation targets.
+# A README/UML should never be penalized for not documenting these, and they
+# should not be counted as "hallucinated" mentions either.
+_NOISE_ENTITY_RE = re.compile(
+    r"^(cluster_\d+|"          # auto-generated clustering artifacts (cluster_0..n)
+    r"test[a-z0-9_]*|"         # test identifiers (testaddbatch, test_allocate, ...)
+    r"e2e|"                    # end-to-end test label
+    r"mock[a-z0-9_]*|"         # mocks/stubs
+    r"fake[a-z0-9_]*|"         # fakes
+    r"stub[a-z0-9_]*|"         # stubs
+    r"conftest|"               # pytest fixtures
+    r"_test|"
+    r"_mock)$",
+    re.IGNORECASE,
+)
+
+
+def _is_noise_entity(token: str) -> bool:
+    """Return True for auto-generated / test / mock entities that are not real
+    documentation targets (cluster_0, testaddbatch, e2e, fake*...)."""
+    if not token:
+        return True
+    return bool(_NOISE_ENTITY_RE.match(token))
+
+
+def _filter_noise(tokens: Set[str]) -> Set[str]:
+    """Strip noise entities from a normalized-token set."""
+    return {t for t in tokens if not _is_noise_entity(t)}
+
 
 @dataclass
 class EntityRecord:
@@ -153,19 +182,19 @@ def filter_cohort_by_doc_type(
             and len(rec.normalized) > 2
         }
         if filtered:
-            return filtered
+            return _filter_noise(filtered)
     if fallback_entities:
-        return {
+        return _filter_noise({
             _normalize_token(e)
             for e in fallback_entities
             if _normalize_token(e) and not e.strip().startswith("_") and len(_normalize_token(e)) > 2
-        }
+        })
     if entity_records:
-        return {
+        return _filter_noise({
             rec.normalized
             for rec in entity_records
             if rec.normalized and not rec.name.strip().startswith("_") and len(rec.normalized) > 2
-        }
+        })
     return set()
 
 
@@ -183,13 +212,13 @@ def filter_portfolio_cohort(
             and len(rec.normalized) > 2
         }
         if filtered:
-            return filtered
+            return _filter_noise(filtered)
     if fallback_entities:
-        return {
+        return _filter_noise({
             _normalize_token(e)
             for e in fallback_entities
             if _normalize_token(e) and not e.strip().startswith("_") and len(_normalize_token(e)) > 2
-        }
+        })
     return set()
 
 
@@ -202,19 +231,41 @@ def compute_entity_coverage(
 ) -> EntityCoverageResult:
     """Compute precision (existence_ratio) and recall (entity_recall) vs KG cohort."""
     normalized_mentions = {_normalize_token(e) for e in mentioned_entities}
-    normalized_mentions = {t for t in normalized_mentions if t}
+    # Strip noise tokens (test/cluster/mock) from BOTH mentions and cohort so
+    # the precision signal is fair: a doc is neither rewarded for documenting
+    # test helpers nor penalized for mentioning entities the cohort excludes.
+    normalized_mentions = _filter_noise({t for t in normalized_mentions if t})
     mention_count = len(normalized_mentions)
 
     records = list(entity_records or [])
     cohort_kinds: List[str] = []
+    # Full KG surface (all kinds, noise/FILE filtered) used for PRECISION
+    # (existence_ratio): a doc mentions a real entity if it matches ANY real KG
+    # node, regardless of kind — a README naming a FUNCTION is not a
+    # hallucination just because the README recall cohort is CLASS-scoped.
+    full_kg: Set[str] = set()
+    if records:
+        full_kg = _filter_noise({
+            rec.normalized
+            for rec in records
+            if rec.normalized
+            and rec.kind.upper() not in PORTFOLIO_EXCLUDED_KINDS
+            and not rec.name.strip().startswith("_")
+            and len(rec.normalized) > 2
+        })
+    elif knowledge_graph_entities:
+        full_kg = _filter_noise({
+            _normalize_token(e) for e in knowledge_graph_entities if _normalize_token(e)
+        })
+
     if doc_type and records:
         kinds = DOC_TYPE_EXPECTED_KINDS.get(doc_type, set())
         cohort_kinds = sorted(kinds)
         normalized_kg = filter_cohort_by_doc_type(records, doc_type, knowledge_graph_entities)
     else:
-        normalized_kg = {
+        normalized_kg = _filter_noise({
             _normalize_token(e) for e in (knowledge_graph_entities or set()) if _normalize_token(e)
-        }
+        })
 
     kg_count = len(normalized_kg)
 
@@ -234,11 +285,20 @@ def compute_entity_coverage(
             cohort_kinds=cohort_kinds,
         )
 
-    matches = normalized_mentions & normalized_kg
-    match_count = len(matches)
-    existence_ratio = 1.0 if mention_count == 0 else _safe_div(float(match_count), float(mention_count))
-    entity_recall = _safe_div(float(match_count), float(kg_count))
+    # RECALL: how many doc-type-cohort entities does the doc mention?
+    recall_matches = normalized_mentions & normalized_kg
+    recall_match_count = len(recall_matches)
+    entity_recall = _safe_div(float(recall_match_count), float(kg_count))
 
+    # PRECISION (existence_ratio): how many doc mentions are real entities in the
+    # FULL KG (any kind)? This avoids penalizing a doc for naming entities whose
+    # kind is outside its narrow recall cohort.
+    precision_pool = full_kg if full_kg else normalized_kg
+    precision_matches = normalized_mentions & precision_pool
+    precision_match_count = len(precision_matches)
+    existence_ratio = 1.0 if mention_count == 0 else _safe_div(float(precision_match_count), float(mention_count))
+
+    # For reporting continuity, entity_matches reflects the recall match count.
     undocumented = sorted(normalized_kg - normalized_mentions)[:max_undocumented]
 
     return EntityCoverageResult(
@@ -246,7 +306,7 @@ def compute_entity_coverage(
         existence_ratio=_clamp01(existence_ratio),
         entity_mentions=mention_count,
         kg_entities=kg_count,
-        entity_matches=match_count,
+        entity_matches=recall_match_count,
         truthfulness_validated=1.0,
         undocumented_entities=undocumented,
         cohort_kinds=cohort_kinds,

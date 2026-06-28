@@ -242,11 +242,11 @@ class SectionQualityValidator:
 
 class DocTypeSectionExpectations:
     """Defines section expectations for different doc types dynamically."""
-    
+
     @classmethod
     def get_essential_sections(cls, doc_type: DocType) -> Set[str]:
         """Get essential sections for a doc type (lowercase for matching).
-        
+
         These sections are based on what the README agent actually generates
         (from app/agents/DocSynthesizer/readmeAgent/state.py).
         """
@@ -279,9 +279,9 @@ class DocTypeSectionExpectations:
                 'examples', 'usage'
             },
         }
-        
+
         return expectations.get(doc_type, set())
-    
+
     @classmethod
     def get_recommended_sections(cls, doc_type: DocType) -> Set[str]:
         """Get recommended (optional but good to have) sections."""
@@ -300,18 +300,56 @@ class DocTypeSectionExpectations:
                 'deployment', 'scalability', 'security'
             },
         }
-        
+
         return recommendations.get(doc_type, set())
 
 
 class DynamicSectionValidator:
     """Main validator that coordinates section extraction and validation."""
-    
+
+    # Canonical equivalence groups: heading variants that refer to the same
+    # logical section. Prevents double-penalising a README that has "Quickstart"
+    # when the essential list contains both "quickstart" and "quick start".
+    SECTION_EQUIVALENCE_GROUPS = [
+        {"quickstart", "quick start", "getting started", "getting-started"},
+        {"project_overview", "project overview", "overview", "about", "introduction"},
+        {"title", "title_description", "description"},
+        {"requirements", "dependencies", "prerequisites"},
+        {"installation", "setup", "install", "build"},
+        {"usage", "how to use", "examples"},
+        {"configuration", "config", "settings"},
+        {"api reference", "api documentation", "api", "endpoints"},
+    ]
+
     def __init__(self):
         self.extractor = SectionExtractor()
         self.quality_validator = SectionQualityValidator()
         self.expectations = DocTypeSectionExpectations()
-    
+
+    @staticmethod
+    def _normalize_section_token(name: str) -> str:
+        """Normalize a heading/section name for robust matching.
+
+        Lowercases, then collapses underscores/hyphens/spaces to a single space
+        so that 'project_overview', 'project-overview', and 'Project Overview'
+        all reduce to 'project overview'.
+        """
+        lowered = str(name or "").strip().lower()
+        # Replace underscores and hyphens with spaces, collapse runs of whitespace.
+        normalized = re.sub(r"[_\-]+", " ", lowered)
+        normalized = re.sub(r"\s+", " ", normalized).strip()
+        return normalized
+
+    @classmethod
+    def _build_equivalence_index(cls) -> Dict[str, str]:
+        """Map every variant token to a single canonical key."""
+        index: Dict[str, str] = {}
+        for group in cls.SECTION_EQUIVALENCE_GROUPS:
+            canonical = sorted(group)[0]  # deterministic canonical representative
+            for variant in group:
+                index[cls._normalize_section_token(variant)] = canonical
+        return index
+
     def validate_document(
         self,
         content: str,
@@ -320,7 +358,7 @@ class DynamicSectionValidator:
     ) -> Dict[str, Any]:
         """
         Validate a document's sections dynamically based on doc type.
-        
+
         Returns:
             Dict with validation results including:
             - section_count: Total number of sections
@@ -331,7 +369,7 @@ class DynamicSectionValidator:
             - content_quality_score: Score based on content quality (not just presence)
         """
         sections = self.extractor.extract_sections(content)
-        
+
         if not sections:
             return {
                 "section_count": 0,
@@ -342,39 +380,65 @@ class DynamicSectionValidator:
                 "content_quality_score": 0.0,
                 "issues": ["No sections found in document"]
             }
-        
+
         # Validate each section
         section_validations = []
         for section in sections:
             validation = self.quality_validator.validate_section(section, doc_type, context)
             section_validations.append(validation)
-        
-        # Check essential sections
-        essential_sections = self.expectations.get_essential_sections(doc_type)
-        present_sections = {s.name.lower() for s in sections}
-        essential_present = {
-            es for es in essential_sections
-            if any(es in ps for ps in present_sections)
+
+        # --- Robust essential-section matching ---------------------------------
+        # Normalize present headings (and the H1 title) and collapse equivalent
+        # variants so a README with "Project Overview" / "Quickstart" is not
+        # flagged as missing "project_overview" / "quick start".
+        equiv_index = self._build_equivalence_index()
+
+        def canonicalize(token: str) -> str:
+            norm = self._normalize_section_token(token)
+            return equiv_index.get(norm, norm)
+
+        present_normalized = {
+            canonicalize(s.name) for s in sections if s.name
         }
-        essential_missing = essential_sections - essential_present
-        
+        # Treat the document's first H1 heading as the "title" section if
+        # present (the extractor records it as a section; canonicalize it).
+        title_present = bool(sections) and sections[0].level == 1
+        if title_present:
+            present_normalized.add(canonicalize("title"))
+
+        essential_sections = self.expectations.get_essential_sections(doc_type)
+        # Collapse the essential set itself so duplicate variants (e.g.
+        # quickstart + quick start) only count once.
+        essential_canonical = {canonicalize(es) for es in essential_sections}
+        essential_missing_canonical = essential_canonical - present_normalized
+
+        # Map back to a friendly missing-section label for reporting.
+        canonical_to_label = {}
+        for es in essential_sections:
+            canonical_to_label.setdefault(canonicalize(es), es)
+        essential_missing = sorted(
+            canonical_to_label[c] for c in essential_missing_canonical
+        )
+        essential_present_count = len(essential_canonical) - len(essential_missing_canonical)
+        # ----------------------------------------------------------------------
+
         # Calculate scores
         if section_validations:
             overall_quality = sum(v.score for v in section_validations) / len(section_validations)
         else:
             overall_quality = 0.0
-        
+
         # Content quality score (weighted by section importance)
         essential_score = 0.0
-        if essential_sections:
-            essential_score = len(essential_present) / len(essential_sections)
-        
+        if essential_canonical:
+            essential_score = essential_present_count / len(essential_canonical)
+
         content_quality = 0.7 * overall_quality + 0.3 * essential_score
-        
+
         return {
             "section_count": len(sections),
-            "essential_sections_present": len(essential_present),
-            "essential_sections_missing": list(essential_missing),
+            "essential_sections_present": essential_present_count,
+            "essential_sections_missing": essential_missing,
             "section_validations": [
                 {
                     "section_name": v.section_name,

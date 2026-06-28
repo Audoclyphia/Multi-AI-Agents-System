@@ -1,250 +1,30 @@
 {
   "lane": "clear_metrics",
-  "overall_composite": 0.3248,
-  "repo_count": 25,
-  "measured_count": 7,
-  "inferred_count": 18,
+  "overall_composite": 0.7313,
+  "repo_count": 13,
+  "measured_count": 13,
+  "inferred_count": 0,
   "per_repo": {
-    "AbanobEssam19__Test_DanEvent_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_DanEvent_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.705523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_fuzzy_logic": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_fuzzy_logic",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.707524+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_genetic_algorithm": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_genetic_algorithm",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.709530+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_ml": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_ml",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.715041+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_nn": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_nn",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.717602+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
     "audoclyphia-evals_black": {
       "metrics": {
         "schema_version": "1.0",
         "repo_name": "audoclyphia-evals/black",
-        "run_id": "68e7ed91-2274-44d1-b439-9a5ca1029a56",
-        "recorded_at": "2026-06-15T22:10:44.880361+00:00",
+        "run_id": "5a90b4c9-6f1d-452c-8515-63aee2b60996",
+        "recorded_at": "2026-06-24T11:28:35.944307+00:00",
         "cost": {
-          "total_usd": 0.00085456,
+          "total_usd": 0.0010180800000000002,
           "by_agent": {
-            "doc_synthesizer": 0.00041594,
-            "readme": 0.00043861999999999997
+            "doc_synthesizer": 0.0005870200000000002,
+            "readme": 0.00043106000000000004
           },
           "source": "measured"
         },
         "latency": {
-          "total_seconds": 671.961352,
-          "webhook_to_pr_seconds": 671.961352,
+          "total_seconds": 2992.709188,
+          "webhook_to_pr_seconds": 2992.709188,
           "by_agent": {
-            "doc_synthesizer": 652.3833301067352,
-            "readme": 232.12188839912415
+            "doc_synthesizer": 2971.132839679718,
+            "readme": 327.31848907470703
           },
           "source": "measured"
         },
@@ -265,18 +45,134 @@
           "source": "measured"
         },
         "qa_outcomes": {
-          "qa_verifier_pass_rate": 0.4125,
+          "qa_verifier_pass_rate": 0.538,
           "tier1_pass": 0,
           "tier2_pass": 1,
-          "tier3_pass": 1,
-          "total_artifacts": 14
+          "tier3_pass": 0,
+          "total_artifacts": 49
         }
       },
       "scores": {
-        "composite": 0.6158,
+        "composite": 0.6912,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.4125,
+        "latency_score": 0.5893,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.6667,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_code": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/code",
+        "run_id": "91f34933-fb9d-4746-a4c4-a6c595e38887",
+        "recorded_at": "2026-06-23T15:40:53.745174+00:00",
+        "cost": {
+          "total_usd": 0.0010116400000000003,
+          "by_agent": {
+            "doc_synthesizer": 0.0005058200000000001,
+            "readme": 0.0005058200000000001
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 265.397613,
+          "webhook_to_pr_seconds": 265.397613,
+          "by_agent": {
+            "doc_synthesizer": 248.6070580482483,
+            "readme": 111.13332223892212
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.0,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": false,
+          "M5_qa_tier2_semantic_passed": true,
+          "M6_pr_opened": false,
+          "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.682,
+          "tier1_pass": 0,
+          "tier2_pass": 1,
+          "tier3_pass": 1,
+          "total_artifacts": 1
+        }
+      },
+      "scores": {
+        "composite": 0.7676,
+        "cost_score": 0.5,
+        "latency_score": 0.9712,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.6667,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_code_update": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/code",
+        "run_id": "4fee1918-14d6-4c59-98f1-8f6b32564fb9",
+        "recorded_at": "2026-06-23T19:58:33.057609+00:00",
+        "cost": {
+          "total_usd": 0.0012945800000000003,
+          "by_agent": {
+            "doc_synthesizer": 0.0006371400000000001,
+            "readme": 0.0006116600000000001,
+            "qa_verifier": 4.5780000000000006e-05
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 2863.087988,
+          "webhook_to_pr_seconds": 2863.087988,
+          "by_agent": {
+            "doc_synthesizer": 2529.33921957016,
+            "readme": 436.0581946372986,
+            "qa_verifier": 27.419450044631958
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.0,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": false,
+          "M5_qa_tier2_semantic_passed": true,
+          "M6_pr_opened": false,
+          "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.41574999999999995,
+          "tier1_pass": 0,
+          "tier2_pass": 2,
+          "tier3_pass": 3,
+          "total_artifacts": 17
+        }
+      },
+      "scores": {
+        "composite": 0.6948,
+        "cost_score": 0.5,
+        "latency_score": 0.6074,
+        "efficacy_score": 0.7,
         "assurance_score": 0.6667,
         "reliability_score": 1.0
       },
@@ -328,11 +224,70 @@
         }
       },
       "scores": {
-        "composite": 0.6067,
+        "composite": 0.7733,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.367,
+        "latency_score": 1.0,
+        "efficacy_score": 0.7,
         "assurance_score": 0.6667,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_petclinic-api-gateway_update": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/petclinic-api-gateway",
+        "run_id": "f832ad88-8136-4c67-a596-03bf11e3744a",
+        "recorded_at": "2026-06-24T14:40:57.375988+00:00",
+        "cost": {
+          "total_usd": 0.0011305000000000002,
+          "by_agent": {
+            "doc_synthesizer": 0.0006461000000000001,
+            "readme": 0.0004403,
+            "qa_verifier": 4.41e-05
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 1176.83172,
+          "webhook_to_pr_seconds": 1176.83172,
+          "by_agent": {
+            "doc_synthesizer": 997.934736251831,
+            "readme": 255.78661346435547,
+            "qa_verifier": 32.19864320755005
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.0,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": true,
+          "M5_qa_tier2_semantic_passed": true,
+          "M6_pr_opened": false,
+          "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.37360000000000004,
+          "tier1_pass": 1,
+          "tier2_pass": 2,
+          "tier3_pass": 3,
+          "total_artifacts": 11
+        }
+      },
+      "scores": {
+        "composite": 0.7754,
+        "cost_score": 0.5,
+        "latency_score": 0.8436,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.8333,
         "reliability_score": 1.0
       },
       "data_source": "measured"
@@ -341,20 +296,22 @@
       "metrics": {
         "schema_version": "1.0",
         "repo_name": "audoclyphia-evals/petclinic-customers-service",
-        "run_id": "ae5f4930-fb10-4611-9b21-2c57abdd08da",
-        "recorded_at": "2026-06-13T14:17:37.314752+00:00",
+        "run_id": "96446e3d-76e0-4d2d-abdb-f0b94deb54fe",
+        "recorded_at": "2026-06-24T19:33:56.648458+00:00",
         "cost": {
-          "total_usd": 0.0010414600000000001,
+          "total_usd": 0.0020017200000000002,
           "by_agent": {
-            "doc_synthesizer": 0.0010414600000000001
+            "doc_synthesizer": 0.0014116200000000004,
+            "readme": 0.0005901000000000001
           },
           "source": "measured"
         },
         "latency": {
-          "total_seconds": 0.0,
-          "webhook_to_pr_seconds": 0.0,
+          "total_seconds": 4150.030731,
+          "webhook_to_pr_seconds": 4150.030731,
           "by_agent": {
-            "doc_synthesizer": 861.2405619621277
+            "doc_synthesizer": 4127.500018835068,
+            "readme": 888.584404706955
           },
           "source": "measured"
         },
@@ -370,24 +327,76 @@
           "M2_kg_context_retrieved": true,
           "M3_all_agents_produced_output": true,
           "M4_qa_tier1_syntax_passed": false,
-          "M5_qa_tier2_semantic_passed": true,
+          "M5_qa_tier2_semantic_passed": false,
+          "M6_pr_opened": false,
+          "source": "measured"
+        }
+      },
+      "scores": {
+        "composite": 0.6254,
+        "cost_score": 0.5,
+        "latency_score": 0.4272,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.5,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_petclinic-customers-service_update": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/petclinic-customers-service",
+        "run_id": "ebccd55d-6e19-4318-8219-a552c73011be",
+        "recorded_at": "2026-06-24T15:08:54.270221+00:00",
+        "cost": {
+          "total_usd": 0.0011487000000000003,
+          "by_agent": {
+            "doc_synthesizer": 0.0006388200000000001,
+            "readme": 0.0005097400000000001,
+            "qa_verifier": 1.4e-07
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 1799.107012,
+          "webhook_to_pr_seconds": 1799.107012,
+          "by_agent": {
+            "doc_synthesizer": 1471.8658838272095,
+            "readme": 328.2289516925812,
+            "qa_verifier": 45.66297912597656
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.3333333333333333,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": false,
+          "M5_qa_tier2_semantic_passed": false,
           "M6_pr_opened": false,
           "source": "measured"
         },
         "qa_outcomes": {
-          "qa_verifier_pass_rate": 0.458,
+          "qa_verifier_pass_rate": 0.18566666666666665,
           "tier1_pass": 0,
-          "tier2_pass": 2,
+          "tier2_pass": 0,
           "tier3_pass": 2,
-          "total_artifacts": 3
+          "total_artifacts": 7
         }
       },
       "scores": {
-        "composite": 0.6249,
+        "composite": 0.6913,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.458,
-        "assurance_score": 0.6667,
+        "latency_score": 0.7564,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.5,
         "reliability_score": 1.0
       },
       "data_source": "measured"
@@ -438,10 +447,69 @@
         }
       },
       "scores": {
-        "composite": 0.6416,
+        "composite": 0.7733,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.5413,
+        "latency_score": 1.0,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.6667,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_petclinic-vets-service_update": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/petclinic-vets-service",
+        "run_id": "4ba74bf2-86f2-4c64-95cf-ec7a94baaa32",
+        "recorded_at": "2026-06-24T14:58:23.453547+00:00",
+        "cost": {
+          "total_usd": 0.00087122,
+          "by_agent": {
+            "doc_synthesizer": 0.00045962000000000005,
+            "readme": 0.00037618000000000005,
+            "qa_verifier": 3.542e-05
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 1045.41747,
+          "webhook_to_pr_seconds": 1045.41747,
+          "by_agent": {
+            "doc_synthesizer": 705.4508581161499,
+            "readme": 86.19836449623108,
+            "qa_verifier": 16.907361268997192
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.0,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": false,
+          "M5_qa_tier2_semantic_passed": true,
+          "M6_pr_opened": false,
+          "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.494,
+          "tier1_pass": 0,
+          "tier2_pass": 2,
+          "tier3_pass": 1,
+          "total_artifacts": 7
+        }
+      },
+      "scores": {
+        "composite": 0.7457,
+        "cost_score": 0.5,
+        "latency_score": 0.862,
+        "efficacy_score": 0.7,
         "assurance_score": 0.6667,
         "reliability_score": 1.0
       },
@@ -493,11 +561,70 @@
         }
       },
       "scores": {
-        "composite": 0.6291,
+        "composite": 0.7733,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.4787,
+        "latency_score": 1.0,
+        "efficacy_score": 0.7,
         "assurance_score": 0.6667,
+        "reliability_score": 1.0
+      },
+      "data_source": "measured"
+    },
+    "audoclyphia-evals_petclinic-visits-service_update": {
+      "metrics": {
+        "schema_version": "1.0",
+        "repo_name": "audoclyphia-evals/petclinic-visits-service",
+        "run_id": "d35ed077-ebbe-4525-a6a4-7fb9f3a7b731",
+        "recorded_at": "2026-06-24T15:41:17.277944+00:00",
+        "cost": {
+          "total_usd": 0.0019287800000000002,
+          "by_agent": {
+            "doc_synthesizer": 0.0010145800000000002,
+            "readme": 0.0008723400000000002,
+            "qa_verifier": 4.186e-05
+          },
+          "source": "measured"
+        },
+        "latency": {
+          "total_seconds": 3326.716546,
+          "webhook_to_pr_seconds": 3326.716546,
+          "by_agent": {
+            "doc_synthesizer": 2546.3840095996857,
+            "readme": 629.4663047790527,
+            "qa_verifier": 17.964882850646973
+          },
+          "source": "measured"
+        },
+        "reliability": {
+          "agent_failure_rate": 0.0,
+          "retry_rate": 0.0,
+          "doc_generation_success_rate": 1.0,
+          "failed_agents": [],
+          "source": "measured"
+        },
+        "milestones": {
+          "M1_task_classified": true,
+          "M2_kg_context_retrieved": true,
+          "M3_all_agents_produced_output": true,
+          "M4_qa_tier1_syntax_passed": true,
+          "M5_qa_tier2_semantic_passed": true,
+          "M6_pr_opened": false,
+          "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.3946666666666667,
+          "tier1_pass": 1,
+          "tier2_pass": 1,
+          "tier3_pass": 2,
+          "total_artifacts": 10
+        }
+      },
+      "scores": {
+        "composite": 0.7152,
+        "cost_score": 0.5,
+        "latency_score": 0.5425,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.8333,
         "reliability_score": 1.0
       },
       "data_source": "measured"
@@ -550,30 +677,38 @@
         }
       },
       "scores": {
-        "composite": 0.6016,
+        "composite": 0.7021,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.3413,
+        "latency_score": 0.6438,
+        "efficacy_score": 0.7,
         "assurance_score": 0.6667,
         "reliability_score": 1.0
       },
       "data_source": "measured"
     },
-    "Daniel-Sameh_GitHub-App-Integration-": {
+    "audoclyphia-evals_spdlog_update": {
       "metrics": {
         "schema_version": "1.0",
-        "repo_name": "Daniel-Sameh/GitHub-App-Integration-",
-        "run_id": "d44d8097-6011-48c5-ab04-b64d88decdcc",
-        "recorded_at": "2026-06-12T20:54:18.058036+00:00",
+        "repo_name": "audoclyphia-evals/spdlog",
+        "run_id": "aafd913e-dd8c-4fc5-b42b-55c8947298a8",
+        "recorded_at": "2026-06-24T14:38:50.783017+00:00",
         "cost": {
-          "total_usd": 0,
-          "by_agent": {},
+          "total_usd": 0.0017873800000000003,
+          "by_agent": {
+            "doc_synthesizer": 0.0008731800000000002,
+            "readme": 0.0008731800000000002,
+            "qa_verifier": 4.1020000000000004e-05
+          },
           "source": "measured"
         },
         "latency": {
-          "total_seconds": 0.0,
-          "webhook_to_pr_seconds": 0.0,
-          "by_agent": {},
+          "total_seconds": 1054.145523,
+          "webhook_to_pr_seconds": 1054.145523,
+          "by_agent": {
+            "doc_synthesizer": 938.4283633232117,
+            "readme": 234.88499665260315,
+            "qa_verifier": 20.833228826522827
+          },
           "source": "measured"
         },
         "reliability": {
@@ -587,594 +722,29 @@
           "M1_task_classified": true,
           "M2_kg_context_retrieved": true,
           "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": false,
-          "M5_qa_tier2_semantic_passed": false,
+          "M4_qa_tier1_syntax_passed": true,
+          "M5_qa_tier2_semantic_passed": true,
           "M6_pr_opened": false,
           "source": "measured"
+        },
+        "qa_outcomes": {
+          "qa_verifier_pass_rate": 0.37124999999999997,
+          "tier1_pass": 1,
+          "tier2_pass": 2,
+          "tier3_pass": 1,
+          "total_artifacts": 13
         }
       },
       "scores": {
-        "composite": 0.5,
+        "composite": 0.7788,
         "cost_score": 0.5,
-        "latency_score": 0.5,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.5,
+        "latency_score": 0.8608,
+        "efficacy_score": 0.7,
+        "assurance_score": 0.8333,
         "reliability_score": 1.0
       },
       "data_source": "measured"
-    },
-    "AbanobEssam19__Test_LMS": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_LMS",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.711530+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_LMS_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_LMS_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.713530+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19_Test_fuzzy_logic": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19_Test_fuzzy_logic",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.696513+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19_Test_genetic_algorithm": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19_Test_genetic_algorithm",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.698519+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19_Test_LMS": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19_Test_LMS",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.700523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19_Test_ml": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19_Test_ml",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.701523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19_Test_nn": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19_Test_nn",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.703523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_DanEvent": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_DanEvent",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.704523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": true,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2333,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.1667,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_fuzzy_logic_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_fuzzy_logic_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.708523+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_genetic_algorithm_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_genetic_algorithm_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.710530+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_ml_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_ml_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.716041+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "AbanobEssam19__Test_nn_update": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "AbanobEssam19__Test_nn_update",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.718605+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
-    },
-    "test_comments_changelog": {
-      "metrics": {
-        "schema_version": "1.0",
-        "repo_name": "test_comments_changelog",
-        "run_id": "inferred",
-        "recorded_at": "2026-06-17T20:25:51.719612+00:00",
-        "cost": {
-          "total_usd": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "latency": {
-          "total_seconds": null,
-          "webhook_to_pr_seconds": null,
-          "by_agent": {},
-          "source": "unavailable"
-        },
-        "reliability": {
-          "agent_failure_rate": null,
-          "retry_rate": null,
-          "doc_generation_success_rate": 1.0,
-          "failed_agents": [],
-          "source": "inferred"
-        },
-        "milestones": {
-          "M1_task_classified": null,
-          "M2_kg_context_retrieved": null,
-          "M3_all_agents_produced_output": false,
-          "M4_qa_tier1_syntax_passed": null,
-          "M5_qa_tier2_semantic_passed": null,
-          "M6_pr_opened": null,
-          "source": "inferred"
-        }
-      },
-      "scores": {
-        "composite": 0.2,
-        "cost_score": 0.0,
-        "latency_score": 0.0,
-        "efficacy_score": 0.0,
-        "assurance_score": 0.0,
-        "reliability_score": 1.0
-      },
-      "data_source": "inferred"
     }
   },
-  "generated_at": "2026-06-17T20:25:51.720612+00:00"
+  "generated_at": "2026-06-27T16:10:14.218544+00:00"
 }

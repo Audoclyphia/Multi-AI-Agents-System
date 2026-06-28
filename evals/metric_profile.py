@@ -56,19 +56,20 @@ DEFAULT_METRIC_PROFILE: Dict[str, Any] = {
         },
         "uml": {
             "base_metric_weights": {
+                # SVG renderability is intentionally NOT a scored dimension: the
+                # evaluator has no Mermaid renderer wired in, so it cannot produce
+                # or validate SVGs. Scoring renderability would penalise every
+                # repo for an artefact the eval itself cannot generate. Mermaid
+                # syntactic validity + structural depth are the renderability
+                # proxies used instead.
                 "syntax_ratio": 0.35,
-                "non_empty_ratio": 0.20,
+                "non_empty_ratio": 0.15,
                 "error_free_ratio": 0.20,
                 "relation_ratio": 0.15,
-                "svg_render_success_ratio": 0.10,  # Low weight: system embeds diagrams in markdown, not standalone SVGs
+                "structural_depth_ratio": 0.15,
             },
             "truthfulness_weight": 0.15,
             "recall_weight": 0.12,
-            "renderability_policy": {
-                "mode": "soft_penalty",  # Soft penalty rather than hard cap for markdown-embedded diagrams
-                "hard_cap": 0.90,
-                "soft_penalty_alpha": 0.10,  # Very small penalty: only standalone .mmd without SVG pair
-            },
         },
 
         "orchestration": {
@@ -213,35 +214,6 @@ def normalize_metric_profile(profile: Mapping[str, Any]) -> Dict[str, Any]:
                 1.0,
             )
 
-        if category_name == "uml":
-            default_policy = default_block.get("renderability_policy", {})
-            current_policy = current_block.get("renderability_policy", {})
-            if not isinstance(current_policy, dict):
-                current_policy = {}
-
-            mode = str(current_policy.get("mode", default_policy.get("mode", "hard_cap"))).strip().lower()
-            if mode not in {"hard_cap", "soft_penalty"}:
-                mode = "hard_cap"
-
-            hard_cap = _clamp(
-                _coerce_positive_float(current_policy.get("hard_cap"), float(default_policy.get("hard_cap", 0.69))),
-                0.0,
-                1.0,
-            )
-            soft_penalty_alpha = _clamp(
-                _coerce_positive_float(
-                    current_policy.get("soft_penalty_alpha"),
-                    float(default_policy.get("soft_penalty_alpha", 0.20)),
-                ),
-                0.0,
-                1.0,
-            )
-            current_block["renderability_policy"] = {
-                "mode": mode,
-                "hard_cap": hard_cap,
-                "soft_penalty_alpha": soft_penalty_alpha,
-            }
-
         categories[category_name] = current_block
 
     normalized["categories"] = categories
@@ -331,34 +303,6 @@ def get_recall_weight(
     return _clamp(value, 0.0, 1.0)
 
 
-def get_uml_renderability_policy(profile: Mapping[str, Any]) -> Dict[str, float | str]:
-    """Return normalized UML renderability policy block from profile."""
-    defaults = DEFAULT_METRIC_PROFILE["categories"]["uml"]["renderability_policy"]
-    categories = profile.get("categories", {})
-    if not isinstance(categories, dict):
-        return dict(defaults)
-    uml_block = categories.get("uml", {})
-    if not isinstance(uml_block, dict):
-        return dict(defaults)
-    policy = uml_block.get("renderability_policy", {})
-    if not isinstance(policy, dict):
-        return dict(defaults)
-
-    mode = str(policy.get("mode", defaults["mode"])).strip().lower()
-    if mode not in {"hard_cap", "soft_penalty"}:
-        mode = str(defaults["mode"])
-
-    return {
-        "mode": mode,
-        "hard_cap": _clamp(_coerce_positive_float(policy.get("hard_cap"), float(defaults["hard_cap"])), 0.0, 1.0),
-        "soft_penalty_alpha": _clamp(
-            _coerce_positive_float(policy.get("soft_penalty_alpha"), float(defaults["soft_penalty_alpha"])),
-            0.0,
-            1.0,
-        ),
-    }
-
-
 def metric_profile_summary(profile: Mapping[str, Any]) -> Dict[str, Any]:
     """Return compact profile summary embedded in evaluator reports."""
     return {
@@ -389,5 +333,4 @@ def metric_profile_summary(profile: Mapping[str, Any]) -> Dict[str, Any]:
             "comments": get_recall_weight(profile, "comments", 0.10),
             "changelog": get_recall_weight(profile, "changelog", 0.10),
         },
-        "uml_renderability_policy": get_uml_renderability_policy(profile),
     }

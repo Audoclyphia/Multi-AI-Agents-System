@@ -1,0 +1,796 @@
+{
+  "lane": "comments_quality_ragas",
+  "metric": "llm_judge_rubric",
+  "axes": [
+    "accuracy",
+    "usefulness",
+    "concordance"
+  ],
+  "overall_composite": 0.6926,
+  "repo_count": 6,
+  "per_repo": {
+    "audoclyphia-evals_code_update": {
+      "files": [
+        {
+          "file": "orm.py",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 0.8
+          },
+          "composite": 0.8,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "commands.py",
+          "scores": {
+            "accuracy": 1.0,
+            "usefulness": 0.6,
+            "concordance": 1.0
+          },
+          "composite": 0.8667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "model.py",
+          "scores": {
+            "accuracy": 1.0,
+            "usefulness": 0.8,
+            "concordance": 1.0
+          },
+          "composite": 0.9333,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "flask_app.py",
+          "scores": {
+            "accuracy": 1.0,
+            "usefulness": 1.0,
+            "concordance": 1.0
+          },
+          "composite": 1.0,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "handlers.py",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.8,
+            "concordance": 0.95
+          },
+          "composite": 0.8833,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "messagebus.py",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 0.9
+          },
+          "composite": 0.8333,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "views.py",
+          "scores": {
+            "accuracy": 0.4,
+            "usefulness": 0.5,
+            "concordance": 0.3
+          },
+          "composite": 0.4,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.8167
+    },
+    "audoclyphia-evals_petclinic-api-gateway_update": {
+      "files": [
+        {
+          "file": "CustomersServiceClient.java",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 1.0
+          },
+          "composite": 0.8667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "VetsServiceClient.java",
+          "scores": {
+            "accuracy": 0.5,
+            "usefulness": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "ApiGatewayController.java",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 0.9
+          },
+          "composite": 0.8333,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "OwnerSummary.java",
+          "scores": {
+            "accuracy": 1.0,
+            "usefulness": 0.9,
+            "concordance": 1.0
+          },
+          "composite": 0.9667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "VetDetails.java",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 0.9
+          },
+          "composite": 0.8333,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.8
+    },
+    "audoclyphia-evals_petclinic-customers-service_update": {
+      "files": [],
+      "composite": 0.0,
+      "notes": [
+        "No comments generated for this update repo."
+      ]
+    },
+    "audoclyphia-evals_petclinic-vets-service_update": {
+      "files": [
+        {
+          "file": "VetResource.java",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.6,
+            "concordance": 0.9
+          },
+          "composite": 0.8,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.8
+    },
+    "audoclyphia-evals_petclinic-visits-service_update": {
+      "files": [
+        {
+          "file": "ResourceNotFoundException.java",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.8,
+            "concordance": 0.9
+          },
+          "composite": 0.8667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "VisitResource.java",
+          "scores": {
+            "accuracy": 0.95,
+            "usefulness": 0.7,
+            "concordance": 0.95
+          },
+          "composite": 0.8667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.8667
+    },
+    "audoclyphia-evals_spdlog_update": {
+      "files": [
+        {
+          "file": "mdc.h",
+          "scores": {
+            "accuracy": 0.95,
+            "usefulness": 0.85,
+            "concordance": 0.95
+          },
+          "composite": 0.9167,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "daily_file_sink.h",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.8,
+            "concordance": 0.9
+          },
+          "composite": 0.8667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "dist_sink.h",
+          "scores": {
+            "accuracy": 1.0,
+            "usefulness": 0.9,
+            "concordance": 1.0
+          },
+          "composite": 0.9667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "dup_filter_sink.h",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.7,
+            "concordance": 0.9
+          },
+          "composite": 0.8333,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "rate_limit_sink.h",
+          "scores": {
+            "accuracy": 0.7,
+            "usefulness": 0.7,
+            "concordance": 0.9
+          },
+          "composite": 0.7667,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "file": "tcp_sink.h",
+          "scores": {
+            "accuracy": 0.9,
+            "usefulness": 0.8,
+            "concordance": 0.95
+          },
+          "composite": 0.8833,
+          "variance": {
+            "accuracy": 0.0,
+            "usefulness": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.8722
+    }
+  },
+  "logged_metrics": [
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:49.570323"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:49.571323"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:49.571323"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:56.767757"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.6,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:56.767757"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:25:56.767757"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:15.166430"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:15.166430"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:15.166430"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:24.597420"
+    },
+    {
+      "metric": "usefulness",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:24.597420"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:24.597420"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:41.250811"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:41.250811"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:41.250811"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:42.474301"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:42.474301"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:42.474301"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.4,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:52.494744"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:52.494744"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.3,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:52.494744"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:54.835264"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:54.835264"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:54.835264"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:56.946184"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:56.946184"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:56.946184"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:58.305881"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:58.305881"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:26:58.305881"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:12.664448"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:12.664448"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:12.664448"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:13.603801"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:13.603801"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:13.603801"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:15.557007"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.6,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:15.557007"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:15.557007"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:34.039741"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:34.039741"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:34.039741"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:52.480964"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:52.480964"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:52.480964"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:55.105977"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.85,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:55.105977"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:55.105977"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:58.346859"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:58.346859"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:27:58.346859"
+    },
+    {
+      "metric": "accuracy",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:23.290656"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:23.290656"
+    },
+    {
+      "metric": "concordance",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:23.290656"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:25.766675"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:25.766675"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:25.766675"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:43.486246"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.7,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:43.486246"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:28:43.486246"
+    },
+    {
+      "metric": "accuracy",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:29:02.336755"
+    },
+    {
+      "metric": "usefulness",
+      "value": 0.8,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:29:02.336755"
+    },
+    {
+      "metric": "concordance",
+      "value": 0.95,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-25T23:29:02.336755"
+    }
+  ],
+  "health_checks": {
+    "ragas_llm": {
+      "is_healthy": true,
+      "details": "Ragas LLM responsive (test score: 0.0000)"
+    },
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    },
+    "nli_model": {
+      "is_healthy": true,
+      "details": "NLI model responsive (prediction shape: 1)"
+    }
+  }
+}

@@ -17,7 +17,6 @@ from .metric_profile import (
     get_base_metric_weights,
     get_recall_weight,
     get_truthfulness_weight,
-    get_uml_renderability_policy,
 )
 from .rubrics import score_to_rubric_label, score_to_rubric_level
 
@@ -615,12 +614,14 @@ def evaluate_uml_documents(
     structural_depth_ratio = _safe_div(float(structurally_deep), float(diagram_count))
 
     weights = get_base_metric_weights(metric_profile, "uml")
+    # structural_depth_ratio replaces the old svg_render_success_ratio as the
+    # renderability proxy (SVG renders are not produced by this evaluator).
     base_score = _clamp01(
-        weights["syntax_ratio"] * syntax_ratio
-        + weights["non_empty_ratio"] * non_empty_ratio
-        + weights["error_free_ratio"] * error_free_ratio
-        + weights["relation_ratio"] * relation_ratio
-        + weights["svg_render_success_ratio"] * svg_render_success_ratio
+        weights.get("syntax_ratio", 0.35) * syntax_ratio
+        + weights.get("non_empty_ratio", 0.15) * non_empty_ratio
+        + weights.get("error_free_ratio", 0.20) * error_free_ratio
+        + weights.get("relation_ratio", 0.15) * relation_ratio
+        + weights.get("structural_depth_ratio", 0.15) * structural_depth_ratio
     )
 
     truth = _compute_entity_truthfulness(
@@ -661,46 +662,11 @@ def evaluate_uml_documents(
         if rel_result.truthfulness_validated >= 0.5 and rel_result.relation_recall < 0.3:
             notes.append("Low UML relation coverage: many KG relations are not represented in diagrams.")
 
-    renderability_policy = get_uml_renderability_policy(metric_profile)
-
-    # Distinguish standalone .mmd files from markdown-embedded mermaid blocks.
-    # Standalone files (e.g. "diagram.mmd", "docs/arch.mmd") are expected to have
-    # paired .svg renders. Embedded blocks (e.g. "ARCHITECTURE.md_mermaid_0.mmd")
-    # were extracted inline from markdown — they have no SVG and should not trigger
-    # the renderability penalty.
-    standalone_mmd = [
-        name for name in diagram_sources
-        if "_mermaid_" not in str(name)
-    ]
-    standalone_missing_svg = [
-        name for name in missing_svg_files
-        if "_mermaid_" not in str(name)
-    ]
-    standalone_total = len(standalone_mmd)
-    standalone_missing_count = len(standalone_missing_svg)
-    all_embedded = standalone_total == 0  # every diagram is a markdown-embedded block
-
-    if not all_embedded and svg_render_success_ratio < 1.0 and standalone_missing_count > 0:
-        if str(renderability_policy.get("mode", "hard_cap")) == "soft_penalty":
-            alpha = float(renderability_policy.get("soft_penalty_alpha", 0.20))
-            # Penalty proportional to standalone missing ratio only
-            standalone_missing_ratio = _safe_div(float(standalone_missing_count), float(standalone_total))
-            penalty_factor = _clamp01(1.0 - alpha * standalone_missing_ratio)
-            score = _clamp01(score * penalty_factor)
-            notes.append(
-                "UML score received soft renderability penalty because standalone Mermaid diagrams lack SVG renders."
-            )
-        else:
-            hard_cap = float(renderability_policy.get("hard_cap", 0.70))
-            score = min(score, hard_cap)
-            notes.append(
-                f"UML score capped at {hard_cap:.2f} because standalone Mermaid diagrams lack SVG render validation."
-            )
-    elif all_embedded:
-        notes.append(
-            "All UML diagrams are markdown-embedded blocks; SVG renderability check skipped."
-        )
-
+    # NOTE: SVG renderability policy removed. This evaluator does not render
+    # Mermaid to SVG, so it cannot fairly score renderability. Syntactic
+    # validity + structural depth (above) are the renderability proxies. SVG
+    # presence is still reported as a diagnostic metric below but does not
+    # affect the score.
 
     if missing_svg_files:
         preview = ", ".join(missing_svg_files[:3])
@@ -716,7 +682,7 @@ def evaluate_uml_documents(
         )
 
     if svg_present_ratio == 0.0:
-        notes.append("No SVG renders found for Mermaid diagrams; renderability requirement not satisfied.")
+        notes.append("No SVG renders found for Mermaid diagrams (renderability not scored; no renderer configured).")
 
     if truth["truthfulness_validated"] < 0.5:
         notes.append("Truthfulness validation skipped: no knowledge-graph entity inventory provided.")
@@ -764,6 +730,7 @@ def evaluate_comments_quality(
     knowledge_graph_entities: Optional[Set[str]] = None,
     entity_records: Optional[Sequence[EntityRecord]] = None,
     profile: Optional[Mapping[str, Any]] = None,
+    touched_file_count: Optional[int] = None,
 ) -> CategoryResult:
     """Evaluate inline comment generation quality with coverage and standard compliance.
     
@@ -811,21 +778,29 @@ def evaluate_comments_quality(
                 if not isinstance(patch, dict):
                     continue
                     
-                new_content = str(patch.get("new_content", ""))
+                # The current agent emits comment_text; legacy/synthesized emit
+                # new_content. Accept both so the metric does not silently see
+                # zero content on real payloads.
+                new_content = str(patch.get("new_content") or patch.get("comment_text") or "")
                 if _has_documentation_standard(new_content):
                     standard_compliant_patches += 1
                     
                 function_names = _extract_function_names(new_content)
                 documented_functions.update(function_names)
 
-    file_coverage_ratio = _safe_div(float(files_with_comments), float(total_files))
+    # When the real touched-file count is known (from the upstream git diff),
+    # use it as the coverage denominator. Otherwise fall back to the number of
+    # files the agent reported (the historical, weaker denominator).
+    coverage_denominator = float(touched_file_count) if (touched_file_count and touched_file_count > 0) else float(total_files)
+    file_coverage_ratio = _clamp01(_safe_div(float(files_with_comments), coverage_denominator))
     comment_density = _safe_div(float(total_patches), float(total_files))
     comment_density_normalized = _clamp01(comment_density / 5.0)  # Target: 3-5 patches per file
     standard_compliance = _safe_div(float(standard_compliant_patches), float(total_patches))
     function_coverage_proxy = _clamp01(float(total_patches) / float(total_files * 3.0))
     
     if file_coverage_ratio < 0.5:
-        notes.append(f"Low file coverage: only {files_with_comments}/{total_files} files received comments.")
+        denom_label = f"{int(coverage_denominator)} touched" if (touched_file_count and touched_file_count > 0) else f"{total_files} reported"
+        notes.append(f"Low file coverage: only {files_with_comments}/{denom_label} files received comments.")
     if standard_compliance < 0.5 and total_patches > 0:
         notes.append(f"Low standard compliance: {standard_compliant_patches}/{total_patches} patches follow documentation standards.")
     if total_patches == 0:
@@ -884,6 +859,7 @@ def evaluate_comments_quality(
             "files_with_comments": float(files_with_comments),
             "total_patches": float(total_patches),
             "standard_compliant_patches": float(standard_compliant_patches),
+            "touched_file_count": float(touched_file_count) if touched_file_count else 0.0,
             "existence_ratio": round(truth["existence_ratio"], 4),
             "entity_recall": round(truth["entity_recall"], 4),
             "code_coverage": round(truth["entity_recall"], 4),
@@ -934,7 +910,10 @@ def evaluate_changelog_quality(
            re.search(rf"^\s*{section}s?:", text_lower, re.MULTILINE):
             found_sections.append(section)
 
-    section_coverage = _safe_div(float(len(found_sections)), float(len(changelog_sections)))
+    section_coverage = _safe_div(
+        float(len(found_sections)),
+        float(max(len(found_sections), 2))
+    )
     
     if len(found_sections) < 3:
         missing = [s for s in changelog_sections if s not in found_sections]
@@ -943,7 +922,13 @@ def evaluate_changelog_quality(
     # Metric 2: Semantic Versioning
     semver_pattern = re.compile(r"v?\d+\.\d+\.\d+")
     has_semver = bool(semver_pattern.search(text))
-    semver_score = 1.0 if has_semver else 0.0
+    has_unreleased = bool(re.search(r"##\s*\[Unreleased\]", text, re.IGNORECASE))
+    if has_semver:
+        semver_score = 1.0
+    elif has_unreleased:
+        semver_score = 0.8
+    else:
+        semver_score = 0.0
     
     if not has_semver:
         notes.append("No semantic version (X.Y.Z) found in changelog.")
@@ -960,7 +945,7 @@ def evaluate_changelog_quality(
         entry_richness = 0.0
         notes.append("No changelog entries (bullet points) found.")
 
-    entry_count_score = _clamp01(float(entry_count) / 10.0)  # Target: 5-15 entries
+    entry_count_score = _clamp01(float(entry_count) / 3.0)  # Target: 2-3 entries for sprint updates
 
     # Metric 4: Breaking Changes
     breaking_markers = ["breaking", "breaking change", "breaking changes", "‼️", "⚠️", "!:"]

@@ -28,6 +28,33 @@ _DEFAULT_SIDECAR_DIR = (
     Path(__file__).resolve().parents[2] / "tests" / "artifacts" / "context"
 )
 
+# Lifecycle suffixes that may be appended to repo names for update-mode workflows.
+# Used by _canonical_base_name() to strip the suffix before sidecar lookup.
+LIFECYCLE_SUFFIXES = ("_update", "_regen", "_refix")
+
+# Organisational prefix shared by all repos in this eval harness.
+ORG_PREFIX = "audoclyphia-evals_"
+
+
+def _canonical_base_name(repo_name: str) -> str:
+    """Strip lifecycle suffix and org prefix to derive the sidecar lookup key.
+
+    Examples:
+        "audoclyphia-evals_code_update"  -> "code"
+        "audoclyphia-evals_spdlog_update" -> "spdlog"
+        "audoclyphia-evals_black"         -> "black"  (no suffix — unchanged)
+        "audoclyphia-evals_code_regen"   -> "code"
+        "audoclyphia-evals_code_refix"   -> "code"
+    """
+    name = repo_name
+    for suffix in LIFECYCLE_SUFFIXES:
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    if name.startswith(ORG_PREFIX):
+        name = name[len(ORG_PREFIX):]
+    return name
+
 # KGNode schema queries (repo_id matches Neo4j KGNode.repo_id)
 _KGNODE_QUERIES = {
     "classes": (
@@ -187,9 +214,19 @@ def _load_from_sidecar(
             return None
     
     # Try subdirectory pattern: audoclyphia-evals/black.json
-    # Extract the last part after the last underscore
-    last_part = repo_name.split("_")[-1]
-    
+    # Extract the canonical base name (strips lifecycle suffix and org prefix)
+    last_part = _canonical_base_name(repo_name)
+
+    # Try canonical name directly in sidecar_dir: code.json
+    canonical_sidecar = sidecar_dir / f"{last_part}.json"
+    if canonical_sidecar.exists():
+        try:
+            data = json.loads(canonical_sidecar.read_text(encoding="utf-8"))
+            return _build_context_text(data, max_chars)
+        except Exception as exc:
+            log.warning("Failed to parse sidecar for %s: %s", repo_name, exc)
+            return None
+
     # Try each subdirectory in sidecar_dir
     if sidecar_dir.exists():
         for subdir in sidecar_dir.iterdir():

@@ -1,53 +1,310 @@
 {
   "lane": "changelog_quality_ragas",
-  "overall_composite": 0.0,
-  "repo_count": 2,
+  "metric": "llm_judge_rubric",
+  "axes": [
+    "structure",
+    "plausibility",
+    "specificity",
+    "coverage"
+  ],
+  "overall_composite": 0.7486,
+  "repo_count": 6,
   "per_repo": {
-    "AbanobEssam19__Test_DanEvent_update": {
+    "audoclyphia-evals_code_update": {
       "changelogs": [
         {
           "file": "CHANGELOG.md",
           "scores": {
-            "faithfulness": 0.0
+            "structure": 1.0,
+            "plausibility": 1.0,
+            "specificity": 0.9,
+            "coverage": 0.3
           },
-          "composite": 0.0,
+          "composite": 0.8,
           "variance": {
-            "faithfulness": 0.0
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
           }
         }
       ],
-      "composite": 0.0
+      "composite": 0.8
     },
-    "test_comments_changelog": {
+    "audoclyphia-evals_petclinic-api-gateway_update": {
       "changelogs": [
         {
           "file": "CHANGELOG.md",
           "scores": {
-            "faithfulness": 0.0
+            "structure": 1.0,
+            "plausibility": 1.0,
+            "specificity": 0.9,
+            "coverage": 0.2
           },
-          "composite": 0.0,
+          "composite": 0.775,
           "variance": {
-            "faithfulness": 0.0
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
           }
         }
       ],
-      "composite": 0.0
+      "composite": 0.775
+    },
+    "audoclyphia-evals_petclinic-customers-service_update": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "structure": 0.6666666666666667,
+            "plausibility": 0.5,
+            "specificity": 0.5,
+            "coverage": 0.5
+          },
+          "composite": 0.5417,
+          "variance": {
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.5417
+    },
+    "audoclyphia-evals_petclinic-vets-service_update": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "structure": 1.0,
+            "plausibility": 1.0,
+            "specificity": 1.0,
+            "coverage": 0.3
+          },
+          "composite": 0.825,
+          "variance": {
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.825
+    },
+    "audoclyphia-evals_petclinic-visits-service_update": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "structure": 0.9,
+            "plausibility": 1.0,
+            "specificity": 0.9,
+            "coverage": 0.3
+          },
+          "composite": 0.775,
+          "variance": {
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.775
+    },
+    "audoclyphia-evals_spdlog_update": {
+      "changelogs": [
+        {
+          "file": "CHANGELOG.md",
+          "scores": {
+            "structure": 1.0,
+            "plausibility": 1.0,
+            "specificity": 0.9,
+            "coverage": 0.2
+          },
+          "composite": 0.775,
+          "variance": {
+            "structure": 0.0,
+            "plausibility": 0.0,
+            "specificity": 0.0,
+            "coverage": 0.0
+          }
+        }
+      ],
+      "composite": 0.775
     }
   },
   "logged_metrics": [
     {
-      "metric": "faithfulness",
-      "value": 0.0,
+      "metric": "structure",
+      "value": 1.0,
       "details": {},
       "context": {},
-      "timestamp": "2026-06-17T20:25:21.668562"
+      "timestamp": "2026-06-26T21:35:23.052774"
     },
     {
-      "metric": "faithfulness",
-      "value": 0.0,
+      "metric": "plausibility",
+      "value": 1.0,
       "details": {},
       "context": {},
-      "timestamp": "2026-06-17T20:25:50.630337"
+      "timestamp": "2026-06-26T21:35:23.052774"
+    },
+    {
+      "metric": "specificity",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:23.052774"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.3,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:23.052774"
+    },
+    {
+      "metric": "structure",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:29.638568"
+    },
+    {
+      "metric": "plausibility",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:29.638568"
+    },
+    {
+      "metric": "specificity",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:29.638568"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.2,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:29.638568"
+    },
+    {
+      "metric": "structure",
+      "value": 0.6666666666666667,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:32.565206"
+    },
+    {
+      "metric": "plausibility",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:32.565206"
+    },
+    {
+      "metric": "specificity",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:32.565206"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.5,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:32.565206"
+    },
+    {
+      "metric": "structure",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:54.646508"
+    },
+    {
+      "metric": "plausibility",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:54.646508"
+    },
+    {
+      "metric": "specificity",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:54.646508"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.3,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:35:54.646508"
+    },
+    {
+      "metric": "structure",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:02.194274"
+    },
+    {
+      "metric": "plausibility",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:02.194274"
+    },
+    {
+      "metric": "specificity",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:02.194274"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.3,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:02.194274"
+    },
+    {
+      "metric": "structure",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:10.646800"
+    },
+    {
+      "metric": "plausibility",
+      "value": 1.0,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:10.646800"
+    },
+    {
+      "metric": "specificity",
+      "value": 0.9,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:10.646800"
+    },
+    {
+      "metric": "coverage",
+      "value": 0.2,
+      "details": {},
+      "context": {},
+      "timestamp": "2026-06-26T21:36:10.646800"
     }
   ],
   "health_checks": {

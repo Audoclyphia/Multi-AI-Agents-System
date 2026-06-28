@@ -165,6 +165,11 @@ def main() -> int:
                     repo_artifacts.knowledge_graph_entities,
                     entity_records,
                     metric_profile,
+                    touched_file_count=(
+                        len(repo_artifacts.touched_files)
+                        if repo_artifacts.touched_files
+                        else None
+                    ),
                 )
                 if repo_artifacts.lifecycle_stage == "update"
                 else _unavailable("Comments not generated during initialization.")
@@ -299,7 +304,64 @@ def _build_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
         cohorts[stage] = _aggregate_summary(subset)
 
     summary["cohorts"] = cohorts
+    summary["agent_scorecard"] = _build_agent_scorecard(repo_reports)
+
+    # Three headline system scores derived from the cohorts.
+    init_avg = cohorts.get("initialize", {}).get("overall_average", 0.0)
+    update_avg = cohorts.get("update", {}).get("overall_average", 0.0)
+    summary["system_scores"] = {
+        "init_score": round(init_avg, 4),
+        "update_score": round(update_avg, 4),
+        "overall_score": round(summary["overall_average"], 4),
+        "init_repo_count": cohorts.get("initialize", {}).get("repo_count", 0),
+        "update_repo_count": cohorts.get("update", {}).get("repo_count", 0),
+    }
     return summary
+
+
+def _build_agent_scorecard(repo_reports: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Per-agent (per-category) scorecard across all repos where it ran.
+
+    For each category (readme/api/uml/comments/changelog/orchestration/retrieval)
+    reports: how many repos it ran in, mean/min/max score, and the fraction of
+    candidate repos where it was available (available_ratio). This directly
+    answers "which agent is weakest" for the report.
+    """
+    # Candidate denominator per category = repos where the category COULD have
+    # run. Comments/changelog only apply to update repos; everything else
+    # applies to all repos.
+    update_repos = [r for r in repo_reports if r.get("lifecycle_stage") == "update"]
+    all_count = len(repo_reports)
+    update_count = len(update_repos)
+
+    scorecard: Dict[str, Dict[str, Any]] = {}
+    for category in ("readme", "api", "uml", "orchestration", "retrieval", "comments", "changelog"):
+        denominator = update_count if category in ("comments", "changelog") else all_count
+        scores: List[float] = []
+        for repo in repo_reports:
+            cat = repo["categories"].get(category, {})
+            if cat.get("available", False):
+                scores.append(float(cat["score"]))
+        if scores:
+            entry = {
+                "repos_evaluated": len(scores),
+                "candidate_repos": denominator,
+                "available_ratio": round(len(scores) / denominator, 4) if denominator else 0.0,
+                "mean_score": round(sum(scores) / len(scores), 4),
+                "min_score": round(min(scores), 4),
+                "max_score": round(max(scores), 4),
+            }
+        else:
+            entry = {
+                "repos_evaluated": 0,
+                "candidate_repos": denominator,
+                "available_ratio": 0.0,
+                "mean_score": 0.0,
+                "min_score": None,
+                "max_score": None,
+            }
+        scorecard[category] = entry
+    return scorecard
 
 
 def _aggregate_summary(repo_reports: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -362,6 +424,25 @@ def _print_console_summary(report: Dict[str, Any], output_path: Path) -> None:
         print("Category averages:")
         for category_name in sorted(category_averages):
             print(f"  {category_name}: {category_averages[category_name]:.4f}")
+
+    system_scores = summary.get("system_scores", {})
+    if system_scores:
+        print("\nSystem scores")
+        print("-------------")
+        print(f"  Init score:    {system_scores['init_score']:.4f} ({system_scores['init_repo_count']} repos)")
+        print(f"  Update score:  {system_scores['update_score']:.4f} ({system_scores['update_repo_count']} repos)")
+        print(f"  Overall score: {system_scores['overall_score']:.4f}")
+
+    scorecard = summary.get("agent_scorecard", {})
+    if scorecard:
+        print("\nPer-agent scorecard (mean over repos where agent ran)")
+        print("------------------------------------------------------")
+        for category in ("readme", "api", "uml", "orchestration", "retrieval", "comments", "changelog"):
+            entry = scorecard.get(category, {})
+            mean = entry.get("mean_score", 0.0)
+            avail = entry.get("available_ratio", 0.0)
+            n = entry.get("repos_evaluated", 0)
+            print(f"  {category:14s}: {mean:.4f}  ({n} repos, available {avail:.0%})")
 
     # Print CLEAR metrics summary if available
     clear_summary = report.get("clear_summary", {})

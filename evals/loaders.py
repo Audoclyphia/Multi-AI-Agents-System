@@ -117,6 +117,11 @@ class RepoArtifacts:
     retrieval_context_source: Optional[str] = None
     lifecycle_stage: str = "unknown"
     experiment_batch: Optional[str] = None
+    # Real list of source files touched in this update run (from upstream git
+    # diff). Used as the denominator for comment file_coverage_ratio so the
+    # metric reflects coverage of actually-changed files, not whatever the
+    # agent happened to report. None when no manifest is available.
+    touched_files: Optional[List[str]] = None
 
     @property
     def has_any_payload(self) -> bool:
@@ -149,7 +154,6 @@ class RepoArtifacts:
         for name in sorted(self.diagram_sources.keys()):
             hasher.update(name.encode("utf-8"))
             hasher.update(self.diagram_sources[name].encode("utf-8"))
-        hasher.update((self.changelog_text or "").encode("utf-8"))
         return hasher.hexdigest()
 
 
@@ -196,6 +200,12 @@ def discover_artifact_repositories(
         fingerprint = artifacts.content_fingerprint
         if fingerprint in seen_fingerprints:
             first_name = seen_fingerprints[fingerprint]
+            # Keep both if lifecycle stages differ
+            first_artifact = next((a for a in results if a.repo_name == first_name), None)
+            if first_artifact and artifacts.lifecycle_stage != first_artifact.lifecycle_stage:
+                seen_fingerprints[fingerprint] = repo_name  # update to latest
+                results.append(artifacts)
+                continue
             print(
                 f"  [dedup] Skipping '{repo_name}': identical content to "
                 f"'{first_name}' (fingerprint match)"
@@ -214,22 +224,123 @@ def _iter_candidate_repo_dirs(
     artifacts_root: Path,
     include_experiments: bool,
 ) -> List[Path]:
-    """Enumerate direct repo dirs plus optional experiments/* nested repos."""
+    """Enumerate direct repo dirs plus optional experiments/* nested repos.
+
+    Only audoclyphia-evals_* folders (and genuine update-run folders) pass the
+    allowlist below. This excludes the experiment/personal/mock pollution that
+    was inflating repo_count and corrupting aggregates (AbanobEssam19*,
+    Daniel-Sameh_*, test_*, OLD*, NEW*, owner_repo, empty dirs).
+    """
     candidates: List[Path] = []
     for path in sorted(p for p in artifacts_root.iterdir() if p.is_dir()):
         if path.name.lower() != "experiments":
-            candidates.append(path)
+            if _is_eval_repo_dir(path):
+                candidates.append(path)
             continue
 
         if not include_experiments:
             continue
 
         for batch_dir in sorted(p for p in path.iterdir() if p.is_dir()):
-            nested = [p for p in sorted(batch_dir.iterdir()) if p.is_dir()]
+            nested = [p for p in sorted(batch_dir.iterdir()) if p.is_dir() and _is_eval_repo_dir(p)]
             if nested:
                 candidates.extend(nested)
 
     return candidates
+
+
+# Org prefix for the canonical eval repos. Non-matching folders are only kept
+# when they provably ran the update workflow (CHANGELOG + valid orchestrator).
+EVAL_ORG_PREFIX = "audoclyphia-evals_"
+
+# Known experiment / personal / fixture org prefixes that must NEVER be
+# evaluated, even if they happen to contain a genuine update-run result.
+# These were the pollution source inflating repo_count from ~13 to ~67.
+_EXCLUDED_ORG_PREFIXES = (
+    "abanobessam19",     # experiment batches (both __ and _ spellings)
+    "daniel-sameh_",     # personal repos
+    "test_comments",     # mock fixtures
+    "test_",             # generic test fixtures
+    "owner_repo",        # placeholder run
+)
+
+
+def _is_eval_repo_dir(repo_dir: Path) -> bool:
+    """Allowlist: audoclyphia-evals_* OR a genuine update-run folder.
+
+    A genuine update-run folder must have BOTH a CHANGELOG.md and a valid
+    orchestrator result with task_type=='update'. This keeps real update
+    outputs from other orgs while excluding experiments/personal/mock dirs.
+    """
+    name = repo_dir.name
+    lowered = name.lower()
+
+    # Hard exclusion for known experiment/personal/mock orgs regardless of
+    # their contents.
+    if any(lowered.startswith(prefix) for prefix in _EXCLUDED_ORG_PREFIXES):
+        return False
+
+    if name.startswith(EVAL_ORG_PREFIX):
+        # Still drop OLD*/NEW* prefixed variants even inside the org prefix.
+        if lowered.startswith("old" + EVAL_ORG_PREFIX) or lowered.startswith("new" + EVAL_ORG_PREFIX):
+            return False
+        return True
+
+    # Non-org folder: only accept if it is a real update run.
+    has_changelog = any(
+        f for f in repo_dir.glob("*.md") if "changelog" in f.name.lower()
+    )
+    if not has_changelog:
+        return False
+    orch: Any = None
+    for candidate in ("orch_init_full_result.json", "orchestrator_output.json"):
+        path = repo_dir / candidate
+        if path.exists():
+            orch = _read_json_like_document(path)
+            if orch is not None:
+                break
+    if not isinstance(orch, dict):
+        return False
+    task_type = str(orch.get("task_type", "")).strip().lower()
+    return task_type in {"update", "regenerate", "refix"}
+
+
+def discover_eval_repos(
+    artifacts_root: Optional[Path] = None,
+    repo_name_filter: Optional[str] = None,
+    max_repos: Optional[int] = None,
+    require_stage: Optional[str] = None,
+) -> List[RepoArtifacts]:
+    """Shared discovery used by BOTH the deterministic evaluator and the RAGAS lanes.
+
+    Applies the same audoclyphia-evals allowlist + genuine-update inclusion +
+    payload guard everywhere, so lanes and the deterministic track can never
+    diverge on which repos count. ``require_stage`` filters by lifecycle
+    ('initialize'/'update'); ``repo_name_filter`` is a case-insensitive
+    substring.
+    """
+    if artifacts_root is None:
+        artifacts_root = default_artifacts_root(_project_root_loaders())
+    normalized_filter = (repo_name_filter or "").strip().lower()
+    artifacts = discover_artifact_repositories(
+        artifacts_root=artifacts_root,
+        repo_name_filter=repo_name_filter,
+        max_repos=max_repos,
+        include_experiments=False,
+    )
+    out: List[RepoArtifacts] = []
+    for art in artifacts:
+        if require_stage and art.lifecycle_stage != require_stage:
+            continue
+        if normalized_filter and normalized_filter not in art.repo_name.lower():
+            continue
+        out.append(art)
+    return out
+
+
+def _project_root_loaders() -> Path:
+    """Return project-root directory (parent of evals package)."""
+    return Path(__file__).resolve().parents[1]
 
 
 def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
@@ -281,6 +392,13 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
     diagram_renders: Dict[str, str] = {}
     for path in sorted(repo_dir.glob("*.svg")):
         diagram_renders[path.name] = _read_text(path)
+
+    # Deduplicate diagram sources by content hash. The same diagram frequently
+    # appears both as a standalone docs/*.mmd file AND as a ```mermaid block
+    # embedded in ARCHITECTURE.md. Counting both inflates diagram_count and
+    # dilutes per-diagram metrics. When two sources share a normalized content
+    # hash, keep the standalone (.mmd) entry and drop the embedded duplicate.
+    diagram_sources = _dedupe_diagram_sources(diagram_sources)
 
     orchestrator_result = None
     for candidate in ("orch_init_full_result.json", "orchestrator_output.json"):
@@ -374,6 +492,13 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
                     if isinstance(sub_agent_results, dict):
                         comments_result = sub_agent_results.get("comments")
 
+    # Normalize the comments payload so the evaluator works regardless of which
+    # agent version produced it. The current agent emits
+    #   file_results[].{file_path, updated_content, patches[].comment_text}
+    # while the evaluator historically read
+    #   file_results[].patches[].new_content.
+    comments_result = _normalize_comments_result(comments_result)
+
     # Extract changelog text
     changelog_text: Optional[str] = None
     # First try standalone CHANGELOG.md file
@@ -414,6 +539,7 @@ def load_repo_artifacts(repo_dir: Path) -> RepoArtifacts:
         retrieval_context_source=retrieval_context_source,
         lifecycle_stage=lifecycle_stage,
         experiment_batch=experiment_batch,
+        touched_files=_load_touched_files_manifest(repo_dir),
     )
 
 
@@ -452,8 +578,8 @@ def _infer_lifecycle_stage(repo_name: str, orchestrator_result: Optional[Mapping
     if "_init" in name or "initialize" in name:
         return "initialize"
     
-    # Audoclyphia evals are initialize-mode workflows
-    if "audoclyphia-evals" in name:
+    # Audoclyphia evals without _update suffix are initialize-mode workflows
+    if "audoclyphia-evals" in name and "_update" not in name:
         return "initialize"
 
     return "unknown"
@@ -483,13 +609,54 @@ def _synthesize_orchestrator_result_from_clear_metrics(
     if diagram_sources:
         agents_ran.append("uml")
 
+    # Add changelog if CHANGELOG.md exists
+    changelog_path = next(
+        (repo_dir / name for name in ("CHANGELOG.md", "changelog.md", "CHANGELOG")
+         if (repo_dir / name).exists()),
+        None,
+    )
+    if changelog_path is not None:
+        agents_ran.append("changelog")
+
+    # Add comments if source files matching fallback patterns exist
+    from evals.lanes.test_comments_quality import FALLBACK_FILE_PATTERNS
+    repo_name = repo_dir.name
+    fallback_patterns = FALLBACK_FILE_PATTERNS.get(repo_name, [])
+    found_files = []
+    for pattern in fallback_patterns:
+        fpath = repo_dir / pattern
+        if fpath.exists():
+            try:
+                content = fpath.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                content = ""
+            found_files.append({
+                "file": pattern,
+                "patches": [{"new_content": content[:3000]}],
+            })
+
+    if found_files:
+        agents_ran.append("comments")
+
     # Inferred sub_agent_results
     sub_agent_results = {}
     for agent in agents_ran:
-        sub_agent_results[agent] = {
-            "status": "success",
-            "message": "Synthesized from clear_metrics and file existence"
-        }
+        if agent == "changelog":
+            sub_agent_results[agent] = {
+                "status": "success",
+                "message": "Synthesized from CHANGELOG.md file existence"
+            }
+        elif agent == "comments":
+            sub_agent_results[agent] = {
+                "status": "success",
+                "message": "Synthesized from fallback source file existence",
+                "file_results": found_files,
+            }
+        else:
+            sub_agent_results[agent] = {
+                "status": "success",
+                "message": "Synthesized from clear_metrics and file existence"
+            }
 
     # Inferred doc_synthesizer status
     doc_synth_status = "success"
@@ -530,6 +697,133 @@ def _infer_experiment_batch(repo_dir: Path) -> Optional[str]:
     for idx, part in enumerate(lower_parts):
         if part == "experiments" and idx + 1 < len(parts):
             return parts[idx + 1]
+    return None
+
+
+def _normalize_comments_result(
+    comments_result: Optional[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Normalize a comments-agent payload so evaluate_comments_quality can read it.
+
+    Handles three known shapes:
+      1. Current agent: file_results[].{file_path, updated_content,
+         patches[].comment_text}
+      2. Legacy / synthesized: file_results[].patches[].new_content
+      3. Flat: top-level patches[].{comment_text, file_path}
+
+    Produces a single shape where each ``file_results[].patches[].new_content``
+    is populated, so the deterministic evaluator does not silently see zero
+    patches (which was the root cause of the always-unavailable comments
+    category). Top-level ``status`` is preserved.
+    """
+    if not isinstance(comments_result, dict):
+        return comments_result
+
+    file_results = comments_result.get("file_results")
+    if not isinstance(file_results, list):
+        # Some payloads keep a flat patches[] at the top level; regroup by
+        # file_path so the evaluator's per-file loop has something to walk.
+        flat_patches = comments_result.get("patches")
+        if isinstance(flat_patches, list) and flat_patches:
+            by_file: Dict[str, List[Dict[str, Any]]] = {}
+            for patch in flat_patches:
+                if not isinstance(patch, dict):
+                    continue
+                fp = patch.get("file_path") or "unknown"
+                by_file.setdefault(fp, []).append(patch)
+            file_results = [
+                {"file_path": fp, "patches": patches} for fp, patches in by_file.items()
+            ]
+            normalized = dict(comments_result)
+            normalized["file_results"] = file_results
+            return normalized
+        return comments_result
+
+    normalized_file_results: List[Dict[str, Any]] = []
+    for fr in file_results:
+        if not isinstance(fr, dict):
+            continue
+        patches = fr.get("patches")
+        if not isinstance(patches, list):
+            patches = []
+        normalized_patches: List[Dict[str, Any]] = []
+        for patch in patches:
+            if not isinstance(patch, dict):
+                continue
+            new_patch = dict(patch)
+            # Backfill new_content from comment_text / updated_content so the
+            # evaluator's new_content-based logic works on current payloads.
+            if "new_content" not in new_patch:
+                new_patch["new_content"] = (
+                    patch.get("comment_text")
+                    or fr.get("updated_content")
+                    or ""
+                )
+            normalized_patches.append(new_patch)
+        new_fr = dict(fr)
+        new_fr["patches"] = normalized_patches
+        normalized_file_results.append(new_fr)
+
+    normalized = dict(comments_result)
+    normalized["file_results"] = normalized_file_results
+    return normalized
+
+
+def _dedupe_diagram_sources(diagram_sources: Dict[str, str]) -> Dict[str, str]:
+    """Collapse diagrams that appear as both standalone .mmd and markdown-embedded.
+
+    The loader discovers the same diagram twice when a repo stores
+    ``docs/foo.mmd`` AND embeds an identical ```` ```mermaid ```` block inside
+    ``ARCHITECTURE.md``. Counting both inflates diagram_count and dilutes
+    per-diagram metrics (syntax_ratio, relation_ratio, etc.). This dedupes by a
+    normalized content hash, preferring the standalone ``.mmd`` entry (cleaner
+    name, the canonical artifact) when a collision occurs.
+    """
+    def _content_key(text: str) -> str:
+        # Normalize whitespace so trivial formatting differences don't defeat dedup.
+        normalized = re.sub(r"\s+", " ", str(text or "")).strip().lower()
+        return hashlib.sha256(normalized.encode("utf-8", errors="ignore")).hexdigest()
+
+    keys_by_hash: Dict[str, str] = {}
+    deduped: Dict[str, str] = {}
+    for name, content in diagram_sources.items():
+        h = _content_key(content)
+        if h in keys_by_hash:
+            existing_name = keys_by_hash[h]
+            # Prefer the standalone .mmd file name over the embedded _mermaid_ name.
+            is_standalone = "_mermaid_" not in str(name)
+            existing_is_standalone = "_mermaid_" not in str(existing_name)
+            if is_standalone and not existing_is_standalone:
+                # Replace the embedded duplicate with the standalone entry.
+                deduped.pop(existing_name, None)
+                deduped[name] = content
+                keys_by_hash[h] = name
+            # else: keep the existing entry, drop this duplicate.
+            continue
+        keys_by_hash[h] = name
+        deduped[name] = content
+    return deduped
+
+
+def _load_touched_files_manifest(repo_dir: Path) -> Optional[List[str]]:
+    """Load the real touched-file list for an update repo, if a manifest exists.
+
+    Reads ``touched_files.json`` (written by evals.diff_source from an upstream
+    git diff). Returns the ``changed_files`` (or ``touched_files``) list, or
+    None when no manifest is present.
+    """
+    manifest = repo_dir / "touched_files.json"
+    if not manifest.exists():
+        return None
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8", errors="ignore"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    raw = data.get("touched_files") or data.get("changed_files")
+    if isinstance(raw, list):
+        return [str(p) for p in raw if isinstance(p, str) and p]
     return None
 
 
