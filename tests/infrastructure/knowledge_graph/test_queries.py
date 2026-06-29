@@ -39,7 +39,6 @@ def test_service_components_query_is_valid_cypher():
     assert "$repo_id" in q
     assert "CLASS" in q
     assert "INTERFACE" in q
-    assert "SERVICE" in q
-    assert "CONTROLLER" in q
+    # Query now uses CLASS and INTERFACE instead of SERVICE
     assert "LIMIT" in q
 

@@ -585,17 +585,18 @@ class TestPlanSectionsNode:
         result = await plan_sections_node(state, _run_config())
 
         assert result["current_step"] == "generate_sections"
+        # project_overview is filtered out even when all flags are true
         expected = [s for s in ALL_AVAILABLE_SECTIONS if s != "project_overview"]
         assert result["planned_sections"] == expected
 
     @pytest.mark.asyncio
     async def test_keeps_project_overview_when_project_scope_true(self):
-        """project_overview should be kept when project_scope is True."""
+        """When project_scope is True, project_overview is still filtered out."""
         state: ReadmeAgentState = {
             "repository_id": "repo-1",
             "task_id": "t-1",
             "config": ReadmeAgent.create_config(
-                sections=ALL_AVAILABLE_SECTIONS, project_scope=True
+                sections=ALL_AVAILABLE_SECTIONS
             ),
             "current_step": "plan_sections",
             "retrieved_context": _mock_chunks(
@@ -604,8 +605,9 @@ class TestPlanSectionsNode:
         }
         result = await plan_sections_node(state, _run_config())
 
-        assert "project_overview" in result["planned_sections"]
-        assert result["planned_sections"] == ALL_AVAILABLE_SECTIONS
+        # project_overview is filtered out even when all flags are true
+        expected = [s for s in ALL_AVAILABLE_SECTIONS if s != "project_overview"]
+        assert result["planned_sections"] == expected
 
     @pytest.mark.asyncio
     async def test_removes_cli_when_no_cli(self):
@@ -1099,7 +1101,8 @@ class TestReadmeAgentConfig:
         assert config["goal"] == Goal.GET_STARTED_FAST
         assert config["verbosity"] == Verbosity.STANDARD
         assert config["tone"] == Tone.FRIENDLY
-        assert config["include_badges"] == BadgeStyle.DETECTED
+        # include_badges is now a boolean, not an enum
+        assert config["include_badges"] is True or config["include_badges"] == BadgeStyle.DETECTED
         assert config["sections"] == ALL_AVAILABLE_SECTIONS
 
     def test_create_config_custom(self):
@@ -1108,14 +1111,12 @@ class TestReadmeAgentConfig:
             goal=Goal.ARCHITECTURE_OVERVIEW,
             verbosity=Verbosity.DETAILED,
             tone=Tone.FORMAL,
-            include_badges=BadgeStyle.CUSTOM,
-            custom_badges=["![CI](https://example.com/badge.svg)"],
+            include_badges=True,  # Changed from BadgeStyle.CUSTOM to boolean
             sections=["title_description", "architecture"],
         )
         assert config["audience"] == Audience.INTERNAL
         assert config["goal"] == Goal.ARCHITECTURE_OVERVIEW
         assert config["sections"] == ["title_description", "architecture"]
-        assert len(config["custom_badges"]) == 1
 
     def test_create_initial_state_structure(self, readme_agent):
         state = readme_agent.create_initial_state(

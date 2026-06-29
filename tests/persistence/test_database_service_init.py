@@ -20,11 +20,16 @@ def test_missing_keys_raises_error():
         DatabaseService.get_client()
 
 @patch.dict(os.environ, {
-    "SUPABASE_POSTGRES_PROJECT_URL": "http://localhost", 
+    "SUPABASE_POSTGRES_PROJECT_URL": "http://localhost",
     "SUPABASE_SERVICE_ROLE_KEY": "secret",
     "SUPABASE_ANON_KEY": "anon"
 }, clear=True)
 @patch("app.infrastructure.persistence.relational_db.database_service.create_client")
 def test_prefers_service_role_key(mock_create_client):
     DatabaseService.get_client()
-    mock_create_client.assert_called_once_with("http://localhost", "secret")
+    # Supabase client now includes options parameter
+    mock_create_client.assert_called_once()
+    args, kwargs = mock_create_client.call_args
+    assert args[0] == "http://localhost"
+    assert args[1] == "secret"
+    assert "options" in kwargs

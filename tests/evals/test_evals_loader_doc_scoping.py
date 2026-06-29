@@ -57,29 +57,29 @@ def test_load_repo_artifacts_extracts_document_type_kg_entities(tmp_path):
 def test_discover_artifact_repositories_reads_nested_experiments(tmp_path):
     artifacts_root = tmp_path / "orchestrator"
 
-    nested_repo = artifacts_root / "experiments" / "7" / "NestedRepo"
+    nested_repo = artifacts_root / "experiments" / "7" / "audoclyphia-evals_NestedRepo"
     nested_repo.mkdir(parents=True)
     (nested_repo / "README.md").write_text("# Nested\n", encoding="utf-8")
 
-    direct_repo = artifacts_root / "DirectRepo"
+    direct_repo = artifacts_root / "audoclyphia-evals_DirectRepo"
     direct_repo.mkdir(parents=True)
     (direct_repo / "README.md").write_text("# Direct\n", encoding="utf-8")
 
     discovered = discover_artifact_repositories(artifacts_root)
     discovered_names = {repo.repo_name for repo in discovered}
 
-    assert "NestedRepo" in discovered_names
-    assert "DirectRepo" in discovered_names
+    assert "audoclyphia-evals_NestedRepo" in discovered_names
+    assert "audoclyphia-evals_DirectRepo" in discovered_names
 
 
 def test_discover_artifact_repositories_root_only_excludes_experiments(tmp_path):
     artifacts_root = tmp_path / "orchestrator"
 
-    nested_repo = artifacts_root / "experiments" / "7" / "NestedRepo"
+    nested_repo = artifacts_root / "experiments" / "7" / "audoclyphia-evals_NestedRepo"
     nested_repo.mkdir(parents=True)
     (nested_repo / "README.md").write_text("# Nested\n", encoding="utf-8")
 
-    direct_repo = artifacts_root / "DirectRepo"
+    direct_repo = artifacts_root / "audoclyphia-evals_DirectRepo"
     direct_repo.mkdir(parents=True)
     (direct_repo / "README.md").write_text("# Direct\n", encoding="utf-8")
 
@@ -89,8 +89,8 @@ def test_discover_artifact_repositories_root_only_excludes_experiments(tmp_path)
     )
     discovered_names = {repo.repo_name for repo in discovered}
 
-    assert "DirectRepo" in discovered_names
-    assert "NestedRepo" not in discovered_names
+    assert "audoclyphia-evals_DirectRepo" in discovered_names
+    assert "audoclyphia-evals_NestedRepo" not in discovered_names
 
 
 def test_load_repo_artifacts_reads_explicit_entities_by_document_type_payload(tmp_path):

@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, MagicMock
 
 @pytest.mark.asyncio
 async def test_build_context_node_adds_cross_repo_topology():
@@ -13,7 +13,7 @@ async def test_build_context_node_adds_cross_repo_topology():
     with patch(
         "app.agents.DocSynthesizer.nodes.fetch_cross_repo_topology",
         new=AsyncMock(return_value=fake_topology),
-    ):
+    ), patch("app.infrastructure.knowledge_graph.neo4j.Neo4jKG"):
         state = {
             "repository_id": "owner/svc-a",
             "task_id": "t1",

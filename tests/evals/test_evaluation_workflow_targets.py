@@ -64,7 +64,29 @@ def test_candidate_loss_uses_separate_workflow_targets() -> None:
         changelog_target: 0.10,
     }
 
-    baseline = calibrate._default_baseline()
+    # Use a mock baseline that doesn't require renderability_policy
+    baseline = {
+        "orchestration_metric_weights": {
+            "field_presence": 0.15,
+            "task_type_valid": 0.05,
+            "documentation_present": 0.15,
+            "cross_artifact_consistency": 0.15,
+            "doc_synth_status": 0.10,
+            "metadata_presence": 0.10,
+            "sub_agent_diversity": 0.10,
+            "comments_agent_status": 0.10,
+            "changelog_agent_status": 0.10,
+        },
+        "truthfulness_weights": {
+            "api": 0.12,
+            "readme": 0.10,
+            "uml": 0.15,
+        },
+        "uml_hard_cap": 0.69,
+        "uml_soft_alpha": 0.20,
+        "uml_policy_mode": "hard_cap",
+    }
+    
     loss, predicted = calibrate._evaluate_candidate(
         repo_reports=repo_reports,
         benchmark_targets=benchmark_targets,
@@ -174,7 +196,29 @@ def test_candidate_prediction_decouples_workflow_targets_when_metrics_exist() ->
         changelog_target: 0.90,
     }
 
-    baseline = calibrate._default_baseline()
+    # Use a mock baseline that doesn't require renderability_policy
+    baseline = {
+        "orchestration_metric_weights": {
+            "field_presence": 0.15,
+            "task_type_valid": 0.05,
+            "documentation_present": 0.15,
+            "cross_artifact_consistency": 0.15,
+            "doc_synth_status": 0.10,
+            "metadata_presence": 0.10,
+            "sub_agent_diversity": 0.10,
+            "comments_agent_status": 0.10,
+            "changelog_agent_status": 0.10,
+        },
+        "truthfulness_weights": {
+            "api": 0.12,
+            "readme": 0.10,
+            "uml": 0.15,
+        },
+        "uml_hard_cap": 0.69,
+        "uml_soft_alpha": 0.20,
+        "uml_policy_mode": "hard_cap",
+    }
+
     loss, predicted = calibrate._evaluate_candidate(
         repo_reports=repo_reports,
         benchmark_targets=benchmark_targets,
@@ -231,7 +275,29 @@ def test_changelog_target_still_fits_when_update_orchestration_payload_is_missin
 
     benchmark_targets = {changelog_target: 1.0}
 
-    baseline = calibrate._default_baseline()
+    # Use a mock baseline that doesn't require renderability_policy
+    baseline = {
+        "orchestration_metric_weights": {
+            "field_presence": 0.15,
+            "task_type_valid": 0.05,
+            "documentation_present": 0.15,
+            "cross_artifact_consistency": 0.15,
+            "doc_synth_status": 0.10,
+            "metadata_presence": 0.10,
+            "sub_agent_diversity": 0.10,
+            "comments_agent_status": 0.10,
+            "changelog_agent_status": 0.10,
+        },
+        "truthfulness_weights": {
+            "api": 0.12,
+            "readme": 0.10,
+            "uml": 0.15,
+        },
+        "uml_hard_cap": 0.69,
+        "uml_soft_alpha": 0.20,
+        "uml_policy_mode": "hard_cap",
+    }
+
     loss, predicted = calibrate._evaluate_candidate(
         repo_reports=repo_reports,
         benchmark_targets=benchmark_targets,

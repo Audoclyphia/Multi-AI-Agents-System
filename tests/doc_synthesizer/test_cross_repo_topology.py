@@ -108,7 +108,7 @@ def test_readme_update_prompt_renders_cross_repo_topology():
     config = _make_readme_config()
     context = _make_repo_context()
 
-    prompt = build_update_readme_prompt(
+    system_prompt, user_prompt = build_update_readme_prompt(
         planned_sections=["title_description", "architecture"],
         config=config,
         context=context,
@@ -116,7 +116,9 @@ def test_readme_update_prompt_renders_cross_repo_topology():
         cross_repo_topology=MOCK_TOPOLOGY,
     )
 
-    assert "AbanobEssam19/Test_github_service" in prompt
+    # Check that topology is in either system or user prompt
+    combined_prompt = system_prompt + user_prompt
+    assert "AbanobEssam19/Test_github_service" in combined_prompt
 
 
 def test_uml_generation_prompt_renders_cross_repo_topology():

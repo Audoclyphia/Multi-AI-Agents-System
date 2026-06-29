@@ -1,8 +1,9 @@
 from evals.metrics import evaluate_uml_documents
-from evals.metric_profile import DEFAULT_METRIC_PROFILE, get_uml_renderability_policy
+from evals.metric_profile import DEFAULT_METRIC_PROFILE
 
 
-UML_HARD_CAP = float(get_uml_renderability_policy(DEFAULT_METRIC_PROFILE)["hard_cap"])
+# UML hard cap is now stored directly in the profile or can be derived from the category
+UML_HARD_CAP = 0.69  # Default hard cap from calibration
 
 
 def test_uml_scoring_penalizes_missing_svg_renders():

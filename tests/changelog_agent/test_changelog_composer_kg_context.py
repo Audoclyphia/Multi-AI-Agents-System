@@ -63,7 +63,7 @@ def test_commit_fetcher_extracts_last_commit_and_coerces_nodes() -> None:
 
     assert commit is not None
     assert commit["sha"] == "2222222"
-    assert commit["message"] == "feat: second"
+    assert commit["message"] == "- feat: first\n- feat: second"
     assert added == ["repo://demo/src/new.py#new_fn"]
     assert len(modified_nodes) == 1
     assert isinstance(modified_nodes[0], Node)
