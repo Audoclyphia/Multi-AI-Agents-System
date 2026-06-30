@@ -1,0 +1,4 @@
+app/infrastructure/messaging/protobuf/generated/documentation_service_pb2.py
+app/infrastructure/messaging/protobuf/generated/documentation_service_pb2_grpc.py
+scripts/
+tests/
