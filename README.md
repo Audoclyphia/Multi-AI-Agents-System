@@ -1,91 +1,138 @@
 # Multi-AI-Agents-System
 
-This repository implements a multi-agent documentation workflow that consumes repository tasks and generates project artifacts such as README content, UML diagrams, API documentation, inline comments, and changelog output.
+A multi-agent documentation generation system powered by LangGraph, orchestrating specialized AI agents to produce README, API, UML, comment, and changelog documentation from code repositories.
 
-## Documentation index
+![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)
+![Python](https://img.shields.io/badge/python-3.11+-3776AB.svg?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-0.4+-blue.svg?logo=langchain&logoColor=white)
+![Neo4j](https://img.shields.io/badge/Neo4j-5.0+-008CC1.svg?logo=neo4j&logoColor=white)
+![RabbitMQ](https://img.shields.io/badge/RabbitMQ-3.x-FF6600.svg?logo=rabbitmq&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED.svg?logo=docker&logoColor=white)
 
-1. Full codebase reading guide:
-	- [docs/codebase-reading-guide.md](docs/codebase-reading-guide.md)
-2. Orchestrator Agent documentation:
-	- [docs/orchestrator/README.md](docs/orchestrator/README.md)
-	- [docs/orchestrator/architecture.md](docs/orchestrator/architecture.md)
-	- [docs/orchestrator/state.md](docs/orchestrator/state.md)
-	- [docs/orchestrator/nodes.md](docs/orchestrator/nodes.md)
-3. DocSynthesizer Agent documentation:
-	- [docs/docsynthesizer/README.md](docs/docsynthesizer/README.md)
-	- [docs/docsynthesizer/architecture.md](docs/docsynthesizer/architecture.md)
-	- [docs/docsynthesizer/state.md](docs/docsynthesizer/state.md)
-	- [docs/docsynthesizer/nodes.md](docs/docsynthesizer/nodes.md)
-4. UML Diagram Agent documentation:
-	- [docs/docsynthesizer/uml_agent/README.md](docs/docsynthesizer/uml_agent/README.md)
-	- [docs/docsynthesizer/uml_agent/architecture.md](docs/docsynthesizer/uml_agent/architecture.md)
-5. Comment Agent documentation:
-	- [docs/docsynthesizer/comment_agent/README.md](docs/docsynthesizer/comment_agent/README.md)
-6. Latest implementation changelog (Neo4j provider P1 hardening):
-	- [docs/implementation/2026-04-03-neo4j-provider-p1.md](docs/implementation/2026-04-03-neo4j-provider-p1.md)
-7. Latest evaluation implementation batch (document-type KG truthfulness + cohort reporting):
-	- [docs/implementation/2026-04-09-evaluator-document-type-kg-cohorts.md](docs/implementation/2026-04-09-evaluator-document-type-kg-cohorts.md)
-8. Previous implementation batch (Neo4j provider P0 correctness fixes):
-	- [docs/implementation/2026-04-03-neo4j-provider-p0.md](docs/implementation/2026-04-03-neo4j-provider-p0.md)
-9. Evaluation framework and usage:
-	- [evals/README.md](evals/README.md)
-10. Evaluation criteria and reports:
-	- [docs/evaluation](docs/evaluation)
-	- [evaluation](evaluation)
-11. Test suite usage:
-	- [tests/README.md](tests/README.md)
+## Project Overview
 
-## Core runtime flow
+The Multi-AI-Agents-System is a coordinated pipeline of specialized AI agents that generate, validate, and refine software documentation from source code repositories. It leverages a knowledge graph (Neo4j) to maintain structured context about code entities, relationships, and semantics, enabling agents to produce accurate and contextually grounded documentation.
 
-1. `app/main.py` receives and normalizes inbound task payloads.
-2. `app/agents/orchestrator/orchestrator_agent.py` plans and coordinates sub-agent execution.
-3. `app/agents/DocSynthesizer/doc_synthesizer_agent.py` fans out to README/UML/API/Comment sub-agents.
-4. `app/infrastructure/knowledge_graph/neo4j.py` and `app/infrastructure/knowledge_graph/queries.py` provide retrieval context from Neo4j.
-5. Outputs are assembled and emitted as generated documentation artifacts.
+The system is organized around a core orchestrator that dispatches work to domain-specific sub-agents, each responsible for a documentation artifact. A multi-tier QA verification agent evaluates generated output against the knowledge graph, and an evaluation framework provides deterministic quality metrics.
 
-## Quick start
+### Main Components
 
-1. Install dependencies:
+- **Orchestrator** (`app/agents/orchestrator/`) — Core workflow coordinator that classifies intent, schedules agents, and manages state transitions via LangGraph.
+- **DocSynthesizer** (`app/agents/DocSynthesizer/`) — Sub-orchestrator that coordinates four documentation sub-agents:
+  - **CommentAgent** — Policy-based code comment generation with KG-aware context retrieval.
+  - **UMLDiagramAgent** — UML diagram generation (architecture, class, sequence) in Mermaid and PlantUML syntax.
+  - **ApiDocumentationAgent** — OpenAPI specification generation for endpoints.
+  - **ReadmeAgent** — README documentation generation with incremental update support.
+- **QAVerifier** (`app/agents/QAVerifier/`) — Multi-tier quality assurance agent combining deterministic checks and LLM-based judging.
+- **ChangelogComposer** (`app/agents/changelogComposer/`) — Generates changelog entries from GitHub commits.
+- **Knowledge Graph** (`app/infrastructure/knowledge_graph/`) — Neo4j-backed graph storing code entities, relationships, and semantic summaries.
+- **Messaging** (`app/infrastructure/messaging/`) — RabbitMQ service with protobuf serialization for inter-agent communication.
+- **Evaluation Framework** (`evals/`) — Deterministic evaluation of documentation quality with metric computation and coverage analysis.
+
+## Features
+
+- **Multi-agent orchestration** — LangGraph-based workflow coordinating specialized agents for different documentation types (README, API, UML, comments, changelogs).
+- **Knowledge graph integration** — Neo4j-backed graph stores code entities, relationships, and semantics; agents query it for context during generation.
+- **Multi-tier QA verification** — Deterministic checks (entity existence, structural rules, security scanning) combined with LLM-based judging against knowledge graph context, routed through tiers based on scores.
+- **UML diagram generation** — Supports architecture, class, and sequence diagrams in Mermaid and PlantUML syntax with syntax validation via Kroki.
+- **Incremental documentation** — ReadmeAgent supports patch-based updates using diff application for targeted modifications.
+- **Evaluation framework** — Deterministic quality metrics for README, API, UML, changelog, and orchestration results, with coverage analysis against the knowledge graph.
+- **Message-based inter-agent communication** — RabbitMQ service with protobuf serialization and reconnection logic for distributed agent coordination.
+- **Code example validation** — Dynamic extraction and syntax validation of code snippets across Python, JavaScript, JSON, and shell.
+- **Memory management** — Episodic, semantic, and procedural memory support via LangMem for agent learning across runs.
+- **Docker deployment** — Multi-stage Dockerfile with dependency caching, non-root user, and health checks.
+
+## Requirements
+
+- **Python 3.11** or higher
+- **pip** (Python package manager)
+- **Git**
+- **Docker** (optional, for containerized deployment)
+- **Neo4j 5.0+** — Knowledge graph database (required at runtime)
+- **RabbitMQ 3.x** — Message broker (required for inter-agent messaging)
+- **PostgreSQL** (optional) — For LangGraph checkpoint persistence and Supabase memory store
+
+### System Dependencies
+
+- `libpq-dev` (build-time) / `libpq5` (runtime) — PostgreSQL client library
+- `build-essential`, `gcc` — Native build dependencies (for Docker)
+
+## Installation
+
+### From Source
 
 ```bash
+# Clone the repository
+git clone https://github.com/Audoclyphia/Multi-AI-Agents-System.git
+cd Multi-AI-Agents-System
+
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-2. Configure environment values in `.env` (Neo4j, LLM, RabbitMQ, etc.).
-
-3. Run tests:
+### Using Docker
 
 ```bash
+# Build the Docker image
+docker build -t multi-ai-agents-system .
+
+# Run the container
+docker run -d multi-ai-agents-system
+```
+
+The Dockerfile uses a multi-stage build with `uv` for dependency management and runs as a non-root user. The container entry point is `python -m app.main`.
+
+### Verify Installation
+
+```bash
+# Run the test suite
 pytest
 ```
 
-4. Run unified comprehensive evaluation and benchmarks:
+## Quick Start
+
+1. **Install dependencies** as described in the [Installation](#installation) section.
+2. **Ensure infrastructure services are running** (Neo4j, RabbitMQ).
+3. **Run the application**:
 
 ```bash
-python scripts/run_evaluation_suite.py --mode comprehensive --output-prefix latest
+python -m app.main
 ```
 
-5. (Optional) Run deterministic evals only over generated artifacts:
+The entry point is `app/main.py`. The system expects a task (typically a protobuf-encoded message) describing the repository and documentation requirements. The orchestrator classifies the intent, dispatches to the appropriate sub-agents, and produces documentation artifacts.
+
+## Usage
+
+### Running the System
+
+The application is started via the module entry point:
 
 ```bash
+python -m app.main
+```
+
+### Core Workflow
+
+The orchestrator processes incoming tasks through the following pipeline:
+
+1. **Intent Classification** — The `intent_classifier` module determines the type of documentation requested.
+2. **Agent Scheduling** — The orchestrator dispatches work to the appropriate sub-agent(s) (e.g., `DocSynthesizer`, `ChangelogComposer`).
+3. **Documentation Generation** — Sub-agents query the knowledge graph for context and generate documentation using LLM-powered workflows.
+4. **QA Verification** — The `QAVerifier` agent validates generated documentation through multi-tier checks.
+5. **Metrics Emission** — The `clear_metrics_emitter` tracks latency, cost, reliability, and QA outcomes.
+
+### Evaluation
+
+The evaluation framework provides deterministic quality checks:
+
+```bash
+# Run evaluation suite
 python -m evals.run_evals
 ```
 
-## Notes for contributors
+Evaluation lanes cover README, API, UML, changelog, and comment quality. Reports are aggregated via `evals/aggregate_reports.py`.
 
-1. Keep knowledge-graph schema assumptions centralized in `app/infrastructure/knowledge_graph`.
-2. Add or update tests for every behavior change before merging.
-3. Document each implementation batch under `docs/implementation`.
-4. Use the reading guide in [docs/codebase-reading-guide.md](docs/codebase-reading-guide.md) as the canonical onboarding path.
+## Additional Documentation
 
-## Research Papers Implemented
-
-This system incorporates concepts and methodologies from the following research papers:
-
-- **CodeWiki** (arXiv:2510.24428): Hierarchical rubric design and weighted aggregation for documentation evaluation
-- **DocAgent** (arXiv:2504.08725): Multi-agent coordination patterns for documentation generation
-- **Prometheus** (arXiv:2507.19942): Retrieval quality metrics and ablation framing
-- **LLM-based Automated Architecture View Generation** (arXiv:2603.21178): Architecture diagram generation techniques
-- **Integrating Code Metrics into Automated Documentation for Notebooks** (arXiv:2602.08133): Code metrics integration for documentation
-
-See [docs/evaluation/references.md](docs/evaluation/references.md) for detailed paper-to-method transfer matrix and implementation details.
+- [System Architecture](ARCHITECTURE.md) - Provides a high-level understanding of the multi-agent system's structure, components, and integration points, essential for developers and users to grasp the system's design and scalability.
+- [Contributing Guidelines](CONTRIBUTING.md) - Guidelines for developers to contribute to the project, including setup, testing, code standards, and workflow, which is crucial for open-source collaboration and maintaining code quality in this complex system.

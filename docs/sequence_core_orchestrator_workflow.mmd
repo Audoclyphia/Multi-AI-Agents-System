@@ -1,0 +1,32 @@
+sequenceDiagram
+    %% Core Orchestrator Workflow Sequence Diagram
+    %% Based on Cluster_0: Orchestrator module and DocSynthesizer interactions
+    participant TaskSource as "Task Source"
+    participant Orch as "OrchestratorAgent"
+    participant Intent as "IntentClassifier"
+    participant Doc as "DocSynthesizer"
+    participant QA as "QAVerifier"
+    participant Metrics as "CLEARMetricsEmitter"
+    
+    Note over Orch: source: Cluster_0 - Orchestrator workflow
+    TaskSource->>+Orch: receiveTask(task)
+    Orch->>+Intent: classifyIntent(task)
+    Intent-->>-Orch: intent_type
+    
+    alt intent_type == "doc_synthesis"
+        Orch->>+Doc: executeSynthesis(task)
+        Doc->>Doc: retrieveKnowledgeGraphContext()
+        Doc->>Doc: processWithSubAgents()
+        Doc-->>-Orch: synthesisResult
+        
+        Orch->>+QA: verifyDocumentation(synthesisResult)
+        QA->>QA: runVerificationStrategies()
+        QA-->>-Orch: verificationReport
+        
+        Orch->>+Metrics: emitMetrics(synthesisResult, verificationReport)
+        Metrics-->>-Orch: metricsSent
+    else
+        Orch->>Orch: handleOtherIntent()
+    end
+    
+    Orch-->>-TaskSource: finalResult

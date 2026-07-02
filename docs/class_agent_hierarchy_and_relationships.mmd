@@ -1,0 +1,192 @@
+---
+config:
+  layout: elk
+---
+classDiagram
+    direction TB
+
+    namespace base {
+        class BaseAgent {
+            <<Abstract>>
+            +build_workflow()* : StateGraph
+            +execute()* : AgentResult
+            +estimate_tokens()* : int
+            +calculate_cost()* : float
+        }
+    }
+
+    namespace DocSynthesizer {
+        class DocSynthesizerAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class CommentAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class UMLDiagramAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class apiAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class readmeAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class DocSynthesizerState {
+            <<State>>
+        }
+
+        class CommentAgentState {
+            <<State>>
+        }
+
+        class UMLDiagramAgentState {
+            <<State>>
+        }
+
+        class apiAgentState {
+            <<State>>
+        }
+
+        class readmeAgentState {
+            <<State>>
+        }
+
+        class CommentAgentTools {
+            <<Tools>>
+        }
+
+        class UMLDiagramAgentTools {
+            <<Tools>>
+        }
+
+        class apiAgentTools {
+            <<Tools>>
+        }
+
+        class readmeAgentTools {
+            <<Tools>>
+        }
+
+        class DiffApplicator {
+            +apply_diff(original_content: str, diff_str: str) : Optional[str]
+        }
+    }
+
+    namespace UMLDiagramAgent_generators {
+        class BaseGenerator {
+            <<Abstract>>
+        }
+
+        class ClassGenerator {
+            +generate()* : str
+        }
+
+        class ArchitectureGenerator {
+            +generate()* : str
+        }
+
+        class SequenceGenerator {
+            +generate()* : str
+        }
+
+        class MermaidGenerator {
+            +generate()* : str
+        }
+
+        class PlantUMLGenerator {
+            +generate()* : str
+        }
+    }
+
+    namespace orchestrator {
+        class OrchestratorAgent {
+            +build_workflow() : StateGraph
+            +execute() : AgentResult
+        }
+
+        class OrchestratorState {
+            <<State>>
+        }
+    }
+
+    namespace domain {
+        class FileChangeStatus {
+            <<Enumeration>>
+            ADDED
+            MODIFIED
+            DELETED
+            RENAMED
+            COPIED
+        }
+
+        class Node {
+            <<PydanticModel>>
+            uri: str
+        }
+
+        class AgentType {
+            <<Enumeration>>
+        }
+
+        class TaskType {
+            <<Enumeration>>
+        }
+    }
+
+    %% Relationships - Inheritance
+    BaseAgent <|-- DocSynthesizerAgent : inherits
+    BaseAgent <|-- OrchestratorAgent : inherits
+
+    %% DocSynthesizerAgent inherits from BaseAgent (already shown above)
+    DocSynthesizerAgent <|-- CommentAgent : inherits
+    DocSynthesizerAgent <|-- UMLDiagramAgent : inherits
+    DocSynthesizerAgent <|-- apiAgent : inherits
+    DocSynthesizerAgent <|-- readmeAgent : inherits
+
+    %% Relationships - Composition (agents have states)
+    DocSynthesizerAgent *-- DocSynthesizerState : has
+    CommentAgent *-- CommentAgentState : has
+    UMLDiagramAgent *-- UMLDiagramAgentState : has
+    apiAgent *-- apiAgentState : has
+    readmeAgent *-- readmeAgentState : has
+    OrchestratorAgent *-- OrchestratorState : has
+
+    %% Relationships - Composition (agents have tools)
+    CommentAgent *-- CommentAgentTools : has
+    UMLDiagramAgent *-- UMLDiagramAgentTools : has
+    apiAgent *-- apiAgentTools : has
+    readmeAgent *-- readmeAgentTools : has
+
+    %% Relationships - Association (agents use tools)
+    CommentAgentTools --> DiffApplicator : uses
+
+    %% Relationships - Composition (UMLDiagramAgent uses generators)
+    UMLDiagramAgent *-- BaseGenerator : has
+
+    %% Relationships - Inheritance (generators)
+    BaseGenerator <|-- ClassGenerator : inherits
+    BaseGenerator <|-- ArchitectureGenerator : inherits
+    BaseGenerator <|-- SequenceGenerator : inherits
+    BaseGenerator <|-- MermaidGenerator : inherits
+    BaseGenerator <|-- PlantUMLGenerator : inherits
+
+    %% Relationships - Association (Orchestrator uses DocSynthesizer)
+    OrchestratorAgent --> DocSynthesizerAgent : orchestrates
+
+    %% Relationships - Association (agents use domain entities)
+    CommentAgent ..> FileChangeStatus : uses
+    UMLDiagramAgent ..> Node : uses
+    apiAgent ..> Node : uses
+    readmeAgent ..> Node : uses
+    DocSynthesizerAgent ..> AgentType : uses
+    DocSynthesizerAgent ..> TaskType : uses

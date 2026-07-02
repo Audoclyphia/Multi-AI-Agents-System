@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    %% Participants grounded in Cluster_3 (CommentAgent system)
+    participant CommentAgent as "CommentAgent" %% source: cluster_3
+    participant KG as "KnowledgeGraph" %% source: cluster_3, graph_tools.py
+    participant MemoryManager as "MemoryManager" %% source: cluster_3, memory_manager.py
+    participant LLM as "LLMProvider" %% source: infrastructure/llm/provider.py
+    participant DiffApplicator as "DiffApplicator" %% source: commentAgent/tools.py
+
+    Note over CommentAgent: Workflow: node resolution#59; memory retrieval#59; batch processing#59; comment generation#59; quality assurance %% source: cluster_3
+
+    %% Node resolution & context retrieval
+    CommentAgent->>+KG: retrieve_context(nodes)
+    KG-->>-CommentAgent: context_data
+
+    %% Memory retrieval
+    CommentAgent->>+MemoryManager: retrieve_memory(context)
+    MemoryManager-->>-CommentAgent: memory_data
+
+    %% Batch processing & comment generation
+    loop Batch Processing
+        CommentAgent->>+LLM: generate_comments(batch_context)
+        Note over LLM: Generate code comments %% source: cluster_3
+        LLM-->>-CommentAgent: comments
+    end
+
+    %% Quality assurance & diff application
+    loop For each file
+        CommentAgent->>+DiffApplicator: apply_diff(original, comment_diff)
+        DiffApplicator-->>-CommentAgent: patched_content
+    end
+
+    Note over CommentAgent: Returns final documentation with comments %% source: cluster_3
