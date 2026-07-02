@@ -1,0 +1,66 @@
+sequenceDiagram
+    %% UMLDiagramAgent Workflow Sequence Diagram
+    %% Based on repository context: Clusters 13, 14, 20, 35-38
+
+    box "Client"
+        actor User as "User/Orchestrator"
+    end
+    box "Orchestrator"
+        participant UMLAgent as "UMLDiagramAgent"
+    end
+    box "Processing"
+        participant ContextProc as "ContextProcessing"
+        participant Generator as "DiagramGenerator"
+        participant Validator as "Checker"
+        participant Fixer as "Sanitize"
+        participant Renderer as "Renderer"
+    end
+
+    %% Step 1: Context Retrieval
+    User->>+UMLAgent: generate_diagram(spec)
+    UMLAgent->>+ContextProc: retrieve_context(spec)
+    %% Source: Cluster_13 - Knowledge graph retrieval
+    %% Source: Cluster_20 - Context retrieval functions
+    ContextProc-->>-UMLAgent: context_data
+
+    %% Step 2: Diagram Generation
+    UMLAgent->>+Generator: generate_diagram(context, diagram_type)
+    %% Source: Cluster_14 - Mermaid/PlantUML syntax generation
+    %% Source: Cluster_36-38 - Architecture/Sequence/Class strategies
+    alt diagram_type == "mermaid"
+        Generator->>Generator: build_mermaid_prompt(context)
+        Generator-->>UMLAgent: mermaid_diagram
+    else diagram_type == "plantuml"
+        Generator->>Generator: build_plantuml_prompt(context)
+        Generator-->>UMLAgent: plantuml_diagram
+    end
+
+    %% Step 3: Validation
+    UMLAgent->>+Validator: validate_diagram(diagram)
+    %% Source: Cluster_14 - Syntax checking via Kroki
+    %% Source: Cluster_20 - Validation functions
+    Validator-->>-UMLAgent: validation_result
+
+    %% Step 4: Syntax Fixing (if needed)
+    alt validation_result == "invalid"
+        UMLAgent->>+Fixer: fix_syntax(diagram)
+        %% Source: Cluster_14 - Sanitization and syntax fixing
+        %% Source: Cluster_18 - Mermaid diagram syntax fixing
+        Fixer-->>-UMLAgent: fixed_diagram
+
+        %% Re-validate after fixing
+        UMLAgent->>+Validator: validate_diagram(fixed_diagram)
+        Validator-->>-UMLAgent: validation_result
+    end
+
+    %% Step 5: Rendering Check
+    UMLAgent->>+Renderer: check_rendering(diagram)
+    %% Source: Cluster_14 - Syntax checking via Kroki
+    Renderer-->>-UMLAgent: render_result
+
+    %% Step 6: Return Result
+    UMLAgent-->>-User: diagram_result
+
+    %% Note about strategies
+    note over UMLAgent,Generator: Strategies: Architecture (Cluster_36), Sequence (Cluster_37), Class (Cluster_38)
+    note over UMLAgent,Validator: Validation includes syntax checks and rendering verification
