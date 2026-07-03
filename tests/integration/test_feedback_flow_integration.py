@@ -1,4 +1,7 @@
 """Integration test for end-to-end PR review feedback flow."""
+import sys
+import types
+
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 from uuid import uuid4
@@ -10,6 +13,22 @@ from app.infrastructure.messaging.protobuf.generated import documentation_servic
 from app.infrastructure.messaging.protobuf.mapper import ProtobufMapper
 
 
+@pytest.fixture(autouse=True)
+def stub_langchain_neo4j(monkeypatch):
+    """Keep optional Neo4j imports lightweight in this integration test."""
+    if "langchain_neo4j" in sys.modules:
+        return
+
+    stub_module = types.ModuleType("langchain_neo4j")
+
+    class _StubNeo4jGraph:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    stub_module.Neo4jGraph = _StubNeo4jGraph
+    monkeypatch.setitem(sys.modules, "langchain_neo4j", stub_module)
+
+
 @pytest.mark.asyncio
 async def test_end_to_end_feedback_flow_from_protobuf_to_orchestrator(monkeypatch):
     """
@@ -19,7 +38,6 @@ async def test_end_to_end_feedback_flow_from_protobuf_to_orchestrator(monkeypatc
     3. Main.py validates and passes feedback to orchestrator
     4. Orchestrator receives feedback and processes it
     """
-    pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
     from app.main import WorkflowRuntime
@@ -116,7 +134,6 @@ async def test_end_to_end_feedback_flow_with_silent_rejection(monkeypatch):
     Test feedback flow for silent rejection (PR closed without comments).
     Github-Integration-Service generates generic feedback message.
     """
-    pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
     from app.main import WorkflowRuntime
@@ -190,7 +207,6 @@ async def test_end_to_end_feedback_flow_with_changes_requested(monkeypatch):
     """
     Test feedback flow for PR with changes_requested review state.
     """
-    pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
     from app.main import WorkflowRuntime
@@ -267,7 +283,6 @@ async def test_end_to_end_feedback_flow_missing_feedback_logs_warning(monkeypatc
     Test that missing feedback in REGENERATE task logs a warning.
     This simulates the bug scenario where feedback was lost.
     """
-    pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
     from app.main import WorkflowRuntime

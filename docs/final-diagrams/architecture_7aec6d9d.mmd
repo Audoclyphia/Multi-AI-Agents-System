@@ -1,0 +1,9 @@
+flowchart TD
+    start([start]) --> process_deletes[process_deletes]
+    process_deletes --> query_kg[query_kg]
+    query_kg --> llm_processing[llm_processing]
+    llm_processing --> reflector[reflector]
+    reflector --> output[output]
+    output --> end([__end__])
+
+    reflector -. regeneration needed .-> llm_processing

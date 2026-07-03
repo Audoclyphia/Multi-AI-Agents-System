@@ -215,6 +215,9 @@ message label or note text WILL break parsing.
 - RIGHT:  `note over P: step one#59; step two`
 Always write `#59;` instead of `;` in any text that appears after `:`.
 
+**CRITICAL — `opt` blocks have no `else` branches:**
+`opt` is a unary block. You can NOT write `opt ... else ... end`. To model conditional branches, you MUST use `alt` and `else` instead (e.g. `alt Condition ... else Other ... end`).
+
 **Numbering:** `autonumber` (place at top to number messages).
 
 **Actor grouping:**
@@ -265,7 +268,10 @@ end
 - Bidirectional: `A <--> B`
 - With label: `A -->|Protocol/Action| B` or `A -.->|Async Event| B`
 
-**Comments:** `%% This is a comment`
+**Comments:**
+- `%% This is a comment`
+- *CRITICAL: Comments MUST be on their own line starting with `%%` (do NOT write inline comments like `node[Label] %% comment`).*
+- *CRITICAL: '#' inside flowchart comments breaks the parser. Replace '#' with 'number' or strip it.*
 
 **Example:**
 ```mermaid

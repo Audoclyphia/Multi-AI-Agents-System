@@ -14,7 +14,14 @@ from app.agents.DocSynthesizer.apiAgent.api_agent import ApiDocumentationAgent
 
 
 def test_base_agent_get_run_config_optional():
-    """Verify that BaseAgent._get_run_config works when state is omitted or None."""
+    """
+    Verify that the base agent foundation class (BaseAgent) can safely build its runtime 
+    execution configuration when the agent workflow state is omitted or set to None.
+    
+    This ensures that fallback defaults are correctly populated (e.g. setting up the 
+    underlying language model and workspace settings) without requiring an active 
+    or initialized state.
+    """
     llm = MagicMock(spec=BaseChatModel)
     
     # We can instantiate a minimal concrete subclass of BaseAgent for testing
@@ -45,7 +52,15 @@ def test_base_agent_get_run_config_optional():
 
 
 def test_all_subclass_agents_get_run_config_optional():
-    """Verify that all subclasses of BaseAgent accept state=None in _get_run_config."""
+    """
+    Verify that all specialized documentation sub-agent implementations (ReadmeAgent, 
+    DocSynthesizerAgent, ChangelogComposerAgent, QAVerifierAgent, UMLDiagramAgent, 
+    CommentAgent, and ApiDocumentationAgent) successfully handle an omitted or None state 
+    when building their execution configurations.
+    
+    This guarantees that every specialized agent in the multi-agent system can be safely 
+    called or configured independently without requiring a pre-populated state.
+    """
     llm = MagicMock(spec=BaseChatModel)
     mock_kg = MagicMock()
     

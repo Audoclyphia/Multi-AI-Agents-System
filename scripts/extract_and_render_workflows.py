@@ -191,15 +191,27 @@ def generate_readme_agent_mermaid() -> str:
 
 def generate_uml_agent_mermaid() -> str:
     """Generate mermaid diagram for UML agent workflow."""
-    return """flowchart TD
-    start([start]) --> retrieve[retrieve_kg_context]
-    retrieve --> analyze[analyze_structure]
-    analyze --> generate[generate_diagrams]
-    generate --> sanitize[sanitize_mermaid]
-    sanitize --> verify[verify_syntax]
-    verify --> check{valid?}
-    check -->|No| sanitize
-    check -->|Yes| end([return_result])"""
+    return """stateDiagram-v2
+    [*] --> shared_bulk_retrieval
+    shared_bulk_retrieval --> triage
+    triage --> fan_out
+    fan_out --> diagram_lane: Send x N
+    diagram_lane --> [*]
+    
+    state diagram_lane {
+        [*] --> type_retrieval
+        type_retrieval --> gap_fill
+        gap_fill --> check_context
+        check_context --> generate: sufficient
+        check_context --> collect_result: insufficient
+        generate --> validate
+        validate --> sanitize
+        sanitize --> render_check
+        render_check --> render_fix: invalid
+        render_check --> collect_result: valid
+        render_fix --> render_check
+        collect_result --> [*]
+    }"""
 
 
 def generate_api_agent_mermaid() -> str:

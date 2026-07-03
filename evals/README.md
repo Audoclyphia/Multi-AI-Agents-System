@@ -49,6 +49,10 @@ Optional research-aligned inputs:
 - context_quality.json or retrieval_quality.json or context_retrieval_quality.json
 	- used for retrieval/context-quality category scoring
 	- supports either explicit hit-rate fields (`file_hit_rate`, `symbol_hit_rate`, `span_hit_rate`, `coverage_ratio`, `precision_ratio`) or chunk traces (`context_chunks`) with estimator-based derivation
+- clear_metrics.json
+	- used for CLEAR operational metrics (Cost, Latency, Efficacy, Assurance, Reliability)
+	- automatically emitted by orchestrator during pipeline execution via [CLEARMetricsEmitter](../app/agents/orchestrator/clear_metrics_emitter.py)
+	- contains measured cost (USD), latency (seconds), agent failure rates, milestone completion, and QA verifier outcomes
 
 Retrieval metric meanings (brief):
 - `file_hit_rate`: how often retrieved context references the right files.

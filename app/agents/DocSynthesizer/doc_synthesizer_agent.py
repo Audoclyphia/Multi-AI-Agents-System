@@ -4,12 +4,17 @@ in parallel.
 
 Workflow (StateGraph):
 
-    shared_retrieval -> analyse -> plan -> fan_out_agents -> agent_lane (xN) -> bind_diagrams -> assemble -> END
+    process_user_prompt -> shared_retrieval -> analyse -> plan -> {agent_lane, bind_diagrams} -> {qa_verify, assemble} -> END
 
-Future QAVerifier slot (not yet implemented):
-
-    ... -> bind_diagrams -> qa_verify -> assemble (if approved)
-                                     -> agent_lane (re-run agents with feedback)
+- ``process_user_prompt`` — handles user-provided prompts and configuration.
+- ``shared_retrieval`` — retrieves context from knowledge graph.
+- ``analyse``          — analyzes repository and task requirements.
+- ``plan``             — plans which sub-agents to run.
+- ``agent_lane``       — executes sub-agents (README, UML, API, Comments) in parallel.
+- ``bind_diagrams``    — binds diagram placeholders to generated files.
+- ``qa_verify``        — validates generated documentation with QA Verifier.
+- ``retry_dispatch``   — dispatches retry attempts for failed QA verification.
+- ``assemble``         — assembles final documentation output.
 
 Key design decisions
 --------------------
@@ -20,7 +25,7 @@ Key design decisions
   signals ``has_api=False`` (e.g. a frontend repo); extra rules can be added
   to ``_should_run_agent``.
 - Task-type awareness — the orchestrator distinguishes ``initialize``,
-  ``update``, and ``regenerate`` (future) tasks and calls the right method on
+  ``update``, and ``regenerate`` tasks and calls the right method on
   each sub-agent.
 - Per-agent invokers — each agent has its own ``_invoke_<name>`` method that
   knows the agent's specific interface.  Adding a new agent = write one method
@@ -30,6 +35,8 @@ Key design decisions
 - Diagram placeholder binding — README and Diagrams run in parallel.  The
   README embeds placeholder image refs; ``bind_diagrams`` resolves them to
   actual generated paths afterward.
+- QA verification loop — generated documentation passes through QA Verifier
+  with automatic retry on failure.
 """
 
 from __future__ import annotations

@@ -10,7 +10,14 @@ from app.domain.enums.task_type import TaskStatus, TaskType
 
 @pytest.mark.asyncio
 async def test_regenerate_task_with_feedback_passed_to_orchestrator(monkeypatch):
-    """Test that REGENERATE task with feedback passes feedback to orchestrator."""
+    """
+    Verify that when a REGENERATE task is executed with specific revision feedback, 
+    the runtime correctly parses and propagates the feedback comments (including 
+    pull request review comments) to the coordinating orchestrator.
+    
+    This confirms that the orchestrator can use this feedback to guide the updates 
+    for the documentation files.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
@@ -84,7 +91,13 @@ async def test_regenerate_task_with_feedback_passed_to_orchestrator(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_regenerate_task_without_feedback_passed_to_orchestrator(monkeypatch):
-    """Test that REGENERATE task without feedback passes None to orchestrator."""
+    """
+    Verify that when a REGENERATE task is executed without any specific revision 
+    feedback, the runtime correctly propagates None to the coordinating orchestrator.
+    
+    This ensures that the orchestrator is not supplied with empty or dummy feedback 
+    properties.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
@@ -155,7 +168,12 @@ async def test_regenerate_task_without_feedback_passed_to_orchestrator(monkeypat
 
 @pytest.mark.asyncio
 async def test_update_task_feedback_handling(monkeypatch):
-    """Test that UPDATE tasks handle feedback correctly."""
+    """
+    Verify that for normal UPDATE tasks (which are triggered by code modifications 
+    rather than explicit feedback-driven regeneration requests), the runtime 
+    ensures that feedback and pull request review comment fields are passed as None 
+    to the coordinating orchestrator.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
@@ -225,7 +243,13 @@ async def test_update_task_feedback_handling(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_feedback_added_to_task_data(monkeypatch):
-    """Test that feedback is added to task_data when present."""
+    """
+    Verify that when revision feedback is present in a documentation task, the 
+    runtime correctly appends both the agent feedback and review comments directly 
+    to the internal task context data structure.
+    
+    This makes the comments accessible to sub-agents during their execution.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     
@@ -290,7 +314,11 @@ async def test_feedback_added_to_task_data(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_feedback_not_added_to_task_data_when_missing(monkeypatch):
-    """Test that feedback is not added to task_data when not present."""
+    """
+    Verify that when a documentation task does not contain any revision feedback, 
+    the runtime does not add any feedback-related keys to the internal task context 
+    data structure.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     

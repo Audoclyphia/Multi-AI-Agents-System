@@ -21,6 +21,15 @@ def _build_repository() -> Repository:
 
 
 def test_task_wrapper_multi_agent_task_to_task_maps_fields() -> None:
+    """
+    Verify that when translating an inbound task payload wrapper containing a multi-agent task 
+    from Protobuf format to our internal domain task entity (DocumentationTask), the mapper 
+    successfully translates all core fields.
+    
+    This ensures that project identification, repository details, task status, installation 
+    reference, code modifications, commit metadata, changed code nodes, and processing errors 
+    are correctly mapped.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 
@@ -80,6 +89,13 @@ def test_task_wrapper_multi_agent_task_to_task_maps_fields() -> None:
 
 
 def test_create_task_result_uses_new_schema() -> None:
+    """
+    Verify that generating a task completion payload (TaskResult) from a finished task 
+    successfully translates our internal domain entities into the expected Protobuf schema.
+    
+    This includes mapping success statuses, unique execution identifiers, repository and 
+    project identifiers, commit records, and the metadata of the generated documentation files.
+    """
     task = DocumentationTask(
         metadata=TaskMetadata(task_id=uuid4(), task_type=TaskType.UPDATE),
         repository=_build_repository(),
@@ -110,6 +126,11 @@ def test_create_task_result_uses_new_schema() -> None:
 
 
 def test_create_task_result_normalizes_repository_identity_from_repo_id() -> None:
+    """
+    Verify that when converting a task result, if the internal repository fields are empty, 
+    the mapper can extract and reconstruct the repository's owner and name directly from 
+    the composite repository path (e.g. "owner/repo").
+    """
     task = DocumentationTask(
         metadata=TaskMetadata(task_id=uuid4(), task_type=TaskType.UPDATE),
         repository=Repository(
@@ -137,6 +158,11 @@ def test_create_task_result_normalizes_repository_identity_from_repo_id() -> Non
 
 
 def test_create_task_result_uses_installation_id_from_task_config() -> None:
+    """
+    Verify that when mapping a task result, if the task domain model lacks an explicit 
+    installation identifier, the mapper falls back to retrieving the installation ID 
+    from the task's configuration dictionary.
+    """
     task = DocumentationTask(
         metadata=TaskMetadata(task_id=uuid4(), task_type=TaskType.UPDATE),
         repository=_build_repository(),
@@ -154,6 +180,11 @@ def test_create_task_result_uses_installation_id_from_task_config() -> None:
 
 
 def test_create_task_result_prefers_task_installation_id_over_config() -> None:
+    """
+    Verify that when both an explicit installation identifier and a configuration-based 
+    installation identifier are present, the mapper prefers the explicit task-level 
+    installation identifier.
+    """
     task = DocumentationTask(
         metadata=TaskMetadata(task_id=uuid4(), task_type=TaskType.UPDATE),
         repository=_build_repository(),
@@ -171,7 +202,12 @@ def test_create_task_result_prefers_task_installation_id_over_config() -> None:
 
 
 def test_task_from_update_task_extracts_feedback_from_metadata_labels() -> None:
-    """Test that feedback from metadata.labels is extracted to task.config."""
+    """
+    Verify that when a task contains revision feedback encoded inside metadata labels 
+    (sent during a pull request review or rejection), the mapper correctly extracts 
+    this feedback, the pull request number, and rejection flags into the internal task 
+    configuration options.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 
@@ -216,7 +252,11 @@ def test_task_from_update_task_extracts_feedback_from_metadata_labels() -> None:
 
 
 def test_task_from_update_task_handles_missing_feedback() -> None:
-    """Test that UpdateTask without feedback labels sets None values."""
+    """
+    Verify that when an update task contains no revision feedback labels, the mapper 
+    safely defaults all feedback-related configuration fields to None or False rather 
+    than crashing.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 
@@ -251,7 +291,10 @@ def test_task_from_update_task_handles_missing_feedback() -> None:
 
 
 def test_task_from_update_task_handles_empty_feedback() -> None:
-    """Test that empty feedback string results in None values."""
+    """
+    Verify that when the revision feedback metadata labels contain empty strings, 
+    the mapper normalizes these values to None in the internal task configuration.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 
@@ -283,7 +326,11 @@ def test_task_from_update_task_handles_empty_feedback() -> None:
 
 
 def test_task_from_update_task_handles_partial_feedback_metadata() -> None:
-    """Test that partial feedback metadata is handled gracefully."""
+    """
+    Verify that when revision feedback is only partially populated in the incoming labels, 
+    the mapper extracts the available fields while providing safe default values (like False 
+    for the rejection flag) for the missing ones.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 
@@ -324,7 +371,11 @@ def test_task_from_update_task_handles_partial_feedback_metadata() -> None:
 
 
 def test_task_from_update_task_extracts_feedback_from_explicit_pr_review_body() -> None:
-    """Test that feedback from explicit pr_review_body field is extracted to task.config."""
+    """
+    Verify that when the revision feedback is explicitly provided in the dedicated 
+    pull request review body field (rather than metadata labels), the mapper correctly 
+    parses and extracts it to the internal task configuration.
+    """
     wrapper = pb.TaskWrapper()
     wrapper.project_id = "proj-1"
 

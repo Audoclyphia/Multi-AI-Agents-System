@@ -149,15 +149,23 @@ class KnowledgeGraphTool:
                         limit, len(changed_node_uris) if changed_node_uris else 0, repository_id)
 
             # Validate repository_id matches Neo4jKG's internal repo_id
+            # Normalize both to handle repo:// prefix differences
             if repository_id and hasattr(self.kg_client, 'repo_id'):
                 kg_repo_id = self.kg_client.repo_id
-                if kg_repo_id != repository_id:
+                # Normalize: remove repo:// prefix if present for comparison
+                normalized_repo_id = repository_id.replace("repo://", "")
+                normalized_kg_repo_id = kg_repo_id.replace("repo://", "")
+                if normalized_kg_repo_id != normalized_repo_id:
                     logger.warning(
                         "KnowledgeGraphTool: repository_id mismatch! "
                         "Passed repository_id='%s' but Neo4jKG is configured for repo_id='%s'. "
                         "Query will return endpoints from the wrong repository.",
                         repository_id, kg_repo_id
                     )
+                    # Use the passed repository_id to reconfigure KG client if possible
+                    if hasattr(self.kg_client, 'set_repo_id'):
+                        self.kg_client.set_repo_id(repository_id)
+                        logger.info("KnowledgeGraphTool: Updated KG client repo_id to '%s'", repository_id)
 
             results: List[Node] = self.kg_client.get_all_nodes(NodeKind.ENDPOINT.value, limit=limit)
             logger.info("KnowledgeGraphTool: get_all_nodes returned %d ENDPOINT nodes from KG", len(results))
@@ -488,7 +496,23 @@ class DocumentationGeneratorTool:
         elif "```" in content:
             content = content.split("```")[1].split("```")[0]
         
-        docs_dict = json.loads(content.strip())
+        content = content.strip()
+        
+        # Handle empty or malformed JSON responses from LLM
+        if not content:
+            logger.error("DocumentationGeneratorTool: LLM returned empty response")
+            raise ValueError("LLM returned empty response - cannot parse JSON")
+        
+        try:
+            docs_dict = json.loads(content)
+        except json.JSONDecodeError as e:
+            logger.error(
+                "DocumentationGeneratorTool: Failed to parse JSON from LLM response: %s. "
+                "Content preview: %s",
+                str(e),
+                content[:500] if len(content) > 500 else content
+            )
+            raise ValueError(f"LLM returned malformed JSON: {str(e)}") from e
         
         # Extract operation from OpenAPI paths structure
         # LLM returns full OpenAPI spec: {"openapi": "3.0.3", "paths": {"/endpoint": {"post": {...}}}}

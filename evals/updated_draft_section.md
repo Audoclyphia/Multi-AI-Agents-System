@@ -5,7 +5,7 @@ To evaluate the system's ability to resolve documentation debt, which is caused 
 The assessment methodology integrates three complementary measurement tracks:
 1. Automatic scoring (deterministic checks)
 A script checks the documentation files Audoclyphia produces (README files, API specs, UML diagrams, code comments, and changelogs) against a fixed set of rules, with no AI judgment involved. Every category gets a score between 0 and 1, and where possible the score also checks the content against our knowledge graph to confirm it refers to things that actually exist in the codebase, instead of inventing them. The categories are weighted as follows: API documentation 20%, README 20%, UML diagrams 15%, code comments 15%, changelog 10%, orchestration metadata 10%, and retrieval context 10%. The retrieval-context category carries a 10% weight but is not scored in this run, as the orchestration pipeline does not yet emit the per-run retrieval trace it requires (future work); it is therefore excluded from the weighted overall rather than penalized.
-2. AI-judged scoring (LLM-as-judge, via RAGAS)
+2. AI-judged scoring (LLM-as-judge)
 Separate from the automatic checks, we also have an AI model read the generated documentation and judge it the way a human reviewer would — for example, judging whether an API doc accurately describes the endpoints, whether a README actually helps a new developer get started, or whether a changelog entry sounds specific and plausible rather than generic. This captures qualities that a rule-based script cannot, such as clarity and usefulness.
 3. Operational metrics (CLEAR)
 Beyond documentation quality, we also track how well Audoclyphia runs as a pipeline: how much it costs to generate documentation for a repository, how long it takes, how often each agent completes its job successfully, and how often the QA Verifier catches and rejects bad output before it reaches a pull request. We use the CLEAR framework (Cost, Latency, Efficacy, Assurance, Reliability) to organize these measurements.
@@ -31,7 +31,7 @@ Overall average	0.76	0.79	0.71
 Table 6.X — Deterministic (rule-based) scores by category and operating mode
 API documentation, README generation, UML diagrams, orchestration metadata, and changelog generation all score comfortably in the good range. API documentation comes out strongest at 0.80, and orchestration metadata reaches 0.94 across all repositories.
 Initialize-mode repositories score higher overall (0.79) than update-mode repositories (0.71). This is expected and not a regression: update-mode runs are graded against a stricter, fuller set of categories (including comments and changelog) that simply do not apply during initialization.
-AI-Judged Scoring (LLM-as-a-Judge RAGAS) Results:
+AI-Judged Scoring (LLM-as-a-Judge) Results:
 Agent	What the AI judge checked	Score
 README Agent	Clarity, completeness, and actionability of documentation	0.79
 Changelog Agent	Structure, plausibility, specificity, coverage of changes	0.75

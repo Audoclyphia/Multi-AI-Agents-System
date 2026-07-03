@@ -43,7 +43,13 @@ def sample_task():
 
 @pytest.mark.asyncio
 async def test_clear_emission_called_on_success(mock_settings, sample_task, tmp_path):
-    """Test that CLEAR emission is called when orchestrator succeeds."""
+    """
+    Verify that when the coordinating orchestrator completes its task execution successfully, 
+    the runtime triggers the CLEAR metrics reporting.
+    
+    This ensures that workflow statistics, milestone statuses, and task output details 
+    are written to the metrics output file in the repository's artifacts directory.
+    """
     # Create a temporary artifacts directory
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -81,7 +87,13 @@ async def test_clear_emission_called_on_success(mock_settings, sample_task, tmp_
 
 @pytest.mark.asyncio
 async def test_clear_emission_handles_agent_failures(mock_settings, sample_task, tmp_path):
-    """Test that CLEAR emission records agent failures."""
+    """
+    Verify that when sub-agents encounter execution failures, the CLEAR metrics reporting 
+    correctly captures these errors.
+    
+    It confirms that failed agents are recorded in the metrics file and that the overall 
+    task status is marked as failed when no documentation is successfully generated.
+    """
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     mock_settings.artifacts_root = str(artifacts_dir)
@@ -109,7 +121,13 @@ async def test_clear_emission_handles_agent_failures(mock_settings, sample_task,
 
 @pytest.mark.asyncio
 async def test_clear_emission_handles_errors_gracefully(mock_settings, sample_task):
-    """Test that CLEAR emission errors don't break the main workflow."""
+    """
+    Verify that errors encountered during the CLEAR metrics emission process do not crash 
+    the main documentation generation workflow.
+    
+    If the metrics generation throws an exception, the system must log it and allow 
+    the task execution to complete successfully.
+    """
     runtime = WorkflowRuntime()
     
     # Mock orchestrator
@@ -135,7 +153,14 @@ async def test_clear_emission_handles_errors_gracefully(mock_settings, sample_ta
 
 @pytest.mark.asyncio
 async def test_clear_emission_sets_milestones_correctly(mock_settings, sample_task, tmp_path):
-    """Test that CLEAR emission sets milestones based on orchestrator output."""
+    """
+    Verify that the metrics collector correctly records key pipeline milestones during 
+    the execution of a documentation task.
+    
+    This verifies that milestones for task classification, retrieving context from the 
+    knowledge graph, and verifying the sub-agents' generated content are all tracked 
+    and recorded as completed.
+    """
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     mock_settings.artifacts_root = str(artifacts_dir)
@@ -179,7 +204,13 @@ async def test_clear_emission_sets_milestones_correctly(mock_settings, sample_ta
 
 
 def test_artifacts_root_from_settings():
-    """Test that ARTIFACTS_ROOT is correctly loaded from settings."""
+    """
+    Verify that the output directory path (artifacts_root) is successfully resolved 
+    from application configuration settings.
+    
+    This also confirms that this configuration value can be dynamically overridden 
+    using standard system environment variables.
+    """
     settings = get_settings()
     
     # Verify the setting exists and has a default value
@@ -204,7 +235,11 @@ def test_artifacts_root_from_settings():
 
 @pytest.mark.asyncio
 async def test_clear_emission_recursive_metadata_and_subagents(mock_settings, sample_task, tmp_path):
-    """Test that CLEAR emission correctly records metrics from nested sub-agents recursively."""
+    """
+    Verify that the metrics collector recursively traverses and extracts stats (such as 
+    execution duration, token costs, retry attempts, and failures) from all nested sub-agents 
+    (e.g., readme, diagrams, and comment agents) that ran under the documentation synthesis coordinator.
+    """
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     mock_settings.artifacts_root = str(artifacts_dir)
@@ -298,7 +333,11 @@ async def test_clear_emission_recursive_metadata_and_subagents(mock_settings, sa
 
 @pytest.mark.asyncio
 async def test_clear_emission_total_artifacts_from_generated_files(mock_settings, sample_task, tmp_path):
-    """Test that qa_outcomes.total_artifacts uses the number of generated files instead of QA verifier runs."""
+    """
+    Verify that the final QA metrics correctly report the count of generated documentation 
+    artifacts (such as README or changelog files) instead of using the number of 
+    quality assurance verification agent runs.
+    """
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     mock_settings.artifacts_root = str(artifacts_dir)
@@ -356,7 +395,12 @@ async def test_clear_emission_total_artifacts_from_generated_files(mock_settings
 
 @pytest.mark.asyncio
 async def test_clear_emission_latency_capture_timing(mock_settings, sample_task, tmp_path):
-    """Test that CLEAR emitter.start_run is called before orchestrator.run begins."""
+    """
+    Verify that the metrics capture timer starts before the orchestrator starts running.
+    
+    This ensures that the latency recorded in the metrics is accurate and captures the 
+    entire execution duration of the documentation planning and generation stages.
+    """
     artifacts_dir = tmp_path / "test_clear_emission"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     mock_settings.artifacts_root = str(artifacts_dir)

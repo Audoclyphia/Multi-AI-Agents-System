@@ -3,6 +3,17 @@ from app.domain.entities.documentation import DocumentationFile
 from app.domain.enums.doc_type import OutputFormat, DocumentationType
 
 def test_extract_generated_files_includes_comment_file_results() -> None:
+    """
+    Verify that when the coordinating orchestrator returns file changes produced by the 
+    inline comment sub-agent, the runtime correctly extracts and packages them as modified 
+    code file artifacts.
+    
+    This ensures that:
+    1. Generated README and CHANGELOG documentation are correctly extracted.
+    2. Modified code files are identified, and their updated contents are captured.
+    3. Metadata attributes such as the source agent ("comments") and patch counts are 
+       properly attached to the extracted files.
+    """
     orchestrator_result = {
         "documentation": "# README",
         "changelog": "## Changelog",
@@ -47,6 +58,13 @@ def test_extract_generated_files_includes_comment_file_results() -> None:
 
 
 def test_extract_generated_files_skips_invalid_comment_file_results() -> None:
+    """
+    Verify that the runtime filters out corrupt, incomplete, or invalid file changes 
+    from the inline comment sub-agent's results.
+    
+    This checks that files with empty paths, missing paths, null contents, or incorrect 
+    formats (non-dictionaries) are skipped, and only fully valid file changes are returned.
+    """
     orchestrator_result = {
         "agent_results": {
             "doc_synthesizer": {
@@ -78,6 +96,13 @@ import urllib.error
 
 @patch("urllib.request.urlopen")
 def test_extract_generated_files_includes_diagram_file_results(mock_urlopen: MagicMock) -> None:
+    """
+    Verify that when diagram generation is successful, the runtime correctly extracts 
+    the raw diagram source file (e.g. Mermaid .mmd file) from the sub-agent results.
+    
+    This is especially important when the rendering server bypass is active, ensuring that 
+    the source format, documentation type, and source-level metadata are preserved.
+    """
     # Mock successful HTTP response from Kroki (ignored since Kroki bypass is active)
     mock_resp = MagicMock()
     mock_resp.status = 200
@@ -118,6 +143,13 @@ def test_extract_generated_files_includes_diagram_file_results(mock_urlopen: Mag
 
 @patch("urllib.request.urlopen")
 def test_extract_generated_files_handles_kroki_failure(mock_urlopen: MagicMock) -> None:
+    """
+    Verify that if the external diagram rendering service (Kroki) fails or is unreachable, 
+    the runtime handles the error gracefully.
+    
+    Instead of crashing, the workflow should fall back to preserving and saving the 
+    raw diagram source file (e.g. PlantUML .puml file) so that no work is lost.
+    """
     # Mock failure HTTP response from Kroki
     mock_urlopen.side_effect = urllib.error.URLError("Connection refused")
 
@@ -158,6 +190,16 @@ def test_extract_generated_files_handles_kroki_failure(mock_urlopen: MagicMock) 
 
 
 def test_extract_generated_files_merges_existing_files() -> None:
+    """
+    Verify that the runtime correctly merges newly generated documentation with existing 
+    files previously saved in the repository branch.
+    
+    Specifically, it verifies:
+    1. Newly generated files (like README and CHANGELOG) take precedence and overwrite old ones.
+    2. Unmodified files already in the branch (like diagrams, API yaml files, and code files) 
+       are preserved.
+    3. Merged files are assigned their correct inferred categories and output formats.
+    """
     orchestrator_result = {
         "documentation": "# New README",
         "changelog": "## New Changelog",

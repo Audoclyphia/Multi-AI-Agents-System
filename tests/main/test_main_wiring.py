@@ -6,7 +6,17 @@ from app.domain.enums.agent_type import AgentType
 
 
 def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
-    """Verify that WorkflowRuntime correctly wires up QA Verifiers for both Orchestrator and DocSynthesizer."""
+    """
+    Verify that the main runtime environment (WorkflowRuntime) correctly wires and registers 
+    the quality assurance verifier agent (QAVerifierAgent) for both the coordinating orchestrator 
+    (OrchestratorAgent) and the documentation synthesis agent (DocSynthesizerAgent).
+    
+    Specifically, this test confirms:
+    1. The orchestrator's verifier is properly registered and configured to verify changelog generation.
+    2. The doc synthesizer's verifier is properly registered and configured to verify documentation synthesis.
+    3. The shared memory store is correctly passed down to all nested documentation sub-agents 
+       (such as comment, readme, and changelog agents) to ensure state consistency across the workflow.
+    """
     pytest.importorskip("langchain_neo4j")
     pytest.importorskip("aio_pika")
     from app.main import WorkflowRuntime

@@ -3,11 +3,16 @@ Orchestrator Agent — top-level workflow coordinator.
 
 Graph:
 
-    route -> execute -> assemble -> END
+    intent → {status, feedback_prep, planner} → scheduler → {execute, assemble} → persist → END
 
-- ``route``   — decides which agents to run (no LLM, purely deterministic).
-- ``execute`` — fans out to DocSynthesizer and/or ChangelogComposer in parallel.
-- ``assemble``— collects results into the final output dict.
+- ``intent``        — classifies task type (system_query, feedback, or documentation task).
+- ``status``        — handles system health queries (END).
+- ``feedback_prep``  — prepares feedback for regenerate tasks.
+- ``planner``       — plans which agents to run for documentation tasks.
+- ``scheduler``     — dispatches agents and manages execution loop.
+- ``execute``       — fans out to DocSynthesizer and/or ChangelogComposer in parallel.
+- ``assemble``      — collects results into the final output dict.
+- ``persist``       — persists results to storage (END).
 
 Memory:
     A single shared ``store`` (plain dict by default, swappable for any

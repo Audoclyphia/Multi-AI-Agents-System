@@ -560,7 +560,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
                 f"2. Call validate_mermaid() on it immediately.\n"
                 f"3. If you get an error, fix it and call validate_mermaid() again.\n"
                 f"4. Only stop when validate_mermaid returns 'VALID'.\n"
-                f"5. Output ONLY the final fenced {syntax_name} code block."
+                f"5. Output ONLY the final fenced {syntax_name} code block — no prose, no explanations."
             )
             llm_with_validate = llm.bind_tools([validate_tool])
         else:
@@ -568,7 +568,7 @@ async def generate_node(state: SpecificDiagramState, config: RunnableConfig) -> 
             render_instruction = (
                 f"Good. Now generate the {action}{dtype_value} diagram using exactly "
                 f"those entities and relationships. "
-                f"Output ONLY the fenced {syntax_name} code block."
+                f"Output ONLY the fenced {syntax_name} code block — no prose, no explanations."
             )
             llm_with_validate = llm
 

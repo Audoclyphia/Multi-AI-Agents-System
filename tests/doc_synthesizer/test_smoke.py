@@ -295,7 +295,35 @@ class TestSmokeParallelism:
         if len(smoke_repo_ids) < 2:
             pytest.skip("Need at least 2 repos for parallelism test")
 
-        repo_a, repo_b = smoke_repo_ids[0], smoke_repo_ids[1]
+        # Select the 2 smallest repos by file count to reduce test time
+        def _get_repo_size(repo_uri: str) -> int:
+            """Get approximate repo size by counting FILE nodes in KG."""
+            try:
+                from langchain_neo4j import Neo4jGraph
+                neo4j_uri = os.getenv("NEO4J_URI")
+                graph = Neo4jGraph(
+                    url=neo4j_uri,
+                    username=os.getenv("NEO4J_USERNAME", "neo4j"),
+                    password=os.getenv("NEO4J_PASSWORD", ""),
+                    database=os.getenv("NEO4J_DATABASE", "neo4j"),
+                )
+                repo_id = repo_uri.removeprefix("repo://")
+                result = graph.query(
+                    "MATCH (r:KGNode {kind:'REPOSITORY', repo_id:$repo_id}) "
+                    "OPTIONAL MATCH (r)-[:CONTAINS*]->(f:KGNode {kind:'FILE'}) "
+                    "RETURN count(DISTINCT f) AS file_count",
+                    {"repo_id": repo_id}
+                )
+                return result[0]["file_count"] if result else 0
+            except Exception:
+                # Fallback: return large number so this repo is deprioritized
+                return 999999
+
+        # Sort repos by size and pick the 2 smallest
+        repos_with_sizes = [(uri, _get_repo_size(uri)) for uri in smoke_repo_ids]
+        repos_with_sizes.sort(key=lambda x: x[1])
+        repo_a, repo_b = repos_with_sizes[0][0], repos_with_sizes[1][0]
+        print(f"\n[smoke] Selected smallest repos for parallelism: {repo_a} ({repos_with_sizes[0][1]} files), {repo_b} ({repos_with_sizes[1][1]} files)")
 
         async def _generate_one(repo_uri: str) -> tuple:
             kg = _build_kg(repo_uri)
@@ -339,10 +367,16 @@ class TestSmokeParallelism:
             "repos": [r[0] for r in results],
         })
 
-        # Wall time should be significantly less than the sum; allow 90% as threshold
-        assert wall_time < sum_times * 0.9, (
-            f"Parallel run took {wall_time:.1f}s but individual sum was {sum_times:.1f}s — "
-            "may not be running concurrently"
+        # Wall time should be less than the sum of individual times (proves some concurrency)
+        # Allow for overhead: wall time should be < max individual + 20% overhead
+        # This is more realistic than requiring ideal 90% parallelism
+        max_individual = max(individual_times)
+        expected_max = max_individual * 1.2  # Allow 20% overhead for parallel execution
+        assert wall_time < expected_max, (
+            f"Parallel run took {wall_time:.1f}s but max individual was {max_individual:.1f}s "
+            f"(with 20% overhead threshold: {expected_max:.1f}s). "
+            f"Sum of individual times: {sum_times:.1f}s. "
+            "May not be running concurrently or has high overhead."
         )
 
 

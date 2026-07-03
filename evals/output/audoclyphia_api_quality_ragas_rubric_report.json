@@ -1,0 +1,289 @@
+{
+  "lane": "api_quality_ragas_rubric",
+  "metric": "ragas_rubric_based",
+  "axes": [
+    "accuracy",
+    "completeness",
+    "clarity",
+    "concordance"
+  ],
+  "overall_composite": 0.5,
+  "repo_count": 12,
+  "per_repo": {
+    "audoclyphia-evals_black": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_code_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-api-gateway": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        },
+        {
+          "document": "API_REFERENCE",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-api-gateway_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-customers-service": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-customers-service_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-vets-service": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-vets-service_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-visits-service": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_petclinic-visits-service_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_spdlog": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    },
+    "audoclyphia-evals_spdlog_update": {
+      "documents": [
+        {
+          "document": "api_documentation",
+          "scores": {
+            "accuracy": 0.5,
+            "completeness": 0.5,
+            "clarity": 0.5,
+            "concordance": 0.5
+          },
+          "composite": 0.5,
+          "variance": {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "clarity": 0.0,
+            "concordance": 0.0
+          }
+        }
+      ],
+      "composite": 0.5
+    }
+  },
+  "logged_metrics": [],
+  "health_checks": {
+    "evaluation_llm": {
+      "is_healthy": true,
+      "details": "Evaluation LLM responsive (response: OK)"
+    }
+  }
+}

@@ -7,7 +7,8 @@ Runs with:
 import pytest
 from app.agents.DocSynthesizer.nodes import ingest_user_feedback, log_qa_failure_memory
 
-def test_ingest_user_feedback():
+@pytest.mark.asyncio
+async def test_ingest_user_feedback():
     store = {}
     repo_id = "test-org/test-repo"
     user_id = "user456"
@@ -27,7 +28,7 @@ def test_ingest_user_feedback():
     }
 
     # Run ingestion
-    ingest_user_feedback(state, store)
+    await ingest_user_feedback(state, store)
 
     # 1. Verify User Preferences saved
     user_prefs = store.get(("_user_", user_id))
@@ -53,7 +54,8 @@ def test_ingest_user_feedback():
     assert "broken syntax" in uml_repo_mems[0]["error"]
 
 
-def test_log_qa_failure_memory():
+@pytest.mark.asyncio
+async def test_log_qa_failure_memory():
     store = {}
     repo_id = "test-org/test-repo"
 
@@ -72,7 +74,7 @@ def test_log_qa_failure_memory():
     }
 
     # Log QA failure memory for comment agent
-    log_qa_failure_memory("comment", feedback, state, store)
+    await log_qa_failure_memory("comment", feedback, state, store)
 
     # Verify repository-level memory
     repo_mems = store.get(("comment", repo_id))

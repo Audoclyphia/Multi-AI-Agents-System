@@ -1,11 +1,16 @@
 """
 Orchestrator workflow nodes.
 
-Graph (active): planner -> scheduler -> execute -> scheduler -> ... -> assemble -> END
+Graph (active): intent -> {status, feedback_prep, planner} -> scheduler -> {execute, assemble} -> persist -> END
 
-- route_node    — deterministic: decides which agents to run.
-- execute_node  — fans out to all planned agents concurrently.
-- assemble_node — collects results into the final output dict.
+- intent_node       — classifies task type (system_query, feedback, documentation).
+- status_node       — handles system health queries (fast exit to END).
+- feedback_prep_node — prepares feedback for regenerate tasks.
+- planner_node      — plans which agents to run for documentation tasks.
+- scheduler_node    — dispatches agents and manages execution loop.
+- execute_node      — fans out to all planned agents concurrently.
+- assemble_node     — collects results into the final output dict.
+- persist_node      — persists results to storage.
 
 The two private helpers (_run_doc_synthesizer, _run_changelog) are the
 only places that know each sub-agent's specific invocation API.  Adding
@@ -15,12 +20,12 @@ or changing a sub-agent means editing only the corresponding helper.
 from __future__ import annotations
 
 import asyncio
-import os
-from copy import deepcopy
-from datetime import datetime, timezone
 import json
 import logging
+import os
 import re
+from copy import deepcopy
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from langchain_core.runnables.config import RunnableConfig
@@ -39,7 +44,7 @@ from ..config_utils import (
 )
 
 from langchain_core.messages import (
-    # AIMessage,
+    AIMessage,
     HumanMessage,
     SystemMessage,
     # ToolMessage,
@@ -48,6 +53,7 @@ from langchain_core.messages import (
 logger = logging.getLogger(__name__)
 
 from .intent_classifier import classify_intent, IntentType
+from .prompts import build_feedback_guardrail_prompt
 from app.agents.DocSynthesizer.memory_manager import write_memories_hierarchical
 
 async def intent_node(state: OrchestratorState, config: RunnableConfig) -> Dict[str, Any]:
@@ -108,22 +114,189 @@ async def feedback_prep_node(state: OrchestratorState, config: RunnableConfig) -
     artifact_plan = documentation_config.get("artifact_plan") or []
 
     # Write negative memory if this is a feedback loop (rejection/retry)
-    if "diagrams" in agents or "doc_synthesizer" in agents:
-        agent_feedback = state.get("agent_feedback") or {}
-        feedback_text = agent_feedback.get("feedback", "")
-        if not feedback_text:
-            # Check intent_metadata or pr_review_comments if agent_feedback is slim
-            feedback_text = state.get("intent_metadata", {}).get("feedback", "")
+    # Fixed: Use targeted_sub_agents to determine correct memory namespace instead of hardcoded "uml"
+    # Removed redundant agent check - feedback can be for any agent type
+    agent_feedback = state.get("agent_feedback") or {}
+    feedback_text = agent_feedback.get("feedback", "")
+    if not feedback_text:
+        # Fallback to pr_review_comments
+        pr_comments = state.get("pr_review_comments") or []
+        if isinstance(pr_comments, list) and pr_comments:
+            feedback_text = pr_comments[0].get("body", "")
+        
+    if feedback_text and repo_id:
+        # Extract targeted sub-agents from intent_metadata for namespace mapping
+        intent_metadata = state.get("intent_metadata", {})
+        targeted_sub_agents = intent_metadata.get("targeted_sub_agents", [])
+        
+        # Map sub-agent names to memory namespaces and memory types
+        # Reference: Memory namespace mapping from orchestrator_agent.py memory snapshot
+        namespace_mapping = {
+            "readme": {"namespace": "readme", "memory_type": "bad_section"},
+            "api": {"namespace": "api", "memory_type": "bad_endpoint"},
+            "diagrams": {"namespace": "uml", "memory_type": "bad_diagram"},
+            "changelog": {"namespace": "changelog", "memory_type": "bad_entry"},
+            "comment": {"namespace": "comment", "memory_type": "bad_comment"},
+        }
+        
+        # Determine which namespaces to write to
+        # Strategy:
+        # 1. If targeted_sub_agents exists (file mentions), use it
+        # 2. If not, use LLM guardrail with classify_agents=True to infer
+        # 3. If LLM returns empty/unclear, default to README
+        # 4. If no LLM available, default to README (testing fallback)
+        namespaces_to_write = []
+        
+        if targeted_sub_agents:
+            # Case 1: File mentions exist - use deterministic mapping
+            logger.info(
+                "Orchestrator: Using targeted_sub_agents from file mentions: %s",
+                targeted_sub_agents
+            )
+            for sub_agent in targeted_sub_agents:
+                if sub_agent in namespace_mapping:
+                    namespaces_to_write.append(namespace_mapping[sub_agent])
+                else:
+                    logger.warning(
+                        "Orchestrator: Unknown sub-agent '%s' in targeted_sub_agents, skipping",
+                        sub_agent
+                    )
+        else:
+            # Case 2: No file mentions - need LLM to infer affected agents
+            # Reference: OWASP - Input screening with agent classification
+            # Reference: AWS - Use LLM for inference when deterministic rules don't apply
+            llm = config.get("configurable", {}).get("llm")
             
-        if feedback_text and repo_id:
+            if llm:
+                try:
+                    task_data = state.get("task_data", {})
+                    repo_context = _extract_repository_context(task_data)
+                    
+                    # Build guardrail prompt with agent classification
+                    guardrail_prompt = build_feedback_guardrail_prompt(
+                        repo_id=repo_id,
+                        repo_context=repo_context,
+                        feedback=feedback_text,
+                        classify_agents=True
+                    )
+                    
+                    # Invoke guardrail model
+                    # Reference: OWASP - Use different model for guardrail vs primary LLM
+                    messages = [SystemMessage(content=guardrail_prompt)]
+                    response = await llm.ainvoke(messages)
+                    
+                    # Parse JSON response
+                    # Reference: AWS - Structured output reduces attack surface
+                    result_text = response.content.strip()
+                    
+                    # Handle markdown code blocks if present
+                    if result_text.startswith("```json"):
+                        result_text = result_text[7:]
+                    if result_text.startswith("```"):
+                        result_text = result_text[3:]
+                    if result_text.endswith("```"):
+                        result_text = result_text[:-3]
+                    result_text = result_text.strip()
+                    
+                    guardrail_result = json.loads(result_text)
+                    
+                    # Validate response structure
+                    is_safe = guardrail_result.get("is_safe", False)
+                    confidence = float(guardrail_result.get("confidence", 0.0))
+                    reasoning = guardrail_result.get("reasoning", "No reasoning provided")
+                    detected_pattern = guardrail_result.get("detected_pattern")
+                    affected_agents = guardrail_result.get("affected_agents", [])
+                    
+                    # Apply confidence threshold
+                    # Reference: AWS - Fail closed on uncertainty
+                    if confidence < 0.7:
+                        logger.warning(
+                            "Orchestrator: Low confidence (%.2f) for feedback on repo %s. Rejecting.",
+                            confidence, repo_id
+                        )
+                        # Continue execution without writing memory (fail closed)
+                    elif not is_safe:
+                        logger.warning(
+                            "Orchestrator: Unsafe feedback detected for repo %s. Pattern: %s. Skipping memory write.",
+                            repo_id, detected_pattern
+                        )
+                        # Continue execution without writing memory (fail closed)
+                    else:
+                        logger.debug(
+                            "Orchestrator: Guardrail passed for repo %s. Confidence: %.2f. Reasoning: %s",
+                            repo_id, confidence, reasoning
+                        )
+                        # Safe feedback - use LLM-inferred affected agents
+                        if affected_agents:
+                            logger.info(
+                                "Orchestrator: LLM inferred affected agents: %s for repo %s",
+                                affected_agents, repo_id
+                            )
+                            for agent in affected_agents:
+                                if agent in namespace_mapping:
+                                    namespaces_to_write.append(namespace_mapping[agent])
+                                else:
+                                    logger.warning(
+                                        "Orchestrator: LLM returned unknown agent '%s', skipping",
+                                        agent
+                                    )
+                        else:
+                            # Case 3: LLM couldn't determine - default to README
+                            logger.info(
+                                "Orchestrator: LLM couldn't determine affected agents for repo %s. Defaulting to README.",
+                                repo_id
+                            )
+                            namespaces_to_write.append(namespace_mapping["readme"])
+                            
+                except json.JSONDecodeError as e:
+                    # Reference: AWS - Fail closed on parsing errors
+                    logger.error(
+                        "Orchestrator: Failed to parse guardrail JSON for repo %s: %s. Defaulting to README.",
+                        repo_id, str(e)
+                    )
+                    namespaces_to_write.append(namespace_mapping["readme"])
+                except Exception as e:
+                    # Reference: OWASP - Defense-in-depth: handle unexpected errors gracefully
+                    logger.error(
+                        "Orchestrator: Guardrail error for repo %s: %s. Defaulting to README.",
+                        repo_id, str(e)
+                    )
+                    namespaces_to_write.append(namespace_mapping["readme"])
+            else:
+                # Case 4: No LLM available - default to README (testing fallback)
+                logger.warning(
+                    "Orchestrator: No LLM available for repo %s. Defaulting to README namespace.",
+                    repo_id
+                )
+                namespaces_to_write.append(namespace_mapping["readme"])
+        
+        # Write memory to determined namespaces
+        if namespaces_to_write:
             store = config.get("configurable", {}).get("store")
-            await write_memories_hierarchical(store, "uml", repo_id, [{
-                "type": "bad_diagram",
-                "feedback": feedback_text[:500],
-                "diagram_type": "unknown",
-                "scope": "user_rejection",
-            }], scope="repo", user_id=state.get("user_id"))
-            logger.info("Orchestrator: wrote bad_diagram memory for %s", repo_id)
+            for namespace_info in namespaces_to_write:
+                memory_entry = {
+                    "type": namespace_info["memory_type"],
+                    "feedback": feedback_text[:500],
+                    "scope": "user_rejection",
+                }
+                # Add diagram_type for uml namespace
+                if namespace_info["namespace"] == "uml":
+                    memory_entry["diagram_type"] = "unknown"
+                
+                await write_memories_hierarchical(
+                    store,
+                    namespace_info["namespace"],
+                    repo_id,
+                    [memory_entry],
+                    scope="repo",
+                    user_id=state.get("user_id")
+                )
+                logger.info(
+                    "Orchestrator: wrote %s memory for %s in namespace %s",
+                    namespace_info["memory_type"],
+                    repo_id,
+                    namespace_info["namespace"]
+                )
 
     return {
         "agents_to_run": agents,

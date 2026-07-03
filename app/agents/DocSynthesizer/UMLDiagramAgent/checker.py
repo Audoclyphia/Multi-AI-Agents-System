@@ -105,10 +105,32 @@ def check_mermaid_syntax(
 # ── helpers ───────────────────────────────────────────────────────────
 
 def _strip_fences(text: str) -> str:
+    """Remove ````mermaid`` … `````` fences, keeping the inner diagram content.
+
+    Handles two cases:
+
+    * **Normal** – content starts directly with a fence (the common LLM output).
+    * **Prose-before-fence** – the LLM prepended an explanation or a title before
+      the code fence.  A ``^``-anchored regex would silently miss the fence and
+      pass the raw prose to ``mmdc``, triggering ``UnknownDiagramError``.
+
+    The function tries ``re.search`` first (handles both cases), then falls back
+    to the legacy strip behaviour for fence-free content.  YAML frontmatter
+    (``---...---`` blocks) is intentionally preserved: the regex only matches a
+    ``` fence, not a ``---`` block, so Kroki/mmdc still receive the full ELK
+    config when one is present.
+
+    Note: this function is intentionally duplicated in ``sanitize.py``
+    (different module, no shared import).  Keep both in sync.
+    """
     text = text.strip()
-    # Strip ```mermaid or plain ``` opener
+    # Try to locate a fenced block anywhere in the text.
+    # Non-greedy inner capture so the first block wins when multiple exist.
+    m = re.search(r'```(?:mermaid)?\s*\n([\s\S]*?)\n```', text, re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    # Fallback: strip an un-closed or leading fence (or no-op for bare diagrams).
     text = re.sub(r'^```(?:mermaid)?\s*\n?', '', text, count=1, flags=re.IGNORECASE)
-    # Strip closing ```
     text = re.sub(r'\n?```\s*$', '', text, count=1)
     return text.strip()
 
@@ -298,9 +320,12 @@ def check_structural(raw: str, dtype: str) -> tuple[bool, str]:
 # ── Block balance ─────────────────────────────────────────────────────
 
 _BLOCK_OPEN_RE = re.compile(
-    r'^\s*(loop|alt|else|opt|par|and|rect|critical|break|box|subgraph)\b', re.IGNORECASE
+    r'^\s*(loop|alt|opt|par|rect|critical|break|box|subgraph)\b', re.IGNORECASE
 )
 _BLOCK_CLOSE_RE = re.compile(r'^\s*end\b', re.IGNORECASE)
+_BLOCK_BRANCH_RE = re.compile(
+    r'^\s*(else|and|option)\b', re.IGNORECASE
+)
 
 
 def _check_balanced_blocks(lines: list[str]) -> list[str]:
@@ -315,21 +340,39 @@ def _check_balanced_blocks(lines: list[str]) -> list[str]:
     if decl_line.startswith("architecture-beta"):
         return []  # skip — architecture group/end blocks are not sequence control-flow
 
-    depth = 0
+    stack: list[str] = []
     errors: list[str] = []
     for lineno, line in enumerate(lines, 1):
         stripped = line.strip()
         if stripped.startswith('%'):
             continue
-        if _BLOCK_OPEN_RE.match(stripped):
-            depth += 1
+        
+        open_match = _BLOCK_OPEN_RE.match(stripped)
+        if open_match:
+            kw = open_match.group(1).lower()
+            stack.append(kw)
         elif _BLOCK_CLOSE_RE.match(stripped):
-            depth -= 1
-            if depth < 0:
+            if stack:
+                stack.pop()
+            else:
                 errors.append(f"Line {lineno}: unexpected `end` (no matching open block)")
-                depth = 0
-    if depth > 0:
-        errors.append(f"Missing {depth} `end` keyword(s) — some loop/alt/opt/par block is unclosed.")
+        else:
+            branch_match = _BLOCK_BRANCH_RE.match(stripped)
+            if branch_match:
+                kw = branch_match.group(1).lower()
+                if not stack:
+                    errors.append(f"Line {lineno}: unexpected branch keyword `{kw}` outside of any block")
+                else:
+                    parent = stack[-1]
+                    if kw == 'else' and parent not in ('alt', 'critical'):
+                        errors.append(f"Line {lineno}: illegal `else` block inside `{parent}` block. `else` is only valid inside `alt` or `critical` blocks.")
+                    elif kw == 'and' and parent != 'par':
+                        errors.append(f"Line {lineno}: illegal `and` keyword inside `{parent}` block. `and` is only valid inside `par` blocks.")
+                    elif kw == 'option' and parent != 'critical':
+                        errors.append(f"Line {lineno}: illegal `option` keyword inside `{parent}` block. `option` is only valid inside `critical` blocks.")
+
+    if stack:
+        errors.append(f"Missing {len(stack)} `end` keyword(s) — some loop/alt/opt/par block is unclosed.")
     return errors
 
 
@@ -426,7 +469,24 @@ def _check_architecture_rules(lines: list[str]) -> list[str]:
     if decl.startswith(("flowchart", "graph")):
         for lineno, line in enumerate(lines, 1):
             stripped = line.strip()
-            if not stripped or stripped.startswith("%"):
+            if not stripped:
+                continue
+
+            # Check comments for '#' symbol and inline comments
+            if '%%' in stripped:
+                comment_part = stripped.split('%%', 1)[1]
+                if '#' in comment_part:
+                    errors.append(
+                        f"Line {lineno}: '#' character in flowchart comment (`{stripped[:70]}`) "
+                        "breaks the Mermaid flowchart lexer. Remove or replace '#' with 'number' or strip it."
+                    )
+                if not stripped.startswith("%"):
+                    errors.append(
+                        f"Line {lineno}: inline comment (`{stripped[:70]}`) is not supported in Mermaid flowchart. "
+                        "Comments must be on their own line starting with `%%`."
+                    )
+
+            if stripped.startswith("%"):
                 continue
 
             # Rule: class-diagram arrows are invalid in flowchart/graph context.

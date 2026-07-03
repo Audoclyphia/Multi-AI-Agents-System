@@ -513,7 +513,8 @@ async def reflector_node(
     kg_endpoints = {}
     for ep_data in endpoint_data_list:
         endpoint = ep_data.get("endpoint", "")
-        kg_endpoints[endpoint] = ep_data
+        method = (ep_data.get("method") or "").upper()
+        kg_endpoints[(endpoint, method)] = ep_data
     
     issues: list[ReflectionIssue] = []
     endpoints_passed = 0
@@ -542,21 +543,32 @@ async def reflector_node(
             continue
         
         # Check 1: Is this endpoint in our KG data?
-        if endpoint not in kg_endpoints:
+        generated_method = docs.get("method", "").upper()
+        
+        kg_data = kg_endpoints.get((endpoint, generated_method))
+        
+        if not kg_data:
+            matches = [v for k, v in kg_endpoints.items() if k[0] == endpoint]
+            if len(matches) == 1:
+                kg_data = matches[0]
+            elif len(matches) > 1:
+                # Same path, multiple methods. Use the first one to trigger the method mismatch logic.
+                kg_data = matches[0]
+        
+        if not kg_data:
+            valid_endpoints = list(set([k[0] for k in kg_endpoints.keys()]))
             issues.append({
                 "endpoint": endpoint,
                 "issue_type": "hallucination",
                 "severity": "error",
                 "field": "endpoint",
-                "expected": f"One of: {list(kg_endpoints.keys())}",
+                "expected": f"One of: {valid_endpoints}",
                 "actual": endpoint,
                 "message": f"Endpoint '{endpoint}' was generated but not found in KG data"
             })
             has_critical_issue = True
             needs_regeneration.append(endpoint)
             continue
-        
-        kg_data = kg_endpoints[endpoint]
         
         # Check 2: HTTP method match (if KG provided method)
         kg_method = kg_data.get("method", "").upper()

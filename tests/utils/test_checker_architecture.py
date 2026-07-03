@@ -211,3 +211,118 @@ def test_flowchart_invalid_subgraph_spaces():
     assert not ok, "Expected flowchart to be invalid due to spaces in subgraph ID"
     assert "subgraph id" in err.lower() and "spaces" in err.lower()
 
+
+# ── Flowchart Hash Comment Tests ─────────────────────────────────────
+
+FLOWCHART_WITH_HASH_COMMENT = """\
+flowchart TB
+    github([GitHub]) %% source: context #1, #2
+    express[Express Server]
+    github --> express
+"""
+
+def test_flowchart_hash_comment_rejected():
+    ok, err = check_mermaid_syntax(FLOWCHART_WITH_HASH_COMMENT, "architecture")
+    assert not ok, "Expected flowchart with hash in comments to be rejected by structural checker"
+    assert "hash" in err.lower() or "#" in err.lower() or "comment" in err.lower()
+
+
+# ── Sequence Diagram Block Type Tests ────────────────────────────────
+
+SEQUENCE_WITH_OPT_ELSE = """\
+sequenceDiagram
+    Alice->>Bob: Hello
+    opt is_happy
+        Bob->>Alice: Yay!
+    else is_sad
+        Bob->>Alice: Oh no!
+    end
+"""
+
+SEQUENCE_WITH_ALT_ELSE = """\
+sequenceDiagram
+    Alice->>Bob: Hello
+    alt is_happy
+        Bob->>Alice: Yay!
+    else is_sad
+        Bob->>Alice: Oh no!
+    end
+"""
+
+def test_sequence_opt_else_rejected():
+    ok, err = check_mermaid_syntax(SEQUENCE_WITH_OPT_ELSE, "sequence")
+    assert not ok, "Expected sequence diagram with else inside opt block to be rejected"
+    assert "else" in err.lower() and "opt" in err.lower()
+
+def test_sequence_alt_else_accepted():
+    ok, err = check_mermaid_syntax(SEQUENCE_WITH_ALT_ELSE, "sequence")
+    assert ok, f"Expected sequence diagram with else inside alt block to be accepted, got error: {err}"
+
+
+# ── prose-before-fence (_strip_fences regression) ────────────────────────────
+
+SEQUENCE_PROSE_BEFORE_FENCE = """\
+Here is the sequence diagram for the repository synchronization queue processing flow:
+
+```mermaid
+sequenceDiagram
+    participant Worker
+    participant Queue
+    Worker->>Queue: dequeue(task)
+    Queue-->>Worker: task payload
+```
+"""
+
+FLOWCHART_PROSE_BEFORE_FENCE = """\
+Based on the repository context, here is the architecture flowchart:
+
+```mermaid
+flowchart TB
+    client([Client]) --> api[API Gateway]
+    api --> db[(Database)]
+```
+"""
+
+
+def test_sequence_prose_before_fence_passes_structural_check():
+    """Regression for UnknownDiagramError: structural checker must see 'sequenceDiagram'
+    as the first meaningful line even when the LLM prepended explanation text."""
+    ok, err = check_mermaid_syntax(SEQUENCE_PROSE_BEFORE_FENCE, "sequence")
+    assert ok, (
+        f"Sequence diagram with prose prefix should pass structural check, got: {err!r}"
+    )
+
+
+def test_flowchart_prose_before_fence_passes_structural_check():
+    """Same regression for flowchart diagrams: prose must not confuse the checker."""
+    ok, err = check_mermaid_syntax(FLOWCHART_PROSE_BEFORE_FENCE, "architecture")
+    assert ok, (
+        f"Flowchart with prose prefix should pass structural check, got: {err!r}"
+    )
+
+
+def test_prose_before_fence_sanitize_then_check_sequence():
+    """Full round-trip: sanitize (which calls _strip_fences) then structural check.
+
+    This mirrors what sanitize_node + render_check_node do in production.
+    """
+    raw = (
+        "Here is the sequence diagram for the queue processing flow:\n\n"
+        "```mermaid\n"
+        "sequenceDiagram\n"
+        "    Worker->>Queue: dequeue(task)\n"
+        "    Queue-->>Worker: task payload\n"
+        "    alt success\n"
+        "        Worker->>DB: persist result\n"
+        "    else failure\n"
+        "        Worker->>DLQ: route to dead-letter\n"
+        "    end\n"
+        "```"
+    )
+    sanitized = sanitize_mermaid(raw, "sequence")
+    # Sanitizer should strip prose and produce clean Mermaid
+    assert sanitized.splitlines()[0].strip().lower() == "sequencediagram"
+    assert "Here is" not in sanitized
+
+    ok, err = check_mermaid_syntax(sanitized, "sequence")
+    assert ok, f"Sanitized sequence diagram should pass structural check, got: {err!r}"

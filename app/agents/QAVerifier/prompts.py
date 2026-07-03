@@ -15,7 +15,7 @@ Rules:
 
 Example output:
 ["AuthService validates JWT tokens on every request.",
- "UserController exposes a GET /users/{id} endpoint.",
+ "UserController exposes a GET /users/{{id}} endpoint.",
  "The PaymentModule depends on StripeClient for payment processing."]
 """
 

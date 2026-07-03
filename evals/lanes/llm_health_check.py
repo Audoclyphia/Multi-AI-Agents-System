@@ -31,7 +31,7 @@ async def check_ragas_llm_health(ragas_llm: Any) -> HealthCheckResult:
     """Check if Ragas LLM is available and responsive."""
     import time
     from ragas.dataset_schema import SingleTurnSample
-    from ragas.metrics import Faithfulness
+    from ragas.metrics.collections import Faithfulness
     
     start = time.time()
     

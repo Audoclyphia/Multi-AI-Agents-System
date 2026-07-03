@@ -54,6 +54,7 @@ def sanitize_mermaid(content: str, diagram_type: Optional[str] = None) -> str:
     elif diagram_type == "architecture":
         text = _fix_architecture_diagram(text)
         text = _fix_flowchart_arrows(text)
+        text = _fix_flowchart_comments(text)
 
     # Universal fixes
     text = _strip_layout_functions(text)
@@ -66,11 +67,29 @@ def sanitize_mermaid(content: str, diagram_type: Optional[str] = None) -> str:
 # ─────────────────────────────────────────────────────────────
 
 def _strip_fences(text: str) -> str:
-    """Remove ````mermaid`` … `````` fences, keep inner content."""
+    """Remove ````mermaid`` … `````` fences, keeping the inner diagram content.
+
+    Handles two cases:
+
+    * **Normal** – content starts directly with a fence (the common LLM output).
+    * **Prose-before-fence** – the LLM prepended an explanation or a title before
+      the code fence.  A ``^``-anchored regex would silently miss the fence and
+      pass the raw prose to ``mmdc``, triggering ``UnknownDiagramError``.
+
+    The function tries ``re.search`` first (handles both cases), then falls back
+    to the legacy strip behaviour for fence-free content.
+
+    Note: this function is intentionally duplicated in ``checker.py``
+    (different module, no shared import).  Keep both in sync.
+    """
     text = text.strip()
-    # Strip ```mermaid or plain ``` opener
+    # Try to locate a fenced block anywhere in the text.
+    # Non-greedy inner capture so the first block wins when multiple exist.
+    m = re.search(r'```(?:mermaid)?\s*\n([\s\S]*?)\n```', text, re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    # Fallback: strip an un-closed or leading fence (or no-op for bare diagrams).
     text = re.sub(r'^```(?:mermaid)?\s*\n?', '', text, count=1, flags=re.IGNORECASE)
-    # Strip closing ```
     text = re.sub(r'\n?```\s*$', '', text, count=1)
     return text.strip()
 
@@ -301,7 +320,9 @@ def _split_inline_sequence_statements(line: str) -> list[str]:
     return parts
 
 
-# ── Sequence diagram fixes ──────────────────────────────────
+def _is_sequence_message(line: str) -> bool:
+    return any(arrow in line for arrow in ('->>', '-->>', '->', '-->', '-x', '--x', '-)', '--)'))
+
 
 def _fix_sequence_diagram(text: str) -> str:
     """Fix common sequence diagram issues.
@@ -329,6 +350,12 @@ def _fix_sequence_diagram(text: str) -> str:
         'link ',
         'links ',
     )
+
+    stack: list[tuple[int, str]] = []
+    open_re = re.compile(r'^\s*(loop|alt|opt|par|rect|critical|break|box|subgraph)\b', re.IGNORECASE)
+    close_re = re.compile(r'^\s*end\b', re.IGNORECASE)
+    else_re = re.compile(r'^\s*else\b', re.IGNORECASE)
+
     for line in lines:
         stripped = line.strip()
         if stripped in {'```', '```mermaid'}:
@@ -358,6 +385,7 @@ def _fix_sequence_diagram(text: str) -> str:
             continue
 
         # Only touch lines that carry a text label after ':'
+        processed_line = line
         if ':' in line and ';' in line:
             colon_pos = line.index(':')
             prefix = line[:colon_pos + 1]
@@ -367,9 +395,26 @@ def _fix_sequence_diagram(text: str) -> str:
                 label = label.replace('#59;', '\x00SEMI\x00')
                 label = label.replace(';', '#59;')
                 label = label.replace('\x00SEMI\x00', '#59;')
-            out.append(prefix + label)
-        else:
-            out.append(line)
+            processed_line = prefix + label
+
+        # Block tracking on the final line to be appended
+        stripped_proc = processed_line.strip()
+        if not _is_sequence_message(stripped_proc):
+            open_match = open_re.match(stripped_proc)
+            if open_match:
+                kw = open_match.group(1).lower()
+                stack.append((len(out), kw))
+            elif close_re.match(stripped_proc):
+                if stack:
+                    stack.pop()
+            elif else_re.match(stripped_proc):
+                if stack:
+                    last_idx, last_kw = stack[-1]
+                    if last_kw == 'opt':
+                        out[last_idx] = re.sub(r'\bopt\b', 'alt', out[last_idx], count=1, flags=re.IGNORECASE)
+                        stack[-1] = (last_idx, 'alt')
+
+        out.append(processed_line)
     return '\n'.join(out)
 
 
@@ -735,3 +780,31 @@ def _sanitize_namespace_identifier(name: str) -> str:
     cleaned = re.sub(r'[^0-9A-Za-z_]', '_', name)
     cleaned = re.sub(r'_+', '_', cleaned).strip('_')
     return cleaned or "Namespace"
+
+
+def _fix_flowchart_comments(text: str) -> str:
+    """Strip '#' character from comments and split inline comments into separate lines in flowchart/graph diagrams."""
+    first_line = _strip_frontmatter(text).split('\n', 1)[0].strip().lower()
+    if not first_line.startswith(('flowchart', 'graph ')):
+        return text
+
+    out_lines: list[str] = []
+    for line in text.split('\n'):
+        if '%%' in line:
+            parts = line.split('%%', 1)
+            code_part = parts[0]
+            comment_part = parts[1]
+            indent = len(code_part) - len(code_part.lstrip())
+            indent_str = code_part[:indent]
+            
+            clean_comment = comment_part.replace('#', '')
+            
+            if code_part.strip():
+                # Inline comment! Place it on a separate line before the node/edge code
+                out_lines.append(f"{indent_str}%%{clean_comment}")
+                out_lines.append(code_part.rstrip())
+            else:
+                out_lines.append(f"{indent_str}%%{clean_comment}")
+        else:
+            out_lines.append(line)
+    return '\n'.join(out_lines)

@@ -285,6 +285,29 @@ eval_health = {
 - Latency: 10s to 300s per doc generation (linear interpolation)
 - When actual measurements are unavailable, scores are now 0.0 instead of 0.5
 
+**How Orchestrator Collects Metrics**:
+
+The orchestrator automatically collects cost and latency metrics during pipeline execution:
+
+1. **Agent-Level Token Cost Tracking** (`app/agents/base/agent.py`):
+   - Each agent tracks input/output tokens during execution using `_estimate_tokens()`
+   - Cost calculated using separate pricing: $0.14/1M input tokens, $0.28/1M output tokens
+   - Metrics stored in agent result metadata: `input_cost_usd`, `output_cost_usd`, `total_tokens`
+
+2. **Agent-Level Latency Tracking** (`app/agents/base/agent.py`):
+   - Execution time measured using `time.time()` before/after graph invocation
+   - Stored in metadata as `execution_time_seconds`
+
+3. **CLEAR Metrics Aggregation** (`app/agents/orchestrator/clear_metrics_emitter.py`):
+   - `CLEARMetricsEmitter` collects agent-level metrics via `record_agent_cost()` and `record_agent_latency()`
+   - Aggregates totals across all agents in the pipeline
+   - Emits `clear_metrics.json` sidecar with:
+     - Total cost (USD) and per-agent breakdown
+     - Total latency (seconds) and per-agent breakdown
+     - Reliability metrics (failure rates, retry rates)
+     - Milestone completion (M1-M6)
+     - QA verifier outcomes
+
 ### 2. NLI Model Loading - Fixed Silent Failures
 **File**: `evals/lanes/test_uml_quality.py`
 

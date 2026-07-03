@@ -14,7 +14,7 @@ The protocol addresses three core research questions:
 We execute two synchronized tracks:
 \begin{itemize}
   \item \textbf{Deterministic runtime track}: file-based evaluator over saved artifacts (no runtime LLM calls).
-  \item \textbf{Benchmark track}: pytest-based benchmark lanes including RAGAS/LLM-as-judge for API/README/UML and workflow benchmarks for comments/changelog.
+  \item \textbf{Benchmark track}: pytest-based benchmark lanes using LLM-as-judge rubrics for API/README/UML and workflow benchmarks for comments/changelog.
 \end{itemize}
 
 \subsection{Evaluation Model Specifications}
@@ -141,39 +141,36 @@ initialize & 6 & 0.7496 \\
 \end{tabular}
 \end{table}
 
-\subsubsection{RAGAS Benchmark Lanes}
-RAGAS (Retrieval Augmented Generation Assessment) provides LLM-as-judge evaluation for documentation quality beyond deterministic metrics. Each lane uses domain-specific rubrics to assess different document types.
+\subsubsection{LLM-as-Judge Benchmark Lanes}
+LLM-as-judge evaluation provides quality assessment for documentation beyond deterministic metrics. Each lane uses domain-specific rubrics to assess different document types.
 
-\paragraph{API Documentation RAGAS Lane}
+\paragraph{API Documentation Lane}
 Evaluates API documentation quality using LLM judges with rubrics covering:
 \begin{itemize}
-  \item Endpoint coverage and parameter accuracy
-  \item Response documentation completeness
-  \item Structural coherence and organization
-  \item Source faithfulness against repository context
+  \item Accuracy: HTTP methods and paths correctness
+  \item Completeness: required fields (parameters, request bodies, responses, schemas)
+  \item Clarity: summaries and descriptions presence and helpfulness
+  \item Concordance: consistency with source code (no invented endpoints/parameters)
 \end{itemize}
 The judge compares generated API documentation against source code context to assess accuracy and completeness.
 
-\paragraph{README Documentation RAGAS Lane}
-Evaluates README quality using LLM judges with rubrics covering:
+\paragraph{README Documentation Lane}
+Evaluates README quality using LLM judges with type-specific rubrics covering:
 \begin{itemize}
-  \item Purpose clarity and project description
-  \item Setup completeness and installation instructions
-  \item Usage examples and code samples
-  \item Structural coherence and organization
-  \item Source faithfulness against repository context
+  \item Component accuracy: correct identification of project components
+  \item Relationship accuracy: correct relationships between components
+  \item Completeness: coverage of essential sections
+  \item Source faithfulness: consistency with repository context
 \end{itemize}
 The judge assesses whether READMEs effectively communicate project purpose, setup, and usage.
 
-\paragraph{UML Documentation RAGAS Lane}
-Evaluates UML diagram quality using LLM judges with rubrics covering:
+\paragraph{UML Documentation Lane}
+Evaluates UML diagram quality using NLI-based CrossEncoder evaluation covering:
 \begin{itemize}
-  \item Diagram syntax validity (Mermaid.js)
-  \item Structural accuracy and completeness
-  \item Entity relationship correctness
-  \item Grounding in source code context
+  \item Entailment: whether diagram claims are supported by source code
+  \item Coverage: proportion of code entities represented in diagrams
 \end{itemize}
-The judge verifies that UML diagrams accurately represent system architecture and relationships.
+The NLI model verifies that UML diagrams accurately represent system architecture and relationships by parsing Mermaid syntax into textual claims and validating them against source context.
 
 \subsubsection{CLEAR Metrics}
 CLEAR (Cost, Latency, Efficacy, Assurance, Reliability) metrics provide operational assessment of the multi-agent system performance.
@@ -232,9 +229,9 @@ Benchmark lanes were executed under one orchestrated run to keep agent-level ben
 \hline
 Lane & Track & Status & Passed & Failed & Skipped & Time (s) \\
 \hline
-api\_ragas & llm\_benchmark & passed & 6 & 0 & 0 & 485.18 \\
-readme\_ragas & llm\_benchmark & passed & 1 & 0 & 0 & 233.84 \\
-uml\_ragas & llm\_benchmark & passed & 6 & 0 & 0 & 844.88 \\
+api\_quality & llm\_benchmark & passed & 6 & 0 & 0 & 485.18 \\
+readme\_quality & llm\_benchmark & passed & 1 & 0 & 0 & 233.84 \\
+uml\_quality & llm\_benchmark & passed & 6 & 0 & 0 & 844.88 \\
 clear\_metrics & clear\_benchmark & passed & 6 & 0 & 0 & 120.00 \\
 \hline
 \end{tabular}
