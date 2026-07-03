@@ -137,33 +137,33 @@ class CommentKGTool:
     # Modified files
     # ----------------------------------------------------------------
 
-    def get_modified_files(self, repository_id: str) -> List[str]:
-        """Return file paths containing at least one modified node.
+    # def get_modified_files(self, repository_id: str) -> List[str]:
+    #     """Return file paths containing at least one modified node.
 
-        Schema: Node.metadata.is_modified = true, BELONGS_TO → Node(kind='FILE')
-        """
-        if self.kg_client is None:
-            return self._get_mock_data(repository_id).get("modified_files", [])
+    #     Schema: Node.metadata.is_modified = true, BELONGS_TO → Node(kind='FILE')
+    #     """
+    #     if self.kg_client is None:
+    #         return self._get_mock_data(repository_id).get("modified_files", [])
 
-        query = """
-        MATCH (n:KGNode)
-        WHERE n.uri STARTS WITH $repo_prefix
-          AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
-          AND n.metadata_json IS NOT NULL
-        OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
-        WITH COALESCE(f.file_path, n.file_path) AS fp
-        WHERE fp IS NOT NULL
-        RETURN DISTINCT fp AS file_path
-        ORDER BY fp
-        """
-        try:
-            result = self.kg_client.query(
-                query, {"repo_prefix": f"repo://{repository_id}/"}
-            )
-            return [r["file_path"] for r in result if r.get("file_path")]
-        except Exception as e:
-            logger.error("CommentKGTool: get_modified_files failed: %s", e)
-            return []
+    #     query = """
+    #     MATCH (n:KGNode)
+    #     WHERE n.uri STARTS WITH $repo_prefix
+    #       AND n.kind IN ['FUNCTION', 'CLASS', 'INTERFACE', 'MODULE', 'ENDPOINT']
+    #       AND n.metadata_json IS NOT NULL
+    #     OPTIONAL MATCH (n)-[:BELONGS_TO]->(f:KGNode {kind: 'FILE'})
+    #     WITH COALESCE(f.file_path, n.file_path) AS fp
+    #     WHERE fp IS NOT NULL
+    #     RETURN DISTINCT fp AS file_path
+    #     ORDER BY fp
+    #     """
+    #     try:
+    #         result = self.kg_client.query(
+    #             query, {"repo_prefix": f"repo://{repository_id}/"}
+    #         )
+    #         return [r["file_path"] for r in result if r.get("file_path")]
+    #     except Exception as e:
+    #         logger.error("CommentKGTool: get_modified_files failed: %s", e)
+    #         return []
 
     # ----------------------------------------------------------------
     # Nodes for a file
@@ -595,11 +595,11 @@ class CommentStyleResolver:
 
 
 # ============================================================================
-# Patch Applicator (kept as fallback)
+# Patch Applicator
 # ============================================================================
 
 class PatchApplicator:
-    """Applies comment patches to file content (in-memory) – fallback method."""
+    """Applies comment patches to file content (in-memory)"""
 
     def apply_patch(
         self,
@@ -684,6 +684,7 @@ class PatchApplicator:
         # Keep original spacing behavior only for C-style blocks
         if is_c_block:
             # Ensure one blank line above /** (separates from imports/previous code)
+            # add one line blank if there is content above
             if insert_line > 0 and lines[insert_line - 1].strip() != "":
                 indented.insert(0, "")
 
@@ -1071,8 +1072,3 @@ def create_comment_tools(kg_client: KnowledgeGraphProvider= None) -> Dict[str, A
         "diff_applicator": DiffApplicator(),
         "relevance_checker": EmbeddingRelevanceChecker(),
     }
-
-
-# ============================================================================
-# EmbeddingRelevanceChecker
-# ============================================================================
