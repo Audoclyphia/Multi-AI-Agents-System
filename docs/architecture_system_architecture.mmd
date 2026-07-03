@@ -1,0 +1,64 @@
+flowchart TB
+    %% Client tier
+    client([Client]) -->|HTTP| api_gateway{{API Gateway}}
+    %% source: context 4 (Dockerfile, requirements.txt - FastAPI entry point)
+
+    subgraph Orchestration_Tier [Orchestration Tier]
+        api_gateway --> orchestrator[Orchestrator]
+        %% source: context 2 (Cluster_0 - orchestrator workflow)
+    end
+
+    subgraph Agent_Tier [Agent Tier]
+        orchestrator --> doc_synthesizer[DocSynthesizer]
+        orchestrator --> qa_verifier[QAVerifier]
+        orchestrator --> changelog_composer[ChangelogComposer]
+        %% source: context 2 (Cluster_0 - orchestrator coordinates agents)
+        
+        %% DocSynthesizer sub-agents
+        doc_synthesizer --> comment_agent[CommentAgent]
+        doc_synthesizer --> uml_agent[UMLDiagramAgent]
+        doc_synthesizer --> api_agent[apiAgent]
+        doc_synthesizer --> readme_agent[readmeAgent]
+        %% source: context 2 (Cluster_3 - CommentAgent, Cluster_13 - UMLDiagramAgent, Cluster_9 - apiAgent, Cluster_4 - readmeAgent)
+        %% source: context 3 (DocSynthesizer submodules)
+    end
+
+    subgraph Infrastructure_Tier [Infrastructure Tier]
+        %% Messaging (RabbitMQ)
+        orchestrator -.->|Messaging| rabbitmq{{RabbitMQ}}
+        doc_synthesizer -.->|Messaging| rabbitmq
+        qa_verifier -.->|Messaging| rabbitmq
+        changelog_composer -.->|Messaging| rabbitmq
+        %% source: context 2 (Cluster_16 - RabbitMQ service)
+
+        %% Knowledge Graph
+        doc_synthesizer -->|KG Queries| knowledge_graph[(Knowledge Graph)]
+        qa_verifier -->|KG Queries| knowledge_graph
+        changelog_composer -->|KG Queries| knowledge_graph
+        %% source: context 2 (Cluster_12, Cluster_23 - knowledge graph, Cluster_39 - KG optimization)
+        knowledge_graph --> neo4j[(Neo4j)]
+        %% source: context 2 (Cluster_12 - Neo4j implementation)
+
+        %% Persistence
+        rabbitmq --> persistence[(Persistence)]
+        %% source: context 2 (Cluster_5 - persistence via Supabase, Cluster_41 - checkpointers)
+
+        %% LLM Provider
+        doc_synthesizer -->|LLM Calls| llm_provider[LLM Provider]
+        qa_verifier -->|LLM Calls| llm_provider
+        changelog_composer -->|LLM Calls| llm_provider
+        %% source: context 2 (Cluster_0 - LLM provider setup)
+        %% source: context 4 (requirements.txt - langchain, langgraph, etc.)
+    end
+
+    subgraph Evaluation_Tier [Evaluation Tier]
+        evals[Evals] -.->|Evaluation| doc_synthesizer
+        evals -.->|Evaluation| qa_verifier
+        evals -.->|Evaluation| changelog_composer
+        %% source: context 2 (Cluster_1 - evaluation system, Cluster_6 - evaluation lanes)
+        %% source: context 3 (evals module hierarchy)
+    end
+
+    %% Legend
+    %% Solid arrow: Direct call or data flow
+    %% Dotted arrow: Asynchronous messaging or evaluation
