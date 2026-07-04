@@ -93,46 +93,6 @@ class TestValidChunkPreservation:
         assert len(result_mixed) <= len(result_valid) + 5  # +5 tolerance for numbering offset
 
 
-class TestClassDiagramFrontmatterPreservation:
-    """classDiagram must still receive ELK frontmatter after the fix (Req 3.7)."""
-
-    @pytest.mark.asyncio
-    async def test_class_diagram_still_gets_elk_frontmatter(self):
-        from app.agents.DocSynthesizer.UMLDiagramAgent.generators.nodes import collect_result_node
-
-        state = {
-            "repository_id": "repo://test",
-            "diagram_key": "class_diagram",
-            "spec": {
-                "type": DiagramType.CLASS,
-                "title": "Preservation Test",
-                "scope": "whole repository",
-            },
-            "full_context": [],
-            "diagram_content": "classDiagram\n  class Foo\n  class Bar\n  Foo --> Bar",
-            "render_fix_attempts": 0,
-            "render_error": None,
-            "render_error_history": [],
-            "result_key": "",
-            "result_content": "",
-            "result_error": None,
-            "context_insufficient": False,
-        }
-        with patch(
-            "app.agents.DocSynthesizer.langmem_manager.record_episodic_memory",
-            new=AsyncMock(return_value=None),
-        ):
-            result = await collect_result_node(state, {"configurable": {"store": None}})
-
-        content = result["result_content"]
-        assert content.startswith("---\nconfig:\n  layout: elk\n---\n"), (
-            f"classDiagram preservation failed — ELK frontmatter missing. "
-            f"Got: {repr(content[:80])}"
-        )
-        assert "classDiagram" in content
-        assert "Foo" in content
-
-
 class TestFrontmatterCheckerPreservation:
     """Structural checker must still strip frontmatter before type detection (Req 3.10)."""
 

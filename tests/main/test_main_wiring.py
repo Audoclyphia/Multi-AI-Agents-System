@@ -5,7 +5,8 @@ from app.agents.QAVerifier.qa_verifier_agent import QAVerifierAgent
 from app.domain.enums.agent_type import AgentType
 
 
-def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
+@pytest.mark.asyncio
+async def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
     """
     Verify that the main runtime environment (WorkflowRuntime) correctly wires and registers 
     the quality assurance verifier agent (QAVerifierAgent) for both the coordinating orchestrator 
@@ -28,7 +29,7 @@ def test_workflow_runtime_registers_qa_verifiers(monkeypatch):
     runtime = WorkflowRuntime()
     # Pass an empty dict as the store parameter
     test_store = {}
-    orchestrator = runtime._build_orchestrator("owner/repo", store=test_store)
+    orchestrator = await runtime._build_orchestrator("owner/repo", store=test_store)
     
     # 1. Check Orchestrator Verifier
     assert orchestrator._qa_verifier is not None, "QA Verifier should be registered in Orchestrator"

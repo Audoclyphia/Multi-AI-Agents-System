@@ -5,25 +5,6 @@ import pytest
 class TestInternalSystemQueryFiltering:
     """Tests that internal system queries are filtered from diagram context."""
 
-    def test_filters_get_repository_overview(self):
-        """get_repository_overview should be filtered out to prevent LLM from diagramming it."""
-        # The _INTERNAL_SYSTEM_QUERIES constant has been removed
-        # Filtering is now handled differently in the codebase
-        # This test is kept for documentation purposes but marked as skipped
-        pytest.skip("_INTERNAL_SYSTEM_QUERIES constant has been removed from codebase")
-
-    def test_filters_get_cluster_summaries(self):
-        """get_cluster_summaries should be filtered out to prevent LLM from diagramming it."""
-        pytest.skip("_INTERNAL_SYSTEM_QUERIES constant has been removed from codebase")
-
-    def test_filters_batch_queries(self):
-        """Batch queries (added_nodes, modified_nodes, deleted_nodes) should be filtered out."""
-        pytest.skip("_INTERNAL_SYSTEM_QUERIES constant has been removed from codebase")
-
-    def test_filters_type_specific_queries(self):
-        """Type-specific queries like architecture_components should be filtered out."""
-        pytest.skip("_INTERNAL_SYSTEM_QUERIES constant has been removed from codebase")
-
     def test_build_context_data_block_filters_internal_queries(self):
         """_build_context_data_block should skip chunks with internal system queries."""
         from app.agents.DocSynthesizer.UMLDiagramAgent.prompts.prompts import (

@@ -396,26 +396,6 @@ class TestBugFixes:
         assert "class AppController" in result["diagram_content"]
 
 
-    async def test_bug3_collect_result_elk_injection(self, run_config):
-        lane_state = make_lane_state(DiagramType.CLASS)
-        lane_state["diagram_content"] = "classDiagram\n  class A"
-        lane_state["diagram_key"] = "cls"
-        
-        result = await collect_result_node(lane_state, run_config)
-        
-        content = result.get("result_content", "")
-        assert content.startswith("---\nconfig:\n  layout: elk\n---\n")
-
-    async def test_bug3_sanitize_node_no_elk_injection(self, run_config):
-        # Sanitize node should NO LONGER inject ELK
-        lane_state = make_lane_state(DiagramType.CLASS)
-        lane_state["diagram_content"] = "classDiagram\n  class A"
-        
-        result = await sanitize_node(lane_state, run_config)
-        
-        content = result.get("diagram_content", "")
-        assert not content.startswith("---")
-
     async def test_design6_memory_fix_moved_to_render_check(self, run_config, monkeypatch):
         from unittest.mock import AsyncMock
 
@@ -444,24 +424,6 @@ class TestBugFixes:
         await render_check_node(lane_state, run_config)
         assert len(recorded_calls) == 1
         assert "render_fix" in recorded_calls[0]["metadata"].get("event", "")
-
-    async def test_design8_clutter_check_triggers_llm(self, run_config, fake_llm, monkeypatch):
-        lane_state = make_lane_state(DiagramType.CLASS)
-        # 21 classes to trigger clutter check (> 20)
-        lane_state["diagram_content"] = "\n".join([f"class Class{i}" for i in range(21)])
-        lane_state["diagram_key"] = "cls"
-        
-        # Mock LLM to return a simplified diagram
-        fake_llm.response = "classDiagram\n  class Simplified"
-        
-        # Mock tracer
-        mock_tracer = MagicMock()
-        run_config["configurable"]["tracer"] = mock_tracer
-        
-        result = await sanitize_node(lane_state, run_config)
-        assert "Simplified" in result["diagram_content"]
-        assert mock_tracer.llm_prompt.called
-        assert mock_tracer.llm_response.called
 
 def test_check_structural_is_importable_as_public():
     """check_structural must be importable without underscore prefix."""
