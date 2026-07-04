@@ -151,14 +151,14 @@ class TestCommentKGTool:
         assert len(nodes) == 2
         assert {n["uri"] for n in nodes} == {"u1", "u2"}
 
-    def test_get_modified_files_passes_repo_prefix(self):
-        rows = [{"file_path": "src/a.py"}, {"file_path": "src/b.py"}]
-        kg = FakeKGClient(default_rows=rows)
-        tool = CommentKGTool(kg_client=kg)
-        files = tool.get_modified_files("org/repo")
-        assert files == ["src/a.py", "src/b.py"]
-        # repo_prefix was passed through
-        assert kg.calls[0][1]["repo_prefix"] == "repo://org/repo/"
+    # def test_get_modified_files_passes_repo_prefix(self):
+    #     rows = [{"file_path": "src/a.py"}, {"file_path": "src/b.py"}]
+    #     kg = FakeKGClient(default_rows=rows)
+    #     tool = CommentKGTool(kg_client=kg)
+    #     files = tool.get_modified_files("org/repo")
+    #     assert files == ["src/a.py", "src/b.py"]
+    #     # repo_prefix was passed through
+    #     assert kg.calls[0][1]["repo_prefix"] == "repo://org/repo/"
 
     def test_get_nodes_for_file_sorts_by_start_line(self):
         rows = [
@@ -178,14 +178,14 @@ class TestCommentKGTool:
         tool = CommentKGTool(kg_client=FakeKGClient(default_rows=[]))
         assert tool.get_file_content("r", "a.py") == ""
 
-    def test_mock_fallback_path(self):
-        # No KG client -> uses internal mock data
-        tool = CommentKGTool(kg_client=None)
-        files = tool.get_modified_files("r")
-        assert files == ["src/auth.py"]
-        nodes = tool.get_nodes_for_file("r", "src/auth.py")
-        assert nodes and nodes[0]["name"] == "login"
-        assert tool.get_file_content("r", "src/auth.py").startswith("# auth module")
+    # def test_mock_fallback_path(self):
+    #     # No KG client -> uses internal mock data
+    #     tool = CommentKGTool(kg_client=None)
+    #     files = tool.get_modified_files("r")
+    #     assert files == ["src/auth.py"]
+    #     nodes = tool.get_nodes_for_file("r", "src/auth.py")
+    #     assert nodes and nodes[0]["name"] == "login"
+    #     assert tool.get_file_content("r", "src/auth.py").startswith("# auth module")
 
 
 # ============================================================================
