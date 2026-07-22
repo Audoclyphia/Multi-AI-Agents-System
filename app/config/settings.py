@@ -19,16 +19,33 @@ except ImportError:
 
 try:
     import yaml
-    _config_path = Path(__file__).resolve().parents[2] / "config.yaml"
-    if _config_path.exists():
-        with open(_config_path, "r", encoding="utf-8") as f:
-            config_data = yaml.safe_load(f) or {}
-            for k, v in config_data.items():
-                if k.upper() not in os.environ:
-                    if isinstance(v, bool):
-                        os.environ[k.upper()] = str(v).lower()
-                    else:
-                        os.environ[k.upper()] = str(v)
+    # Config path resolution order:
+    # 1. Explicit override via CONFIG_PATH env var
+    # 2. app/config/config.yaml (next to this file)
+    # 3. Legacy repo-root config.yaml for backward compatibility
+    _env_override = os.environ.get("CONFIG_PATH")
+    candidates = []
+    if _env_override:
+        candidates.append(Path(_env_override))
+    candidates.append(Path(__file__).resolve().parent / "config.yaml")
+    candidates.append(Path(__file__).resolve().parents[2] / "config.yaml")
+
+    for _config_path in candidates:
+        try:
+            _config_path = Path(_config_path)
+            if _config_path.exists():
+                with open(_config_path, "r", encoding="utf-8") as f:
+                    config_data = yaml.safe_load(f) or {}
+                    for k, v in config_data.items():
+                        if k.upper() not in os.environ:
+                            if isinstance(v, bool):
+                                os.environ[k.upper()] = str(v).lower()
+                            else:
+                                os.environ[k.upper()] = str(v)
+                break
+        except Exception:
+            # Ignore malformed files or permission issues and try next candidate
+            continue
 except ImportError:
     pass
 

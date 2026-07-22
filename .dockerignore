@@ -29,7 +29,6 @@ docs/
 readme/
 tests/
 evaluation/
-evals/
 
 # Secrets and config
 .env

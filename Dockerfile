@@ -45,6 +45,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---------------------------------------------------------
 
 COPY app ./app
+COPY evals ./evals
 
 # =========================================================
 # Runtime
@@ -78,6 +79,7 @@ COPY --from=builder /usr/local /usr/local
 
 # Copy source
 COPY --from=builder --chown=appuser:appgroup /app/app ./app
+COPY --from=builder --chown=appuser:appgroup /app/evals ./evals
 
 USER appuser
 
