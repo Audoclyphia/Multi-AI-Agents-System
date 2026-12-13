@@ -1,0 +1,3265 @@
+{
+  "schema_version": "source-comments-v1",
+  "manifest_sha256": "84de7449766bc50081a1e7f0e8832bc718d3f7b37562397026df0863abbedc99",
+  "parser_versions": {
+    "python": "3.11",
+    "tree_sitter": "0.25.2",
+    "tree_sitter_java": "0.23.5",
+    "tree_sitter_cpp": "0.23.4"
+  },
+  "metric_definitions": {
+    "touched_file_coverage": "Touched source files with at least one new or modified non-legal bot comment / touched source files",
+    "attachment_precision": "New or modified non-legal bot comments structurally attached to a declaration / all such comments",
+    "structural_validity": "Attached or file-level bot comments in files without bot-introduced parse errors / all new or modified non-legal bot comments; baseline parser errors are reported separately",
+    "affected_declaration_coverage": "Declarations intersecting the source change and newly documented by the bot / declarations intersecting the source change",
+    "legal_header_preservation": "Touched files without a bot mutation to a legal/license comment block / touched files",
+    "bot_syntax_integrity": "Touched files without a bot-introduced parser error / touched files",
+    "non_comment_code_integrity": "Touched files without a bot-induced non-comment code-token change / touched files",
+    "semantic_correctness": "Not deterministically assessed"
+  },
+  "summary": {
+    "run_count": 5,
+    "counts": {
+      "touched_files": 21,
+      "files_with_bot_documentation": 18,
+      "added_or_modified_documentation": 58,
+      "attached_documentation": 45,
+      "legal_header_mutations": 10,
+      "removed_documentation": 0,
+      "replaced_existing_documentation": 25,
+      "parser_failures": 9,
+      "bot_introduced_parser_errors": 3,
+      "structurally_valid_documentation": 46,
+      "non_comment_code_mutations": 2,
+      "affected_declarations": 69,
+      "documented_affected_declarations": 42,
+      "file_level_documentation": 7,
+      "directive_mutations": 3
+    },
+    "metrics": {
+      "touched_file_coverage": 0.8571428571428571,
+      "attachment_precision": 0.7758620689655172,
+      "structural_validity": 0.7931034482758621,
+      "affected_declaration_coverage": 0.6086956521739131,
+      "legal_header_preservation": 0.5238095238095238,
+      "bot_syntax_integrity": 0.8571428571428572,
+      "non_comment_code_integrity": 0.9047619047619048
+    },
+    "score": null,
+    "score_status": "withheld: no validated scalar weighting; not part of paper composite"
+  },
+  "runs": [
+    {
+      "name": "audoclyphia-evals_code_update",
+      "source_sha": "544bdf989fe05d6f45a357039ca5e62fbf088649",
+      "bot_sha": "dc0834b28783847bb48efa2a66c94e916ef5d6a8",
+      "bot_author": "audoclyphia[bot] <226558793+audoclyphia[bot]@users.noreply.github.com>",
+      "counts": {
+        "touched_files": 7,
+        "files_with_bot_documentation": 7,
+        "added_or_modified_documentation": 21,
+        "attached_documentation": 9,
+        "legal_header_mutations": 0,
+        "removed_documentation": 0,
+        "replaced_existing_documentation": 6,
+        "parser_failures": 2,
+        "bot_introduced_parser_errors": 2,
+        "structurally_valid_documentation": 13,
+        "non_comment_code_mutations": 0,
+        "affected_declarations": 19,
+        "documented_affected_declarations": 8,
+        "file_level_documentation": 6,
+        "directive_mutations": 3
+      },
+      "metrics": {
+        "touched_file_coverage": 1.0,
+        "attachment_precision": 0.42857142857142855,
+        "structural_validity": 0.6190476190476191,
+        "affected_declaration_coverage": 0.42105263157894735,
+        "legal_header_preservation": 1.0,
+        "bot_syntax_integrity": 0.7142857142857143,
+        "non_comment_code_integrity": 1.0
+      },
+      "files": [
+        {
+          "path": "src/allocation/adapters/orm.py",
+          "language": "python",
+          "flags": [],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "start_mappers"
+          ],
+          "documented_affected_declarations": [
+            "start_mappers"
+          ],
+          "source_comments": [],
+          "final_comments": [
+            {
+              "text": "# Defines SQLAlchemy ORM metadata and table schemas for the allocation system, including order_lines, batches, allocations, and allocations_view tables. Provides the start_mappers function to configure ORM mappers and includes an event listener for model.Product load events.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Configures SQLAlchemy ORM mappers for domain model classes: OrderLine, Batch, and Product. It first checks if mappers are already started to prevent duplication, then sets up mappers with relationships, such as linking Batch to OrderLine through allocations and Product to Batch.",
+              "start_line": 68,
+              "end_line": 68,
+              "kind": "docstring",
+              "declaration": "start_mappers",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# Defines SQLAlchemy ORM metadata and table schemas for the allocation system, including order_lines, batches, allocations, and allocations_view tables. Provides the start_mappers function to configure ORM mappers and includes an event listener for model.Product load events.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Configures SQLAlchemy ORM mappers for domain model classes: OrderLine, Batch, and Product. It first checks if mappers are already started to prevent duplication, then sets up mappers with relationships, such as linking Batch to OrderLine through allocations and Product to Batch.",
+              "start_line": 68,
+              "end_line": 68,
+              "kind": "docstring",
+              "declaration": "start_mappers",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# Defines SQLAlchemy ORM metadata and table schemas for the allocation system, including order_lines, batches, allocations, and allocations_view tables. Provides the start_mappers function to configure ORM mappers and includes an event listener for model.Product load events.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 0,
+          "final_comment_count": 2
+        },
+        {
+          "path": "src/allocation/domain/commands.py",
+          "language": "python",
+          "flags": [
+            "lint_or_type_directive_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "Deallocate"
+          ],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "# pylint: disable=too-few-public-methods",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "# pylint: disable=too-few-public-methods  # Module defining command classes for the allocation domain. Contains base Command class and dataclass implementations for Allocate, CreateBatch, ChangeBatchQuantity, and Deallocate commands to handle domain operations.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# pylint: disable=too-few-public-methods  # Module defining command classes for the allocation domain. Contains base Command class and dataclass implementations for Allocate, CreateBatch, ChangeBatchQuantity, and Deallocate commands to handle domain operations.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# pylint: disable=too-few-public-methods  # Module defining command classes for the allocation domain. Contains base Command class and dataclass implementations for Allocate, CreateBatch, ChangeBatchQuantity, and Deallocate commands to handle domain operations.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "# pylint: disable=too-few-public-methods  # Module defining command classes for the allocation domain. Contains base Command class and dataclass implementations for Allocate, CreateBatch, ChangeBatchQuantity, and Deallocate commands to handle domain operations.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "old_comment_count": 1,
+          "final_comment_count": 1
+        },
+        {
+          "path": "src/allocation/domain/model.py",
+          "language": "python",
+          "flags": [
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "Batch",
+            "Product",
+            "can_deallocate",
+            "deallocate"
+          ],
+          "documented_affected_declarations": [
+            "can_deallocate",
+            "deallocate"
+          ],
+          "source_comments": [
+            {
+              "text": "# type: List[events.Event]",
+              "start_line": 14,
+              "end_line": 14,
+              "kind": "line",
+              "declaration": "allocate",
+              "legal": false
+            },
+            {
+              "text": "Explicitly deallocate an order line, emitting a Deallocated event.",
+              "start_line": 42,
+              "end_line": 42,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "# type: Set[OrderLine]",
+              "start_line": 71,
+              "end_line": 71,
+              "kind": "line",
+              "declaration": "__repr__",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "# type: List[events.Event]",
+              "start_line": 14,
+              "end_line": 14,
+              "kind": "line",
+              "declaration": "allocate",
+              "legal": false
+            },
+            {
+              "text": "Deallocates an order line from the product's batch by locating a batch that can deallocate it, removing the allocation, incrementing the product's version number, and emitting a Deallocated event. Raises ValueError if no batch can accommodate the deallocation for the given order line.",
+              "start_line": 42,
+              "end_line": 42,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "# type: Set[OrderLine]",
+              "start_line": 71,
+              "end_line": 71,
+              "kind": "line",
+              "declaration": "__repr__",
+              "legal": false
+            },
+            {
+              "text": "Removes the specified order line from the batch's allocation set if it is currently allocated; this operation is idempotent and does nothing if the line is not present.",
+              "start_line": 96,
+              "end_line": 96,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "Checks if the given order line is allocated in this batch, returning True if it can be deallocated (i.e., is in the allocations), False otherwise.",
+              "start_line": 101,
+              "end_line": 101,
+              "kind": "docstring",
+              "declaration": "can_deallocate",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "Deallocates an order line from the product's batch by locating a batch that can deallocate it, removing the allocation, incrementing the product's version number, and emitting a Deallocated event. Raises ValueError if no batch can accommodate the deallocation for the given order line.",
+              "start_line": 42,
+              "end_line": 42,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "Removes the specified order line from the batch's allocation set if it is currently allocated; this operation is idempotent and does nothing if the line is not present.",
+              "start_line": 96,
+              "end_line": 96,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "Checks if the given order line is allocated in this batch, returning True if it can be deallocated (i.e., is in the allocations), False otherwise.",
+              "start_line": 101,
+              "end_line": 101,
+              "kind": "docstring",
+              "declaration": "can_deallocate",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "Deallocates an order line from the product's batch by locating a batch that can deallocate it, removing the allocation, incrementing the product's version number, and emitting a Deallocated event. Raises ValueError if no batch can accommodate the deallocation for the given order line.",
+              "start_line": 42,
+              "end_line": 42,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            },
+            {
+              "text": "Removes the specified order line from the batch's allocation set if it is currently allocated; this operation is idempotent and does nothing if the line is not present.",
+              "start_line": 96,
+              "end_line": 96,
+              "kind": "docstring",
+              "declaration": "deallocate",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 3,
+          "final_comment_count": 5
+        },
+        {
+          "path": "src/allocation/entrypoints/flask_app.py",
+          "language": "python",
+          "flags": [
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "_get_json_field",
+            "add_batch",
+            "allocate_endpoint",
+            "deallocate_endpoint"
+          ],
+          "documented_affected_declarations": [
+            "_get_json_field",
+            "add_batch",
+            "allocate_endpoint",
+            "deallocate_endpoint"
+          ],
+          "source_comments": [
+            {
+              "text": "Return field value or raise ValueError with a clear message.",
+              "start_line": 12,
+              "end_line": 12,
+              "kind": "docstring",
+              "declaration": "_get_json_field",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "# Flask application entry point that initializes the app, bootstraps the message bus, and defines routes for batch creation, order allocation and deallocation, and allocation views. Includes helper functions and endpoint handlers.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Extracts a field from a JSON-like dictionary, ensuring it exists and matches the expected type. Raises KeyError if the field is absent, and TypeError if the value is not of the specified type.",
+              "start_line": 12,
+              "end_line": 12,
+              "kind": "docstring",
+              "declaration": "_get_json_field",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /add_batch that extracts ref, sku, qty, and optional eta from JSON, validates required fields with _get_json_field and eta format, and dispatches a CreateBatch command. Returns HTTP 400 for validation errors or invalid eta, and HTTP 201 on successful batch creation.",
+              "start_line": 26,
+              "end_line": 26,
+              "kind": "docstring",
+              "declaration": "add_batch",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /allocate that extracts orderid, sku, and qty from JSON, validates them using _get_json_field, and dispatches an Allocate command via the message bus. Returns HTTP 400 on validation errors or invalid SKU, and HTTP 202 on successful allocation.",
+              "start_line": 47,
+              "end_line": 47,
+              "kind": "docstring",
+              "declaration": "allocate_endpoint",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /deallocate that parses JSON to extract orderid, sku, and qty, validates them using _get_json_field, and dispatches a Deallocate command via the message bus. Returns HTTP 400 on validation errors or invalid deallocation, and HTTP 202 on success.",
+              "start_line": 67,
+              "end_line": 67,
+              "kind": "docstring",
+              "declaration": "deallocate_endpoint",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# Flask application entry point that initializes the app, bootstraps the message bus, and defines routes for batch creation, order allocation and deallocation, and allocation views. Includes helper functions and endpoint handlers.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Extracts a field from a JSON-like dictionary, ensuring it exists and matches the expected type. Raises KeyError if the field is absent, and TypeError if the value is not of the specified type.",
+              "start_line": 12,
+              "end_line": 12,
+              "kind": "docstring",
+              "declaration": "_get_json_field",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /add_batch that extracts ref, sku, qty, and optional eta from JSON, validates required fields with _get_json_field and eta format, and dispatches a CreateBatch command. Returns HTTP 400 for validation errors or invalid eta, and HTTP 201 on successful batch creation.",
+              "start_line": 26,
+              "end_line": 26,
+              "kind": "docstring",
+              "declaration": "add_batch",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /allocate that extracts orderid, sku, and qty from JSON, validates them using _get_json_field, and dispatches an Allocate command via the message bus. Returns HTTP 400 on validation errors or invalid SKU, and HTTP 202 on successful allocation.",
+              "start_line": 47,
+              "end_line": 47,
+              "kind": "docstring",
+              "declaration": "allocate_endpoint",
+              "legal": false
+            },
+            {
+              "text": "Flask endpoint for POST /deallocate that parses JSON to extract orderid, sku, and qty, validates them using _get_json_field, and dispatches a Deallocate command via the message bus. Returns HTTP 400 on validation errors or invalid deallocation, and HTTP 202 on success.",
+              "start_line": 67,
+              "end_line": 67,
+              "kind": "docstring",
+              "declaration": "deallocate_endpoint",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# Flask application entry point that initializes the app, bootstraps the message bus, and defines routes for batch creation, order allocation and deallocation, and allocation views. Includes helper functions and endpoint handlers.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "Extracts a field from a JSON-like dictionary, ensuring it exists and matches the expected type. Raises KeyError if the field is absent, and TypeError if the value is not of the specified type.",
+              "start_line": 12,
+              "end_line": 12,
+              "kind": "docstring",
+              "declaration": "_get_json_field",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 1,
+          "final_comment_count": 5
+        },
+        {
+          "path": "src/allocation/service_layer/handlers.py",
+          "language": "python",
+          "flags": [
+            "parser_failure",
+            "bot_introduced_parser_error",
+            "lint_or_type_directive_mutation",
+            "existing_documentation_replaced_review",
+            "unattached_documentation_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "InvalidDeallocation",
+            "InvalidSku",
+            "add_allocation_to_read_model",
+            "change_batch_quantity",
+            "deallocate",
+            "remove_allocation_from_read_model"
+          ],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "# pylint: disable=unused-argument",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# pylint: disable=unused-argument",
+              "start_line": 83,
+              "end_line": 83,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: Dict[Type[events.Event], List[Callable]]",
+              "start_line": 137,
+              "end_line": 137,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: Dict[Type[commands.Command], Callable]",
+              "start_line": 144,
+              "end_line": 144,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "# pylint: disable=unused-argument  # Module defining command and event handlers for the allocation service layer, including functions for batch operations, order allocation, deallocation, and notifications, each accepting a command/event and a unit of work or publisher as parameters.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Exception raised to indicate an invalid deallocation operation, such as attempting to deallocate a line that isn't allocated or other domain rule violations during deallocation.\"\"\"",
+              "start_line": 19,
+              "end_line": 19,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Processes the Deallocate command by creating an OrderLine, fetching the corresponding product via the unit of work, and invoking the domain model's deallocation method. Handles exceptions by converting ValueError to InvalidDeallocation and commits changes upon success.\"\"\"",
+              "start_line": 50,
+              "end_line": 50,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Handles the ChangeBatchQuantity command by retrieving the product associated with the given batch reference, updating the batch quantity in the domain model, and committing the transaction. Raises ValueError if no product is found for the batch reference.\"\"\"",
+              "start_line": 74,
+              "end_line": 74,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# pylint: disable=unused-argument",
+              "start_line": 86,
+              "end_line": 86,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Responds to Allocated events by inserting a new allocation record into the read model (allocations_view) using the order ID, SKU, and batch reference from the event, and commits the transaction.\"\"\"",
+              "start_line": 107,
+              "end_line": 107,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Responds to Deallocated events by deleting the corresponding allocation record from the read model (allocations_view) based on the order ID and SKU from the event, and commits the transaction.\"\"\"",
+              "start_line": 123,
+              "end_line": 123,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: Dict[Type[events.Event], List[Callable]]",
+              "start_line": 142,
+              "end_line": 142,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: Dict[Type[commands.Command], Callable]",
+              "start_line": 149,
+              "end_line": 149,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# pylint: disable=unused-argument  # Module defining command and event handlers for the allocation service layer, including functions for batch operations, order allocation, deallocation, and notifications, each accepting a command/event and a unit of work or publisher as parameters.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Exception raised to indicate an invalid deallocation operation, such as attempting to deallocate a line that isn't allocated or other domain rule violations during deallocation.\"\"\"",
+              "start_line": 19,
+              "end_line": 19,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Processes the Deallocate command by creating an OrderLine, fetching the corresponding product via the unit of work, and invoking the domain model's deallocation method. Handles exceptions by converting ValueError to InvalidDeallocation and commits changes upon success.\"\"\"",
+              "start_line": 50,
+              "end_line": 50,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Handles the ChangeBatchQuantity command by retrieving the product associated with the given batch reference, updating the batch quantity in the domain model, and committing the transaction. Raises ValueError if no product is found for the batch reference.\"\"\"",
+              "start_line": 74,
+              "end_line": 74,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Responds to Allocated events by inserting a new allocation record into the read model (allocations_view) using the order ID, SKU, and batch reference from the event, and commits the transaction.\"\"\"",
+              "start_line": 107,
+              "end_line": 107,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Responds to Deallocated events by deleting the corresponding allocation record from the read model (allocations_view) based on the order ID and SKU from the event, and commits the transaction.\"\"\"",
+              "start_line": 123,
+              "end_line": 123,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# pylint: disable=unused-argument  # Module defining command and event handlers for the allocation service layer, including functions for batch operations, order allocation, deallocation, and notifications, each accepting a command/event and a unit of work or publisher as parameters.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "# pylint: disable=unused-argument  # Module defining command and event handlers for the allocation service layer, including functions for batch operations, order allocation, deallocation, and notifications, each accepting a command/event and a unit of work or publisher as parameters.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "old_comment_count": 4,
+          "final_comment_count": 9
+        },
+        {
+          "path": "src/allocation/service_layer/messagebus.py",
+          "language": "python",
+          "flags": [
+            "parser_failure",
+            "bot_introduced_parser_error",
+            "lint_or_type_directive_mutation",
+            "existing_documentation_replaced_review",
+            "unattached_documentation_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "MessageBus",
+            "__init__"
+          ],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "# pylint: disable=broad-except",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: List[Message]",
+              "start_line": 25,
+              "end_line": 25,
+              "kind": "line",
+              "declaration": "handle",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "# pylint: disable=broad-except  # Module that defines the MessageBus class for dispatching commands and events in the allocation service layer. It imports domain-specific commands and events, defines a Message type alias for Command and Event objects, sets up logging, and includes a type hint for unit_of_work. The MessageBus class is designed to handle message processing with transactional consistency.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Initializes the MessageBus with a unit of work, event handlers dictionary (mapping event types to handler callables), command handlers dictionary (mapping command types to handler callables), and an empty message queue. This method sets up the bus to manage command and event dispatching, using the unit of work for transactional state management, and prepares for message queuing during processing.\"\"\"",
+              "start_line": 17,
+              "end_line": 17,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "# type: List[Message]",
+              "start_line": 26,
+              "end_line": 26,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# pylint: disable=broad-except  # Module that defines the MessageBus class for dispatching commands and events in the allocation service layer. It imports domain-specific commands and events, defines a Message type alias for Command and Event objects, sets up logging, and includes a type hint for unit_of_work. The MessageBus class is designed to handle message processing with transactional consistency.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "\"\"\"Initializes the MessageBus with a unit of work, event handlers dictionary (mapping event types to handler callables), command handlers dictionary (mapping command types to handler callables), and an empty message queue. This method sets up the bus to manage command and event dispatching, using the unit of work for transactional state management, and prepares for message queuing during processing.\"\"\"",
+              "start_line": 17,
+              "end_line": 17,
+              "kind": "malformed_docstring",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# pylint: disable=broad-except  # Module that defines the MessageBus class for dispatching commands and events in the allocation service layer. It imports domain-specific commands and events, defines a Message type alias for Command and Event objects, sets up logging, and includes a type hint for unit_of_work. The MessageBus class is designed to handle message processing with transactional consistency.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "# pylint: disable=broad-except  # Module that defines the MessageBus class for dispatching commands and events in the allocation service layer. It imports domain-specific commands and events, defines a Message type alias for Command and Event objects, sets up logging, and includes a type hint for unit_of_work. The MessageBus class is designed to handle message processing with transactional consistency.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "old_comment_count": 2,
+          "final_comment_count": 3
+        },
+        {
+          "path": "src/allocation/views.py",
+          "language": "python",
+          "flags": [],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "allocations"
+          ],
+          "documented_affected_declarations": [
+            "allocations"
+          ],
+          "source_comments": [],
+          "final_comments": [
+            {
+              "text": "# Module that defines view functions to query allocation read models, specifically for accessing allocation data by order ID using SQLAlchemy queries.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Retrieves allocation details (SKU and batch reference) from the allocations_view table for a specified order ID. Executes a SQL text query within a SQLAlchemy unit of work and returns the results as a list of dictionaries.",
+              "start_line": 6,
+              "end_line": 6,
+              "kind": "docstring",
+              "declaration": "allocations",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "# Module that defines view functions to query allocation read models, specifically for accessing allocation data by order ID using SQLAlchemy queries.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "Retrieves allocation details (SKU and batch reference) from the allocations_view table for a specified order ID. Executes a SQL text query within a SQLAlchemy unit of work and returns the results as a list of dictionaries.",
+              "start_line": 6,
+              "end_line": 6,
+              "kind": "docstring",
+              "declaration": "allocations",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "# Module that defines view functions to query allocation read models, specifically for accessing allocation data by order ID using SQLAlchemy queries.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 0,
+          "final_comment_count": 2
+        }
+      ]
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-api-gateway_update",
+      "source_sha": "b0e5d23e3129a170eeb04adaf81235b433a8f3ab",
+      "bot_sha": "59dac4d832393c19c01f9a49c14cc1afe5ee10a0",
+      "bot_author": "audoclyphia[bot] <226558793+audoclyphia[bot]@users.noreply.github.com>",
+      "counts": {
+        "touched_files": 5,
+        "files_with_bot_documentation": 3,
+        "added_or_modified_documentation": 8,
+        "attached_documentation": 8,
+        "legal_header_mutations": 5,
+        "removed_documentation": 0,
+        "replaced_existing_documentation": 8,
+        "parser_failures": 0,
+        "bot_introduced_parser_errors": 0,
+        "structurally_valid_documentation": 8,
+        "non_comment_code_mutations": 0,
+        "affected_declarations": 12,
+        "documented_affected_declarations": 8,
+        "file_level_documentation": 0,
+        "directive_mutations": 0
+      },
+      "metrics": {
+        "touched_file_coverage": 0.6,
+        "attachment_precision": 1.0,
+        "structural_validity": 1.0,
+        "affected_declaration_coverage": 0.6666666666666666,
+        "legal_header_preservation": 0.0,
+        "bot_syntax_integrity": 1.0,
+        "non_comment_code_integrity": 1.0
+      },
+      "files": [
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "CustomersServiceClient",
+            "searchOwners"
+          ],
+          "documented_affected_declarations": [
+            "CustomersServiceClient",
+            "searchOwners"
+          ],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * @author Maciej Szarlinski\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "CustomersServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Search owners by last name prefix via the customers-service search endpoint.\n     * An empty or missing lastName returns all owners.\n     */",
+              "start_line": 43,
+              "end_line": 46,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // Defines the CustomersServiceClient class as a Spring component in the application package, including necessary imports for reactive web communication and DTO handling.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * A Spring-managed component that uses WebClient to make reactive HTTP calls to the customers-service, providing methods for fetching individual owner details and searching owners by last name prefix.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "CustomersServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Performs a GET request to the customers-service endpoint '/owners/search' with the lastName parameter to filter owners by last name prefix, and returns a Flux of OwnerDetails objects representing the search results.\n     */",
+              "start_line": 43,
+              "end_line": 45,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * A Spring-managed component that uses WebClient to make reactive HTTP calls to the customers-service, providing methods for fetching individual owner details and searching owners by last name prefix.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "CustomersServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Performs a GET request to the customers-service endpoint '/owners/search' with the lastName parameter to filter owners by last name prefix, and returns a Flux of OwnerDetails objects representing the search results.\n     */",
+              "start_line": 43,
+              "end_line": 45,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * A Spring-managed component that uses WebClient to make reactive HTTP calls to the customers-service, providing methods for fetching individual owner details and searching owners by last name prefix.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "CustomersServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Performs a GET request to the customers-service endpoint '/owners/search' with the lastName parameter to filter owners by last name prefix, and returns a Flux of OwnerDetails objects representing the search results.\n     */",
+              "start_line": 43,
+              "end_line": 45,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 3,
+          "final_comment_count": 3
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/api/application/VetsServiceClient.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "VetsServiceClient",
+            "getAllVets",
+            "getVet",
+            "setHostname"
+          ],
+          "documented_affected_declarations": [
+            "VetsServiceClient",
+            "getAllVets",
+            "getVet"
+          ],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Client for the vets-service.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "VetsServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetch a single vet by ID.\n     */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "getVet",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetch all vets.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "getAllVets",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // This Java file contains the VetsServiceClient class definition and its required imports for interacting with the vets-service in the petclinic API gateway.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * A Spring @Component that acts as a reactive HTTP client for the vets-service. It uses WebClient.Builder to construct WebClient instances and provides methods to retrieve VetDetails objects via HTTP GET requests to the /vets endpoints.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "VetsServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches a single vet by ID by making a GET request to the vets-service at the URI path /vets/{vetId}. The method constructs the URI using the hostname field and returns a Mono<VetDetails> for asynchronous handling of the single response.\n     */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "getVet",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches all vets by making a GET request to the vets-service at the URI path /vets. It uses the hostname field to build the request URI and returns a Flux<VetDetails> to stream multiple vet details reactively.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "getAllVets",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * A Spring @Component that acts as a reactive HTTP client for the vets-service. It uses WebClient.Builder to construct WebClient instances and provides methods to retrieve VetDetails objects via HTTP GET requests to the /vets endpoints.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "VetsServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches a single vet by ID by making a GET request to the vets-service at the URI path /vets/{vetId}. The method constructs the URI using the hostname field and returns a Mono<VetDetails> for asynchronous handling of the single response.\n     */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "getVet",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches all vets by making a GET request to the vets-service at the URI path /vets. It uses the hostname field to build the request URI and returns a Flux<VetDetails> to stream multiple vet details reactively.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "getAllVets",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * A Spring @Component that acts as a reactive HTTP client for the vets-service. It uses WebClient.Builder to construct WebClient instances and provides methods to retrieve VetDetails objects via HTTP GET requests to the /vets endpoints.\n */",
+              "start_line": 24,
+              "end_line": 26,
+              "kind": "block",
+              "declaration": "VetsServiceClient",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches a single vet by ID by making a GET request to the vets-service at the URI path /vets/{vetId}. The method constructs the URI using the hostname field and returns a Mono<VetDetails> for asynchronous handling of the single response.\n     */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "getVet",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetches all vets by making a GET request to the vets-service at the URI path /vets. It uses the hostname field to build the request URI and returns a Flux<VetDetails> to stream multiple vet details reactively.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "getAllVets",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 4,
+          "final_comment_count": 4
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "ApiGatewayController",
+            "getVetDetails",
+            "searchOwners"
+          ],
+          "documented_affected_declarations": [
+            "ApiGatewayController",
+            "getVetDetails",
+            "searchOwners"
+          ],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * @author Maciej Szarlinski\n */",
+              "start_line": 37,
+              "end_line": 39,
+              "kind": "block",
+              "declaration": "ApiGatewayController",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Search owners by last name prefix and enrich each result with visit counts.\n     * Calls customers-service for the search, then visits-service for each owner's pets.\n     * Falls back to an empty list on circuit-breaker open.\n     *\n     * @param lastName the prefix to search (empty string returns all owners)\n     */",
+              "start_line": 85,
+              "end_line": 91,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Fetch a single vet's details by ID (name + specialties).\n     */",
+              "start_line": 116,
+              "end_line": 118,
+              "kind": "block",
+              "declaration": "getVetDetails",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // Java source file defining the ApiGatewayController class for the PetClinic API gateway. It includes imports for Spring Web annotations (e.g., @GetMapping, @RestController), reactive types (Flux, Mono), DTOs (OwnerSummary, VetDetails, Visits), and service clients (CustomersServiceClient, VisitsServiceClient, VetsServiceClient). The file contains the class declaration, constructor, and endpoint methods.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * REST controller class named ApiGatewayController, mapped to '/api/gateway'. It aggregates data from CustomersServiceClient, VisitsServiceClient, and VetsServiceClient using reactive programming (Flux and Mono). Uses ReactiveCircuitBreakerFactory for circuit breaking in service calls. Implements endpoints: searchOwners (GET) to find owners by last name with visit enrichment, and getVetDetails (GET) to fetch vet information by ID.\n */",
+              "start_line": 37,
+              "end_line": 39,
+              "kind": "block",
+              "declaration": "ApiGatewayController",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that searches for pet owners by last name parameter. It calls customersServiceClient to fetch owners, then for each owner, uses a circuit breaker to fetch visit counts from visitsServiceClient, aggregating data into OwnerSummary objects with visit counts. The endpoint is mapped to 'owners/search' and returns a Flux of OwnerSummary.\n     */",
+              "start_line": 85,
+              "end_line": 87,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that retrieves a veterinarian's details by ID. It employs a circuit breaker around the call to vetsServiceClient.getVet, returning a Mono of VetDetails or an empty Mono on failure. The endpoint is mapped to 'vets/{vetId}'.\n     */",
+              "start_line": 112,
+              "end_line": 114,
+              "kind": "block",
+              "declaration": "getVetDetails",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * REST controller class named ApiGatewayController, mapped to '/api/gateway'. It aggregates data from CustomersServiceClient, VisitsServiceClient, and VetsServiceClient using reactive programming (Flux and Mono). Uses ReactiveCircuitBreakerFactory for circuit breaking in service calls. Implements endpoints: searchOwners (GET) to find owners by last name with visit enrichment, and getVetDetails (GET) to fetch vet information by ID.\n */",
+              "start_line": 37,
+              "end_line": 39,
+              "kind": "block",
+              "declaration": "ApiGatewayController",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that searches for pet owners by last name parameter. It calls customersServiceClient to fetch owners, then for each owner, uses a circuit breaker to fetch visit counts from visitsServiceClient, aggregating data into OwnerSummary objects with visit counts. The endpoint is mapped to 'owners/search' and returns a Flux of OwnerSummary.\n     */",
+              "start_line": 85,
+              "end_line": 87,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that retrieves a veterinarian's details by ID. It employs a circuit breaker around the call to vetsServiceClient.getVet, returning a Mono of VetDetails or an empty Mono on failure. The endpoint is mapped to 'vets/{vetId}'.\n     */",
+              "start_line": 112,
+              "end_line": 114,
+              "kind": "block",
+              "declaration": "getVetDetails",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * REST controller class named ApiGatewayController, mapped to '/api/gateway'. It aggregates data from CustomersServiceClient, VisitsServiceClient, and VetsServiceClient using reactive programming (Flux and Mono). Uses ReactiveCircuitBreakerFactory for circuit breaking in service calls. Implements endpoints: searchOwners (GET) to find owners by last name with visit enrichment, and getVetDetails (GET) to fetch vet information by ID.\n */",
+              "start_line": 37,
+              "end_line": 39,
+              "kind": "block",
+              "declaration": "ApiGatewayController",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that searches for pet owners by last name parameter. It calls customersServiceClient to fetch owners, then for each owner, uses a circuit breaker to fetch visit counts from visitsServiceClient, aggregating data into OwnerSummary objects with visit counts. The endpoint is mapped to 'owners/search' and returns a Flux of OwnerSummary.\n     */",
+              "start_line": 85,
+              "end_line": 87,
+              "kind": "block",
+              "declaration": "searchOwners",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * HTTP GET endpoint that retrieves a veterinarian's details by ID. It employs a circuit breaker around the call to vetsServiceClient.getVet, returning a Mono of VetDetails or an empty Mono on failure. The endpoint is mapped to 'vets/{vetId}'.\n     */",
+              "start_line": 112,
+              "end_line": 114,
+              "kind": "block",
+              "declaration": "getVetDetails",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 4,
+          "final_comment_count": 4
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/api/dto/OwnerSummary.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "OwnerSummary"
+          ],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Lightweight owner summary returned by the search endpoint.\n * Includes the owner's basic details, their pet count, and total visit count\n * across all pets (aggregated from the visits-service).\n */",
+              "start_line": 18,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "OwnerSummary",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // OwnerSummary.java\n//\n// This DTO record represents a lightweight summary of an owner, designed for efficient API responses.\n// It contains essential owner details (ID, first name, last name, address, city, telephone) and aggregated\n// counts: petCount (total pets owned) and visitCount (total visits across all pets). These counts are\n// derived from the visits-service through service aggregation logic, as seen in the application's API gateway.\n// This record is used in endpoints like the search endpoint to provide concise owner information without\n// full entity overhead, optimizing network and processing efficiency.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Lightweight owner summary returned by the search endpoint.\n * Includes the owner's basic details, their pet count, and total visit count\n * across all pets (aggregated from the visits-service).\n */",
+              "start_line": 25,
+              "end_line": 29,
+              "kind": "block",
+              "declaration": "OwnerSummary",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 2,
+          "final_comment_count": 2
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/api/dto/VetDetails.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "Specialty",
+            "VetDetails"
+          ],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * DTO representing a vet with their specialties, as returned by the vets-service.\n */",
+              "start_line": 20,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "VetDetails",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // This file defines the VetDetails record, a data transfer object (DTO) used in the API gateway to encapsulate veterinary data from the vets-service. The record includes immutable fields for the vet's id (unique identifier), firstName, lastName, and a List of Specialty records, each representing a vet's specialty with its own id and name. This DTO supports data transfer between microservices, enabling the API gateway to serve vet information in client responses.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * DTO representing a vet with their specialties, as returned by the vets-service.\n */",
+              "start_line": 20,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "VetDetails",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 2,
+          "final_comment_count": 2
+        }
+      ]
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-vets-service_update",
+      "source_sha": "4d92a93a4f42829051cf48b1dfec45d34eefaa66",
+      "bot_sha": "31b6fe35c28d2cc66354451063003073b7c676ca",
+      "bot_author": "audoclyphia[bot] <226558793+audoclyphia[bot]@users.noreply.github.com>",
+      "counts": {
+        "touched_files": 1,
+        "files_with_bot_documentation": 1,
+        "added_or_modified_documentation": 2,
+        "attached_documentation": 2,
+        "legal_header_mutations": 1,
+        "removed_documentation": 0,
+        "replaced_existing_documentation": 2,
+        "parser_failures": 0,
+        "bot_introduced_parser_errors": 0,
+        "structurally_valid_documentation": 2,
+        "non_comment_code_mutations": 0,
+        "affected_declarations": 2,
+        "documented_affected_declarations": 2,
+        "file_level_documentation": 0,
+        "directive_mutations": 0
+      },
+      "metrics": {
+        "touched_file_coverage": 1.0,
+        "attachment_precision": 1.0,
+        "structural_validity": 1.0,
+        "affected_declaration_coverage": 1.0,
+        "legal_header_preservation": 0.0,
+        "bot_syntax_integrity": 1.0,
+        "non_comment_code_integrity": 1.0
+      },
+      "files": [
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/vets/web/VetResource.java",
+          "language": "java",
+          "flags": [
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "VetResource",
+            "showResourcesVet"
+          ],
+          "documented_affected_declarations": [
+            "VetResource",
+            "showResourcesVet"
+          ],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * @author Juergen Hoeller\n * @author Mark Fisher\n * @author Ken Krebs\n * @author Arjen Poutsma\n * @author Maciej Szarlinski\n */",
+              "start_line": 30,
+              "end_line": 36,
+              "kind": "block",
+              "declaration": "VetResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Get a single vet by ID.\n     */",
+              "start_line": 53,
+              "end_line": 55,
+              "kind": "block",
+              "declaration": "showResourcesVet",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // This file contains the VetResource REST controller class for managing veterinary staff in the PetClinic application. It includes the controller with endpoints for listing all vets and retrieving individual vet details by ID, along with necessary imports and license information.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * A Spring REST controller that defines endpoints for the Vet resource at '/vets'. It injects VetRepository for data access and provides methods: showResourcesVetList for listing all vets with caching, and showResourcesVet for retrieving a single vet by ID with proper HTTP response handling.\n */",
+              "start_line": 30,
+              "end_line": 32,
+              "kind": "block",
+              "declaration": "VetResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Handles GET requests to /vets/{vetId} to retrieve a specific vet by ID. Uses VetRepository to find the vet by the provided vetId path variable, returning the Vet entity in a ResponseEntity if found, or a 404 Not Found response if the vet does not exist.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "showResourcesVet",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * A Spring REST controller that defines endpoints for the Vet resource at '/vets'. It injects VetRepository for data access and provides methods: showResourcesVetList for listing all vets with caching, and showResourcesVet for retrieving a single vet by ID with proper HTTP response handling.\n */",
+              "start_line": 30,
+              "end_line": 32,
+              "kind": "block",
+              "declaration": "VetResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Handles GET requests to /vets/{vetId} to retrieve a specific vet by ID. Uses VetRepository to find the vet by the provided vetId path variable, returning the Vet entity in a ResponseEntity if found, or a 404 Not Found response if the vet does not exist.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "showResourcesVet",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * A Spring REST controller that defines endpoints for the Vet resource at '/vets'. It injects VetRepository for data access and provides methods: showResourcesVetList for listing all vets with caching, and showResourcesVet for retrieving a single vet by ID with proper HTTP response handling.\n */",
+              "start_line": 30,
+              "end_line": 32,
+              "kind": "block",
+              "declaration": "VetResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Handles GET requests to /vets/{vetId} to retrieve a specific vet by ID. Uses VetRepository to find the vet by the provided vetId path variable, returning the Vet entity in a ResponseEntity if found, or a 404 Not Found response if the vet does not exist.\n     */",
+              "start_line": 49,
+              "end_line": 51,
+              "kind": "block",
+              "declaration": "showResourcesVet",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 3,
+          "final_comment_count": 3
+        }
+      ]
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-visits-service_update",
+      "source_sha": "86b4001f3756a96cd08cc508edbc514200cbb934",
+      "bot_sha": "1831091b3f3bb9f19045246dd1b41b1a78ea521c",
+      "bot_author": "audoclyphia[bot] <226558793+audoclyphia[bot]@users.noreply.github.com>",
+      "counts": {
+        "touched_files": 2,
+        "files_with_bot_documentation": 2,
+        "added_or_modified_documentation": 6,
+        "attached_documentation": 5,
+        "legal_header_mutations": 1,
+        "removed_documentation": 0,
+        "replaced_existing_documentation": 3,
+        "parser_failures": 1,
+        "bot_introduced_parser_errors": 1,
+        "structurally_valid_documentation": 2,
+        "non_comment_code_mutations": 1,
+        "affected_declarations": 4,
+        "documented_affected_declarations": 4,
+        "file_level_documentation": 1,
+        "directive_mutations": 0
+      },
+      "metrics": {
+        "touched_file_coverage": 1.0,
+        "attachment_precision": 0.8333333333333334,
+        "structural_validity": 0.3333333333333333,
+        "affected_declaration_coverage": 1.0,
+        "legal_header_preservation": 0.5,
+        "bot_syntax_integrity": 0.5,
+        "non_comment_code_integrity": 0.5
+      },
+      "files": [
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/visits/web/ResourceNotFoundException.java",
+          "language": "java",
+          "flags": [],
+          "source_parser_valid": true,
+          "bot_parser_valid": true,
+          "affected_declarations": [
+            "ResourceNotFoundException"
+          ],
+          "documented_affected_declarations": [
+            "ResourceNotFoundException"
+          ],
+          "source_comments": [],
+          "final_comments": [
+            {
+              "text": "// This Java source file defines the ResourceNotFoundException class, which is part of the REST API layer (Cluster_1) in the petclinic-visits service. The class is used to handle situations where a resource, such as a Visit entity (Cluster_0), is not found, and it returns an HTTP 404 status code due to its @ResponseStatus annotation.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "/**\n * The ResourceNotFoundException class extends RuntimeException and is annotated with @ResponseStatus(value = HttpStatus.NOT_FOUND) to automatically set the HTTP status to 404 when thrown. It has a constructor that accepts a String message parameter for error details. This exception is used in the REST API layer (Cluster_1) to signal missing resources like Visit entities (Cluster_0), and it is part of the web package for exception handling in the petclinic-visits service.\n */",
+              "start_line": 6,
+              "end_line": 8,
+              "kind": "block",
+              "declaration": "ResourceNotFoundException",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "// This Java source file defines the ResourceNotFoundException class, which is part of the REST API layer (Cluster_1) in the petclinic-visits service. The class is used to handle situations where a resource, such as a Visit entity (Cluster_0), is not found, and it returns an HTTP 404 status code due to its @ResponseStatus annotation.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "/**\n * The ResourceNotFoundException class extends RuntimeException and is annotated with @ResponseStatus(value = HttpStatus.NOT_FOUND) to automatically set the HTTP status to 404 when thrown. It has a constructor that accepts a String message parameter for error details. This exception is used in the REST API layer (Cluster_1) to signal missing resources like Visit entities (Cluster_0), and it is part of the web package for exception handling in the petclinic-visits service.\n */",
+              "start_line": 6,
+              "end_line": 8,
+              "kind": "block",
+              "declaration": "ResourceNotFoundException",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [
+            {
+              "text": "// This Java source file defines the ResourceNotFoundException class, which is part of the REST API layer (Cluster_1) in the petclinic-visits service. The class is used to handle situations where a resource, such as a Visit entity (Cluster_0), is not found, and it returns an HTTP 404 status code due to its @ResponseStatus annotation.",
+              "start_line": 1,
+              "end_line": 1,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 0,
+          "final_comment_count": 2
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/visits/web/VisitResource.java",
+          "language": "java",
+          "flags": [
+            "parser_failure",
+            "bot_introduced_parser_error",
+            "legal_header_mutation",
+            "non_comment_code_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": true,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "VisitResource",
+            "delete",
+            "update"
+          ],
+          "documented_affected_declarations": [
+            "VisitResource",
+            "delete",
+            "update"
+          ],
+          "source_comments": [
+            {
+              "text": "/*\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * @author Juergen Hoeller\n * @author Ken Krebs\n * @author Arjen Poutsma\n * @author Michael Isvy\n * @author Maciej Szarlinski\n * @author Ramazan Sakin\n */",
+              "start_line": 38,
+              "end_line": 45,
+              "kind": "block",
+              "declaration": "VisitResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Update a visit's description and/or date.\n     */",
+              "start_line": 85,
+              "end_line": 87,
+              "kind": "block",
+              "declaration": "update",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Delete (cancel) a visit by ID.\n     */",
+              "start_line": 105,
+              "end_line": 107,
+              "kind": "block",
+              "declaration": "delete",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "/*  // This Java source file contains the VisitResource class, which is a Spring REST controller for managing visit operations. The file includes the Apache License header, necessary Spring MVC imports (e.g., PutMapping, DeleteMapping, RestController), and defines the VisitResource class. The file is part of the REST API layer and utilizes the @Timed annotation for metrics configuration.\n * Copyright 2002-2021 the original author or authors.\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *      http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+              "start_line": 1,
+              "end_line": 15,
+              "kind": "block",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * The VisitResource class is a REST controller responsible for handling visit-related CRUD operations. It is annotated with @RestController and @Timed('petclinic.visit') for metrics configuration. The class includes a logger for logging and a VisitRepository dependency injected via constructor. It defines endpoints for creating (POST), reading (GET), updating (PUT), and deleting (DELETE) visits, all interacting with the Visit entity class. Error handling uses ResourceNotFoundException for missing visits. A nested Visits record is used to return lists of visits.\n */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "VisitResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This GET endpoint retrieves visits by a list of pet IDs. It uses the @GetMapping annotation with path pattern 'pets/visits' and accepts a request parameter petId of type List<Integer>. The method calls visitRepository.findByPetIdIn to fetch the visits and returns them wrapped in a Visits record, enabling the REST API layer to provide visit data based on pet IDs.\n     */",
+              "start_line": 69,
+              "end_line": 71,
+              "kind": "block",
+              "declaration": "read",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This PUT endpoint updates a visit's description and/or date. It uses the @PutMapping annotation with path pattern 'owners/*/",
+              "start_line": 83,
+              "end_line": 84,
+              "kind": "block",
+              "declaration": "update",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This DELETE endpoint deletes a visit by ID. It uses the @DeleteMapping annotation with path pattern 'owners/*/",
+              "start_line": 103,
+              "end_line": 104,
+              "kind": "block",
+              "declaration": "delete",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * The VisitResource class is a REST controller responsible for handling visit-related CRUD operations. It is annotated with @RestController and @Timed('petclinic.visit') for metrics configuration. The class includes a logger for logging and a VisitRepository dependency injected via constructor. It defines endpoints for creating (POST), reading (GET), updating (PUT), and deleting (DELETE) visits, all interacting with the Visit entity class. Error handling uses ResourceNotFoundException for missing visits. A nested Visits record is used to return lists of visits.\n */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "VisitResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This GET endpoint retrieves visits by a list of pet IDs. It uses the @GetMapping annotation with path pattern 'pets/visits' and accepts a request parameter petId of type List<Integer>. The method calls visitRepository.findByPetIdIn to fetch the visits and returns them wrapped in a Visits record, enabling the REST API layer to provide visit data based on pet IDs.\n     */",
+              "start_line": 69,
+              "end_line": 71,
+              "kind": "block",
+              "declaration": "read",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This PUT endpoint updates a visit's description and/or date. It uses the @PutMapping annotation with path pattern 'owners/*/",
+              "start_line": 83,
+              "end_line": 84,
+              "kind": "block",
+              "declaration": "update",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This DELETE endpoint deletes a visit by ID. It uses the @DeleteMapping annotation with path pattern 'owners/*/",
+              "start_line": 103,
+              "end_line": 104,
+              "kind": "block",
+              "declaration": "delete",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * The VisitResource class is a REST controller responsible for handling visit-related CRUD operations. It is annotated with @RestController and @Timed('petclinic.visit') for metrics configuration. The class includes a logger for logging and a VisitRepository dependency injected via constructor. It defines endpoints for creating (POST), reading (GET), updating (PUT), and deleting (DELETE) visits, all interacting with the Visit entity class. Error handling uses ResourceNotFoundException for missing visits. A nested Visits record is used to return lists of visits.\n */",
+              "start_line": 38,
+              "end_line": 40,
+              "kind": "block",
+              "declaration": "VisitResource",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This PUT endpoint updates a visit's description and/or date. It uses the @PutMapping annotation with path pattern 'owners/*/",
+              "start_line": 83,
+              "end_line": 84,
+              "kind": "block",
+              "declaration": "update",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This DELETE endpoint deletes a visit by ID. It uses the @DeleteMapping annotation with path pattern 'owners/*/",
+              "start_line": 103,
+              "end_line": 104,
+              "kind": "block",
+              "declaration": "delete",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 4,
+          "final_comment_count": 5
+        }
+      ]
+    },
+    {
+      "name": "audoclyphia-evals_spdlog_update",
+      "source_sha": "9032beaa4bff508a81ef53db9a294eb756a4ddbf",
+      "bot_sha": "3675fe805416ffc7cdde65d33b3a0d8925879164",
+      "bot_author": "audoclyphia[bot] <226558793+audoclyphia[bot]@users.noreply.github.com>",
+      "counts": {
+        "touched_files": 6,
+        "files_with_bot_documentation": 5,
+        "added_or_modified_documentation": 21,
+        "attached_documentation": 21,
+        "legal_header_mutations": 3,
+        "removed_documentation": 0,
+        "replaced_existing_documentation": 6,
+        "parser_failures": 6,
+        "bot_introduced_parser_errors": 0,
+        "structurally_valid_documentation": 21,
+        "non_comment_code_mutations": 1,
+        "affected_declarations": 32,
+        "documented_affected_declarations": 20,
+        "file_level_documentation": 0,
+        "directive_mutations": 0
+      },
+      "metrics": {
+        "touched_file_coverage": 0.8333333333333334,
+        "attachment_precision": 1.0,
+        "structural_validity": 1.0,
+        "affected_declaration_coverage": 0.625,
+        "legal_header_preservation": 0.5,
+        "bot_syntax_integrity": 1.0,
+        "non_comment_code_integrity": 0.8333333333333334
+      },
+      "files": [
+        {
+          "path": "include/spdlog/mdc.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "legal_header_mutation"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [],
+          "documented_affected_declarations": [],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// MDC is a simple map of key->string values stored in thread local storage whose content will be\n// printed by the loggers. Note: Not supported in async mode (thread local storage - so the async\n// thread pool have different copy).\n//\n// Usage example:\n// spdlog::mdc::put(\"mdc_key_1\", \"mdc_value_1\");\n// spdlog::info(\"Hello, {}\", \"World!\");  // => [2024-04-26 02:08:05.040] [info]\n// [mdc_key_1:mdc_value_1] Hello, World!\n//\n// WARNING: MDC values are stored in thread-local storage. When using an async_logger, log\n// messages are processed on a different thread (the thread pool worker), so MDC values set\n// on the calling thread will NOT be visible when the message is actually formatted and written.\n// If you need per-message context with async logging, embed the context values directly in\n// the log message string instead.",
+              "start_line": 15,
+              "end_line": 28,
+              "kind": "line",
+              "declaration": "class",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.  // Header file defining the mdc class for thread-local diagnostic context in spdlog logging. It provides a simple key-value map stored in thread-local storage to enrich log messages with contextual data. Enforces thread-local storage support via the SPDLOG_NO_TLS preprocessor guard, which triggers an error if defined. MDC is designed for synchronous logging and is not supported with async loggers, as messages are processed on worker threads where thread-local values are inaccessible. Usage involves setting values with put() and retrieving with get(), with example code and warnings detailed in the comments to ensure proper context handling.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// MDC is a simple map of key->string values stored in thread local storage whose content will be\n// printed by the loggers. Note: Not supported in async mode (thread local storage - so the async\n// thread pool have different copy).\n//\n// Usage example:\n// spdlog::mdc::put(\"mdc_key_1\", \"mdc_value_1\");\n// spdlog::info(\"Hello, {}\", \"World!\");  // => [2024-04-26 02:08:05.040] [info]\n// [mdc_key_1:mdc_value_1] Hello, World!\n//\n// WARNING: MDC values are stored in thread-local storage. When using an async_logger, log\n// messages are processed on a different thread (the thread pool worker), so MDC values set\n// on the calling thread will NOT be visible when the message is actually formatted and written.\n// If you need per-message context with async logging, embed the context values directly in\n// the log message string instead.",
+              "start_line": 15,
+              "end_line": 28,
+              "kind": "line",
+              "declaration": "class",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 2,
+          "final_comment_count": 2
+        },
+        {
+          "path": "include/spdlog/sinks/daily_file_sink.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "non_comment_code_mutation"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "daily_file_sink",
+            "init_filenames_q_()",
+            "namespace",
+            "prev = now_tm(now)"
+          ],
+          "documented_affected_declarations": [
+            "init_filenames_q_()",
+            "namespace"
+          ],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/*\n * Generator of daily log file names in format basename.YYYY-MM-DD.ext\n */",
+              "start_line": 26,
+              "end_line": 28,
+              "kind": "block",
+              "declaration": "daily_filename_calculator",
+              "legal": false
+            },
+            {
+              "text": "// Create filename for the form basename.YYYY-MM-DD",
+              "start_line": 30,
+              "end_line": 30,
+              "kind": "line",
+              "declaration": "calc_filename(const filename_t &filename, const tm &now_tm)",
+              "legal": false
+            },
+            {
+              "text": "/*\n * Generator of daily log file names with strftime format.\n * Usages:\n *    auto sink =\n * std::make_shared<spdlog::sinks::daily_file_format_sink_mt>(\"myapp-%Y-%m-%d:%H:%M:%S.log\", hour,\n * minute);\" auto logger = spdlog::daily_logger_format_mt(\"loggername, \"myapp-%Y-%m-%d:%X.log\",\n * hour,  minute)\"\n *\n */",
+              "start_line": 40,
+              "end_line": 48,
+              "kind": "block",
+              "declaration": "daily_filename_format_calculator",
+              "legal": false
+            },
+            {
+              "text": "/*\n * Rotating file sink based on date.\n * If truncate != false , the created file will be truncated.\n * If max_files > 0, retain only the last max_files and delete previous.\n * Note that old log files from previous executions will not be deleted by this class,\n * rotation and deletion is only applied while the program is running.\n */",
+              "start_line": 61,
+              "end_line": 67,
+              "kind": "block",
+              "declaration": "daily_file_sink",
+              "legal": false
+            },
+            {
+              "text": "// create daily file sink which rotates on given time",
+              "start_line": 71,
+              "end_line": 71,
+              "kind": "line",
+              "declaration": "daily_file_sink(filename_t base_filename,\n                    int rotation_hour,\n                    int rotation_minute,\n                    bool truncate = false,\n                    uint16_t max_files = 0,\n                    const file_event_handlers &event_handlers = {})",
+              "legal": false
+            },
+            {
+              "text": "// Do the cleaning only at the end because it might throw on failure.",
+              "start_line": 118,
+              "end_line": 118,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Walk backwards one calendar day at a time by decrementing the date\n// component directly (via tm) rather than subtracting fixed 24-hour\n// intervals.  Subtracting 24 hours is wrong around DST transitions\n// and can produce the same date string twice (fall-back) or skip a\n// date entirely (spring-forward).",
+              "start_line": 133,
+              "end_line": 137,
+              "kind": "line",
+              "declaration": "new_filename = FileNameCalc::calc_filename(base_filename_, now_tm(now))",
+              "legal": false
+            },
+            {
+              "text": "// Avoid pushing the same filename twice (guards against any\n// remaining edge-cases or custom calculators that collapse dates).",
+              "start_line": 143,
+              "end_line": 144,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Step back exactly one calendar day using mktime so that DST\n// transitions are handled correctly by the C runtime.",
+              "start_line": 149,
+              "end_line": 150,
+              "kind": "line",
+              "declaration": "prev = now_tm(now)",
+              "legal": false
+            },
+            {
+              "text": "// let mktime determine DST",
+              "start_line": 153,
+              "end_line": 153,
+              "kind": "line",
+              "declaration": "iter = filenames.rbegin()",
+              "legal": false
+            },
+            {
+              "text": "// Delete the file N rotations ago.\n// Throw spdlog_ex on failure to delete the old file.",
+              "start_line": 179,
+              "end_line": 180,
+              "kind": "line",
+              "declaration": "delete_old_()",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 215,
+              "end_line": 215,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "//\n// factory functions\n//",
+              "start_line": 217,
+              "end_line": 219,
+              "kind": "line",
+              "declaration": "daily_logger_mt(const std::string &logger_name,\n                                               const filename_t &filename,\n                                               int hour = 0,\n                                               int minute = 0,\n                                               bool truncate = false,\n                                               uint16_t max_files = 0,\n                                               const file_event_handlers &event_handlers = {})",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Namespace block containing spdlog's daily file sink implementation, including the daily_filename_calculator struct for generating daily log filenames in basename.YYYY-MM-DD.ext format, the daily_file_sink template class for log rotation and file management, and thread-safe/unsink type aliases (daily_file_sink_mt, daily_file_sink_st) for convenient usage.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/*\n * Generator of daily log file names in format basename.YYYY-MM-DD.ext\n */",
+              "start_line": 23,
+              "end_line": 25,
+              "kind": "block",
+              "declaration": "daily_filename_calculator",
+              "legal": false
+            },
+            {
+              "text": "// Create filename for the form basename.YYYY-MM-DD",
+              "start_line": 27,
+              "end_line": 27,
+              "kind": "line",
+              "declaration": "calc_filename(const filename_t &filename, const tm &now_tm)",
+              "legal": false
+            },
+            {
+              "text": "/*\n * Generator of daily log file names with strftime format.\n * Usages:\n *    auto sink =\n * std::make_shared<spdlog::sinks::daily_file_format_sink_mt>(\"myapp-%Y-%m-%d:%H:%M:%S.log\", hour,\n * minute);\" auto logger = spdlog::daily_logger_format_mt(\"loggername, \"myapp-%Y-%m-%d:%X.log\",\n * hour,  minute)\"\n *\n */",
+              "start_line": 37,
+              "end_line": 45,
+              "kind": "block",
+              "declaration": "daily_filename_format_calculator",
+              "legal": false
+            },
+            {
+              "text": "/*\n * Rotating file sink based on date.\n * If truncate != false , the created file will be truncated.\n * If max_files > 0, retain only the last max_files and delete previous.\n * Note that old log files from previous executions will not be deleted by this class,\n * rotation and deletion is only applied while the program is running.\n */",
+              "start_line": 58,
+              "end_line": 64,
+              "kind": "block",
+              "declaration": "daily_file_sink",
+              "legal": false
+            },
+            {
+              "text": "// create daily file sink which rotates on given time",
+              "start_line": 68,
+              "end_line": 68,
+              "kind": "line",
+              "declaration": "daily_file_sink(filename_t base_filename,\n                    int rotation_hour,\n                    int rotation_minute,\n                    bool truncate = false,\n                    uint16_t max_files = 0,\n                    const file_event_handlers &event_handlers = {})",
+              "legal": false
+            },
+            {
+              "text": "// Do the cleaning only at the end because it might throw on failure.",
+              "start_line": 115,
+              "end_line": 115,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Initializes the circular queue of existing daily log filenames by walking backwards one calendar day at a time, using tm manipulation and mktime to correctly handle daylight saving time transitions and avoid duplicate or skipped dates, ensuring proper file rotation and cleanup based on max_files_ setting.\n     */",
+              "start_line": 125,
+              "end_line": 127,
+              "kind": "block",
+              "declaration": "init_filenames_q_()",
+              "legal": false
+            },
+            {
+              "text": "// Walk backwards one calendar day at a time by decrementing the date\n// component directly (via tm) rather than subtracting fixed 24-hour\n// intervals.  Subtracting 24 hours is wrong around DST transitions\n// and can produce the same date string twice (fall-back) or skip a\n// date entirely (spring-forward).",
+              "start_line": 134,
+              "end_line": 138,
+              "kind": "line",
+              "declaration": "new_filename = FileNameCalc::calc_filename(base_filename_, now_tm(now))",
+              "legal": false
+            },
+            {
+              "text": "// Avoid pushing the same filename twice (guards against any\n// remaining edge-cases or custom calculators that collapse dates).",
+              "start_line": 144,
+              "end_line": 145,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Step back exactly one calendar day using mktime so that DST\n// transitions are handled correctly by the C runtime.",
+              "start_line": 150,
+              "end_line": 151,
+              "kind": "line",
+              "declaration": "prev = now_tm(now)",
+              "legal": false
+            },
+            {
+              "text": "// let mktime determine DST",
+              "start_line": 154,
+              "end_line": 154,
+              "kind": "line",
+              "declaration": "iter = filenames.rbegin()",
+              "legal": false
+            },
+            {
+              "text": "// Delete the file N rotations ago.\n// Throw spdlog_ex on failure to delete the old file.",
+              "start_line": 180,
+              "end_line": 181,
+              "kind": "line",
+              "declaration": "delete_old_()",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 216,
+              "end_line": 216,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "//\n// factory functions\n//",
+              "start_line": 218,
+              "end_line": 220,
+              "kind": "line",
+              "declaration": "daily_logger_mt(const std::string &logger_name,\n                                               const filename_t &filename,\n                                               int hour = 0,\n                                               int minute = 0,\n                                               bool truncate = false,\n                                               uint16_t max_files = 0,\n                                               const file_event_handlers &event_handlers = {})",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * Namespace block containing spdlog's daily file sink implementation, including the daily_filename_calculator struct for generating daily log filenames in basename.YYYY-MM-DD.ext format, the daily_file_sink template class for log rotation and file management, and thread-safe/unsink type aliases (daily_file_sink_mt, daily_file_sink_st) for convenient usage.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Initializes the circular queue of existing daily log filenames by walking backwards one calendar day at a time, using tm manipulation and mktime to correctly handle daylight saving time transitions and avoid duplicate or skipped dates, ensuring proper file rotation and cleanup based on max_files_ setting.\n     */",
+              "start_line": 125,
+              "end_line": 127,
+              "kind": "block",
+              "declaration": "init_filenames_q_()",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [],
+          "old_comment_count": 14,
+          "final_comment_count": 16
+        },
+        {
+          "path": "include/spdlog/sinks/dist_sink.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "dist_sink",
+            "lock(base_sink<Mutex>::mutex_)",
+            "namespace",
+            "sinks() const"
+          ],
+          "documented_affected_declarations": [
+            "dist_sink",
+            "namespace"
+          ],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// Distribution sink (mux). Stores a vector of sinks which get called when log\n// is called",
+              "start_line": 16,
+              "end_line": 17,
+              "kind": "line",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "// Returns a *copy* of the current sinks vector to avoid exposing the\n// internal vector to unsynchronised external mutation (data race on _mt).",
+              "start_line": 47,
+              "end_line": 48,
+              "kind": "line",
+              "declaration": "sinks() const",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 85,
+              "end_line": 85,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Namespace block encapsulating the dist_sink class implementation within spdlog's sink infrastructure. It defines the template class for log message distribution and provides type aliases for thread-safe (dist_sink_mt) and non-thread-safe (dist_sink_st) configurations, integrating with the core logger functionality for multi-sink routing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * dist_sink is a template class inheriting from base_sink that enables distribution of log messages to multiple sub-sinks. It includes methods for adding, removing, and setting sinks dynamically, overrides base methods for pattern and formatter propagation, and ensures synchronized access via the Mutex parameter, supporting core logger registration and global configuration in spdlog's architecture.\n */",
+              "start_line": 25,
+              "end_line": 27,
+              "kind": "block",
+              "declaration": "dist_sink",
+              "legal": false
+            },
+            {
+              "text": "// Returns a *copy* of the current sinks vector to avoid exposing the\n// internal vector to unsynchronised external mutation (data race on _mt).",
+              "start_line": 52,
+              "end_line": 53,
+              "kind": "line",
+              "declaration": "sinks() const",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 90,
+              "end_line": 90,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * Namespace block encapsulating the dist_sink class implementation within spdlog's sink infrastructure. It defines the template class for log message distribution and provides type aliases for thread-safe (dist_sink_mt) and non-thread-safe (dist_sink_st) configurations, integrating with the core logger functionality for multi-sink routing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * dist_sink is a template class inheriting from base_sink that enables distribution of log messages to multiple sub-sinks. It includes methods for adding, removing, and setting sinks dynamically, overrides base methods for pattern and formatter propagation, and ensures synchronized access via the Mutex parameter, supporting core logger registration and global configuration in spdlog's architecture.\n */",
+              "start_line": 25,
+              "end_line": 27,
+              "kind": "block",
+              "declaration": "dist_sink",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * Namespace block encapsulating the dist_sink class implementation within spdlog's sink infrastructure. It defines the template class for log message distribution and provides type aliases for thread-safe (dist_sink_mt) and non-thread-safe (dist_sink_st) configurations, integrating with the core logger functionality for multi-sink routing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 4,
+          "final_comment_count": 5
+        },
+        {
+          "path": "include/spdlog/sinks/dup_filter_sink.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "dup_filter_sink",
+            "namespace",
+            "sink_it_(const details::log_msg &msg) override"
+          ],
+          "documented_affected_declarations": [
+            "dup_filter_sink",
+            "namespace",
+            "sink_it_(const details::log_msg &msg) override"
+          ],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// Duplicate message removal sink.\n// Skip the message if previous one is identical and less than \"max_skip_duration\" have passed\n//\n// Example:\n//\n//     #include <spdlog/sinks/dup_filter_sink.h>\n//\n//     int main() {\n//         auto dup_filter = std::make_shared<dup_filter_sink_st>(std::chrono::seconds(5),\n//         level::info); dup_filter->add_sink(std::make_shared<stdout_color_sink_mt>());\n//         spdlog::logger l(\"logger\", dup_filter);\n//         l.info(\"Hello\");\n//         l.info(\"Hello\");\n//         l.info(\"Hello\");\n//         l.info(\"Different Hello\");\n//     }\n//\n// Will produce:\n//       [2019-06-25 17:50:56.511] [logger] [info] Hello\n//       [2019-06-25 17:50:56.512] [logger] [info] Skipped 3 duplicate messages..\n//       [2019-06-25 17:50:56.512] [logger] [info] Different Hello",
+              "start_line": 15,
+              "end_line": 35,
+              "kind": "line",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "// Track the *highest* level seen during a skip window so the summary\n// message is never filtered by a sink's own level threshold.",
+              "start_line": 56,
+              "end_line": 57,
+              "kind": "line",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            },
+            {
+              "text": "// Keep the highest severity seen so the \"Skipped N\" summary\n// is emitted at that level rather than the first duplicate's level.",
+              "start_line": 64,
+              "end_line": 65,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// log the \"skipped..\" message",
+              "start_line": 72,
+              "end_line": 72,
+              "kind": "line",
+              "declaration": "buf[64]",
+              "legal": false
+            },
+            {
+              "text": "// log current message",
+              "start_line": 84,
+              "end_line": 84,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reset to off so the next skip window starts fresh, then seed it\n// immediately with the current message's level so that if the very\n// next message is a duplicate we already have a valid level recorded.",
+              "start_line": 88,
+              "end_line": 90,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// return whether the log msg should be displayed (true) or skipped (false)",
+              "start_line": 95,
+              "end_line": 95,
+              "kind": "line",
+              "declaration": "filter_(const details::log_msg &msg) const",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 105,
+              "end_line": 105,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * This namespace encapsulates the implementation of dup_filter_sink within spdlog's sink infrastructure, providing a template class for filtering duplicate log messages and type aliases for thread-safe (dup_filter_sink_mt) and single-threaded (dup_filter_sink_st) variants.\n */",
+              "start_line": 15,
+              "end_line": 17,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * dup_filter_sink is a template class inheriting from dist_sink that filters duplicate log messages using chrono-based time durations. It includes constructors accepting a max_skip_duration parameter for deduplication windows, and maintains protected members like max_skip_duration_, last_msg_time_, last_msg_payload_, skip_counter_, and skipped_msg_log_level_ to track and manage duplicate log entries.\n */",
+              "start_line": 23,
+              "end_line": 25,
+              "kind": "block",
+              "declaration": "dup_filter_sink",
+              "legal": false
+            },
+            {
+              "text": "// Track the *highest* level seen during a skip window so the summary\n// message is never filtered by a sink's own level threshold.",
+              "start_line": 42,
+              "end_line": 43,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "/**\n     * The sink_it_ method overrides the base class to filter duplicate log messages within a time window. It uses filter_ to decide if a message should be skipped, increments skip_counter_ for duplicates, tracks the highest log level seen during skips, and logs a summary message with the count and highest level when a new unique message arrives, then resets state and passes the message to downstream sinks.\n     */",
+              "start_line": 46,
+              "end_line": 48,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            },
+            {
+              "text": "// Keep the highest severity seen so the \"Skipped N\" summary\n// is emitted at that level rather than the first duplicate's level.",
+              "start_line": 53,
+              "end_line": 54,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// log the \"skipped..\" message",
+              "start_line": 61,
+              "end_line": 61,
+              "kind": "line",
+              "declaration": "buf[64]",
+              "legal": false
+            },
+            {
+              "text": "// log current message",
+              "start_line": 73,
+              "end_line": 73,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reset to off so the next skip window starts fresh, then seed it\n// immediately with the current message's level so that if the very\n// next message is a duplicate we already have a valid level recorded.",
+              "start_line": 77,
+              "end_line": 79,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// return whether the log msg should be displayed (true) or skipped (false)",
+              "start_line": 84,
+              "end_line": 84,
+              "kind": "line",
+              "declaration": "filter_(const details::log_msg &msg) const",
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 94,
+              "end_line": 94,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * This namespace encapsulates the implementation of dup_filter_sink within spdlog's sink infrastructure, providing a template class for filtering duplicate log messages and type aliases for thread-safe (dup_filter_sink_mt) and single-threaded (dup_filter_sink_st) variants.\n */",
+              "start_line": 15,
+              "end_line": 17,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * dup_filter_sink is a template class inheriting from dist_sink that filters duplicate log messages using chrono-based time durations. It includes constructors accepting a max_skip_duration parameter for deduplication windows, and maintains protected members like max_skip_duration_, last_msg_time_, last_msg_payload_, skip_counter_, and skipped_msg_log_level_ to track and manage duplicate log entries.\n */",
+              "start_line": 23,
+              "end_line": 25,
+              "kind": "block",
+              "declaration": "dup_filter_sink",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * The sink_it_ method overrides the base class to filter duplicate log messages within a time window. It uses filter_ to decide if a message should be skipped, increments skip_counter_ for duplicates, tracks the highest log level seen during skips, and logs a summary message with the count and highest level when a new unique message arrives, then resets state and passes the message to downstream sinks.\n     */",
+              "start_line": 46,
+              "end_line": 48,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * This namespace encapsulates the implementation of dup_filter_sink within spdlog's sink infrastructure, providing a template class for filtering duplicate log messages and type aliases for thread-safe (dup_filter_sink_mt) and single-threaded (dup_filter_sink_st) variants.\n */",
+              "start_line": 15,
+              "end_line": 17,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 9,
+          "final_comment_count": 11
+        },
+        {
+          "path": "include/spdlog/sinks/rate_limit_sink.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "buf[80]",
+            "drop_counter() const",
+            "lock(base_sink<Mutex>::mutex_)",
+            "n = ::snprintf(buf, sizeof(buf),\n                                    \"Rate limit: dropped %zu messages in last window\",\n                                    dropped_in_window_)",
+            "namespace",
+            "now = msg.time",
+            "rate_limit_logger_mt(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+            "rate_limit_logger_st(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+            "rate_limit_sink",
+            "rate_limit_sink(size_t max_count,\n                    std::chrono::duration<Rep, Period> window_duration,\n                    std::vector<std::shared_ptr<sink>> sinks)",
+            "rate_limit_sink(size_t max_count, std::chrono::duration<Rep, Period> window_duration)",
+            "reset_drop_counter()",
+            "set_summary_level(level::level_enum lvl)",
+            "sink_it_(const details::log_msg &msg) override",
+            "summary_level() const",
+            "summary_msg{msg.source, msg.logger_name, summary_level_,\n                                                 string_view_t{buf, static_cast<size_t>(n)}}"
+          ],
+          "documented_affected_declarations": [
+            "drop_counter() const",
+            "namespace",
+            "rate_limit_logger_mt(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+            "rate_limit_logger_st(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+            "rate_limit_sink",
+            "reset_drop_counter()",
+            "set_summary_level(level::level_enum lvl)",
+            "sink_it_(const details::log_msg &msg) override",
+            "summary_level() const"
+          ],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// Rate-limiting sink.\n//\n// Passes at most `max_count` messages through to the child sinks within each\n// rolling time window of `window_duration`.  Once the per-window quota is\n// exhausted, subsequent messages are silently counted as dropped.  When the\n// window resets (i.e. when the next message arrives after the window has\n// expired), a summary line is emitted first:\n//\n//     [warn]  Rate limit: dropped 42 messages in last window\n//\n// The summary is emitted at `warn` level by default so it is visible even when\n// child sinks suppress lower levels.  You can customise this via\n// `set_summary_level()`.\n//\n// Unlike dup_filter_sink (which only suppresses *identical* messages),\n// rate_limit_sink suppresses *any* messages once the quota is reached,\n// regardless of their content.  This makes it suitable for hot code paths that\n// can produce a large volume of distinct messages.\n//\n// Example:\n//\n//     #include <spdlog/sinks/rate_limit_sink.h>\n//\n//     // Allow at most 10 messages per second; excess messages are dropped.\n//     auto rl = std::make_shared<spdlog::sinks::rate_limit_sink_mt>(\n//         10, std::chrono::seconds(1));\n//     rl->add_sink(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());\n//\n//     spdlog::logger logger(\"my_logger\", rl);\n//     for (int i = 0; i < 100; ++i) {\n//         logger.info(\"message {}\", i);   // only the first 10 pass per second\n//     }",
+              "start_line": 16,
+              "end_line": 47,
+              "kind": "line",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "// Allow at most `max_count` messages during each `window_duration` interval.",
+              "start_line": 55,
+              "end_line": 55,
+              "kind": "line",
+              "declaration": "rate_limit_sink(size_t max_count, std::chrono::duration<Rep, Period> window_duration)",
+              "legal": false
+            },
+            {
+              "text": "// Constructor that also pre-populates child sinks.",
+              "start_line": 62,
+              "end_line": 62,
+              "kind": "line",
+              "declaration": "rate_limit_sink(size_t max_count,\n                    std::chrono::duration<Rep, Period> window_duration,\n                    std::vector<std::shared_ptr<sink>> sinks)",
+              "legal": false
+            },
+            {
+              "text": "// Change the log level used for the \"Rate limit: dropped N messages\" summary line.",
+              "start_line": 72,
+              "end_line": 72,
+              "kind": "line",
+              "declaration": "set_summary_level(level::level_enum lvl)",
+              "legal": false
+            },
+            {
+              "text": "// Returns the total number of messages dropped since construction (or the\n// last call to reset_drop_counter()).",
+              "start_line": 83,
+              "end_line": 84,
+              "kind": "line",
+              "declaration": "drop_counter() const",
+              "legal": false
+            },
+            {
+              "text": "// \u2500\u2500 Window management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n// Check whether the current window has expired.",
+              "start_line": 99,
+              "end_line": 100,
+              "kind": "line",
+              "declaration": "buf[80]",
+              "legal": false
+            },
+            {
+              "text": "// Emit a summary of messages dropped in the previous window.",
+              "start_line": 102,
+              "end_line": 102,
+              "kind": "line",
+              "declaration": "buf[80]",
+              "legal": false
+            },
+            {
+              "text": "// Open a new window starting from the current message's timestamp.",
+              "start_line": 114,
+              "end_line": 114,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// \u2500\u2500 Rate check \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+              "start_line": 120,
+              "end_line": 120,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Configuration (immutable after construction)",
+              "start_line": 131,
+              "end_line": 131,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Per-window state (all accessed only inside sink_it_(), which base_sink\n// already protects under mutex_ for the _mt variant)",
+              "start_line": 135,
+              "end_line": 136,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Lifetime counters",
+              "start_line": 141,
+              "end_line": 141,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Level at which the \"dropped N messages\" summary is emitted",
+              "start_line": 144,
+              "end_line": 144,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 151,
+              "end_line": 151,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "//\n// Factory functions \u2014 create a synchronous logger backed by a rate_limit_sink.\n//\n// `max_count`       \u2014 maximum messages allowed per window\n// `window_duration` \u2014 length of each rolling window (any std::chrono duration)\n//",
+              "start_line": 153,
+              "end_line": 158,
+              "kind": "line",
+              "declaration": "rate_limit_logger_mt(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.  // Header file that declares the rate_limit_sink class template and associated factory functions for creating rate-limited loggers. It includes dependencies for chrono formatting utilities to handle time windows and provides a rate-limiting mechanism that controls the flow of log messages to downstream sinks.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * Namespace block within the spdlog::sinks namespace that fully implements the rate_limit_sink class template, including constructors, the rate-limiting core logic in sink_it_, and methods for managing summary levels and drop counters. This encapsulates the rate-limiting functionality for log message processing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * Template class that implements a rate-limiting sink, inheriting from dist_sink. It enforces a maximum of max_count messages per window_duration using chrono-based time tracking. Class members manage per-window state (counts, window start) and lifetime drop counters, with a configurable summary_level for emitting drop summaries.\n */",
+              "start_line": 25,
+              "end_line": 27,
+              "kind": "block",
+              "declaration": "rate_limit_sink",
+              "legal": false
+            },
+            {
+              "text": "// Allow at most `max_count` messages during each `window_duration` interval.",
+              "start_line": 30,
+              "end_line": 30,
+              "kind": "line",
+              "declaration": "rate_limit_sink(size_t max_count, std::chrono::duration<Rep, Period> window_duration)",
+              "legal": false
+            },
+            {
+              "text": "// Constructor that also pre-populates child sinks.",
+              "start_line": 37,
+              "end_line": 37,
+              "kind": "line",
+              "declaration": "rate_limit_sink(size_t max_count,\n                    std::chrono::duration<Rep, Period> window_duration,\n                    std::vector<std::shared_ptr<sink>> sinks)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Sets the log level (summary_level_) at which the sink emits a summary message indicating the number of dropped messages in the previous window. Uses mutex locking to ensure thread-safe updates to the configuration in multi-threaded contexts.\n     */",
+              "start_line": 47,
+              "end_line": 49,
+              "kind": "block",
+              "declaration": "set_summary_level(level::level_enum lvl)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Returns the current summary log level (summary_level_), which determines the verbosity of the drop summary messages. Access is protected by a mutex to maintain consistency in concurrent logging scenarios.\n     */",
+              "start_line": 55,
+              "end_line": 57,
+              "kind": "block",
+              "declaration": "summary_level() const",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Returns the total number of messages dropped by the sink since its creation or last reset (total_dropped_). This provides a cumulative metric for rate-limiting effectiveness, with thread-safe access via mutex.\n     */",
+              "start_line": 63,
+              "end_line": 65,
+              "kind": "block",
+              "declaration": "drop_counter() const",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Resets the total_dropped_ counter to zero, allowing users to monitor drop counts over specific intervals. Ensures atomic operation through mutex synchronization to avoid race conditions.\n     */",
+              "start_line": 71,
+              "end_line": 73,
+              "kind": "block",
+              "declaration": "reset_drop_counter()",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Override of the sink_it_ method that implements the rate-limiting logic. It checks window expiration, emits a summary for dropped messages if the window resets, and either forwards the message to child sinks (if within quota) or increments drop counters. Uses chrono utilities for time comparison and manages window state.\n     */",
+              "start_line": 81,
+              "end_line": 83,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            },
+            {
+              "text": "// \u2500\u2500 Window management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n// Check whether the current window has expired.",
+              "start_line": 87,
+              "end_line": 88,
+              "kind": "line",
+              "declaration": "buf[80]",
+              "legal": false
+            },
+            {
+              "text": "// Emit a summary of messages dropped in the previous window.",
+              "start_line": 90,
+              "end_line": 90,
+              "kind": "line",
+              "declaration": "buf[80]",
+              "legal": false
+            },
+            {
+              "text": "// Open a new window starting from the current message's timestamp.",
+              "start_line": 102,
+              "end_line": 102,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// \u2500\u2500 Rate check \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+              "start_line": 108,
+              "end_line": 108,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Configuration (immutable after construction)",
+              "start_line": 119,
+              "end_line": 119,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Per-window state (all accessed only inside sink_it_(), which base_sink\n// already protects under mutex_ for the _mt variant)",
+              "start_line": 123,
+              "end_line": 124,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Lifetime counters",
+              "start_line": 129,
+              "end_line": 129,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Level at which the \"dropped N messages\" summary is emitted",
+              "start_line": 132,
+              "end_line": 132,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 139,
+              "end_line": 139,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "//\n// Factory functions \u2014 create a synchronous logger backed by a rate_limit_sink.\n//\n// `max_count`       \u2014 maximum messages allowed per window\n// `window_duration` \u2014 length of each rolling window (any std::chrono duration)\n//",
+              "start_line": 141,
+              "end_line": 146,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "/**\n * Factory function that creates a multi-threaded logger (logger with rate_limit_sink_mt sink) using the synchronous_factory. It configures rate limiting with max_count and window_duration, suitable for concurrent logging environments.\n */",
+              "start_line": 149,
+              "end_line": 151,
+              "kind": "block",
+              "declaration": "rate_limit_logger_mt(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+              "legal": false
+            },
+            {
+              "text": "/**\n * Factory function that creates a single-threaded logger (logger with rate_limit_sink_st sink) using the synchronous_factory. Optimized for single-threaded performance with a null_mutex, applying the same rate-limiting parameters without thread-safety overhead.\n */",
+              "start_line": 161,
+              "end_line": 163,
+              "kind": "block",
+              "declaration": "rate_limit_logger_st(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * Namespace block within the spdlog::sinks namespace that fully implements the rate_limit_sink class template, including constructors, the rate-limiting core logic in sink_it_, and methods for managing summary levels and drop counters. This encapsulates the rate-limiting functionality for log message processing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * Template class that implements a rate-limiting sink, inheriting from dist_sink. It enforces a maximum of max_count messages per window_duration using chrono-based time tracking. Class members manage per-window state (counts, window start) and lifetime drop counters, with a configurable summary_level for emitting drop summaries.\n */",
+              "start_line": 25,
+              "end_line": 27,
+              "kind": "block",
+              "declaration": "rate_limit_sink",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Sets the log level (summary_level_) at which the sink emits a summary message indicating the number of dropped messages in the previous window. Uses mutex locking to ensure thread-safe updates to the configuration in multi-threaded contexts.\n     */",
+              "start_line": 47,
+              "end_line": 49,
+              "kind": "block",
+              "declaration": "set_summary_level(level::level_enum lvl)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Returns the current summary log level (summary_level_), which determines the verbosity of the drop summary messages. Access is protected by a mutex to maintain consistency in concurrent logging scenarios.\n     */",
+              "start_line": 55,
+              "end_line": 57,
+              "kind": "block",
+              "declaration": "summary_level() const",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Returns the total number of messages dropped by the sink since its creation or last reset (total_dropped_). This provides a cumulative metric for rate-limiting effectiveness, with thread-safe access via mutex.\n     */",
+              "start_line": 63,
+              "end_line": 65,
+              "kind": "block",
+              "declaration": "drop_counter() const",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Resets the total_dropped_ counter to zero, allowing users to monitor drop counts over specific intervals. Ensures atomic operation through mutex synchronization to avoid race conditions.\n     */",
+              "start_line": 71,
+              "end_line": 73,
+              "kind": "block",
+              "declaration": "reset_drop_counter()",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Override of the sink_it_ method that implements the rate-limiting logic. It checks window expiration, emits a summary for dropped messages if the window resets, and either forwards the message to child sinks (if within quota) or increments drop counters. Uses chrono utilities for time comparison and manages window state.\n     */",
+              "start_line": 81,
+              "end_line": 83,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            },
+            {
+              "text": "/**\n * Factory function that creates a multi-threaded logger (logger with rate_limit_sink_mt sink) using the synchronous_factory. It configures rate limiting with max_count and window_duration, suitable for concurrent logging environments.\n */",
+              "start_line": 149,
+              "end_line": 151,
+              "kind": "block",
+              "declaration": "rate_limit_logger_mt(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+              "legal": false
+            },
+            {
+              "text": "/**\n * Factory function that creates a single-threaded logger (logger with rate_limit_sink_st sink) using the synchronous_factory. Optimized for single-threaded performance with a null_mutex, applying the same rate-limiting parameters without thread-safety overhead.\n */",
+              "start_line": 161,
+              "end_line": 163,
+              "kind": "block",
+              "declaration": "rate_limit_logger_st(const std::string &logger_name,\n                                                    size_t max_count,\n                                                    std::chrono::microseconds window_duration)",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * Namespace block within the spdlog::sinks namespace that fully implements the rate_limit_sink class template, including constructors, the rate-limiting core logic in sink_it_, and methods for managing summary levels and drop counters. This encapsulates the rate-limiting functionality for log message processing.\n */",
+              "start_line": 16,
+              "end_line": 18,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Sets the log level (summary_level_) at which the sink emits a summary message indicating the number of dropped messages in the previous window. Uses mutex locking to ensure thread-safe updates to the configuration in multi-threaded contexts.\n     */",
+              "start_line": 47,
+              "end_line": 49,
+              "kind": "block",
+              "declaration": "set_summary_level(level::level_enum lvl)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * Returns the total number of messages dropped by the sink since its creation or last reset (total_dropped_). This provides a cumulative metric for rate-limiting effectiveness, with thread-safe access via mutex.\n     */",
+              "start_line": 63,
+              "end_line": 65,
+              "kind": "block",
+              "declaration": "drop_counter() const",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 16,
+          "final_comment_count": 22
+        },
+        {
+          "path": "include/spdlog/sinks/tcp_sink.h",
+          "language": "cpp",
+          "flags": [
+            "parser_failure",
+            "legal_header_mutation",
+            "existing_documentation_replaced_review"
+          ],
+          "source_parser_valid": false,
+          "bot_parser_valid": false,
+          "affected_declarations": [
+            "namespace",
+            "now = std::chrono::steady_clock::now()",
+            "sink_it_(const details::log_msg &msg) override",
+            "tcp_sink",
+            "tcp_sink_config"
+          ],
+          "documented_affected_declarations": [
+            "namespace",
+            "sink_it_(const details::log_msg &msg) override",
+            "tcp_sink",
+            "tcp_sink_config"
+          ],
+          "source_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "// Simple tcp client sink\n// Connects to remote address and send the formatted log.\n// Will attempt to reconnect if connection drops, with exponential backoff to avoid\n// blocking the logging thread on every message when the server is unavailable.\n// If more complicated behaviour is needed (i.e get responses), you can inherit it and override the\n// sink_it_ method.",
+              "start_line": 20,
+              "end_line": 25,
+              "kind": "line",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "// The timeout for all 3 major socket operations that is connect, send, and recv\n// if true connect on first log call instead of on construction\n// Reconnect backoff: initial delay in ms, doubles each failed attempt up to max_reconnect_delay_ms",
+              "start_line": 34,
+              "end_line": 36,
+              "kind": "line",
+              "declaration": "tcp_sink_config(std::string host, int port)",
+              "legal": false
+            },
+            {
+              "text": "// connect to tcp host/port or throw if failed\n// host can be hostname or ip address",
+              "start_line": 48,
+              "end_line": 49,
+              "kind": "line",
+              "declaration": "tcp_sink(const std::string &host,\n                      int port,\n                      int timeout_ms = 0,\n                      bool lazy_connect = false)",
+              "legal": false
+            },
+            {
+              "text": "// Only attempt reconnect if enough time has elapsed since the last failed attempt.\n// This prevents blocking the logging thread on every message when the server is down.",
+              "start_line": 77,
+              "end_line": 78,
+              "kind": "line",
+              "declaration": "now = std::chrono::steady_clock::now()",
+              "legal": false
+            },
+            {
+              "text": "// Successful reconnect \u2014 reset backoff",
+              "start_line": 83,
+              "end_line": 83,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reconnect failed: apply exponential backoff and drop this message",
+              "start_line": 86,
+              "end_line": 86,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Still in backoff window \u2014 drop message silently",
+              "start_line": 94,
+              "end_line": 94,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reconnect backoff state (not protected by the sink's own mutex \u2014 only accessed\n// inside sink_it_() which base_sink already calls under lock for _mt variant)",
+              "start_line": 106,
+              "end_line": 107,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 115,
+              "end_line": 115,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "final_comments": [
+            {
+              "text": "// Copyright(c) 2015-present, Gabi Melman & spdlog contributors.  // This header file declares the tcp_sink_config struct and tcp_sink class, which are part of spdlog's sink infrastructure for TCP-based log delivery. It includes dependencies such as base_sink for core logger functionality, tcp_client for network communication, and standard libraries for chrono formatting utilities to handle timing in reconnection strategies.\n// Distributed under the MIT License (http://opensource.org/licenses/MIT)",
+              "start_line": 1,
+              "end_line": 2,
+              "kind": "line",
+              "declaration": null,
+              "legal": true
+            },
+            {
+              "text": "/**\n * This namespace block defines the tcp_sink_config struct and the tcp_sink class template, providing a complete implementation for TCP log sinking. It integrates with spdlog's core logger functionality by extending base_sink, and includes configuration for connection parameters, reconnection backoff using chrono utilities, and log message formatting via the base sink's formatter.\n */",
+              "start_line": 20,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * The tcp_sink_config struct holds configuration parameters for tcp_sink, including server_host and server_port for connection, timeout_ms for socket operations, lazy_connect flag to defer connection to first log call, and reconnection settings with reconnect_delay_ms and max_reconnect_delay_ms. These settings enable controlled reconnection strategies to avoid blocking the logging thread, utilizing chrono formatting utilities for timing management.\n */",
+              "start_line": 27,
+              "end_line": 29,
+              "kind": "block",
+              "declaration": "tcp_sink_config",
+              "legal": false
+            },
+            {
+              "text": "// The timeout for all 3 major socket operations that is connect, send, and recv\n// if true connect on first log call instead of on construction\n// Reconnect backoff: initial delay in ms, doubles each failed attempt up to max_reconnect_delay_ms",
+              "start_line": 34,
+              "end_line": 36,
+              "kind": "line",
+              "declaration": "tcp_sink_config(std::string host, int port)",
+              "legal": false
+            },
+            {
+              "text": "/**\n * tcp_sink is a template class inheriting from base_sink that implements a TCP log sink for sending formatted log messages to a remote server. It manages connection state, handles automatic reconnection with exponential backoff using chrono utilities to prevent thread blocking, and integrates with spdlog's logger registration and global configuration for seamless log routing over TCP.\n */",
+              "start_line": 47,
+              "end_line": 49,
+              "kind": "block",
+              "declaration": "tcp_sink",
+              "legal": false
+            },
+            {
+              "text": "// connect to tcp host/port or throw if failed\n// host can be hostname or ip address",
+              "start_line": 52,
+              "end_line": 53,
+              "kind": "line",
+              "declaration": "tcp_sink(const std::string &host,\n                      int port,\n                      int timeout_ms = 0,\n                      bool lazy_connect = false)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This constructor for tcp_sink accepts a tcp_sink_config and initializes the sink. It optionally establishes an immediate connection to the remote server unless the lazy_connect flag is set, which defers connection to the first log call. This supports benchmarking tools and core infrastructure by allowing flexible initialization patterns for performance testing.\n     */",
+              "start_line": 67,
+              "end_line": 69,
+              "kind": "block",
+              "declaration": "tcp_sink(tcp_sink_config sink_config)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * The sink_it_ method overrides the base sink's method to format the log message using spdlog's formatter, check the TCP client's connection status, and implement reconnection logic with exponential backoff. It uses chrono formatting utilities to manage timing and ensures non-blocking behavior during server unavailability, which is crucial for maintaining log throughput in core logger functionality.\n     */",
+              "start_line": 81,
+              "end_line": 83,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            },
+            {
+              "text": "// Only attempt reconnect if enough time has elapsed since the last failed attempt.\n// This prevents blocking the logging thread on every message when the server is down.",
+              "start_line": 88,
+              "end_line": 89,
+              "kind": "line",
+              "declaration": "now = std::chrono::steady_clock::now()",
+              "legal": false
+            },
+            {
+              "text": "// Successful reconnect \u2014 reset backoff",
+              "start_line": 94,
+              "end_line": 94,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reconnect failed: apply exponential backoff and drop this message",
+              "start_line": 97,
+              "end_line": 97,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Still in backoff window \u2014 drop message silently",
+              "start_line": 105,
+              "end_line": 105,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// Reconnect backoff state (not protected by the sink's own mutex \u2014 only accessed\n// inside sink_it_() which base_sink already calls under lock for _mt variant)",
+              "start_line": 117,
+              "end_line": 118,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            },
+            {
+              "text": "// namespace sinks",
+              "start_line": 126,
+              "end_line": 126,
+              "kind": "line",
+              "declaration": null,
+              "legal": false
+            }
+          ],
+          "added_or_modified": [
+            {
+              "text": "/**\n * This namespace block defines the tcp_sink_config struct and the tcp_sink class template, providing a complete implementation for TCP log sinking. It integrates with spdlog's core logger functionality by extending base_sink, and includes configuration for connection parameters, reconnection backoff using chrono utilities, and log message formatting via the base sink's formatter.\n */",
+              "start_line": 20,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            },
+            {
+              "text": "/**\n * The tcp_sink_config struct holds configuration parameters for tcp_sink, including server_host and server_port for connection, timeout_ms for socket operations, lazy_connect flag to defer connection to first log call, and reconnection settings with reconnect_delay_ms and max_reconnect_delay_ms. These settings enable controlled reconnection strategies to avoid blocking the logging thread, utilizing chrono formatting utilities for timing management.\n */",
+              "start_line": 27,
+              "end_line": 29,
+              "kind": "block",
+              "declaration": "tcp_sink_config",
+              "legal": false
+            },
+            {
+              "text": "/**\n * tcp_sink is a template class inheriting from base_sink that implements a TCP log sink for sending formatted log messages to a remote server. It manages connection state, handles automatic reconnection with exponential backoff using chrono utilities to prevent thread blocking, and integrates with spdlog's logger registration and global configuration for seamless log routing over TCP.\n */",
+              "start_line": 47,
+              "end_line": 49,
+              "kind": "block",
+              "declaration": "tcp_sink",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * This constructor for tcp_sink accepts a tcp_sink_config and initializes the sink. It optionally establishes an immediate connection to the remote server unless the lazy_connect flag is set, which defers connection to the first log call. This supports benchmarking tools and core infrastructure by allowing flexible initialization patterns for performance testing.\n     */",
+              "start_line": 67,
+              "end_line": 69,
+              "kind": "block",
+              "declaration": "tcp_sink(tcp_sink_config sink_config)",
+              "legal": false
+            },
+            {
+              "text": "/**\n     * The sink_it_ method overrides the base sink's method to format the log message using spdlog's formatter, check the TCP client's connection status, and implement reconnection logic with exponential backoff. It uses chrono formatting utilities to manage timing and ensures non-blocking behavior during server unavailability, which is crucial for maintaining log throughput in core logger functionality.\n     */",
+              "start_line": 81,
+              "end_line": 83,
+              "kind": "block",
+              "declaration": "sink_it_(const details::log_msg &msg) override",
+              "legal": false
+            }
+          ],
+          "file_level_documentation": [],
+          "removed_without_replacement": [],
+          "replaced_existing": [
+            {
+              "text": "/**\n * This namespace block defines the tcp_sink_config struct and the tcp_sink class template, providing a complete implementation for TCP log sinking. It integrates with spdlog's core logger functionality by extending base_sink, and includes configuration for connection parameters, reconnection backoff using chrono utilities, and log message formatting via the base sink's formatter.\n */",
+              "start_line": 20,
+              "end_line": 22,
+              "kind": "block",
+              "declaration": "namespace",
+              "legal": false
+            }
+          ],
+          "old_comment_count": 10,
+          "final_comment_count": 14
+        }
+      ]
+    }
+  ]
+}

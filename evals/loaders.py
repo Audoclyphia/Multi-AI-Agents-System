@@ -618,25 +618,10 @@ def _synthesize_orchestrator_result_from_clear_metrics(
     if changelog_path is not None:
         agents_ran.append("changelog")
 
-    # Add comments if source files matching fallback patterns exist
-    from evals.lanes.test_comments_quality import FALLBACK_FILE_PATTERNS
-    repo_name = repo_dir.name
-    fallback_patterns = FALLBACK_FILE_PATTERNS.get(repo_name, [])
-    found_files = []
-    for pattern in fallback_patterns:
-        fpath = repo_dir / pattern
-        if fpath.exists():
-            try:
-                content = fpath.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                content = ""
-            found_files.append({
-                "file": pattern,
-                "patches": [{"new_content": content[:3000]}],
-            })
-
-    if found_files:
-        agents_ran.append("comments")
+    # Source-file existence does not establish that the Comments Agent ran.
+    # In particular, the first 3,000 characters of a source file are not a
+    # generated comment patch. Leave comments unavailable without a real run
+    # payload rather than manufacturing one from fallback file patterns.
 
     # Inferred sub_agent_results
     sub_agent_results = {}
@@ -645,12 +630,6 @@ def _synthesize_orchestrator_result_from_clear_metrics(
             sub_agent_results[agent] = {
                 "status": "success",
                 "message": "Synthesized from CHANGELOG.md file existence"
-            }
-        elif agent == "comments":
-            sub_agent_results[agent] = {
-                "status": "success",
-                "message": "Synthesized from fallback source file existence",
-                "file_results": found_files,
             }
         else:
             sub_agent_results[agent] = {
