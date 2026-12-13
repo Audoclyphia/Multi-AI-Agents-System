@@ -1,0 +1,192 @@
+{
+  "generated_at": "2026-09-09T16:43:25.824882+00:00",
+  "operation": "arithmetic reconstruction from archived outputs; no agents or LLMs invoked",
+  "cohorts": {
+    "initialize": [
+      "audoclyphia-evals_black",
+      "audoclyphia-evals_code",
+      "audoclyphia-evals_petclinic-api-gateway",
+      "audoclyphia-evals_petclinic-customers-service",
+      "audoclyphia-evals_petclinic-vets-service",
+      "audoclyphia-evals_petclinic-visits-service",
+      "audoclyphia-evals_spdlog"
+    ],
+    "valid_updates": [
+      "audoclyphia-evals_code_update",
+      "audoclyphia-evals_petclinic-api-gateway_update",
+      "audoclyphia-evals_petclinic-vets-service_update",
+      "audoclyphia-evals_petclinic-visits-service_update",
+      "audoclyphia-evals_spdlog_update"
+    ],
+    "excluded_zero_diff_update": "audoclyphia-evals_petclinic-customers-service_update"
+  },
+  "tracks": {
+    "deterministic": {
+      "category_scores": {
+        "readme": {
+          "n": 7,
+          "mean": 0.696957
+        },
+        "api": {
+          "n": 6,
+          "mean": 0.808
+        },
+        "uml": {
+          "n": 6,
+          "mean": 0.7727
+        },
+        "orchestration": {
+          "n": 7,
+          "mean": 0.9881
+        },
+        "comments": {
+          "n": 5,
+          "mean": 0.38442
+        },
+        "changelog": {
+          "n": 5,
+          "mean": 0.71248
+        }
+      },
+      "weights": {
+        "api": 0.2,
+        "readme": 0.2,
+        "uml": 0.15,
+        "comments": 0.15,
+        "changelog": 0.1,
+        "orchestration": 0.1
+      },
+      "weight_sum_before_normalization": 0.9,
+      "score": 0.716242,
+      "cohort_rule": "README/API/UML/orchestration use seven canonical initialize snapshots with actual availability denominators; comments/changelog use five nonempty update scenarios."
+    },
+    "ai_judged": {
+      "category_scores": {
+        "readme": {
+          "n": 7,
+          "mean": 0.871429
+        },
+        "api": {
+          "n": 6,
+          "mean": 0.625
+        },
+        "uml": {
+          "n": 6,
+          "mean": 0.720383
+        },
+        "comments": {
+          "n": 5,
+          "mean": 0.83112
+        },
+        "changelog": {
+          "n": 5,
+          "mean": 0.79
+        }
+      },
+      "weights": {
+        "api": 0.2,
+        "readme": 0.2,
+        "uml": 0.15,
+        "comments": 0.15,
+        "changelog": 0.1
+      },
+      "weight_sum_before_normalization": 0.8,
+      "score": 0.763764,
+      "cohort_rule": "README/API/UML use canonical initialize snapshots; comments/changelog use five nonempty update scenarios. Duplicate OLD Customers data is ignored.",
+      "provenance_limitation": "The archived reports preserve scores and health checks but do not record the evaluation model identifier. Report as archived AI-judged scores, not as a newly replicated judge experiment."
+    },
+    "clear": {
+      "n": 9,
+      "score": 0.757644,
+      "dimension_scores": {
+        "cost": 0.995511,
+        "latency": 0.747544,
+        "efficacy": 0.360033,
+        "assurance": 1.0,
+        "reliability": 0.685189
+      },
+      "included_repositories": [
+        "audoclyphia-evals_black",
+        "audoclyphia-evals_code",
+        "audoclyphia-evals_code_update",
+        "audoclyphia-evals_petclinic-api-gateway_update",
+        "audoclyphia-evals_petclinic-customers-service",
+        "audoclyphia-evals_petclinic-vets-service_update",
+        "audoclyphia-evals_petclinic-visits-service_update",
+        "audoclyphia-evals_spdlog",
+        "audoclyphia-evals_spdlog_update"
+      ],
+      "excluded_records": [
+        {
+          "repo": "audoclyphia-evals_petclinic-api-gateway",
+          "reason": "zero total_seconds with nonzero by_agent latency"
+        },
+        {
+          "repo": "audoclyphia-evals_petclinic-vets-service",
+          "reason": "zero total_seconds with nonzero by_agent latency"
+        },
+        {
+          "repo": "audoclyphia-evals_petclinic-visits-service",
+          "reason": "zero total_seconds with nonzero by_agent latency"
+        }
+      ],
+      "aggregation": "Arithmetic mean of archived equal-weight CLEAR composites.",
+      "limitations": [
+        "Three telemetry records are excluded rather than imputed because their wall-clock latency is internally inconsistent.",
+        "The local implementation maps generation success to assurance and milestone completion to reliability; this naming differs from some CLEAR descriptions."
+      ]
+    }
+  },
+  "composite": {
+    "weights": {
+      "deterministic": 0.4,
+      "ai_judged": 0.4,
+      "clear": 0.2
+    },
+    "score": 0.743531,
+    "percentage": 74.35
+  },
+  "legacy_reproduction": {
+    "inputs": {
+      "deterministic": 0.76,
+      "ai_judged": 0.72,
+      "clear": 0.73
+    },
+    "score": 0.738,
+    "percentage": 73.8,
+    "note": "Reproduces the paper's rounded 73.8%, but does not clean invalid cohorts or telemetry."
+  },
+  "codewiki_context": {
+    "author_reported_score": 0.6879,
+    "author_reported_percentage": 68.78999999999999,
+    "descriptive_difference_percentage_points": 5.56,
+    "source": "https://arxiv.org/abs/2510.24428",
+    "comparison_limit": "CodeWiki uses CodeWikiBench hierarchical, repository-specific rubrics and multi-judge aggregation. Audoclyphia uses a different corpus and a composite of deterministic, archived AI-judged, and operational metrics. The numerical difference is descriptive and is not a controlled head-to-head superiority claim."
+  },
+  "source_files": {
+    "deterministic": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\camera_ready_deterministic_all.json",
+      "sha256": "98300c03ee4b1a170fdd359e2c8a4e4c3213163b82ba4243b8e7ef75797f6d3f"
+    },
+    "docs_judge": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\audoclyphia_docs_quality_report.json",
+      "sha256": "b47fc136b28e17477cc33c6783c4b0cb019ce0a2f3a66a765b5322355871030a"
+    },
+    "api_judge": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\audoclyphia_api_quality_report.json",
+      "sha256": "711c718263b637b02af233c265ee538692c87f1751e5541da22161170f22fdaa"
+    },
+    "uml_judge": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\audoclyphia_uml_quality_report.json",
+      "sha256": "ff3286bda9ab65648c4ceecf2c5f34eacc7aae0d3317f95d0dab156f6c81a275"
+    },
+    "comments_judge": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\audoclyphia_comments_quality_report.json",
+      "sha256": "63f21bdafba45efa0293bf34c41809db2b6fbd7b1cba411269eb4117c6028a67"
+    },
+    "changelog_judge": {
+      "path": "D:\\FCAI materials\\Graduation Project\\Code\\Multi-AI-Agents-System\\evals\\output\\audoclyphia_changelog_quality_report.json",
+      "sha256": "9637912fe14971d9b8cafeeee93cae77553a95e064958ff405be36f2f2523788"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "source_workbook_sha256": "78aa1e77a98225c3e98c45cf2c6dddd48cd51f4bfae3a885556b9ae9111f7603",
+  "assignment_key": {
+    "Black": "A",
+    "PetClinic": "B",
+    "spdlog": "A"
+  },
+  "assignment_key_status": "reconstructed_from_original_paper_means_pending_blinding_key_confirmation",
+  "participant_count": 20,
+  "project_count": 3,
+  "ratings_per_participant": 12,
+  "audoclyphia_mean": 4.154166666666667,
+  "baseline_mean": 3.8833333333333333,
+  "paired_difference": 0.2708333333333333,
+  "preferences": {
+    "audoclyphia": 34,
+    "baseline": 20,
+    "tie": 6
+  },
+  "bootstrap": {
+    "unit": "participant",
+    "method": "percentile",
+    "seed": 20260909,
+    "replicates": 200000,
+    "rating_difference_ci95": [
+      0.05,
+      0.5125
+    ],
+    "non_tie_preference_ci95": [
+      0.4782608695652174,
+      0.7777777777777778
+    ]
+  }
+}

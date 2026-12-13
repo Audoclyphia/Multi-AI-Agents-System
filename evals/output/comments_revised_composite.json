@@ -1,0 +1,133 @@
+{
+  "operation": "arithmetic recomputation from archived deterministic, AI-judged, CLEAR, and source-comments reports; no agents run",
+  "source_sha256": {
+    "camera_ready_composite_reconstruction.json": "759c9c592d0e0adc19459cb4c401b7f976a83163961e16c8c8bd32cf3298f99c",
+    "comments_source_audit_v1.json": "605cd486aed64b725765f51831ab8ed30b0786dad8431c7b6e30f085ed24195f"
+  },
+  "comments_protocol": {
+    "version": "source-comments-v1",
+    "dimension_weights": {
+      "affected_declaration_coverage": 0.2,
+      "structural_validity": 0.2,
+      "legal_header_preservation": 0.2,
+      "bot_syntax_integrity": 0.2,
+      "non_comment_code_integrity": 0.2
+    },
+    "per_run": [
+      {
+        "name": "audoclyphia-evals_code_update",
+        "dimensions": {
+          "affected_declaration_coverage": 0.42105263157894735,
+          "structural_validity": 0.6190476190476191,
+          "legal_header_preservation": 1.0,
+          "bot_syntax_integrity": 0.7142857142857143,
+          "non_comment_code_integrity": 1.0
+        },
+        "score": 0.7508771929824561
+      },
+      {
+        "name": "audoclyphia-evals_petclinic-api-gateway_update",
+        "dimensions": {
+          "affected_declaration_coverage": 0.6666666666666666,
+          "structural_validity": 1.0,
+          "legal_header_preservation": 0.0,
+          "bot_syntax_integrity": 1.0,
+          "non_comment_code_integrity": 1.0
+        },
+        "score": 0.7333333333333333
+      },
+      {
+        "name": "audoclyphia-evals_petclinic-vets-service_update",
+        "dimensions": {
+          "affected_declaration_coverage": 1.0,
+          "structural_validity": 1.0,
+          "legal_header_preservation": 0.0,
+          "bot_syntax_integrity": 1.0,
+          "non_comment_code_integrity": 1.0
+        },
+        "score": 0.8
+      },
+      {
+        "name": "audoclyphia-evals_petclinic-visits-service_update",
+        "dimensions": {
+          "affected_declaration_coverage": 1.0,
+          "structural_validity": 0.3333333333333333,
+          "legal_header_preservation": 0.5,
+          "bot_syntax_integrity": 0.5,
+          "non_comment_code_integrity": 0.5
+        },
+        "score": 0.5666666666666667
+      },
+      {
+        "name": "audoclyphia-evals_spdlog_update",
+        "dimensions": {
+          "affected_declaration_coverage": 0.625,
+          "structural_validity": 1.0,
+          "legal_header_preservation": 0.5,
+          "bot_syntax_integrity": 1.0,
+          "non_comment_code_integrity": 0.8333333333333334
+        },
+        "score": 0.7916666666666666
+      }
+    ],
+    "category_score": 0.7285087719298246,
+    "category_aggregation": "Unweighted macro mean across five valid updates; each run is the equal-weight mean of five rates.",
+    "historical_synthetic_score_invalid": 0.38442,
+    "semantic_accuracy_measured_deterministically": false
+  },
+  "deterministic": {
+    "category_scores": {
+      "readme": {
+        "n": 7,
+        "mean": 0.696957
+      },
+      "api": {
+        "n": 6,
+        "mean": 0.808
+      },
+      "uml": {
+        "n": 6,
+        "mean": 0.7727
+      },
+      "orchestration": {
+        "n": 7,
+        "mean": 0.9881
+      },
+      "comments": {
+        "n": 5,
+        "mean": 0.7285087719298246,
+        "protocol": "source-comments-v1; macro mean of five equal-weight per-run dimension scores"
+      },
+      "changelog": {
+        "n": 5,
+        "mean": 0.71248
+      }
+    },
+    "weights": {
+      "api": 0.2,
+      "readme": 0.2,
+      "uml": 0.15,
+      "comments": 0.15,
+      "changelog": 0.1,
+      "orchestration": 0.1
+    },
+    "score": 0.7735896842105263
+  },
+  "ai_judged_score_unchanged": 0.763764,
+  "clear_score_unchanged": 0.757644,
+  "overall": {
+    "weights": {
+      "deterministic": 0.4,
+      "ai_judged": 0.4,
+      "clear": 0.2
+    },
+    "score": 0.7664702736842106,
+    "percentage": 76.64702736842106
+  },
+  "codewiki_author_reported": {
+    "score": 0.6879,
+    "descriptive_point_gap": 7.857027368421066,
+    "directly_comparable": false
+  },
+  "caveat": "The comments rubric was defined after artifact inspection; this is an exploratory revised composite, not a pre-registered benchmark or proof of superiority."
+}

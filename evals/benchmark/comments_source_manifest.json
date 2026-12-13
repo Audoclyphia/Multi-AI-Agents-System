@@ -1,0 +1,48 @@
+{
+  "schema_version": "1",
+  "scope": "five update workflows with nonempty touched-file manifests",
+  "source": "archived final source plus pinned source-to-bot Git commits",
+  "parser_requirements": {
+    "python": "Python 3.11 ast and tokenize",
+    "tree_sitter": "0.25.2",
+    "tree_sitter_java": "0.23.5",
+    "tree_sitter_cpp": "0.23.4"
+  },
+  "runs": [
+    {
+      "name": "audoclyphia-evals_code_update",
+      "upstream": "../../tests/artifacts/_upstream_cache/code",
+      "source_sha": "544bdf989fe05d6f45a357039ca5e62fbf088649",
+      "bot_sha": "dc0834b28783847bb48efa2a66c94e916ef5d6a8",
+      "bot_author_email": "226558793+audoclyphia[bot]@users.noreply.github.com"
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-api-gateway_update",
+      "upstream": "../../tests/artifacts/_upstream_cache/petclinic-api-gateway",
+      "source_sha": "b0e5d23e3129a170eeb04adaf81235b433a8f3ab",
+      "bot_sha": "59dac4d832393c19c01f9a49c14cc1afe5ee10a0",
+      "bot_author_email": "226558793+audoclyphia[bot]@users.noreply.github.com"
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-vets-service_update",
+      "upstream": "../../tests/artifacts/_upstream_cache/petclinic-vets-service",
+      "source_sha": "4d92a93a4f42829051cf48b1dfec45d34eefaa66",
+      "bot_sha": "31b6fe35c28d2cc66354451063003073b7c676ca",
+      "bot_author_email": "226558793+audoclyphia[bot]@users.noreply.github.com"
+    },
+    {
+      "name": "audoclyphia-evals_petclinic-visits-service_update",
+      "upstream": "../../tests/artifacts/_upstream_cache/petclinic-visits-service",
+      "source_sha": "86b4001f3756a96cd08cc508edbc514200cbb934",
+      "bot_sha": "1831091b3f3bb9f19045246dd1b41b1a78ea521c",
+      "bot_author_email": "226558793+audoclyphia[bot]@users.noreply.github.com"
+    },
+    {
+      "name": "audoclyphia-evals_spdlog_update",
+      "upstream": "../../tests/artifacts/_upstream_cache/spdlog",
+      "source_sha": "9032beaa4bff508a81ef53db9a294eb756a4ddbf",
+      "bot_sha": "3675fe805416ffc7cdde65d33b3a0d8925879164",
+      "bot_author_email": "226558793+audoclyphia[bot]@users.noreply.github.com"
+    }
+  ]
+}
